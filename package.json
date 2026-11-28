@@ -1,0 +1,24 @@
+{
+  "name": "foundry",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Foundry — Autonomous work. Human control. A local-first 3D AI office.",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "concurrently -n runtime,web -c magenta,cyan \"npm run dev -w @foundry/runtime\" \"npm run dev -w @foundry/web\"",
+    "build": "npm run build -w @foundry/shared && npm run build -w @foundry/runtime && npm run build -w @foundry/web",
+    "start": "node apps/runtime/dist/index.js",
+    "typecheck": "npm run build -w @foundry/shared && npm run typecheck -w @foundry/runtime && npm run typecheck -w @foundry/web",
+    "test": "npm run build -w @foundry/shared && npm run test -w @foundry/runtime",
+    "test:integration": "npm run build -w @foundry/shared && npm run test:integration -w @foundry/runtime",
+    "migrate": "npm run migrate -w @foundry/runtime",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.6.3"
+  }
+}

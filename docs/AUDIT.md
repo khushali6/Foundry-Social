@@ -1,0 +1,55 @@
+# Foundry — audit, decisions, and status
+
+## 1. Audit of the "existing project"
+
+The brief describes an existing *Foundry Social* app (Node/TypeScript/React/SQLite, runtime on `127.0.0.1:4777`, agents Mira/Noah/Bobo/Ava/Nia/Leo, LangGraph-style workflows, handoffs, validation, repair rounds, memory, model selection, monitoring).
+
+**It was not available to the build session.** The working directory was empty; the GitHub account's repositories contain no repo with that name. The closest candidate, `khushali6/CoFoundry`, was inspected (shallow clone) and is **not** that project: it is a plain-JavaScript startup-scraping tool built on TinyFish (`agents.js`, `pipeline.js`, `db.js`, `outreach.js`, a Vite UI) — no TypeScript, no Mira/Noah/Bobo/Ava/Nia/Leo, no port 4777, no LangGraph. A repo-wide search for those names returned nothing.
+
+Consequently there was no code to preserve, verify or refactor, and **Foundry was built fresh** in this repository. The agent roster, the 4777 default port, the SQLite choice and the validation/repair/handoff/memory/monitoring feature set were reproduced from the brief. `CoFoundry` was left untouched. *If the real Foundry Social code exists elsewhere, the reusable pieces (prompts, agent personalities, any LangGraph graphs) should be ported into `apps/runtime/src/agents/defaults.ts` and `orchestration/`; nothing here conflicts with that.*
+
+Because there was no LangGraph code to keep, a small purpose-built DAG engine was written instead of adding a competing framework (see decisions).
+
+## 2. Architecture decisions
+
+| Decision | Why |
+|---|---|
+| npm-workspaces monorepo: `apps/runtime`, `apps/web`, `packages/shared` | Typed contracts shared by both sides; the suggested finer-grained packages (agent-core, orchestration, …) are folders inside `runtime/src` — same separation, less ceremony for a local app. |
+| Express 5 + SSE (not WebSockets) | One-directional event push is all the UI needs; SSE reconnects natively and resumes via `Last-Event-ID`, backed by the persisted `execution_events` table. |
+| `better-sqlite3` + FTS5, append-only migrations | Free, local, fast, transactional; FTS5 gives relevance retrieval without an embedding service. Storage is behind service classes so another DB can be swapped in later. |
+| Custom DAG engine instead of LangGraph | No existing LangGraph code to preserve; the engine needs first-class persistence, per-agent concurrency, review loops, pause/stop, restart recovery and escalation, all of which are straightforward over SQLite rows. |
+| Provider-agnostic JSON action protocol (no native function-calling) | Works identically across OpenAI-compatible, Gemini, Anthropic and small local models; malformed output is handled by the repair loop. |
+| Procedural low-poly characters + procedural animation | No downloaded assets, no licensing, no network fetches, every state in the spec has a distinct motion. Trade-off: less detailed than rigged GLB characters (see limitations). |
+| DOM labels (`drei <Html>`) for names/captions/bubbles | Constant on-screen size → always readable at any zoom. |
+| Plans/graphs are model-generated and **validated** | Unknown agents, cycles, missing review targets, oversize plans are rejected and sent back for repair; a deliver step is auto-appended if omitted. |
+
+## 3. Definition-of-done status
+
+Legend: ✅ implemented and verified by automated tests and/or screenshots in the build environment · ⚠️ implemented, not verifiable here (explained).
+
+| Item | Status |
+|---|---|
+| 3D office loads and is interactive | ✅ screenshots (headless Chromium/SwiftShader); orbit/zoom/pan/focus/reset |
+| All six characters visible, readable name + live caption, distinct animations/identities | ✅ screenshots; animations are code-driven per status (not frame-by-frame inspected) |
+| Characters respond to real backend events | ✅ test `presence.test.ts` + screenshots with live workflow; no events ⇒ no status changes (tested) |
+| Submit objective; Mira plans for real; agents execute; communicate; share context; review & correct | ✅ `e2e.test.ts`, `orchestration.test.ts` |
+| Real AI providers via user keys; different models per agent | ⚠️ adapters verified against fake HTTP servers (auth, usage, errors, model listing); real calls need your key — run `npm run test:integration` |
+| Tools via permission-controlled backend | ✅ `security.test.ts` |
+| Failures detected/recorded; retry & recovery; human approvals enforced | ✅ `reliability.test.ts`, `security.test.ts` |
+| Memory persists across sessions; activity/history persist; pause/resume/stop; restart recovery | ✅ |
+| No decorative buttons | ✅ every control was driven by a real click in the UI walkthrough (profile, chat, approve, graph, tabs, wizard, reset view); known gaps listed below |
+| Mock-model + end-to-end tests pass | ✅ 66 tests |
+| Setup documentation | ✅ README, `.env.example` |
+
+## Known limitations and what was not verified
+
+* **No real AI provider, live web search, or SMTP was exercised** (no credentials/egress in the build environment). Adapters are tested against local fake servers that mimic the documented request/response shapes; the DuckDuckGo parser is tested on a fixture of its markup; email sending is tested through an injected mailer. First contact with a real provider may expose provider-specific quirks — the gated integration test is the way to find out.
+* **GPU/performance not measured.** Rendering was verified in headless software-GL only. A low-performance mode (no shadows/bloom, DPR 1) and tab-hidden pause exist, but real-hardware frame rates are unknown.
+* **Characters are procedural low-poly**, not rigged GLB models; they read as stylised figures rather than the reference image's pixel-detail. Swapping in glTF characters would only touch `office/Character.tsx`.
+* **Sound** effects are synthesized WebAudio blips; they were not auditioned.
+* **Single owner, no authentication**, loopback only (by design for the first local release).
+* `publish_social` and `spend_money` exist as permission categories (defaults: approval / restricted) but **no tool uses them yet** — there is no social-publishing or payment connector.
+* At most **8 agents** (desk slots). Mobile layouts are usable but the 3D office is desktop-first.
+* **Dependency advisory:** `zod` 3.x has an advisory about memory exhaustion validating oversized constrained collections (fix is in zod 4, a breaking migration touching the tool-schema converter). Mitigated by the 1 MB request cap on a loopback-only API; tracked for follow-up.
+* Cost figures are estimates computed solely from prices the user enters per model; token counts fall back to a flagged estimate when a provider reports none.
+* Agent quality depends on the chosen model: small models may struggle with the strict JSON protocol (the repair loop and reassignment help, but cannot make a weak model strong).

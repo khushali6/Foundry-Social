@@ -1,0 +1,111 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { HealthDto, Snapshot } from '@foundry/shared';
+import { loadConfig, type RuntimeConfig } from './config.js';
+import { openDatabase, type DB } from './db/database.js';
+import { EventBus } from './events/eventBus.js';
+import { SecretBox } from './security/crypto.js';
+import { AuditLog } from './services/audit.js';
+import { SettingsService } from './services/settings.js';
+import { ProviderService } from './services/providerService.js';
+import { AgentStore } from './agents/agentStore.js';
+import { UsageService } from './services/usage.js';
+import { RecoveryService } from './services/recovery.js';
+import { ModelGateway } from './providers/gateway.js';
+import { MemoryService } from './services/memory.js';
+import { PresenceService } from './services/presence.js';
+import { MessageService } from './services/messages.js';
+import { ApprovalService } from './services/approvals.js';
+import { DeliverableService } from './services/deliverables.js';
+import { WorkspaceFs } from './services/workspaceFs.js';
+import { SearchService } from './tools/search.js';
+import { SmtpMailer, type Mailer } from './tools/mailer.js';
+import { ToolRegistry } from './tools/registry.js';
+import { ToolExecutor } from './tools/executor.js';
+import { TaskStore, WorkflowStore } from './orchestration/stores.js';
+import { AgentRunner } from './agents/runner.js';
+import { Planner } from './orchestration/planner.js';
+import { Engine } from './orchestration/engine.js';
+import { ChatService } from './orchestration/chat.js';
+import { MockAdapter } from './providers/mock.js';
+import { nowIso } from './util/ids.js';
+
+export const VERSION = '1.0.0';
+const WORKSPACE_ID = 'ws_default';
+const OWNER_ID = 'owner';
+
+/** Composition root. Every service is constructed once here and shared. */
+export class Foundry {
+  readonly startedAt = Date.now();
+  db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; recovery!: RecoveryService;
+  gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
+  search!: SearchService; mailer!: Mailer; registry!: ToolRegistry; executor!: ToolExecutor; tasks!: TaskStore; workflows!: WorkflowStore; runner!: AgentRunner; planner!: Planner; engine!: Engine; chat!: ChatService;
+
+  constructor(public cfg: RuntimeConfig, opts: { mailer?: Mailer } = {}) {
+    const db = (this.db = openDatabase(cfg.dbPath));
+    const now = nowIso();
+    db.prepare('INSERT OR IGNORE INTO users (id,name,created_at) VALUES (?,?,?)').run(OWNER_ID, 'Owner', now);
+    db.prepare('INSERT OR IGNORE INTO workspaces (id,name,owner_id,created_at) VALUES (?,?,?,?)').run(WORKSPACE_ID, 'My Office', OWNER_ID, now);
+    this.bus = new EventBus(db);
+    this.box = new SecretBox(cfg.dataDir, cfg.masterKey);
+    this.audit = new AuditLog(db);
+    this.mailer = opts.mailer ?? new SmtpMailer(cfg);
+    this.settings = new SettingsService(db, () => this.mailer.configured());
+    this.providers = new ProviderService(db, this.box, this.audit, WORKSPACE_ID);
+    if (cfg.enableMockProvider) this.providers.registerAdapter(new MockAdapter());
+    this.agents = new AgentStore(db, WORKSPACE_ID); this.agents.seedDefaults();
+    this.usage = new UsageService(db, this.bus, this.agents, this.settings);
+    this.recovery = new RecoveryService(db, this.bus);
+    this.gateway = new ModelGateway(this.providers, this.agents, this.settings, this.usage, this.recovery, this.bus);
+    this.memory = new MemoryService(db, this.bus);
+    this.presence = new PresenceService(this.bus, this.agents, this.settings); this.presence.init();
+    this.messages = new MessageService(db, this.bus, this.agents, this.presence, this.settings);
+    this.approvals = new ApprovalService(db, this.bus, this.audit);
+    this.deliverables = new DeliverableService(db, this.bus);
+    this.workspace = new WorkspaceFs(cfg.workspaceDir);
+    this.search = new SearchService(this.settings, cfg);
+    this.registry = new ToolRegistry(); this.registry.syncToDb(db);
+    this.executor = new ToolExecutor(db, this.bus, this.registry, this.settings, this.approvals, this.audit, this.presence);
+    this.tasks = new TaskStore(db, this.bus);
+    this.workflows = new WorkflowStore(db, this.tasks, this.bus, this.usage, WORKSPACE_ID);
+    this.runner = new AgentRunner(this.bus, this.agents, this.gateway, this.executor, this.memory, this.messages, this.presence, this.recovery, this.settings, this.tasks, this.workflows,
+      { workspace: this.workspace, deliverables: this.deliverables, messages: this.messages, agents: this.agents, search: this.search, mailer: this.mailer, cfg });
+    this.planner = new Planner(this.agents, this.gateway, this.memory, this.recovery, this.settings, this.bus, this.tasks, this.workflows);
+    this.engine = new Engine(db, this.bus, this.agents, this.tasks, this.workflows, this.runner, this.planner, this.gateway, this.presence, this.messages, this.approvals, this.recovery, this.settings, this.memory, this.deliverables, this.audit);
+    this.runner.hooks = {
+      consult: (from, to, q, ctx) => this.runner.consult(from, to, q, ctx),
+      addTask: (wf, t, by) => this.engine.addTask(wf, t, by),
+      workflowStatus: (wf) => this.engine.workflowStatus(wf),
+    };
+    this.chat = new ChatService(this.agents, this.gateway, this.memory, this.messages, this.presence, this.workflows, this.tasks, this.engine);
+  }
+
+  /** Boot: seed providers from env, prune memory, resume interrupted work. */
+  start(opts: { recover?: boolean; presenceTimer?: boolean } = {}) {
+    this.providers.seedFromEnv();
+    this.memory.prune(this.settings.get().memoryRetentionDays);
+    if (opts.presenceTimer !== false) this.presence.start();
+    if (opts.recover !== false) this.engine.recoverOnBoot();
+  }
+  async stop() {
+    this.presence.stop(); this.engine.shutdown();
+    await new Promise((r) => setTimeout(r, 20));
+    try { this.db.close(); } catch { /* already closed */ }
+  }
+
+  setupRequired(): boolean { return !this.providers.hasAnyModel() || !this.settings.get().defaultModelConfigId && !this.agents.list().some((a) => a.config.modelConfigId); }
+  health(): HealthDto {
+    let dbOk = true; try { this.db.prepare('SELECT 1').get(); } catch { dbOk = false; }
+    const models = this.providers.listModelConfigs().length;
+    return { status: dbOk && models > 0 ? 'ok' : 'degraded', uptimeSec: Math.round((Date.now() - this.startedAt) / 1000), providers: this.providers.list().length, models, pendingApprovals: this.approvals.pendingCount(), activeWorkflows: this.workflows.active().length, dbOk, version: VERSION };
+  }
+  snapshot(): Snapshot {
+    return { seq: this.bus.lastSeq(), setupRequired: this.setupRequired(), agents: this.agents.list(), presence: this.presence.all(), workflows: this.workflows.list(30), approvals: this.approvals.list('pending'), health: this.health(), mode: this.cfg.enableMockProvider ? 'test' : 'live' };
+  }
+  backup(): Promise<string> {
+    const dir = path.join(this.cfg.dataDir, 'backups'); fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `foundry-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
+    return this.db.backup(file).then(() => file);
+  }
+}
+export { loadConfig };

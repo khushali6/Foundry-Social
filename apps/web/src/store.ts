@@ -1,0 +1,101 @@
+import { create } from 'zustand';
+import type { AgentDto, AgentPresence, ApprovalDto, FoundryEvent, HealthDto, MessageDto, Snapshot, TaskDto, WorkflowDto } from '@foundry/shared';
+import { api } from './api';
+import { sfx } from './sound';
+
+export type Tab = 'office' | 'workflows' | 'approvals' | 'activity' | 'analytics' | 'memory' | 'settings';
+export interface Bubble { text: string; to: string; type: string; ts: number }
+export interface Toast { id: number; kind: 'info' | 'warn' | 'error' | 'success'; title: string; body?: string; ts: number }
+
+interface State {
+  ready: boolean; connected: boolean; error: string | null; setupRequired: boolean; mode: 'live' | 'test'; health: HealthDto | null;
+  agents: Record<string, AgentDto>; order: string[]; presence: Record<string, AgentPresence>; workflows: Record<string, WorkflowDto>; approvals: ApprovalDto[];
+  events: FoundryEvent[]; lastSeq: number; bubbles: Record<string, Bubble>; toasts: Toast[]; messages: MessageDto[];
+  tab: Tab; selectedAgent: string | null; focusRequest: { agentId: string; n: number } | null; resetRequest: number; selectedWorkflow: string | null;
+  quality: 'high' | 'low'; muted: boolean; showLabels: boolean;
+  init(): Promise<void>; applyEvent(e: FoundryEvent): void; refreshWorkflows(): Promise<void>; refreshAgents(): Promise<void>; refreshSnapshot(): Promise<void>;
+  setTab(t: Tab): void; selectAgent(id: string | null, focus?: boolean): void; focus(id: string): void; resetCamera(): void; setQuality(q: 'high' | 'low'): void; setMuted(m: boolean): void; selectWorkflow(id: string | null): void;
+  toast(t: Omit<Toast, 'id' | 'ts'>): void; dismissToast(id: number): void;
+}
+const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
+let toastId = 1; let es: EventSource | null = null; const timers: Record<string, ReturnType<typeof setTimeout>> = {};
+const debounce = (k: string, ms: number, fn: () => void) => { clearTimeout(timers[k]); timers[k] = setTimeout(fn, ms); };
+const MAX_EVENTS = 500;
+
+export const useStore = create<State>((set, get) => ({
+  ready: false, connected: false, error: null, setupRequired: false, mode: 'live', health: null, agents: {}, order: [], presence: {}, workflows: {}, approvals: [], events: [], lastSeq: 0, bubbles: {}, toasts: [], messages: [],
+  tab: 'office', selectedAgent: null, focusRequest: null, resetRequest: 0, selectedWorkflow: null,
+  quality: (ls.get('foundry.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), muted: ls.get('foundry.muted') !== '0', showLabels: true,
+
+  async init() {
+    try {
+      const s = await api.snapshot(); applySnapshot(set, s);
+      const recent = await api.events({ limit: 200 }); set({ events: recent.slice(-MAX_EVENTS) });
+      set({ ready: true, error: null }); connect(s.seq);
+    } catch (e) { set({ error: (e as Error).message, ready: true }); setTimeout(() => get().init(), 3000); }
+  },
+  async refreshSnapshot() { try { applySnapshot(set, await api.snapshot()); } catch { /* connection banner covers it */ } },
+  async refreshWorkflows() { try { const w = await api.workflows(); set({ workflows: Object.fromEntries(w.map((x) => [x.id, x])) }); } catch { /* ignore */ } },
+  async refreshAgents() { try { const a = await api.agents(); set({ agents: Object.fromEntries(a.agents.map((x) => [x.id, x])), order: a.agents.map((x) => x.id), presence: { ...get().presence, ...Object.fromEntries(a.presence.map((p) => [p.agentId, p])) } }); } catch { /* ignore */ } },
+
+  applyEvent(e) {
+    const s = get();
+    const patch: Partial<State> = { lastSeq: Math.max(s.lastSeq, e.seq), events: [...s.events, e].slice(-MAX_EVENTS) };
+    const p = e.payload as Record<string, any>;
+    switch (e.type) {
+      case 'agent.status_changed': if (e.agentId && s.presence[e.agentId]) patch.presence = { ...s.presence, [e.agentId]: { ...s.presence[e.agentId], status: p.status, caption: p.caption, taskId: e.taskId, workflowId: e.workflowId, location: p.location ?? s.presence[e.agentId].location, since: e.ts } }; break;
+      case 'agent.moved': if (e.agentId && s.presence[e.agentId]) patch.presence = { ...s.presence, [e.agentId]: { ...s.presence[e.agentId], location: p.to, pace: p.pace } }; break;
+      case 'agent.updated': if (e.agentId && typeof p.paused === 'boolean' && s.presence[e.agentId]) patch.presence = { ...s.presence, [e.agentId]: { ...s.presence[e.agentId], paused: p.paused } }; else debounce('agents', 200, () => get().refreshAgents()); break;
+      case 'agent.message_created': {
+        const m = p.message as MessageDto; patch.messages = [...s.messages, m].slice(-300);
+        if (s.agents[m.from]) patch.bubbles = { ...s.bubbles, [m.from]: { text: m.content, to: m.to, type: m.type, ts: Date.now() } };
+        if (m.from === 'user' && s.agents[m.to]) patch.bubbles = { ...(patch.bubbles ?? s.bubbles), [m.to]: { text: `Owner: ${m.content}`, to: m.to, type: m.type, ts: Date.now() } };
+        if (!s.muted) sfx.message(); break;
+      }
+      case 'task.created': case 'task.updated': {
+        const t = p.task as TaskDto; const w = s.workflows[t.workflowId];
+        if (w) { const tasks = w.tasks.some((x) => x.id === t.id) ? w.tasks.map((x) => (x.id === t.id ? t : x)) : [...w.tasks, t]; const done = tasks.filter((x) => x.status === 'done').length; patch.workflows = { ...s.workflows, [w.id]: { ...w, tasks, progress: tasks.length ? Math.round((done / tasks.length) * 1000) / 1000 : 0 } }; }
+        else debounce('wf', 150, () => get().refreshWorkflows());
+        break;
+      }
+      case 'workflow.created': { const w = p.workflow as WorkflowDto; if (w) patch.workflows = { ...s.workflows, [w.id]: w }; break; }
+      case 'workflow.started': case 'workflow.plan_created': case 'workflow.paused': case 'workflow.resumed': case 'workflow.needs_attention': debounce('wf', 120, () => get().refreshWorkflows()); break;
+      case 'workflow.completed': debounce('wf', 120, () => get().refreshWorkflows()); get().toast({ kind: 'success', title: 'Workflow complete', body: String(p.title ?? '') }); if (!s.muted) sfx.success(); break;
+      case 'workflow.failed': case 'workflow.cancelled': debounce('wf', 120, () => get().refreshWorkflows()); get().toast({ kind: e.type === 'workflow.failed' ? 'error' : 'info', title: e.type === 'workflow.failed' ? 'Workflow failed' : 'Workflow stopped', body: String(p.reason ?? '') }); break;
+      case 'model.call_completed': debounce('wf', 1500, () => get().refreshWorkflows()); break;
+      case 'approval.requested': { const a = p.approval as ApprovalDto; patch.approvals = [a, ...s.approvals.filter((x) => x.id !== a.id)]; get().toast({ kind: 'warn', title: 'Approval needed', body: a.title }); if (!s.muted) sfx.alert(); break; }
+      case 'approval.resolved': { const a = p.approval as ApprovalDto; patch.approvals = s.approvals.filter((x) => x.id !== a.id); break; }
+      case 'agent.task_failed': get().toast({ kind: 'error', title: `${s.agents[e.agentId ?? '']?.name ?? 'Agent'} failed a task`, body: `${p.title}: ${String(p.error).slice(0, 140)}` }); if (!s.muted) sfx.error(); break;
+      case 'recovery.started': if (p.strategy === 'escalate_to_owner') get().toast({ kind: 'warn', title: 'Needs your attention', body: String(p.error).slice(0, 140) }); break;
+      case 'system.notice': if (p.notify) get().toast({ kind: 'info', title: 'Notice', body: String(p.message) }); break;
+      case 'tool.denied': get().toast({ kind: 'warn', title: 'Action blocked', body: `${s.agents[e.agentId ?? '']?.name ?? 'Agent'} · ${p.tool} (${p.reason})` }); break;
+      case 'budget.exceeded': get().toast({ kind: 'error', title: 'Budget limit reached', body: String(p.message) }); break;
+    }
+    set(patch);
+  },
+  setTab: (tab) => set({ tab }),
+  selectAgent: (id, focus) => { set({ selectedAgent: id }); if (id && focus) get().focus(id); },
+  focus: (id) => set({ focusRequest: { agentId: id, n: (get().focusRequest?.n ?? 0) + 1 }, tab: 'office' }),
+  resetCamera: () => set({ resetRequest: get().resetRequest + 1, focusRequest: null }),
+  setQuality: (quality) => { ls.set('foundry.quality', quality); set({ quality }); },
+  setMuted: (muted) => { ls.set('foundry.muted', muted ? '1' : '0'); set({ muted }); },
+  selectWorkflow: (id) => set({ selectedWorkflow: id }),
+  toast: (t) => { const id = toastId++; set({ toasts: [...get().toasts.slice(-4), { ...t, id, ts: Date.now() }] }); setTimeout(() => get().dismissToast(id), t.kind === 'error' || t.kind === 'warn' ? 9000 : 5000); },
+  dismissToast: (id) => set({ toasts: get().toasts.filter((x) => x.id !== id) }),
+}));
+
+function applySnapshot(set: (p: Partial<State>) => void, s: Snapshot) {
+  set({
+    agents: Object.fromEntries(s.agents.map((a) => [a.id, a])), order: s.agents.map((a) => a.id), presence: Object.fromEntries(s.presence.map((p) => [p.agentId, p])),
+    workflows: Object.fromEntries(s.workflows.map((w) => [w.id, w])), approvals: s.approvals, setupRequired: s.setupRequired, mode: s.mode, health: s.health, lastSeq: s.seq,
+  });
+}
+function connect(after: number) {
+  es?.close();
+  es = new EventSource(`/api/events/stream?after=${after}`);
+  es.onopen = () => { useStore.setState({ connected: true }); };
+  es.addEventListener('foundry', (m) => { try { useStore.getState().applyEvent(JSON.parse((m as MessageEvent).data)); } catch { /* ignore malformed */ } });
+  es.onerror = () => { useStore.setState({ connected: false }); /* EventSource reconnects and resumes via Last-Event-ID */ };
+}
+// Keep health fresh and resync after the tab becomes visible again.
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) useStore.getState().refreshSnapshot(); });
