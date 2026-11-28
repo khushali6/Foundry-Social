@@ -21,7 +21,7 @@ export const agentConfigPatch = z.object({
   temperature: z.number().min(0).max(2).nullable().optional(), maxTokens: z.number().int().min(64).max(200000).nullable().optional(),
   budgetTokens: z.number().int().positive().nullable().optional(), budgetCostUsd: z.number().positive().nullable().optional(),
   maxRetries: z.number().int().min(0).max(8).optional(), stepLimit: z.number().int().min(1).max(40).optional(),
-  allowedTools: z.array(z.string()).nullable().optional(),
+  allowedTools: z.array(z.string()).nullable().optional(), profileId: z.string().nullable().optional(),
   permissionOverrides: z.record(permissionCategorySchema, permissionLevelSchema).optional(),
 });
 export const createAgentBody = z.object({
@@ -49,7 +49,7 @@ export const memoryBody = z.object({
   kind: z.enum(['fact', 'preference', 'decision', 'lesson', 'task_summary', 'note']).default('note'),
   content: z.string().trim().min(1).max(4000), importance: z.number().min(0).max(1).optional(), retentionDays: z.number().int().positive().nullable().optional(),
 });
-export const memoryPatch = z.object({ content: z.string().trim().min(1).max(4000).optional(), importance: z.number().min(0).max(1).optional(), kind: memoryBody.shape.kind.optional(), retentionDays: z.number().int().positive().nullable().optional() });
+export const memoryPatch = z.object({ trust: z.enum(['trusted', 'unverified']).optional(), content: z.string().trim().min(1).max(4000).optional(), importance: z.number().min(0).max(1).optional(), kind: memoryBody.shape.kind.optional(), retentionDays: z.number().int().positive().nullable().optional() });
 
 export const settingsPatch = z.object({
   maxParallelTasks: z.number().int().min(1).max(12).optional(), maxRetries: z.number().int().min(0).max(8).optional(),

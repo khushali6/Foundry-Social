@@ -13,10 +13,15 @@ const ActivityView = lazy(() => import('./panels/ActivityView').then((m) => ({ d
 const AnalyticsView = lazy(() => import('./panels/AnalyticsView').then((m) => ({ default: m.AnalyticsView })));
 const MemoryView = lazy(() => import('./panels/MemoryView').then((m) => ({ default: m.MemoryView })));
 const SettingsView = lazy(() => import('./panels/SettingsView').then((m) => ({ default: m.SettingsView })));
+const HarnessLab = lazy(() => import('./panels/HarnessLab').then((m) => ({ default: m.HarnessLab })));
+const TraceExplorer = lazy(() => import('./panels/TraceExplorer').then((m) => ({ default: m.TraceExplorer })));
+const EvalLab = lazy(() => import('./panels/EvalLab').then((m) => ({ default: m.EvalLab })));
+const ImprovementLab = lazy(() => import('./panels/ImprovementLab').then((m) => ({ default: m.ImprovementLab })));
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'office', label: 'Office', icon: '⌂' }, { id: 'workflows', label: 'Workflows', icon: '⛓' }, { id: 'approvals', label: 'Approvals', icon: '✓' }, { id: 'activity', label: 'Activity', icon: '≋' },
-  { id: 'analytics', label: 'Analytics', icon: '▥' }, { id: 'memory', label: 'Memory', icon: '◈' }, { id: 'settings', label: 'Settings', icon: '⚙' },
+  { id: 'analytics', label: 'Analytics', icon: '▥' }, { id: 'memory', label: 'Memory', icon: '◈' },
+  { id: 'harness', label: 'Harness', icon: '⌬' }, { id: 'traces', label: 'Traces', icon: '⌇' }, { id: 'evals', label: 'Evals', icon: '✔︎' }, { id: 'improve', label: 'Improve', icon: '↗' },
 ];
 
 function activeWorkflow(workflows: Record<string, WorkflowDto>): WorkflowDto | undefined {
@@ -39,7 +44,7 @@ export function App() {
       {tab === 'office' && <OfficeOverlay onNew={() => setComposer(true)} onSetup={() => setWizard(true)} />}
       <Suspense fallback={null}>
         {tab === 'workflows' && <WorkflowsView onNew={() => setComposer(true)} />}{tab === 'approvals' && <ApprovalsView />}{tab === 'activity' && <ActivityView />}
-        {tab === 'analytics' && <AnalyticsView />}{tab === 'memory' && <MemoryView />}{tab === 'settings' && <SettingsView onSetup={() => setWizard(true)} />}
+        {tab === 'analytics' && <AnalyticsView />}{tab === 'memory' && <MemoryView />}{tab === 'harness' && <HarnessLab />}{tab === 'traces' && <TraceExplorer />}{tab === 'evals' && <EvalLab />}{tab === 'improve' && <ImprovementLab />}{tab === 'settings' && <SettingsView onSetup={() => setWizard(true)} />}
       </Suspense>
       {selected && <AgentPanel id={selected} />}
       <Toasts />
@@ -51,6 +56,8 @@ export function App() {
 
 function TopBar({ onSetup }: { onSetup: () => void }) {
   const tab = useStore((s) => s.tab); const setTab = useStore((s) => s.setTab); const pending = useStore((s) => s.approvals.length); const health = useStore((s) => s.health);
+  const killed = useStore((s) => s.killed); const toast = useStore((s) => s.toast);
+  const toggleKill = async () => { try { if (killed) { await api.release(); } else if (confirm('KILL SWITCH\n\nStop ALL workflows now, revoke every task grant, and block new work, model calls and tool use until you release it?')) { await api.kill('Engaged from the top bar'); } } catch (e) { toast({ kind: 'error', title: 'Kill switch failed', body: (e as Error).message }); } };
   const quality = useStore((s) => s.quality); const muted = useStore((s) => s.muted); const setupRequired = useStore((s) => s.setupRequired); const mode = useStore((s) => s.mode);
   const wf = useStore((s) => activeWorkflow(s.workflows));
   const status = setupRequired ? { cls: 'warn', text: 'Setup required' } : wf?.status === 'needs_attention' || pending ? { cls: 'warn', text: 'Needs your attention' } : { cls: '', text: 'All systems online' };
@@ -58,12 +65,14 @@ function TopBar({ onSetup }: { onSetup: () => void }) {
     <header className="topbar">
       <div className="brand"><svg viewBox="0 0 32 32" aria-hidden><path d="M16 1.5l3.9 10.1L30.5 15l-10.6 3.9L16 30.5l-3.9-11.6L1.5 15l10.6-3.9z" fill="#a78bfa" /></svg><div><b>Foundry</b><i>Autonomous work. Human control.</i></div></div>
       <nav className="nav" aria-label="Sections">
-        {TABS.map((t) => <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} aria-current={tab === t.id}><span aria-hidden>{t.icon}</span>{t.label}{t.id === 'approvals' && pending > 0 && <span className="count">{pending}</span>}</button>)}
+        {TABS.map((t) => <span key={t.id} style={{ display: 'contents' }}>{t.id === 'harness' && <i className="sep" />}<button className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} aria-current={tab === t.id} title={t.label}><span aria-hidden>{t.icon}</span><span className="lbl">{t.label}</span>{t.id === 'approvals' && pending > 0 && <span className="count">{pending}</span>}</button></span>)}
       </nav>
       <div className="spacer" />
+      <button className={`killbtn${killed ? ' on' : ''}`} onClick={toggleKill} title={killed ? 'Kill switch ENGAGED — click to release' : 'Emergency stop: cancel everything and block all execution'} aria-label={killed ? 'Release kill switch' : 'Engage kill switch'}>⏻{killed ? ' KILLED' : ''}</button>
       {mode === 'test' && <div className="pill warn"><i className="led" />TEST MODE (mock model)</div>}
       <button className={`pill ${status.cls}`} onClick={setupRequired ? onSetup : undefined} style={{ cursor: setupRequired ? 'pointer' : 'default', color: 'inherit' }}><i className="led" />{status.text}{health ? <small style={{ marginLeft: 4 }}>· {health.models} model{health.models === 1 ? '' : 's'}</small> : null}</button>
       <button className={`iconbtn${muted ? '' : ' on'}`} title={muted ? 'Sound off — click to enable' : 'Sound on'} aria-label="Toggle sound" onClick={() => useStore.getState().setMuted(!muted)}>{muted ? '🔇' : '🔊'}</button>
+      <button className={`iconbtn${tab === 'settings' ? ' on' : ''}`} title="Settings" aria-label="Settings" onClick={() => setTab('settings')}>⚙</button>
       <button className={`iconbtn${quality === 'low' ? ' on' : ''}`} title={`Graphics: ${quality === 'high' ? 'high (shadows, bloom)' : 'low-performance mode'} — click to switch`} aria-label="Toggle low-performance mode" onClick={() => useStore.getState().setQuality(quality === 'high' ? 'low' : 'high')}>{quality === 'high' ? '✦' : '◇'}</button>
     </header>
   );

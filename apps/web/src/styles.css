@@ -111,3 +111,12 @@ svg.graph text { font-family: var(--font); } .graph .node { cursor: pointer; } .
 .agent-label .caption { opacity: 0.96; } .agent-label .dot.idle ~ * { }
 
 .split > *, .grid2 > *, .grid3 > *, .grid4 > * { min-width: 0; } .card { min-width: 0; overflow-wrap: anywhere; }
+
+.nav .sep { width: 1px; background: var(--line-strong); margin: 6px 4px; align-self: stretch; }
+.killbtn { height: 38px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(248,113,113,.5); background: rgba(248,113,113,.1); color: #fecaca; font-weight: 700; backdrop-filter: blur(14px); }
+.killbtn:hover { background: rgba(248,113,113,.25); } .killbtn.on { background: #dc2626; color: #fff; border-color: #fecaca; animation: pulse 1.2s infinite; }
+@media (max-width: 1960px) { .brand i, .pill small { display: none; } .nav button { padding: 8px 10px; } }
+@media (max-width: 1500px) { .nav button:not(.on) .lbl { display: none; } .nav button:not(.on) { padding: 8px 9px; } }
+.view details > summary { list-style: none; } .view details > summary::-webkit-details-marker { display: none; }
+.topbar .pill { white-space: nowrap; } .nav { flex-shrink: 1; min-width: 0; }
+table.t th { white-space: nowrap; }

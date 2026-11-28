@@ -60,9 +60,9 @@ export class UsageService {
 
   analytics(): AnalyticsDto {
     const q = <T>(sql: string, ...a: unknown[]) => this.db.prepare(sql).get(...a) as T;
-    const tk = q<any>(`SELECT COUNT(*) total, COALESCE(SUM(status='done'),0) done, COALESCE(SUM(status='failed'),0) failed, COALESCE(SUM(status IN ('running','waiting_approval','queued')),0) running FROM tasks`);
-    const dur = q<{ avg: number | null }>(`SELECT AVG((julianday(ended_at)-julianday(started_at))*86400000.0) avg FROM tasks WHERE status='done' AND started_at IS NOT NULL AND ended_at IS NOT NULL`);
-    const wf = q<any>(`SELECT COUNT(*) total, COALESCE(SUM(status='completed'),0) completed, COALESCE(SUM(status='failed'),0) failed, COALESCE(SUM(status IN ('running','planning','paused','needs_attention')),0) running FROM workflows`);
+    const tk = q<any>(`SELECT COUNT(*) total, COALESCE(SUM(status='done'),0) done, COALESCE(SUM(status='failed'),0) failed, COALESCE(SUM(status IN ('running','waiting_approval','queued')),0) running FROM tasks WHERE workflow_id IN (SELECT id FROM workflows WHERE kind='live')`);
+    const dur = q<{ avg: number | null }>(`SELECT AVG((julianday(ended_at)-julianday(started_at))*86400000.0) avg FROM tasks WHERE status='done' AND started_at IS NOT NULL AND ended_at IS NOT NULL AND workflow_id IN (SELECT id FROM workflows WHERE kind='live')`);
+    const wf = q<any>(`SELECT COUNT(*) total, COALESCE(SUM(status='completed'),0) completed, COALESCE(SUM(status='failed'),0) failed, COALESCE(SUM(status IN ('running','planning','paused','needs_attention')),0) running FROM workflows WHERE kind='live'`);
     const finished = tk.done + tk.failed;
     const agents = (this.db.prepare(`SELECT agent_id agentId, COALESCE(SUM(status='done'),0) done, COALESCE(SUM(status='failed'),0) failed, COALESCE(SUM(CASE WHEN started_at IS NOT NULL AND ended_at IS NOT NULL THEN (julianday(ended_at)-julianday(started_at))*86400000.0 END),0) busyMs FROM tasks GROUP BY agent_id`).all() as any[]);
     const first = q<{ t: string | null }>('SELECT MIN(created_at) t FROM tasks').t;

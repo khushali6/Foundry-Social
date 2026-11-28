@@ -20,20 +20,20 @@ export function MemoryView() {
       <div className="hstack"><input style={{ width: 260 }} placeholder="Search memory…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select style={{ width: 170 }} value={scope} onChange={(e) => setScope(e.target.value)}><option value="">All memory</option><option value="shared">Shared team memory</option>{Object.values(agents).map((a) => <option key={a.id} value={a.id}>{a.name}'s memory</option>)}</select>
         <select style={{ width: 150 }} value={kind} onChange={(e) => setKind(e.target.value)}><option value="">All kinds</option>{KINDS.map((k) => <option key={k} value={k}>{k.replace('_', ' ')}</option>)}</select><small>{rows.length} items</small></div>
-      {rows.length === 0 ? <Card><Empty>No memories match. They are created when agents finish tasks, learn from failures, or when you add one.</Empty></Card> : <div className="grid2">{rows.map((m) => <Item key={m.id} m={m} owner={m.agentId ? agents[m.agentId]?.name ?? m.agentId : 'Team'} onSave={(content) => run(() => api.patchMemory(m.id, { content }), 'Corrected')} onDelete={() => run(() => api.deleteMemory(m.id), 'Deleted')} onImportance={(v) => run(() => api.patchMemory(m.id, { importance: v }))} />)}</div>}
+      {rows.length === 0 ? <Card><Empty>No memories match. They are created when agents finish tasks, learn from failures, or when you add one.</Empty></Card> : <div className="grid2">{rows.map((m) => <Item key={m.id} m={m} owner={m.agentId ? agents[m.agentId]?.name ?? m.agentId : 'Team'} onSave={(content) => run(() => api.patchMemory(m.id, { content }), 'Corrected')} onDelete={() => run(() => api.deleteMemory(m.id), 'Deleted')} onImportance={(v) => run(() => api.patchMemory(m.id, { importance: v }))} onTrust={() => run(() => api.patchMemory(m.id, { trust: 'trusted' }), 'Marked trusted')} />)}</div>}
     </div></div>
   );
 }
-function Item({ m, owner, onSave, onDelete, onImportance }: { m: MemoryDto; owner: string; onSave: (c: string) => void; onDelete: () => void; onImportance: (v: number) => void }) {
+function Item({ m, owner, onSave, onDelete, onImportance, onTrust }: { m: MemoryDto; owner: string; onSave: (c: string) => void; onDelete: () => void; onImportance: (v: number) => void; onTrust: () => void }) {
   const [edit, setEdit] = useState(false); const [text, setText] = useState(m.content);
   return (
     <Card>
-      <div className="hstack" style={{ justifyContent: 'space-between' }}><span className="hstack"><Tag color={KC[m.kind]}>{m.kind.replace('_', ' ')}</Tag><Tag>{owner}</Tag></span><small>{ago(m.updatedAt)}</small></div>
+      <div className="hstack" style={{ justifyContent: 'space-between' }}><span className="hstack"><Tag color={KC[m.kind]}>{m.kind.replace('_', ' ')}</Tag><Tag>{owner}</Tag>{m.trust === 'unverified' && <Tag color="#fbbf24">unverified — learned from untrusted content</Tag>}</span><small>{ago(m.updatedAt)}</small></div>
       {edit ? <textarea style={{ marginTop: 8 }} value={text} onChange={(e) => setText(e.target.value)} rows={3} /> : <div style={{ margin: '8px 0', lineHeight: 1.5 }}>{m.content}</div>}
       <small>Source: {m.source ?? 'unknown'}{m.expiresAt ? ` · expires ${ago(m.expiresAt)}` : ''}{m.lastAccessedAt ? ` · last used ${ago(m.lastAccessedAt)}` : ' · never used yet'}</small>
       <div className="hstack" style={{ marginTop: 8, justifyContent: 'space-between' }}>
         <label className="hstack" title="Importance influences retrieval and retention"><small>Importance</small><input type="range" min={0} max={1} step={0.1} style={{ width: 90, padding: 0 }} value={m.importance} onChange={(e) => onImportance(Number(e.target.value))} /></label>
-        <span className="hstack">{edit ? <><Btn small kind="primary" onClick={() => { onSave(text); setEdit(false); }}>Save</Btn><Btn small onClick={() => { setText(m.content); setEdit(false); }}>Cancel</Btn></> : <Btn small onClick={() => setEdit(true)}>Correct</Btn>}<Btn small kind="danger" onClick={() => confirm('Delete this memory?') && onDelete()}>Delete</Btn></span>
+        <span className="hstack">{m.trust === 'unverified' && <Btn small onClick={() => onTrust()} title="You vouch for this memory; it will be treated as trusted">Mark trusted</Btn>}{edit ? <><Btn small kind="primary" onClick={() => { onSave(text); setEdit(false); }}>Save</Btn><Btn small onClick={() => { setText(m.content); setEdit(false); }}>Cancel</Btn></> : <Btn small onClick={() => setEdit(true)}>Correct</Btn>}<Btn small kind="danger" onClick={() => confirm('Delete this memory?') && onDelete()}>Delete</Btn></span>
       </div>
     </Card>
   );

@@ -23,6 +23,7 @@ export class Script {
   keyOf(req: ChatRequest): string {
     const sys = req.messages[0]?.content ?? ''; const last = req.messages.at(-1)?.content ?? '';
     if (sys.includes('PLANNING a workflow')) return 'plan';
+    if (sys.includes('impartial evaluator')) return 'judge';
     if (last.includes('Decide: reassign')) return 'diagnose';
     if (sys.includes('The owner is speaking to you directly')) return `chat:${(sys.match(/You are (\w+),/)?.[1] ?? '').toLowerCase()}`;
     if (sys.includes('A colleague is asking you')) return `consult:${(sys.match(/You are (\w+),/)?.[1] ?? '').toLowerCase()}`;

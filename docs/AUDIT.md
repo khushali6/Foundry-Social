@@ -53,3 +53,26 @@ Legend: ✅ implemented and verified by automated tests and/or screenshots in th
 * **Dependency advisory:** `zod` 3.x has an advisory about memory exhaustion validating oversized constrained collections (fix is in zod 4, a breaking migration touching the tool-schema converter). Mitigated by the 1 MB request cap on a loopback-only API; tracked for follow-up.
 * Cost figures are estimates computed solely from prices the user enters per model; token counts fall back to a flagged estimate when a provider reports none.
 * Agent quality depends on the chosen model: small models may struggle with the strict JSON protocol (the repair loop and reassignment help, but cannot make a weak model strong).
+
+---
+
+# Part 2 — Agent Harness extension (status)
+
+Built on top of the existing system without replacing it: the original 66 tests passed unchanged through the refactored loop (one scenario was updated because the stricter research harness now — correctly — rejects a revision that cites URLs it did not re-retrieve). Design and reference: [`HARNESS.md`](HARNESS.md).
+
+| Requirement | Status |
+|---|---|
+| Modular, provider-independent loop (model/tool ports) | ✅ live / recorded / eval ports; tested by replay & eval running the unmodified loop |
+| Durable sessions surviving restarts, no repeated side effects | ✅ pinned versions, checkpoint resume, idempotent tool reuse (tests) |
+| Dynamic context with budgeting, attribution, compaction, originals preserved | ✅ (compaction is deterministic clipping, not LLM summarisation) |
+| Tools via enforceable policy; lazy discovery | ✅ policy engine, grants, side-effect/idempotency metadata, `describe_tool` |
+| Credential proxy; secrets out of prompts/tools/traces | ✅ in-process boundary (tested); ⚠️ not an OS-level sandbox |
+| Isolated execution environments "where required" | ⚠️ partial: fixture-backed network, scratch workspace, no external effects in eval/replay; no container/VM; no code-execution tool |
+| Trace Explorer, completeness, replay without side effects | ✅ |
+| Evaluation Lab: deterministic + optional judge, versioned evaluator, reproducible, comparable | ✅ machinery tested with mock model; ⚠️ **no real-model results exist yet** |
+| Harness profiles (Research / Coding / Content / Data) and skills | ✅ (Coding has no execution tool, so it cannot run tests) |
+| Versioning of instructions, skills, profiles; rollback | ✅ tool definitions recorded as a hash; routing lives in profiles; judge criteria are part of the hashed suite rather than separately versioned |
+| Improvement loop with human approval, regression eval, monitor, rollback | ✅ rule-based proposals (not model-written) |
+| Security: untrusted content, memory poisoning, per-task grants, network allow-list, policy simulation, security timeline, kill switch | ✅ with the limits listed in HARNESS.md §10 |
+| Adaptive model routing, cost optimiser | ❌ only static routing + escalate-after-repairs |
+| Marketplace, shareable replays, spectator mode, achievements, authentication | ❌ not built |

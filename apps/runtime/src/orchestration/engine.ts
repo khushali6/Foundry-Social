@@ -19,6 +19,10 @@ import { extractJsonObject } from '../agents/json.js';
 import { agentSystemPrompt } from '../agents/prompts.js';
 import { truncate } from '../util/ids.js';
 import type { Planner } from './planner.js';
+import type { TraceService } from '../services/trace.js';
+import type { SessionService } from '../harness/sessions.js';
+import type { SecurityService } from '../security/guard.js';
+import type { GrantService } from '../security/grants.js';
 import { type TaskRow, type TaskStore, type WorkflowStore, ACTIVE, TERMINAL } from './stores.js';
 
 const RECOVERABLE: ReadonlySet<FailureKind> = new Set(['rate_limit', 'timeout', 'network', 'server', 'invalid_json', 'invalid_deliverable', 'tool_failure', 'agent_crash', 'loop_exhausted', 'invalid_response', 'unknown']);
@@ -40,13 +44,13 @@ export class Engine {
   constructor(
     private db: DB, private bus: EventBus, private agents: AgentStore, private tasks: TaskStore, private workflows: WorkflowStore, private runner: AgentRunner, private planner: Planner,
     private gateway: ModelGateway, private presence: PresenceService, private messages: MessageService, private approvals: ApprovalService, private recovery: RecoveryService,
-    private settings: SettingsService, private memory: MemoryService, private deliverables: DeliverableService, private audit: AuditLog,
+    private settings: SettingsService, private memory: MemoryService, private deliverables: DeliverableService, private audit: AuditLog, private traces: TraceService, private sessions: SessionService, private security: SecurityService, private grants: GrantService,
   ) {
     this.wake.setMaxListeners(100);
     this.runner.gate = (task, signal) => this.gate(task, signal);
     this.approvals.onResolved((a) => this.onApprovalResolved(a));
   }
-  shutdown() { this.closed = true; for (const t of this.timers) clearTimeout(t); for (const r of this.running.values()) r.abort.abort(); }
+  shutdown() { this.closed = true; for (const t of this.timers) clearTimeout(t); for (const r of this.running.values()) r.abort.abort(new FoundryError('cancelled', 'shutdown')); }
   isBusy(agentId: string) { return [...this.running.values()].some((r) => r.agentId === agentId); }
   runningCount() { return this.running.size; }
   /** Resolves when no tasks are running and nothing can be dispatched (test helper / graceful drain). */
@@ -56,11 +60,13 @@ export class Engine {
   }
 
   /* ───────────── workflow lifecycle ───────────── */
-  createWorkflow(objective: string, budgetTokens: number | null = null): WorkflowDto {
+  createWorkflow(objective: string, budgetTokens: number | null = null, kind: 'live' | 'eval' | 'replay' = 'live'): WorkflowDto {
+    if (this.security.isKilled()) throw new FoundryError('permission', 'The global kill switch is engaged. Release it (Harness Lab → Security) before starting work.');
     const planner = this.agents.planner();
     if (!planner) throw new FoundryError('missing_input', 'No enabled coordinator agent is available');
     if (!this.gateway.chainFor(planner.id).length) throw new FoundryError('no_model', 'No AI model is configured. Add a provider and model in Settings → Models before starting work.');
-    const { id } = this.workflows.create(objective, budgetTokens);
+    const { id } = this.workflows.create(objective, budgetTokens, kind);
+    this.traces.start({ traceId: id, kind: 'workflow', name: objective.length > 80 ? `${objective.slice(0, 77)}…` : objective, workflowId: id, input: { objective, budgetTokens } });
     this.workflows.beginExecution(id, 'initial run');
     this.tasks.create({ workflowId: id, key: 'plan', title: 'Create execution plan', description: `Understand the objective and break it into tasks: ${objective}`, kind: 'plan', agentId: planner.id });
     this.audit.log('user', 'workflow.create', id, { objective: truncate(objective, 300) });
@@ -96,11 +102,11 @@ export class Engine {
 
   /* ───────────── scheduling ───────────── */
   pump() {
-    if (this.pumping || this.closed) return;
+    if (this.pumping || this.closed || this.security.isKilled()) return;
     this.pumping = true;
     try {
       const maxPar = this.settings.get().maxParallelTasks;
-      const wfs = this.db.prepare(`SELECT id, paused FROM workflows WHERE status IN ('planning','running','needs_attention') ORDER BY created_at`).all() as { id: string; paused: number }[];
+      const wfs = this.db.prepare(`SELECT id, paused FROM workflows WHERE kind='live' AND status IN ('planning','running','needs_attention') ORDER BY created_at`).all() as { id: string; paused: number }[];
       for (const w of wfs) {
         if (w.paused) continue;
         const rows = this.tasks.rows(w.id);
@@ -130,6 +136,7 @@ export class Engine {
     const first = task.attempt === 0;
     const started = this.tasks.update(task.id, { status: 'running', attempt: task.attempt + 1, started_at: task.started_at ?? new Date().toISOString(), ended_at: null, error: null });
     this.running.set(task.id, { abort, agentId: agent.id, workflowId: wf.id, timeoutSignal });
+    this.traces.start({ traceId: wf.id, parentId: this.traces.rootSpan(wf.id), kind: 'task', name: `${task.key} · ${task.title}`, workflowId: wf.id, taskId: task.id, agentId: agent.id, input: { description: task.description, feedback: task.feedback }, meta: { key: task.key, kind: task.kind, attempt: started.attempt } });
     this.bus.emit({ type: 'agent.task_started', workflowId: wf.id, taskId: task.id, agentId: agent.id, payload: { title: task.title, key: task.key, kind: task.kind, attempt: started.attempt } });
     const plannerId = (JSON.parse(wf.plan ?? '{}') as { plannerId?: string }).plannerId ?? this.agents.planner()?.id;
     if (task.kind !== 'plan' && first && plannerId && plannerId !== agent.id) {
@@ -149,12 +156,14 @@ export class Engine {
     if (!t || this.closed) return;
     if (TERMINAL.has(t.status) && t.status !== 'running') return; // cancelled / handled elsewhere
     if (t.status !== 'running') return;
-    if (outcome.ok) return this.completeTask(t, outcome);
+    const tspan = this.traces.openSpan(taskId, 'task');
+    if (outcome.ok) { if (tspan) this.traces.end(tspan, { output: { summary: outcome.summary, verdict: outcome.verdict ?? null, result: outcome.result } }); return this.completeTask(t, outcome); }
     let err = outcome.error;
     if (err.kind === 'cancelled') {
       if (info?.timeoutSignal.aborted && !info.abort.signal.aborted) err = new FoundryError('timeout', `Task exceeded its time limit (${Math.round((t.timeout_ms ?? this.settings.get().taskTimeoutMs) / 1000)}s)`);
-      else { this.tasks.update(t.id, { status: 'cancelled', ended_at: new Date().toISOString() }); return; }
+      else { if (tspan) this.traces.end(tspan, { status: 'cancelled' }); this.tasks.update(t.id, { status: 'cancelled', ended_at: new Date().toISOString() }); return; }
     }
+    if (tspan) this.traces.end(tspan, { status: 'error', output: { kind: err.kind, error: err.message } });
     await this.handleFailure(t, err);
   }
 
@@ -189,6 +198,7 @@ export class Engine {
       const summary = finalTask.summary ?? finalTask.result ?? null;
       this.workflows.setStatus(workflowId, 'completed', { completed: true, summary, error: null, paused: false });
       this.workflows.endExecutions(workflowId, 'completed');
+      const rs = this.traces.rootSpan(workflowId); if (rs) this.traces.end(rs, { output: { summary } });
       this.memory.add({ scope: 'shared', kind: 'task_summary', content: `Completed workflow "${w.title}": ${truncate(summary ?? '', 400)}`, source: `workflow ${workflowId}`, sourceRef: workflowId, importance: 0.5 });
       this.audit.log('system', 'workflow.completed', workflowId);
       this.bus.emit({ type: 'workflow.completed', workflowId, payload: { title: w.title, summary } });
@@ -382,6 +392,7 @@ export class Engine {
     this.approvals.cancelForWorkflow(workflowId);
     this.workflows.setStatus(workflowId, 'failed', { error: reason, completed: true, paused: false });
     this.workflows.endExecutions(workflowId, 'failed');
+    const rsf = this.traces.rootSpan(workflowId); if (rsf) this.traces.end(rsf, { status: 'error', output: { reason } });
     this.audit.log('system', 'workflow.failed', workflowId, { reason });
     this.bus.emit({ type: 'workflow.failed', workflowId, payload: { reason } });
     this.resetPresenceFor(workflowId);
@@ -417,11 +428,22 @@ export class Engine {
     for (const r of this.running.values()) if (r.workflowId === workflowId) r.abort.abort(new FoundryError('cancelled', 'Stopped by owner'));
     this.approvals.cancelForWorkflow(workflowId);
     this.workflows.endExecutions(workflowId, 'cancelled');
+    const rsc = this.traces.rootSpan(workflowId); if (rsc) this.traces.end(rsc, { status: 'cancelled' });
     this.audit.log('user', 'workflow.stop', workflowId);
     this.bus.emit({ type: 'workflow.cancelled', workflowId, payload: {} });
     this.resetPresenceFor(workflowId);
     this.wake.emit('resume');
   }
+  /** Emergency stop: nothing runs, nothing is granted, nothing can start until the owner releases it. Every live workflow is cancelled (history is kept). */
+  killAll(reason = 'Owner engaged the kill switch'): { workflows: number; grantsRevoked: number } {
+    this.security.setKilled(true, reason);
+    const grantsRevoked = this.grants.revokeAll(); let n = 0;
+    for (const w of this.db.prepare("SELECT id FROM workflows WHERE status IN ('planning','running','paused','needs_attention')").all() as { id: string }[]) { try { this.stop(w.id); n++; } catch { /* already finished */ } }
+    for (const r of this.running.values()) r.abort.abort(new FoundryError('cancelled', 'kill switch'));
+    this.audit.log('user', 'security.kill_switch', null, { reason, workflows: n, grantsRevoked });
+    return { workflows: n, grantsRevoked };
+  }
+  releaseKill() { this.security.setKilled(false, 'released by owner'); this.audit.log('user', 'security.kill_switch_released'); this.pump(); }
   pauseAgent(agentId: string) { this.agents.require(agentId); this.presence.setPaused(agentId, true); this.audit.log('user', 'agent.pause', agentId); }
   resumeAgent(agentId: string) { this.agents.require(agentId); this.presence.setPaused(agentId, false); this.audit.log('user', 'agent.resume', agentId); this.wake.emit('resume'); this.pump(); }
   /** Called by the runner before each step. */
@@ -462,7 +484,9 @@ export class Engine {
   /** Re-queue anything that was in flight when the process died; checkpoints let agents continue where they stopped. */
   recoverOnBoot(): { workflows: number; tasks: number } {
     let nt = 0; let nw = 0;
-    const wfs = this.db.prepare(`SELECT id FROM workflows WHERE status IN ('planning','running','needs_attention','paused')`).all() as { id: string }[];
+    // Hidden evaluation/replay workflows are never resumed (they spend credits); anything left open by a crash is closed.
+    this.db.prepare("UPDATE workflows SET status='cancelled', error='Interrupted by restart', completed_at=? WHERE kind!='live' AND status IN ('planning','running','paused','needs_attention')").run(new Date().toISOString());
+    const wfs = this.db.prepare(`SELECT id FROM workflows WHERE kind='live' AND status IN ('planning','running','needs_attention','paused')`).all() as { id: string }[];
     for (const { id } of wfs) {
       nw++;
       this.workflows.endExecutions(id, 'interrupted');
@@ -470,6 +494,7 @@ export class Engine {
       for (const t of this.tasks.rows(id)) {
         if (t.status === 'running' || t.status === 'queued' || t.status === 'waiting_approval') {
           nt++;
+          this.sessions.markInterrupted(t.id);
           const rid = this.recovery.begin({ workflowId: id, taskId: t.id, agentId: t.agent_id, failureKind: 'agent_crash', error: 'Runtime stopped while this task was in progress', strategy: 'resume_after_restart', detail: `Resuming from ${this.tasks.checkpoints(t.id).length} checkpoint(s)` });
           this.tasks.update(t.id, { status: 'pending', attempt: Math.max(0, t.attempt - 1) });
           this.recovery.finish(rid, 'succeeded', 'Task re-queued');

@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import { Btn, Card, Empty, Tag, ago } from '../ui';
 
 type Cat = 'all' | 'messages' | 'tasks' | 'tools' | 'models' | 'problems' | 'approvals' | 'deliverables';
-const CAT_OF = (t: string): Cat => t.startsWith('agent.message') ? 'messages' : t.startsWith('tool.') ? 'tools' : t.startsWith('model.') ? 'models' : t.startsWith('approval.') ? 'approvals' : t.startsWith('recovery.') || t === 'agent.task_failed' || t === 'budget.exceeded' || t === 'workflow.failed' || t === 'workflow.needs_attention' ? 'problems' : t.startsWith('deliverable') ? 'deliverables' : 'tasks';
+const CAT_OF = (t: string): Cat => t.startsWith('security.') ? 'problems' : t.startsWith('agent.message') ? 'messages' : t.startsWith('tool.') ? 'tools' : t.startsWith('model.') ? 'models' : t.startsWith('approval.') ? 'approvals' : t.startsWith('recovery.') || t === 'agent.task_failed' || t === 'budget.exceeded' || t === 'workflow.failed' || t === 'workflow.needs_attention' ? 'problems' : t.startsWith('deliverable') ? 'deliverables' : 'tasks';
 const COLOR: Record<Cat, string> = { all: '#a78bfa', messages: '#f472b6', tasks: '#a78bfa', tools: '#60a5fa', models: '#22d3ee', problems: '#f87171', approvals: '#fbbf24', deliverables: '#34d399' };
 const SKIP = new Set(['agent.status_changed', 'agent.moved', 'task.updated', 'task.created', 'agent.updated', 'memory.changed', 'model.call_started', 'tool.started']);
 
@@ -24,6 +24,8 @@ export function describe(e: FoundryEvent, nm: (id: string | null) => string): st
     case 'model.call_completed': return `${who || 'System'} called ${p.model} for ${p.purpose} — ${(p.inputTokens + p.outputTokens).toLocaleString()} tokens${p.tokensReported ? '' : ' (estimated)'} in ${p.latencyMs}ms`; case 'model.call_failed': return `${who || 'System'}: model ${p.model} failed — ${p.kind}: ${p.error}`;
     case 'approval.requested': return `${who} requests approval: ${p.approval.title}`; case 'approval.resolved': return `Owner ${String(p.decision).replace('_', ' ')}: ${p.approval.title}`;
     case 'recovery.started': return `Recovery (${String(p.strategy).replace(/_/g, ' ')}) for ${who || 'system'}: ${p.detail ?? p.error}`; case 'recovery.completed': return `Recovery ${String(p.strategy).replace(/_/g, ' ')} → ${p.status}${p.detail ? `: ${p.detail}` : ''}`;
+    case 'security.injection_suspected': return `Suspicious instruction-like content flagged for ${who} (${(p.patterns as string[] | undefined)?.join(', ') ?? ''}) — treated as data`; case 'security.blocked': return `Security: ${String(p.kind).replace(/_/g, ' ')}${p.tool ? ` — ${p.tool}` : ''}${p.reasons ? ` (${(p.reasons as string[]).join('; ')})` : ''}`; case 'security.kill_switch': return p.killed ? 'KILL SWITCH ENGAGED' : 'Kill switch released';
+    case 'harness.version_changed': return `Harness ${String(p.kind).replace('_', ' ')} "${p.refId}" → v${p.version} (${p.reason})`; case 'eval.run_updated': return `Evaluation run ${p.status}${p.passRate !== undefined ? ` — ${Math.round(Number(p.passRate) * 100)}% pass` : ''}`; case 'improvement.updated': return 'Improvement proposal updated'; case 'replay.completed': return `Replay ${p.status} (same result: ${String(p.sameResult)})`;
     case 'deliverable.created': return `${who} produced deliverable “${p.title}” (${p.kind})`; case 'budget.exceeded': return `Budget limit: ${p.message}`; case 'system.notice': return String(p.message);
     default: return e.type;
   }

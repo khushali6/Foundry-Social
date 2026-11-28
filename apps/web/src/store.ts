@@ -3,18 +3,18 @@ import type { AgentDto, AgentPresence, ApprovalDto, FoundryEvent, HealthDto, Mes
 import { api } from './api';
 import { sfx } from './sound';
 
-export type Tab = 'office' | 'workflows' | 'approvals' | 'activity' | 'analytics' | 'memory' | 'settings';
+export type Tab = 'office' | 'workflows' | 'approvals' | 'activity' | 'analytics' | 'memory' | 'harness' | 'traces' | 'evals' | 'improve' | 'settings';
 export interface Bubble { text: string; to: string; type: string; ts: number }
 export interface Toast { id: number; kind: 'info' | 'warn' | 'error' | 'success'; title: string; body?: string; ts: number }
 
 interface State {
-  ready: boolean; connected: boolean; error: string | null; setupRequired: boolean; mode: 'live' | 'test'; health: HealthDto | null;
+  killed: boolean; focusTrace: string | null; ready: boolean; connected: boolean; error: string | null; setupRequired: boolean; mode: 'live' | 'test'; health: HealthDto | null;
   agents: Record<string, AgentDto>; order: string[]; presence: Record<string, AgentPresence>; workflows: Record<string, WorkflowDto>; approvals: ApprovalDto[];
   events: FoundryEvent[]; lastSeq: number; bubbles: Record<string, Bubble>; toasts: Toast[]; messages: MessageDto[];
   tab: Tab; selectedAgent: string | null; focusRequest: { agentId: string; n: number } | null; resetRequest: number; selectedWorkflow: string | null;
   quality: 'high' | 'low'; muted: boolean; showLabels: boolean;
   init(): Promise<void>; applyEvent(e: FoundryEvent): void; refreshWorkflows(): Promise<void>; refreshAgents(): Promise<void>; refreshSnapshot(): Promise<void>;
-  setTab(t: Tab): void; selectAgent(id: string | null, focus?: boolean): void; focus(id: string): void; resetCamera(): void; setQuality(q: 'high' | 'low'): void; setMuted(m: boolean): void; selectWorkflow(id: string | null): void;
+  setTab(t: Tab): void; selectAgent(id: string | null, focus?: boolean): void; focus(id: string): void; resetCamera(): void; setQuality(q: 'high' | 'low'): void; setMuted(m: boolean): void; selectWorkflow(id: string | null): void; openTrace(id: string): void;
   toast(t: Omit<Toast, 'id' | 'ts'>): void; dismissToast(id: number): void;
 }
 const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
@@ -23,7 +23,7 @@ const debounce = (k: string, ms: number, fn: () => void) => { clearTimeout(timer
 const MAX_EVENTS = 500;
 
 export const useStore = create<State>((set, get) => ({
-  ready: false, connected: false, error: null, setupRequired: false, mode: 'live', health: null, agents: {}, order: [], presence: {}, workflows: {}, approvals: [], events: [], lastSeq: 0, bubbles: {}, toasts: [], messages: [],
+  killed: false, focusTrace: null, ready: false, connected: false, error: null, setupRequired: false, mode: 'live', health: null, agents: {}, order: [], presence: {}, workflows: {}, approvals: [], events: [], lastSeq: 0, bubbles: {}, toasts: [], messages: [],
   tab: 'office', selectedAgent: null, focusRequest: null, resetRequest: 0, selectedWorkflow: null,
   quality: (ls.get('foundry.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), muted: ls.get('foundry.muted') !== '0', showLabels: true,
 
@@ -69,6 +69,9 @@ export const useStore = create<State>((set, get) => ({
       case 'recovery.started': if (p.strategy === 'escalate_to_owner') get().toast({ kind: 'warn', title: 'Needs your attention', body: String(p.error).slice(0, 140) }); break;
       case 'system.notice': if (p.notify) get().toast({ kind: 'info', title: 'Notice', body: String(p.message) }); break;
       case 'tool.denied': get().toast({ kind: 'warn', title: 'Action blocked', body: `${s.agents[e.agentId ?? '']?.name ?? 'Agent'} · ${p.tool} (${p.reason})` }); break;
+      case 'security.kill_switch': patch.killed = !!p.killed; get().toast({ kind: p.killed ? 'error' : 'success', title: p.killed ? 'KILL SWITCH ENGAGED' : 'Kill switch released', body: p.killed ? 'All work stopped; nothing can start until released.' : 'Work can start again.' }); break;
+      case 'security.injection_suspected': get().toast({ kind: 'warn', title: 'Suspicious content flagged', body: `${s.agents[e.agentId ?? '']?.name ?? 'Agent'} read content containing instruction-like text — treated as data.` }); break;
+      case 'security.blocked': if (p.severity === 'warn' || p.severity === 'high') get().toast({ kind: 'warn', title: 'Security block', body: `${p.kind}: ${String(p.tool ?? p.capability ?? '')}` }); break;
       case 'budget.exceeded': get().toast({ kind: 'error', title: 'Budget limit reached', body: String(p.message) }); break;
     }
     set(patch);
@@ -80,6 +83,7 @@ export const useStore = create<State>((set, get) => ({
   setQuality: (quality) => { ls.set('foundry.quality', quality); set({ quality }); },
   setMuted: (muted) => { ls.set('foundry.muted', muted ? '1' : '0'); set({ muted }); },
   selectWorkflow: (id) => set({ selectedWorkflow: id }),
+  openTrace: (id) => set({ focusTrace: id, tab: 'traces', selectedAgent: null }),
   toast: (t) => { const id = toastId++; set({ toasts: [...get().toasts.slice(-4), { ...t, id, ts: Date.now() }] }); setTimeout(() => get().dismissToast(id), t.kind === 'error' || t.kind === 'warn' ? 9000 : 5000); },
   dismissToast: (id) => set({ toasts: get().toasts.filter((x) => x.id !== id) }),
 }));
@@ -87,7 +91,7 @@ export const useStore = create<State>((set, get) => ({
 function applySnapshot(set: (p: Partial<State>) => void, s: Snapshot) {
   set({
     agents: Object.fromEntries(s.agents.map((a) => [a.id, a])), order: s.agents.map((a) => a.id), presence: Object.fromEntries(s.presence.map((p) => [p.agentId, p])),
-    workflows: Object.fromEntries(s.workflows.map((w) => [w.id, w])), approvals: s.approvals, setupRequired: s.setupRequired, mode: s.mode, health: s.health, lastSeq: s.seq,
+    workflows: Object.fromEntries(s.workflows.map((w) => [w.id, w])), approvals: s.approvals, setupRequired: s.setupRequired, mode: s.mode, health: s.health, lastSeq: s.seq, killed: s.killed,
   });
 }
 function connect(after: number) {

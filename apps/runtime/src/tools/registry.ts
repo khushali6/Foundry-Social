@@ -10,7 +10,7 @@ export class ToolRegistry {
   register(t: ToolDef) { this.tools.set(t.name, t); }
   get(name: string) { return this.tools.get(name); }
   all() { return [...this.tools.values()]; }
-  dto(t: ToolDef): ToolDto { return { name: t.name, description: t.description, category: t.category, inputSchema: zodToJsonSchema(t.input), outputDescription: t.outputDescription, timeoutMs: t.timeoutMs, defaultLevel: DEFAULT_PERMISSIONS[t.category] }; }
+  dto(t: ToolDef): ToolDto { return { name: t.name, description: t.description, category: t.category, inputSchema: zodToJsonSchema(t.input), sideEffect: t.sideEffect, idempotent: t.idempotent, untrustedOutput: t.untrustedOutput, capabilities: t.capabilities, outputDescription: t.outputDescription, timeoutMs: t.timeoutMs, defaultLevel: DEFAULT_PERMISSIONS[t.category] }; }
   list(): ToolDto[] { return this.all().map((t) => this.dto(t)); }
   /** Persist definitions so they are inspectable/auditable in the database. */
   syncToDb(db: DB) {

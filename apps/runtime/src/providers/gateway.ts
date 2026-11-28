@@ -8,12 +8,14 @@ import type { RecoveryService } from '../services/recovery.js';
 import { FoundryError, classifyUnknown, type FailureKind } from '../errors.js';
 import { approxTokens, sleep } from '../util/ids.js';
 import { redact } from '../security/redact.js';
+import type { TraceService } from '../services/trace.js';
 
 export interface RetryPolicy { baseDelayMs: number; maxDelayMs: number; jitter: boolean }
 export const DEFAULT_RETRY: RetryPolicy = { baseDelayMs: 1000, maxDelayMs: 30_000, jitter: true };
 
 export interface CallOptions {
   agentId: string | null; taskId?: string | null; workflowId?: string | null; messages: ChatMessage[]; json?: boolean; purpose: string; signal?: AbortSignal;
+  sessionId?: string | null; step?: number; contextRecordId?: string | null; /** Replaces the agent/default model chain for this call (routing rules, evaluation runs). */ modelChain?: string[];
   /** Called before each backoff sleep so the UI can show the agent as blocked on a retry. */
   onRetry?: (info: { attempt: number; kind: FailureKind; delayMs: number; model: string }) => void;
   onFallback?: (info: { from: string; to: string; kind: FailureKind }) => void;
@@ -56,12 +58,15 @@ export function shrinkMessages(messages: ChatMessage[]): ChatMessage[] | null {
 
 export class ModelGateway {
   private limiters = new Map<string, Limiter>();
+  /** Injected by the core: true while the global kill switch is engaged. */
+  isKilled: () => boolean = () => false;
   constructor(
     private providers: ProviderService, private agents: AgentStore, private settings: SettingsService, private usage: UsageService,
-    private recovery: RecoveryService, private bus: EventBus, public retry: RetryPolicy = DEFAULT_RETRY,
+    private recovery: RecoveryService, private bus: EventBus, public retry: RetryPolicy = DEFAULT_RETRY, private traces: TraceService | null = null,
   ) {}
 
-  chainFor(agentId: string | null): string[] {
+  chainFor(agentId: string | null, override?: string[]): string[] {
+    if (override?.length) return [...new Set(override)].filter((id) => this.providers.getModelConfig(id));
     const s = this.settings.get();
     const cfg = agentId ? this.agents.get(agentId)?.config : null;
     const ids = [cfg?.modelConfigId, ...(cfg?.fallbackModelConfigIds ?? []), s.defaultModelConfigId, ...s.fallbackModelConfigIds].filter((x): x is string => !!x);
@@ -74,7 +79,8 @@ export class ModelGateway {
   }
 
   async call(o: CallOptions): Promise<CallResult> {
-    const chain = this.chainFor(o.agentId);
+    if (this.isKilled()) throw new FoundryError('permission', 'Model calls are blocked: the global kill switch is engaged');
+    const chain = this.chainFor(o.agentId, o.modelChain);
     if (!chain.length) throw new FoundryError('no_model', 'No AI model is configured. Add a provider and model in Settings → Models.');
     this.usage.assertWithinBudget(o);
     const agentCfg = o.agentId ? this.agents.get(o.agentId)?.config : null;
@@ -137,7 +143,8 @@ export class ModelGateway {
     const temperature = agentCfg?.temperature ?? mc.temperature ?? null;
     const maxTokens = agentCfg?.maxTokens ?? mc.maxTokens ?? null;
     this.bus.emit({ type: 'model.call_started', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { model: mc.model, provider: mc.providerName, purpose: o.purpose } });
-    await limiter.acquire(o.signal);
+    const span = this.traces?.start({ traceId: o.workflowId ?? 'adhoc', parentId: this.traces.parentFor(o.workflowId, o.taskId), kind: 'model_call', name: `${o.purpose} · ${mc.model}`, workflowId: o.workflowId, taskId: o.taskId, sessionId: o.sessionId, agentId: o.agentId, input: { messages, temperature, maxTokens }, meta: { model: mc.model, provider: mc.providerName, purpose: o.purpose, step: o.step, contextRecordId: o.contextRecordId } });
+    try { await limiter.acquire(o.signal); } catch (e) { if (span) this.traces!.end(span, { status: 'cancelled' }); throw e; }
     try {
       const conn = this.providers.connection(mc.providerId);
       const adapter = this.providers.adapterFor(conn.kind);
@@ -149,9 +156,11 @@ export class ModelGateway {
       const cost = ((mc.inputPricePerM ?? 0) * inTok + (mc.outputPricePerM ?? 0) * outTok) / 1_000_000;
       this.usage.record({ agentId: o.agentId, taskId: o.taskId, workflowId: o.workflowId, providerId: mc.providerId, modelConfigId: mc.id, model: mc.model, inputTokens: inTok, outputTokens: outTok, tokensReported: reported, costUsd: cost, latencyMs: Date.now() - t0, status: 'ok' });
       this.bus.emit({ type: 'model.call_completed', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { model: mc.model, purpose: o.purpose, inputTokens: inTok, outputTokens: outTok, tokensReported: reported, latencyMs: Date.now() - t0, costUsd: cost } });
+      if (span) this.traces!.end(span, { output: r.text, meta: { inputTokens: inTok, outputTokens: outTok, tokensReported: reported, latencyMs: Date.now() - t0, costUsd: cost, finishReason: r.finishReason } });
       return { text: r.text, model: mc.model, usage: { inputTokens: inTok, outputTokens: outTok }, reported };
     } catch (e) {
       const fe = classifyUnknown(e);
+      if (span) this.traces!.end(span, { status: fe.kind === 'cancelled' ? 'cancelled' : 'error', output: { error: redact(fe.message).slice(0, 600), kind: fe.kind }, meta: { latencyMs: Date.now() - t0 } });
       if (fe.kind === 'rate_limit') limiter.cooldownUntil = Date.now() + Math.min(fe.retryAfterMs ?? 0, 60_000);
       if (fe.kind !== 'cancelled') {
         this.usage.record({ agentId: o.agentId, taskId: o.taskId, workflowId: o.workflowId, providerId: mc.providerId, modelConfigId: mc.id, model: mc.model, inputTokens: 0, outputTokens: 0, tokensReported: false, costUsd: 0, latencyMs: Date.now() - t0, status: 'error', errorKind: fe.kind, rateLimited: fe.kind === 'rate_limit' });

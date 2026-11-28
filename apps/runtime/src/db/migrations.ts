@@ -135,4 +135,71 @@ CREATE TABLE audit_logs (id TEXT PRIMARY KEY, ts TEXT NOT NULL, actor TEXT NOT N
 CREATE INDEX idx_audit_ts ON audit_logs(ts);
 `,
   },
+  {
+    id: 2,
+    name: 'harness_layer',
+    sql: `
+ALTER TABLE agent_configs ADD COLUMN profile_id TEXT;
+ALTER TABLE memory_records ADD COLUMN trust TEXT NOT NULL DEFAULT 'trusted';
+ALTER TABLE workflows ADD COLUMN kind TEXT NOT NULL DEFAULT 'live';
+
+CREATE TABLE config_versions (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, ref_id TEXT NOT NULL, version INTEGER NOT NULL, content TEXT NOT NULL, note TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+  parent_version_id TEXT, UNIQUE (kind, ref_id, version)
+);
+CREATE TABLE config_pointers (kind TEXT NOT NULL, ref_id TEXT NOT NULL, active_version_id TEXT NOT NULL REFERENCES config_versions(id), updated_at TEXT NOT NULL, PRIMARY KEY (kind, ref_id));
+CREATE TABLE harness_profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', builtin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE skills (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', builtin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE agent_skills (agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE, skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE, PRIMARY KEY (agent_id, skill_id));
+
+CREATE TABLE harness_sessions (
+  id TEXT PRIMARY KEY, task_id TEXT NOT NULL, workflow_id TEXT NOT NULL, agent_id TEXT NOT NULL, trace_id TEXT NOT NULL, span_id TEXT, mode TEXT NOT NULL DEFAULT 'live',
+  profile_version_id TEXT, agent_version_id TEXT, skill_version_ids TEXT NOT NULL DEFAULT '[]', tool_defs_hash TEXT, grant TEXT, base_prompt TEXT, status TEXT NOT NULL,
+  started_at TEXT NOT NULL, ended_at TEXT, resumed_count INTEGER NOT NULL DEFAULT 0, meta TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX idx_sessions_task ON harness_sessions(task_id, started_at);
+
+CREATE TABLE trace_spans (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, trace_id TEXT NOT NULL, parent_id TEXT, kind TEXT NOT NULL, name TEXT NOT NULL, workflow_id TEXT, task_id TEXT, session_id TEXT,
+  agent_id TEXT, status TEXT NOT NULL DEFAULT 'running', started_at TEXT NOT NULL, ended_at TEXT, duration_ms INTEGER, input TEXT, output TEXT, meta TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX idx_spans_trace ON trace_spans(trace_id, seq);
+CREATE INDEX idx_spans_task ON trace_spans(task_id, kind, seq);
+CREATE INDEX idx_spans_session ON trace_spans(session_id, seq);
+CREATE TABLE context_records (
+  id TEXT PRIMARY KEY, span_id TEXT, session_id TEXT NOT NULL, task_id TEXT NOT NULL, step INTEGER NOT NULL, total_tokens INTEGER NOT NULL, budget_tokens INTEGER NOT NULL, sources TEXT NOT NULL,
+  compaction TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX idx_ctx_session ON context_records(session_id, step);
+
+CREATE TABLE security_events (id TEXT PRIMARY KEY, ts TEXT NOT NULL, kind TEXT NOT NULL, severity TEXT NOT NULL, agent_id TEXT, task_id TEXT, workflow_id TEXT, detail TEXT NOT NULL DEFAULT '{}');
+CREATE INDEX idx_sec_ts ON security_events(ts);
+
+CREATE TABLE eval_suites (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE eval_cases (
+  id TEXT PRIMARY KEY, suite_id TEXT NOT NULL REFERENCES eval_suites(id) ON DELETE CASCADE, name TEXT NOT NULL, agent_id TEXT NOT NULL, prompt TEXT NOT NULL, assertions TEXT NOT NULL, fixtures TEXT NOT NULL DEFAULT '{}',
+  judge TEXT, generated INTEGER NOT NULL DEFAULT 0, source_ref TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX idx_cases_suite ON eval_cases(suite_id);
+CREATE TABLE eval_runs (
+  id TEXT PRIMARY KEY, suite_id TEXT NOT NULL REFERENCES eval_suites(id) ON DELETE CASCADE, label TEXT NOT NULL, config TEXT NOT NULL, status TEXT NOT NULL, evaluator_version TEXT NOT NULL, suite_hash TEXT NOT NULL,
+  started_at TEXT NOT NULL, ended_at TEXT, totals TEXT, error TEXT
+);
+CREATE TABLE eval_results (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES eval_runs(id) ON DELETE CASCADE, case_id TEXT NOT NULL, case_name TEXT NOT NULL, passed INTEGER NOT NULL, score REAL NOT NULL, deterministic TEXT NOT NULL, judged TEXT,
+  trace_id TEXT, session_id TEXT, tokens INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, latency_ms INTEGER NOT NULL DEFAULT 0, steps INTEGER NOT NULL DEFAULT 0, output TEXT, error TEXT
+);
+CREATE INDEX idx_results_run ON eval_results(run_id);
+
+CREATE TABLE improvement_proposals (
+  id TEXT PRIMARY KEY, signature TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, target_kind TEXT NOT NULL, target_ref TEXT NOT NULL, base_version_id TEXT NOT NULL, candidate_version_id TEXT, patch TEXT NOT NULL,
+  rationale TEXT NOT NULL, evidence TEXT NOT NULL, regression_suite_id TEXT, baseline_run_id TEXT, candidate_run_id TEXT, comparison TEXT, approval_id TEXT, deployed_version_id TEXT, previous_version_id TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, decided_at TEXT, deployed_at TEXT, baseline_stats TEXT
+);
+CREATE TABLE replay_runs (
+  id TEXT PRIMARY KEY, source_session_id TEXT NOT NULL, source_trace_id TEXT NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL, new_workflow_id TEXT, new_task_id TEXT, result TEXT, created_at TEXT NOT NULL, ended_at TEXT
+);
+CREATE TABLE credential_use (id TEXT PRIMARY KEY, ts TEXT NOT NULL, capability TEXT NOT NULL, task_id TEXT, agent_id TEXT, tool TEXT, outcome TEXT NOT NULL, detail TEXT);
+`,
+  },
 ];
