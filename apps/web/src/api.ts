@@ -1,0 +1,54 @@
+import type {
+  AgentDto, AgentPresence, AnalyticsDto, ApprovalDto, DeliverableDto, FoundryEvent, MemoryDto, MessageDto, ModelConfigDto, ProviderDto, ProviderPreset, RecoveryDto, SettingsDto, Snapshot,
+  TaskDto, ToolDto, ToolExecutionDto, UsageSummary, WorkflowDto, WorkflowExecutionDto,
+} from '@foundry/shared';
+
+export class ApiError extends Error { constructor(public kind: string, message: string, public status: number) { super(message); } }
+
+async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  let res: Response;
+  try { res = await fetch(`/api${path}`, { method, headers: body !== undefined ? { 'content-type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }); }
+  catch { throw new ApiError('network', 'Cannot reach the Foundry runtime. Is it running?', 0); }
+  const text = await res.text(); const json = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new ApiError(json?.error?.kind ?? 'error', json?.error?.message ?? res.statusText, res.status);
+  return json as T;
+}
+const q = (o: Record<string, string | number | undefined>) => { const p = Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`); return p.length ? `?${p.join('&')}` : ''; };
+
+export interface AgentProfile {
+  agent: AgentDto; presence: AgentPresence; currentObjective: string | null; currentTask: TaskDto | null; tasks: TaskDto[]; messages: MessageDto[]; toolExecutions: ToolExecutionDto[];
+  memory: { total: number; byKind: Record<string, number>; latest: MemoryDto[] }; model: (ModelConfigDto & { providerName: string }) | null;
+  errors: { failedTasks: TaskDto[]; recovery: RecoveryDto[] }; usage: UsageSummary; tools: { name: string; level: string; category: string }[]; stats: { done: number; failed: number; running: number };
+}
+export type WorkflowDetail = WorkflowDto & { executions: WorkflowExecutionDto[]; recovery: RecoveryDto[]; deliverables: (Omit<DeliverableDto, 'content'> & { size: number })[] };
+
+export const api = {
+  snapshot: () => req<Snapshot>('/snapshot'),
+  agents: () => req<{ agents: AgentDto[]; presence: AgentPresence[]; slots: number }>('/agents'),
+  profile: (id: string) => req<AgentProfile>(`/agents/${id}/profile`),
+  createAgent: (b: unknown) => req<AgentDto>('/agents', 'POST', b), updateAgent: (id: string, b: unknown) => req<AgentDto>(`/agents/${id}`, 'PATCH', b), deleteAgent: (id: string) => req(`/agents/${id}`, 'DELETE'),
+  chat: (id: string, message: string, workflowId?: string | null) => req<{ reply: string; actions: { type: string; ok: boolean; detail: string }[] }>(`/agents/${id}/chat`, 'POST', { message, workflowId }),
+  pauseAgent: (id: string) => req(`/agents/${id}/pause`, 'POST'), resumeAgent: (id: string) => req(`/agents/${id}/resume`, 'POST'), retryAgent: (id: string) => req(`/agents/${id}/retry`, 'POST'),
+  workflows: () => req<WorkflowDto[]>('/workflows'), workflow: (id: string) => req<WorkflowDetail>(`/workflows/${id}`),
+  createWorkflow: (objective: string, budgetTokens?: number | null) => req<WorkflowDto>('/workflows', 'POST', { objective, budgetTokens }),
+  wfAction: (id: string, a: 'pause' | 'resume' | 'stop') => req<WorkflowDto>(`/workflows/${id}/${a}`, 'POST'), deleteWorkflow: (id: string) => req(`/workflows/${id}`, 'DELETE'),
+  wfMessages: (id: string) => req<MessageDto[]>(`/workflows/${id}/messages`), retryTask: (id: string, guidance?: string) => req<TaskDto>(`/tasks/${id}/retry`, 'POST', { guidance }),
+  task: (id: string) => req<{ task: TaskDto; checkpoints: { seq: number; kind: string; text: string }[]; tools: ToolExecutionDto[]; messages: MessageDto[]; recovery: RecoveryDto[] }>(`/tasks/${id}`),
+  deliverable: (id: string) => req<DeliverableDto>(`/deliverables/${id}`),
+  approvals: (status = 'all') => req<ApprovalDto[]>(`/approvals${q({ status })}`),
+  decide: (id: string, decision: 'approve' | 'reject' | 'request_changes', comment?: string) => req<ApprovalDto>(`/approvals/${id}/decision`, 'POST', { decision, comment }),
+  events: (o: { limit?: number; workflowId?: string; agentId?: string } = {}) => req<FoundryEvent[]>(`/events/recent${q(o)}`),
+  messages: (o: { workflowId?: string; agentId?: string; limit?: number } = {}) => req<MessageDto[]>(`/messages${q(o)}`),
+  memory: (o: { scope?: string; agentId?: string; q?: string } = {}) => req<MemoryDto[]>(`/memory${q(o)}`),
+  addMemory: (b: unknown) => req<MemoryDto>('/memory', 'POST', b), patchMemory: (id: string, b: unknown) => req<MemoryDto>(`/memory/${id}`, 'PATCH', b), deleteMemory: (id: string) => req(`/memory/${id}`, 'DELETE'), pruneMemory: () => req<{ removed: number }>('/memory/prune', 'POST'),
+  presets: () => req<ProviderPreset[]>('/providers/presets'),
+  providers: () => req<{ providers: ProviderDto[]; models: ModelConfigDto[]; settings: { defaultModelConfigId: string | null; fallbackModelConfigIds: string[] } }>('/providers'),
+  createProvider: (b: unknown) => req<ProviderDto>('/providers', 'POST', b), updateProvider: (id: string, b: unknown) => req<ProviderDto>(`/providers/${id}`, 'PATCH', b), deleteProvider: (id: string) => req(`/providers/${id}`, 'DELETE'),
+  removeCredential: (id: string) => req<ProviderDto>(`/providers/${id}/credential`, 'DELETE'),
+  testProvider: (id: string, model?: string) => req<{ ok: boolean; models?: string[]; latencyMs?: number; error?: string; kind?: string; sample?: string }>(`/providers/${id}/test`, 'POST', { model }),
+  providerModels: (id: string) => req<{ models: string[] }>(`/providers/${id}/models`),
+  createModel: (b: unknown) => req<ModelConfigDto>('/models', 'POST', b), updateModel: (id: string, b: unknown) => req<ModelConfigDto>(`/models/${id}`, 'PATCH', b), deleteModel: (id: string) => req(`/models/${id}`, 'DELETE'),
+  settings: () => req<SettingsDto>('/settings'), patchSettings: (b: unknown) => req<SettingsDto>('/settings', 'PATCH', b),
+  tools: () => req<ToolDto[]>('/tools'), analytics: () => req<AnalyticsDto>('/analytics'), recovery: () => req<RecoveryDto[]>('/recovery'),
+  backup: () => req<{ file: string }>('/data/backup', 'POST'), backups: () => req<{ name: string; bytes: number }[]>('/data/backups'), pruneEvents: (days: number) => req<{ removed: number }>('/data/prune-events', 'POST', { days }),
+};

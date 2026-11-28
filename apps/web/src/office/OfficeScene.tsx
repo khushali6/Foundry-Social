@@ -1,0 +1,57 @@
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
+import * as THREE from 'three';
+import { DESK_SLOTS, resolveLocation } from '@foundry/shared';
+import { useStore } from '../store';
+import { Character } from './Character';
+import { Desk } from './Desk';
+import { Environment3D, Lights } from './Environment';
+
+const HOME = { pos: new THREE.Vector3(25, 20, 27), target: new THREE.Vector3(0, 0.5, -0.5) };
+
+/** Smoothly flies the orbit camera to a focused agent / back home, without fighting the user's own orbiting. */
+function CameraRig() {
+  const controls = useRef<any>(null); const { camera } = useThree();
+  const anim = useRef<{ t: number; fromPos: THREE.Vector3; fromTarget: THREE.Vector3; toPos: THREE.Vector3; toTarget: THREE.Vector3 } | null>(null);
+  const focusReq = useStore((s) => s.focusRequest); const resetReq = useStore((s) => s.resetRequest);
+  const fly = (toTarget: THREE.Vector3, toPos: THREE.Vector3) => { if (!controls.current) return; anim.current = { t: 0, fromPos: camera.position.clone(), fromTarget: controls.current.target.clone(), toPos, toTarget }; };
+  useEffect(() => { if (resetReq) fly(HOME.target.clone(), HOME.pos.clone()); }, [resetReq]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!focusReq) return; const p = useStore.getState().presence[focusReq.agentId]; if (!p) return;
+    const spot = resolveLocation(p.location); const target = new THREE.Vector3(spot.x, 1.3, spot.z);
+    fly(target, target.clone().add(new THREE.Vector3(7.5, 6.5, 8.5)));
+  }, [focusReq]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFrame((_, dt) => {
+    const a = anim.current; if (!a || !controls.current) return;
+    a.t = Math.min(1, a.t + dt / 1.1); const e = 1 - Math.pow(1 - a.t, 3);
+    camera.position.lerpVectors(a.fromPos, a.toPos, e); controls.current.target.lerpVectors(a.fromTarget, a.toTarget, e); controls.current.update();
+    if (a.t >= 1) anim.current = null;
+  });
+  return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.08} target={HOME.target} minDistance={7} maxDistance={52} minPolarAngle={0.25} maxPolarAngle={1.32} minAzimuthAngle={-0.2} maxAzimuthAngle={1.9} panSpeed={0.8} onStart={() => { anim.current = null; }} />;
+}
+
+export function OfficeScene() {
+  const order = useStore((s) => s.order); const agents = useStore((s) => s.agents); const quality = useStore((s) => s.quality); const onOffice = useStore((s) => s.tab === 'office');
+  const [visible, setVisible] = useState(!document.hidden);
+  useEffect(() => { const f = () => setVisible(!document.hidden); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  const bySlot = new Map(order.map((id) => [agents[id]?.deskSlot, agents[id]]));
+  const hi = quality === 'high';
+  return (
+    <Canvas
+      shadows={hi} dpr={hi ? [1, 1.75] : 1} frameloop={visible && onOffice ? 'always' : 'never'} gl={{ antialias: hi, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
+      camera={{ position: HOME.pos.toArray(), fov: 32, near: 0.5, far: 600 }} onPointerMissed={() => useStore.getState().selectAgent(null)} aria-label="3D office view"
+    >
+      <color attach="background" args={['#0a0820']} /><fog attach="fog" args={['#1a1040', 90, 280]} />
+      <Suspense fallback={null}>
+        <Lights quality={quality} />
+        <Environment3D />
+        {DESK_SLOTS.map((d) => <Desk key={d.slot} slot={d.slot} agent={bySlot.get(d.slot)} />)}
+        {order.map((id) => agents[id]?.enabled ? <Character key={id} agent={agents[id]} /> : null)}
+        <CameraRig />
+        {hi && <EffectComposer multisampling={0}><Bloom intensity={0.55} luminanceThreshold={0.72} luminanceSmoothing={0.2} mipmapBlur /><Vignette eskil={false} offset={0.2} darkness={0.55} /></EffectComposer>}
+      </Suspense>
+    </Canvas>
+  );
+}

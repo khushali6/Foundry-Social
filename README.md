@@ -1,0 +1,132 @@
+# ◆ Foundry — Autonomous work. Human control.
+
+Foundry is a **local-first virtual AI office**. You create AI employees, give them an objective, and watch them plan, research, review, revise and deliver — in a living 3D office. You stay the owner: anything externally visible (like sending an email) stops and waits for your approval, enforced by the backend.
+
+* **Real execution, not a demo.** Every caption, animation, speech bubble and screen in the office is derived from backend events. If an agent is idle, it looks idle.
+* **Bring your own key.** OpenAI, Gemini, Groq, OpenRouter, Anthropic, local Ollama, or any OpenAI-compatible endpoint. No Foundry account, no paid infrastructure; keys stay on your machine, encrypted.
+* **Six built-in employees** — Mira (coordinator), Noah (research), Bobo (creative), Ava (quality/review), Nia (content), Leo (delivery) — all configurable, plus your own (up to 8 desks).
+
+## Quick start
+
+Requirements: **Node.js ≥ 20** (developed on 22), npm.
+
+```bash
+git clone <this repo> foundry && cd foundry
+npm install
+npm run build
+npm start            # → http://127.0.0.1:4777
+```
+
+Open the URL. The first-run wizard asks for a provider and **your own API key**, tests the connection, lists the provider's models and lets you pick one (Ollama needs no key). Then click **▶ New mission** and describe an objective.
+
+Development (hot reload): `npm run dev` → UI on <http://127.0.0.1:5173> (proxies `/api` to the runtime on :4777).
+
+Optional configuration lives in `.env` (see [`.env.example`](.env.example)); nothing there is required.
+
+## What you get
+
+| Area | What it does |
+|---|---|
+| **Office** (default) | Interactive 3D night-time office (React Three Fiber): desks, meeting room, lounge, city skyline, wall TV + task board showing live mission state. Orbit/zoom/pan, focus on an agent, reset view, low-performance mode, rendering pauses when the tab is hidden. |
+| **Characters** | Six distinct procedural 3D characters with: name + role chip, live caption, speech bubble (from real messages), status ring, and animations for idle, walking, running, typing, reading, thinking, talking, listening, collaborating, presenting, waiting-for-approval, blocked/error, celebrating and paused. They path-find to colleagues' desks to hand over work. |
+| **Agent profile** | Click a character: objective, current task + progress, status, history, messages, memory, tools & per-agent permissions, model/fallback/temperature/budgets, errors & recovery, pause/resume/retry, and direct chat ("Mira, help Noah with the research" goes through the real agent system and can create real tasks). |
+| **Workflows** | The executable task graph (DAG) with owners, state, retries, revisions, checkpoints, recovery log, deliverables, execution history; per-task retry with guidance. |
+| **Approvals** | Central inbox for gated actions and escalations: inspect the exact proposed action, approve / reject / request changes. Decisions are persisted and audited. |
+| **Activity** | Real-time, persisted feed: messages, tasks, tool calls, model calls, errors, retries, approvals, deliverables (filterable). |
+| **Analytics** | Task success/failure, utilization, durations, tokens, estimated cost (only when you set model prices), rate limits, recovery stats. |
+| **Memory** | Inspect, search, add, correct, delete, expire; retrieval is relevance-ranked, never "dump everything". |
+| **Settings** | Providers/keys/models/fallbacks/per-agent models, agents, permission matrix, budgets & limits, tools/search/email, notifications & appearance, backups. |
+
+## How it works
+
+```
+Owner objective ─► Mira plans (JSON DAG, validated + auto-repaired) ─► tasks with dependencies
+   │                                                                         │
+   │   ┌───────────── parallel where independent ─────────────┐              │
+   │   ▼                       ▼                       ▼      ▼              │
+   │ Noah (tools)           Bobo (ideas)            Nia (drafts)             │
+   │   └───────────────┬───────┴───────────────────────┘                     │
+   │                   ▼                                                      │
+   │              Ava reviews ──revise──► owner agent fixes ──► re-review    │
+   │                   │pass                                                  │
+   │                   ▼                                                      │
+   │              Leo delivers ── send_email ⇒ ⏸ approval inbox ⇒ owner      │
+   ▼                                                                          │
+ 3D office ◄── persisted event stream (SSE) ◄── every state change ◄──────────┘
+```
+
+* **Agents** run a checkpointed ReAct-style loop: one JSON action per model turn (`tool` or `final`). The transcript is persisted after every step, so a crash/restart resumes mid-task without re-running finished tool calls.
+* **Agent-to-agent communication** is a persisted message bus (assignment, acceptance, completion, help request/response, review request, feedback, escalation…), linked to tasks, given to receivers as context, with per-task help limits and a per-workflow chatter cap to prevent loops.
+* **Reliability engine** classifies failures (rate limit, timeout, network, 5xx, auth, context overflow, malformed JSON, invalid deliverable, tool failure, budget…) and applies: exponential backoff + jitter (honouring `Retry-After`), prompt shrinking on context overflow, fallback models, JSON/deliverable repair prompts, task retries, **diagnosis by another agent and reassignment**, then **escalation to you**. Every step is recorded (`recovery_attempts`) and shown in the UI. Failed tasks are never silently marked successful, and workflows never complete while a task has failed.
+* **Permissions** — four levels per capability (`autonomous`, `notify`, `approval`, `restricted`), workspace defaults overridable per agent. Defaults: research/read/write/draft/report = autonomous; delete files, send email, publish = approval; spend money = restricted. Restricted tools are hidden from the model *and* refused by the executor; approval is re-verified in the database immediately before a gated tool executes.
+* **Memory** — SQLite FTS5 (BM25) blended with importance and recency; agent-private and shared scopes; source attribution; editable/deletable; retention controls.
+
+## Project layout
+
+```
+apps/runtime    Node + TypeScript backend: Express API + SSE, SQLite, engine, agents, providers, tools, memory
+apps/web        React + Vite + React Three Fiber UI
+packages/shared Typed contracts: events, DTOs, request schemas (zod), permissions, office layout
+scripts/        backup / restore
+docs/AUDIT.md   Project audit, architecture decisions, definition-of-done status, known limitations
+```
+
+Key backend modules (`apps/runtime/src`): `orchestration/` (engine, planner, stores, chat), `agents/` (runner, prompts, store), `providers/` (OpenAI-compatible, Gemini, Anthropic adapters, gateway: retry/fallback/limits/usage), `tools/` (registry, executor, builtin tools, SSRF-safe fetch, search, mailer), `services/` (memory, approvals, messages, presence, usage/budgets, recovery, settings, audit), `db/` (migrations), `events/` (persisted event bus), `security/` (AES-GCM, redaction).
+
+### Event stream
+
+`GET /api/events/stream?after=<seq>` (SSE; also honours `Last-Event-ID`). Every event is persisted first, so the UI recovers after refresh/reconnect. Types: `agent.status_changed`, `agent.message_created`, `agent.task_started|completed|failed`, `agent.moved`, `workflow.created|started|plan_created|paused|resumed|completed|failed|cancelled|needs_attention`, `task.created|updated|revision_requested`, `approval.requested|resolved`, `tool.started|completed|failed|denied`, `model.call_started|completed|failed`, `recovery.started|completed`, `deliverable.created`, `memory.changed`, `budget.exceeded`, `system.notice`. Schema: `packages/shared/src/types.ts`.
+
+### Database
+
+SQLite (WAL, foreign keys, indexes) with append-only migrations (`apps/runtime/src/db/migrations.ts`, applied automatically; `npm run migrate` to run manually). Tables: users, workspaces, settings, agents, agent_configs, credentials (encrypted), model_providers, model_configs, tool_definitions, workflows, workflow_executions, tasks, task_dependencies, task_checkpoints, agent_messages, memory_records (+FTS), approval_requests, approval_decisions, tool_executions, execution_events, recovery_attempts, usage_records, deliverables, audit_logs.
+
+## Security model
+
+* Binds to `127.0.0.1` only; **Host-header allow-list** (DNS-rebinding defence) and a strict CORS allow-list. There is no login — it is a single-owner local app; don't expose it to a network without a trusted proxy/VPN.
+* API keys: encrypted at rest (AES-256-GCM; key in `data/master.key` mode 0600 or `FOUNDRY_MASTER_KEY`), **never returned by any API** (only `••••last4`), never sent to the browser, redacted from logs/errors/events. Keys can come from env vars instead. You can delete a stored key at any time.
+* `fetch_url` is SSRF-hardened: http(s) only; private/loopback/link-local targets are blocked at **connect time** (so DNS rebinding can't bypass it) and on every redirect; size/time limits.
+* Workspace file tools are jailed to `data/workspace` (no `..`, absolute paths or symlink escapes). **No arbitrary shell execution exists.**
+* Tool arguments are schema-validated; every tool call is recorded (`tool_executions`) and audited.
+
+## Testing
+
+```bash
+npm test                 # 66 tests, mock model — no API credits used
+npm run typecheck        # shared + runtime + web
+npm run test:integration # real-provider tests (skipped unless you opt in, spends YOUR credits):
+FOUNDRY_IT_PROVIDER=groq FOUNDRY_IT_MODEL=<model-id> FOUNDRY_IT_API_KEY=<your key> npm run test:integration
+```
+
+The mock-model suite covers: the full end-to-end scenario (plan → parallel research → review finds an issue → revision → re-review → approval-gated email → delivery), dependencies, parallel vs sequential execution, communication & loop limits, agent creation/assignment, per-agent models, API failures, rate limiting, retry/backoff, model fallback, context overflow, malformed output, reassignment, escalation, budgets, pause/resume/stop, **restart recovery** (resume from checkpoint, pending approvals survive), approval enforcement, tool permissions, SSRF/path sandboxing, secrets handling, memory retrieval, provider adapters against a fake HTTP server, HTTP API and SSE replay.
+
+`apps/runtime/tests/uiHarness.ts` boots the real runtime with a scripted mock model so you can see the UI work without credits: `cd apps/runtime && npx tsx tests/uiHarness.ts` → <http://127.0.0.1:4777> (test mode is labelled in the UI; the mock model is never offered in the product).
+
+## Backup & restore
+
+```bash
+npm run backup                              # consistent snapshot → data/backups/foundry-<time>.db (safe while running)
+npm run restore -- data/backups/foundry-….db  # stop Foundry first; current DB is kept as *.before-restore-*
+```
+Also back up `data/master.key` (or remember `FOUNDRY_MASTER_KEY`), otherwise stored API keys can't be decrypted (just re-enter them). Workspace files/deliverable exports are in `data/workspace/`.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| "No AI model is configured" | Complete the setup wizard (Settings → AI models). Foundry never fakes AI output. |
+| Provider test fails with `auth` / `rate_limit` / `bad_request` | Wrong/expired key, free-tier limit reached, or wrong model id. The error text from the provider is shown (keys redacted). |
+| Agents keep failing with `invalid_json` | The chosen model is too weak at following a strict JSON protocol; pick a stronger one (or set it as that agent's model). |
+| Web search returns rate-limit errors | DuckDuckGo throttles automated clients. Use Brave/Tavily/SearXNG (Settings → Tools). |
+| Approved email fails "SMTP is not configured" | Set `SMTP_*` in `.env` and restart. Drafts work without SMTP; nothing is ever sent without approval. |
+| Blank/slow 3D view | Switch to low-performance mode (✦/◇ button), enable hardware acceleration, or close other GPU-heavy tabs. Rendering pauses automatically when the tab is hidden. |
+| Port in use | Set `FOUNDRY_PORT`. |
+| `better-sqlite3` fails to install | Needs a prebuilt binary or a C++ toolchain; use a supported Node LTS. |
+
+## Known limitations
+
+See [`docs/AUDIT.md`](docs/AUDIT.md#known-limitations-and-what-was-not-verified) — notably: real providers, live web search and SMTP were not exercised in the build environment (they're covered by adapter/fixture tests and an opt-in integration test), characters are procedural low-poly rather than rigged GLB models, and there is one known advisory in `zod` 3 (migration to 4 pending).
+
+## License
+
+MIT.

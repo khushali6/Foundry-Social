@@ -1,0 +1,36 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import dotenv from 'dotenv';
+import { fileURLToPath } from 'node:url';
+
+export interface RuntimeConfig {
+  host: string; port: number; dataDir: string; dbPath: string; workspaceDir: string; masterKey: string | null;
+  webDist: string | null; allowPrivateNetworks: boolean; enableMockProvider: boolean; corsOrigins: string[];
+  smtp: { host: string; port: number; user: string | null; pass: string | null; secure: boolean } | null;
+  braveKey: string | null; tavilyKey: string | null;
+}
+
+export function loadConfig(overrides: Partial<RuntimeConfig> = {}): RuntimeConfig {
+  dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+  dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
+  const dataDir = path.resolve(process.env.FOUNDRY_DATA_DIR ?? path.resolve(process.cwd(), process.cwd().endsWith('runtime') ? '../../data' : 'data'));
+  const webDistCandidate = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+  const smtpHost = process.env.SMTP_HOST;
+  const cfg: RuntimeConfig = {
+    host: process.env.FOUNDRY_HOST ?? '127.0.0.1',
+    port: Number(process.env.FOUNDRY_PORT ?? 4777),
+    dataDir,
+    dbPath: process.env.FOUNDRY_DB_PATH ?? path.join(dataDir, 'foundry.db'),
+    workspaceDir: process.env.FOUNDRY_WORKSPACE_DIR ?? path.join(dataDir, 'workspace'),
+    masterKey: process.env.FOUNDRY_MASTER_KEY ?? null,
+    webDist: fs.existsSync(webDistCandidate) ? webDistCandidate : null,
+    allowPrivateNetworks: process.env.FOUNDRY_ALLOW_PRIVATE_NETWORKS === '1',
+    enableMockProvider: process.env.FOUNDRY_ENABLE_MOCK_PROVIDER === '1',
+    corsOrigins: (process.env.FOUNDRY_CORS_ORIGINS ?? 'http://127.0.0.1:5173,http://localhost:5173').split(',').map((s) => s.trim()).filter(Boolean),
+    smtp: smtpHost ? { host: smtpHost, port: Number(process.env.SMTP_PORT ?? 587), user: process.env.SMTP_USER ?? null, pass: process.env.SMTP_PASS ?? null, secure: process.env.SMTP_SECURE === '1' } : null,
+    braveKey: process.env.BRAVE_API_KEY ?? null,
+    tavilyKey: process.env.TAVILY_API_KEY ?? null,
+    ...overrides,
+  };
+  return cfg;
+}
