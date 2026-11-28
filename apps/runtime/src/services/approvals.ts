@@ -4,6 +4,7 @@ import type { EventBus } from '../events/eventBus.js';
 import type { AuditLog } from './audit.js';
 import { newId, nowIso } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
+import type { TraceService } from './trace.js';
 
 export type Decision = 'approve' | 'reject' | 'request_changes';
 const STATUS: Record<Decision, ApprovalStatus> = { approve: 'approved', reject: 'rejected', request_changes: 'changes_requested' };
@@ -17,11 +18,12 @@ const toDto = (db: DB, r: Record<string, any>): ApprovalDto => {
 export class ApprovalService {
   private waiters = new Map<string, ((a: ApprovalDto) => void)[]>();
   private listeners: ((a: ApprovalDto) => void)[] = [];
-  constructor(private db: DB, private bus: EventBus, private audit: AuditLog) {}
+  private spans = new Map<string, string>();
+  constructor(private db: DB, private bus: EventBus, private audit: AuditLog, private traces: TraceService | null = null) {}
   onResolved(fn: (a: ApprovalDto) => void) { this.listeners.push(fn); }
 
   /** Idempotent per dedupeKey so a task resumed after a restart finds its existing request instead of creating a duplicate. */
-  request(i: { workflowId?: string | null; taskId?: string | null; agentId: string; kind: 'tool_action' | 'escalation'; dedupeKey: string; title: string; description: string; proposedAction: Record<string, unknown> }): ApprovalDto {
+  request(i: { workflowId?: string | null; taskId?: string | null; agentId: string; kind: 'tool_action' | 'escalation' | 'harness_change'; dedupeKey: string; title: string; description: string; proposedAction: Record<string, unknown> }): ApprovalDto {
     const existing = this.db.prepare('SELECT * FROM approval_requests WHERE dedupe_key=?').get(i.dedupeKey) as Record<string, any> | undefined;
     if (existing) return toDto(this.db, existing);
     const id = newId('apr');
@@ -29,6 +31,7 @@ export class ApprovalService {
       .run(id, i.workflowId ?? null, i.taskId ?? null, i.agentId, i.kind, i.dedupeKey, i.title, i.description, JSON.stringify(i.proposedAction), 'pending', nowIso());
     const dto = this.get(id)!;
     this.audit.log(i.agentId, 'approval.requested', id, { title: i.title, kind: i.kind });
+    if (this.traces && i.workflowId) this.spans.set(id, this.traces.start({ traceId: i.workflowId, parentId: this.traces.parentFor(i.workflowId, i.taskId), kind: 'approval', name: i.title.slice(0, 120), workflowId: i.workflowId, taskId: i.taskId, agentId: i.agentId, input: { kind: i.kind, proposedAction: i.proposedAction } }));
     this.bus.emit({ type: 'approval.requested', workflowId: i.workflowId, taskId: i.taskId, agentId: i.agentId, payload: { approval: dto } });
     return dto;
   }
@@ -50,6 +53,7 @@ export class ApprovalService {
     })();
     const dto = this.get(id)!;
     this.audit.log(by, `approval.${decision}`, id, { title: dto.title, comment });
+    const sp = this.spans.get(id); if (sp && this.traces) { this.traces.end(sp, { status: decision === 'approve' ? 'ok' : 'denied', output: { decision, comment, by } }); this.spans.delete(id); }
     this.bus.emit({ type: 'approval.resolved', workflowId: dto.workflowId, taskId: dto.taskId, agentId: dto.agentId, payload: { approval: dto, decision } });
     for (const w of this.waiters.get(id) ?? []) w(dto);
     this.waiters.delete(id);

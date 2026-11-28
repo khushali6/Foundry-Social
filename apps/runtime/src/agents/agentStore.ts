@@ -24,12 +24,12 @@ export class AgentStore {
     })();
   }
 
-  private row(id: string) { return this.db.prepare('SELECT a.*, c.model_config_id, c.fallback_model_config_ids, c.temperature, c.max_tokens, c.budget_tokens, c.budget_cost_usd, c.max_retries, c.step_limit, c.allowed_tools, c.permission_overrides FROM agents a JOIN agent_configs c ON c.agent_id=a.id WHERE a.id=?').get(id) as Record<string, any> | undefined; }
+  private row(id: string) { return this.db.prepare('SELECT a.*, c.model_config_id, c.fallback_model_config_ids, c.temperature, c.max_tokens, c.budget_tokens, c.budget_cost_usd, c.max_retries, c.step_limit, c.allowed_tools, c.permission_overrides, c.profile_id FROM agents a JOIN agent_configs c ON c.agent_id=a.id WHERE a.id=?').get(id) as Record<string, any> | undefined; }
   private toDto(r: Record<string, any>): AgentDto {
     const config: AgentConfigDto = {
       modelConfigId: r.model_config_id ?? null, fallbackModelConfigIds: safeJson(r.fallback_model_config_ids, []), temperature: r.temperature, maxTokens: r.max_tokens,
       budgetTokens: r.budget_tokens, budgetCostUsd: r.budget_cost_usd, maxRetries: r.max_retries, stepLimit: r.step_limit, allowedTools: r.allowed_tools ? safeJson(r.allowed_tools, null) : null,
-      permissionOverrides: safeJson(r.permission_overrides, {}),
+      permissionOverrides: safeJson(r.permission_overrides, {}), profileId: r.profile_id ?? null,
     };
     return { id: r.id, name: r.name, role: r.role, title: r.title, personality: r.personality, instructions: r.instructions, appearance: safeJson<Appearance>(r.appearance, DEFAULT_AGENTS[0].appearance), deskSlot: r.desk_slot, enabled: !!r.enabled, builtin: !!r.builtin, canPlan: !!r.can_plan, config };
   }
@@ -79,7 +79,7 @@ export class AgentStore {
     const map: Record<string, [string, (v: any) => unknown]> = {
       modelConfigId: ['model_config_id', (v) => v], fallbackModelConfigIds: ['fallback_model_config_ids', (v) => JSON.stringify(v)], temperature: ['temperature', (v) => v], maxTokens: ['max_tokens', (v) => v],
       budgetTokens: ['budget_tokens', (v) => v], budgetCostUsd: ['budget_cost_usd', (v) => v], maxRetries: ['max_retries', (v) => v], stepLimit: ['step_limit', (v) => v],
-      allowedTools: ['allowed_tools', (v) => (v == null ? null : JSON.stringify(v))], permissionOverrides: ['permission_overrides', (v) => JSON.stringify(v)],
+      allowedTools: ['allowed_tools', (v) => (v == null ? null : JSON.stringify(v))], permissionOverrides: ['permission_overrides', (v) => JSON.stringify(v)], profileId: ['profile_id', (v) => v],
     };
     for (const [k, v] of Object.entries(c)) if (v !== undefined && map[k]) this.db.prepare(`UPDATE agent_configs SET ${map[k][0]}=? WHERE agent_id=?`).run(map[k][1](v), id);
   }

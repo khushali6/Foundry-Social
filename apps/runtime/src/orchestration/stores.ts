@@ -56,9 +56,9 @@ export class TaskStore {
 
 export class WorkflowStore {
   constructor(private db: DB, private tasks: TaskStore, private bus: EventBus, private usage: UsageService, private workspaceId: string) {}
-  create(objective: string, budgetTokens: number | null): { id: string } {
+  create(objective: string, budgetTokens: number | null, kind: 'live' | 'eval' | 'replay' = 'live', status: WorkflowStatus = 'planning'): { id: string } {
     const id = newId('wf'); const title = objective.length > 70 ? `${objective.slice(0, 67)}…` : objective;
-    this.db.prepare('INSERT INTO workflows (id,workspace_id,title,objective,status,budget_tokens,created_at) VALUES (?,?,?,?,?,?,?)').run(id, this.workspaceId, title, objective, 'planning', budgetTokens, nowIso());
+    this.db.prepare('INSERT INTO workflows (id,workspace_id,title,objective,status,budget_tokens,created_at,kind) VALUES (?,?,?,?,?,?,?,?)').run(id, this.workspaceId, title, objective, status, budgetTokens, nowIso(), kind);
     return { id };
   }
   row(id: string) { return this.db.prepare('SELECT * FROM workflows WHERE id=?').get(id) as Record<string, any> | undefined; }
@@ -84,8 +84,8 @@ export class WorkflowStore {
     const run = (this.db.prepare('SELECT COALESCE(MAX(run_number),0) n FROM workflow_executions WHERE workflow_id=?').get(id) as { n: number }).n;
     return { id: w.id, title: w.title, objective: w.objective, status: w.status, summary: w.summary, error: w.error, createdAt: w.created_at, startedAt: w.started_at, completedAt: w.completed_at, budgetTokens: w.budget_tokens, tokensUsed: u.tokens, costUsd: u.cost, progress: this.progress(rows), tasks: rows.map((r) => this.tasks.dto(r)), runNumber: run };
   }
-  list(limit = 50): WorkflowDto[] { return (this.db.prepare('SELECT id FROM workflows ORDER BY created_at DESC LIMIT ?').all(limit) as { id: string }[]).map((r) => this.dto(r.id)); }
-  active(): WorkflowDto[] { return (this.db.prepare("SELECT id FROM workflows WHERE status IN ('planning','running','paused','needs_attention') ORDER BY created_at").all() as { id: string }[]).map((r) => this.dto(r.id)); }
+  list(limit = 50): WorkflowDto[] { return (this.db.prepare("SELECT id FROM workflows WHERE kind='live' ORDER BY created_at DESC LIMIT ?").all(limit) as { id: string }[]).map((r) => this.dto(r.id)); }
+  active(): WorkflowDto[] { return (this.db.prepare("SELECT id FROM workflows WHERE kind='live' AND status IN ('planning','running','paused','needs_attention') ORDER BY created_at").all() as { id: string }[]).map((r) => this.dto(r.id)); }
   // ── executions (one per start / resume-after-restart) ──
   beginExecution(workflowId: string, note: string | null = null): string {
     const run = (this.db.prepare('SELECT COALESCE(MAX(run_number),0)+1 n FROM workflow_executions WHERE workflow_id=?').get(workflowId) as { n: number }).n;

@@ -10,6 +10,7 @@ import {
 import type { Foundry } from '../core.js';
 import { FoundryError, classifyUnknown } from '../errors.js';
 import { redact } from '../security/redact.js';
+import { registerHarnessRoutes } from './harnessRoutes.js';
 
 const STATUS_BY_KIND: Record<string, number> = { missing_input: 404, bad_request: 400, no_model: 409, budget: 429, permission: 403, auth: 401 };
 const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => { try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out); } catch (e) { next(e); } };
@@ -52,11 +53,11 @@ export function createApp(f: Foundry) {
   app.get('/api/agents', wrap(() => ({ agents: f.agents.list(), presence: f.presence.all(), slots: DESK_SLOTS.length })));
   app.post('/api/agents', wrap((req, res) => { const b = createAgentBody.parse(req.body); const a = f.agents.create(b); f.presence.init(); f.bus.emit({ type: 'agent.updated', agentId: a.id, payload: { created: true } }); f.audit.log('user', 'agent.create', a.id); res.status(201); return a; }));
   app.get('/api/agents/:id', wrap((req) => f.agents.require(param(req, 'id'))));
-  app.patch('/api/agents/:id', wrap((req) => { const a = f.agents.update(param(req, 'id'), updateAgentBody.parse(req.body)); f.bus.emit({ type: 'agent.updated', agentId: a.id, payload: { updated: true } }); f.audit.log('user', 'agent.update', a.id); return a; }));
+  app.patch('/api/agents/:id', wrap((req) => { const body = updateAgentBody.parse(req.body); const a = f.agents.update(param(req, 'id'), body); if (body.config?.permissionOverrides || body.config?.allowedTools !== undefined || body.config?.profileId !== undefined) f.security.record('policy_changed', 'info', { scope: `agent:${a.id}`, permissionOverrides: body.config?.permissionOverrides, allowedTools: body.config?.allowedTools, profileId: body.config?.profileId }, { agentId: a.id }); f.bus.emit({ type: 'agent.updated', agentId: a.id, payload: { updated: true } }); f.audit.log('user', 'agent.update', a.id); return a; }));
   app.delete('/api/agents/:id', wrap((req) => { f.agents.remove(param(req, 'id')); f.bus.emit({ type: 'agent.updated', agentId: param(req, 'id'), payload: { deleted: true } }); f.audit.log('user', 'agent.delete', param(req, 'id')); return { ok: true }; }));
   app.get('/api/agents/:id/profile', wrap((req) => {
     const id = param(req, 'id'); const agent = f.agents.require(id);
-    const tasks = f.db.prepare('SELECT id FROM tasks WHERE agent_id=? ORDER BY created_at DESC LIMIT 30').all(id) as { id: string }[];
+    const tasks = f.db.prepare("SELECT id FROM tasks WHERE agent_id=? AND workflow_id IN (SELECT id FROM workflows WHERE kind='live') ORDER BY created_at DESC LIMIT 30").all(id) as { id: string }[];
     const taskDtos = tasks.map((t) => f.tasks.dto(f.tasks.require(t.id)));
     const presence = f.presence.get(id);
     const current = presence.taskId ? f.tasks.row(presence.taskId) : undefined;
@@ -103,7 +104,7 @@ export function createApp(f: Foundry) {
   /* ── memory ── */
   app.get('/api/memory', wrap((req) => f.memory.list({ scope: q(req, 'scope') as never, agentId: q(req, 'agentId'), kind: q(req, 'kind'), q: q(req, 'q'), limit: 500 })));
   app.post('/api/memory', wrap((req, res) => { const b = memoryBody.parse(req.body); res.status(201); return f.memory.add({ ...b, source: 'owner' }); }));
-  app.patch('/api/memory/:id', wrap((req) => f.memory.update(param(req, 'id'), memoryPatch.parse(req.body))));
+  app.patch('/api/memory/:id', wrap((req) => f.memory.update(param(req, 'id'), memoryPatch.parse(req.body) as never)));
   app.delete('/api/memory/:id', wrap((req) => { f.memory.remove(param(req, 'id')); return { ok: true }; }));
   app.post('/api/memory/prune', wrap(() => ({ removed: f.memory.prune(f.settings.get().memoryRetentionDays) })));
   app.get('/api/memory/search', wrap((req) => f.memory.retrieve({ agentId: q(req, 'agentId') ?? 'mira', query: q(req, 'q') ?? '', limit: 10 })));
@@ -129,7 +130,7 @@ export function createApp(f: Foundry) {
 
   /* ── settings / tools / analytics / data ── */
   app.get('/api/settings', wrap(() => f.settings.get()));
-  app.patch('/api/settings', wrap((req) => { const s = f.settings.patch(settingsPatch.parse(req.body) as never); f.audit.log('user', 'settings.update', null, req.body); return s; }));
+  app.patch('/api/settings', wrap((req) => { const body = settingsPatch.parse(req.body); const s = f.settings.patch(body as never); f.audit.log('user', 'settings.update', null, req.body); if (body.permissions) f.security.record('policy_changed', 'info', { scope: 'workspace', permissions: body.permissions }); return s; }));
   app.get('/api/tools', wrap(() => f.registry.list()));
   app.get('/api/tool-executions', wrap((req) => f.executor.list({ agentId: q(req, 'agentId'), workflowId: q(req, 'workflowId'), taskId: q(req, 'taskId'), limit: 200 })));
   app.get('/api/usage', wrap((req) => f.usage.summary({ workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId') })));
@@ -140,6 +141,8 @@ export function createApp(f: Foundry) {
   app.post('/api/data/backup', wrap(async () => ({ file: path.basename(await f.backup()) })));
   app.get('/api/data/backups', wrap(() => { const d = path.join(f.cfg.dataDir, 'backups'); return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith('.db')).sort().reverse().map((n) => ({ name: n, bytes: fs.statSync(path.join(d, n)).size })) : []; }));
   app.post('/api/data/prune-events', wrap((req) => { const days = Math.max(1, Number(req.body?.days ?? 30)); const r = f.db.prepare('DELETE FROM execution_events WHERE ts < ?').run(new Date(Date.now() - days * 86400_000).toISOString()); f.audit.log('user', 'events.prune', null, { days, removed: r.changes }); return { removed: r.changes }; }));
+
+  registerHarnessRoutes(app, f);
 
   /* ── static web app ── */
   if (f.cfg.webDist) {

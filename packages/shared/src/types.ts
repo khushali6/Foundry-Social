@@ -19,6 +19,7 @@ export interface AgentConfigDto {
   modelConfigId: string | null; fallbackModelConfigIds: string[]; temperature: number | null; maxTokens: number | null;
   budgetTokens: number | null; budgetCostUsd: number | null; maxRetries: number; stepLimit: number;
   allowedTools: string[] | null; // null = all tools the permission system allows
+  profileId: string | null; // harness profile (null = general)
   permissionOverrides: Partial<Record<PermissionCategory, PermissionLevel>>;
 }
 export interface AgentPresence {
@@ -56,7 +57,7 @@ export interface MessageDto {
 /* ───────── Approvals ───────── */
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested';
 export interface ApprovalDto {
-  id: string; workflowId: string | null; taskId: string | null; agentId: string; kind: 'tool_action' | 'escalation';
+  id: string; workflowId: string | null; taskId: string | null; agentId: string; kind: 'tool_action' | 'escalation' | 'harness_change';
   title: string; description: string; proposedAction: Record<string, unknown>; status: ApprovalStatus;
   createdAt: string; resolvedAt: string | null; decisionComment: string | null;
 }
@@ -65,6 +66,7 @@ export interface ApprovalDto {
 export type MemoryScope = 'agent' | 'shared';
 export type MemoryKind = 'fact' | 'preference' | 'decision' | 'lesson' | 'task_summary' | 'note';
 export interface MemoryDto {
+  trust: 'trusted' | 'unverified';
   id: string; scope: MemoryScope; agentId: string | null; kind: MemoryKind; content: string; source: string | null;
   sourceRef: string | null; importance: number; createdAt: string; updatedAt: string; expiresAt: string | null; lastAccessedAt: string | null;
 }
@@ -80,7 +82,7 @@ export interface ModelConfigDto {
 export interface ProviderPreset { kind: ProviderKind; label: string; baseUrl: string; needsKey: boolean; envVar: string; note: string }
 
 /* ───────── Tools ───────── */
-export interface ToolDto { name: string; description: string; category: PermissionCategory; inputSchema: unknown; outputDescription: string; timeoutMs: number; defaultLevel: PermissionLevel }
+export interface ToolDto { sideEffect?: string; idempotent?: boolean; untrustedOutput?: boolean; capabilities?: string[]; name: string; description: string; category: PermissionCategory; inputSchema: unknown; outputDescription: string; timeoutMs: number; defaultLevel: PermissionLevel }
 export interface ToolExecutionDto {
   id: string; taskId: string | null; agentId: string; tool: string; args: unknown; status: 'running' | 'ok' | 'error' | 'denied' | 'awaiting_approval';
   result: string | null; error: string | null; level: PermissionLevel; startedAt: string; endedAt: string | null; approvalId: string | null;
@@ -117,6 +119,7 @@ export const EVENT_TYPES = [
   'model.call_started', 'model.call_completed', 'model.call_failed',
   'recovery.started', 'recovery.completed',
   'deliverable.created', 'memory.changed', 'budget.exceeded', 'system.notice',
+  'security.blocked', 'security.injection_suspected', 'security.kill_switch', 'harness.version_changed', 'eval.run_updated', 'improvement.updated', 'replay.completed',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -127,7 +130,7 @@ export interface FoundryEvent<P = Record<string, unknown>> {
 
 export interface Snapshot {
   seq: number; setupRequired: boolean; agents: AgentDto[]; presence: AgentPresence[]; workflows: WorkflowDto[];
-  approvals: ApprovalDto[]; health: HealthDto; mode: 'live' | 'test';
+  approvals: ApprovalDto[]; health: HealthDto; mode: 'live' | 'test'; killed: boolean;
 }
 export interface HealthDto { status: 'ok' | 'degraded'; uptimeSec: number; providers: number; models: number; pendingApprovals: number; activeWorkflows: number; dbOk: boolean; version: string }
 

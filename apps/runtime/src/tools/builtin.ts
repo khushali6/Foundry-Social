@@ -2,8 +2,9 @@ import { z } from 'zod';
 import path from 'node:path';
 import { FoundryError } from '../errors.js';
 import { truncate } from '../util/ids.js';
-import { safeFetch, htmlToText } from './safeFetch.js';
-import type { ToolDef } from './types.js';
+import { htmlToText } from './safeFetch.js';
+import type { ToolDef as FullToolDef } from './types.js';
+type ToolDef = Omit<FullToolDef, 'sideEffect' | 'idempotent' | 'untrustedOutput' | 'capabilities' | 'maxOutputChars'> & Partial<FullToolDef>;
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'untitled';
 const host = (u: string) => { try { return new URL(u).host; } catch { return u.slice(0, 40); } };
@@ -16,7 +17,7 @@ export const webSearch: ToolDef = {
   outputDescription: 'Numbered list of results {title, url, snippet}.',
   describe: (a) => ({ status: 'working', caption: `Researching: ${truncate(a.query, 60)}` }),
   async execute(a, ctx) {
-    const res = await ctx.search.search(a.query, a.maxResults ?? 6, ctx.signal);
+    const res = await ctx.proxy.web(ctx.auth, a.query, a.maxResults ?? 6, ctx.signal);
     if (!res.length) return { output: `No results for "${a.query}". Try different keywords.`, data: [] };
     return { output: res.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}\n   ${r.snippet}`).join('\n'), data: res };
   },
@@ -29,7 +30,7 @@ export const fetchUrl: ToolDef = {
   outputDescription: 'Title, description and readable text (truncated).',
   describe: (a) => ({ status: 'reading', caption: `Reading ${host(a.url)}` }),
   async execute(a, ctx) {
-    const r = await safeFetch(a.url, { allowPrivate: ctx.cfg.allowPrivateNetworks, signal: ctx.signal });
+    const r = await ctx.net.fetch(a.url, { signal: ctx.signal });
     if (r.status >= 400) throw new FoundryError(r.status === 429 ? 'rate_limit' : 'tool_failure', `HTTP ${r.status} fetching ${a.url}`);
     const max = a.maxChars ?? 8000;
     if (/json|text\/plain|xml/.test(r.contentType) && !/html/.test(r.contentType)) return { output: `URL: ${r.url}\nContent-Type: ${r.contentType}\n\n${truncate(r.body, max)}`, data: { url: r.url, status: r.status } };
@@ -165,8 +166,7 @@ export const sendEmail: ToolDef = {
   async execute(a, ctx) {
     if (!EMAIL.test(a.to.trim())) throw new FoundryError('bad_request', `"${a.to}" is not a valid single email address`);
     const subject = a.subject.replace(/[\r\n]+/g, ' ');
-    const from = ctx.cfg.smtp?.user ?? 'foundry@localhost';
-    const r = await ctx.mailer.send({ from, to: a.to.trim(), subject, text: a.body });
+    const r = await ctx.proxy.sendMail(ctx.auth, { to: a.to.trim(), subject, text: a.body });
     return { output: `Email sent to ${a.to} (id ${r.messageId})`, data: r };
   },
 };
@@ -213,4 +213,22 @@ export const createTask: ToolDef = {
   async execute(a, ctx) { const t = ctx.hooks.addTask(ctx.workflowId, a, ctx.agent.id); return { output: `Created task ${t.key} for ${a.agent}.`, data: t }; },
 };
 
-export const BUILTIN_TOOLS: ToolDef[] = [webSearch, fetchUrl, readFile, writeFile, listFiles, deleteFile, extractData, generateReport, draftEmail, sendEmail, sendMessage, askAgent, workflowStatus, createTask];
+type Meta = Pick<FullToolDef, 'sideEffect' | 'idempotent' | 'untrustedOutput' | 'capabilities' | 'maxOutputChars'>;
+const META: Record<string, Meta> = {
+  web_search: { sideEffect: 'read_external', idempotent: true, untrustedOutput: true, capabilities: ['search'], maxOutputChars: 9000 },
+  fetch_url: { sideEffect: 'read_external', idempotent: true, untrustedOutput: true, capabilities: [], maxOutputChars: 9000 },
+  read_file: { sideEffect: 'none', idempotent: true, untrustedOutput: true, capabilities: [], maxOutputChars: 9000 },
+  write_file: { sideEffect: 'write_local', idempotent: true, untrustedOutput: false, capabilities: [], maxOutputChars: 2000 },
+  list_files: { sideEffect: 'none', idempotent: true, untrustedOutput: false, capabilities: [], maxOutputChars: 4000 },
+  delete_file: { sideEffect: 'write_local', idempotent: false, untrustedOutput: false, capabilities: [], maxOutputChars: 1000 },
+  extract_data: { sideEffect: 'none', idempotent: true, untrustedOutput: false, capabilities: [], maxOutputChars: 9000 },
+  generate_report: { sideEffect: 'write_local', idempotent: false, untrustedOutput: false, capabilities: [], maxOutputChars: 1000 },
+  draft_email: { sideEffect: 'write_local', idempotent: false, untrustedOutput: false, capabilities: [], maxOutputChars: 1000 },
+  send_email: { sideEffect: 'external_effect', idempotent: false, untrustedOutput: false, capabilities: ['smtp.send'], maxOutputChars: 1000 },
+  send_message: { sideEffect: 'write_local', idempotent: false, untrustedOutput: false, capabilities: [], maxOutputChars: 500 },
+  ask_agent: { sideEffect: 'none', idempotent: false, untrustedOutput: true, capabilities: [], maxOutputChars: 4000 },
+  get_workflow_status: { sideEffect: 'none', idempotent: true, untrustedOutput: false, capabilities: [], maxOutputChars: 4000 },
+  create_task: { sideEffect: 'write_local', idempotent: false, untrustedOutput: false, capabilities: [], maxOutputChars: 500 },
+};
+const ALL: ToolDef[] = [webSearch, fetchUrl, readFile, writeFile, listFiles, deleteFile, extractData, generateReport, draftEmail, sendEmail, sendMessage, askAgent, workflowStatus, createTask];
+export const BUILTIN_TOOLS: FullToolDef[] = ALL.map((t) => Object.assign(t, META[t.name]) as FullToolDef);

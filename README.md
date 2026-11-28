@@ -4,6 +4,7 @@ Foundry is a **local-first virtual AI office**. You create AI employees, give th
 
 * **Real execution, not a demo.** Every caption, animation, speech bubble and screen in the office is derived from backend events. If an agent is idle, it looks idle.
 * **Bring your own key.** OpenAI, Gemini, Groq, OpenRouter, Anthropic, local Ollama, or any OpenAI-compatible endpoint. No Foundry account, no paid infrastructure; keys stay on your machine, encrypted.
+* **An agent harness you can inspect and improve.** Every run has a trace (prompt, context sources, tool I/O), a pinned versioned configuration, deterministic output checks, replay without side effects, an evaluation lab and a human-gated improvement loop — see [`docs/HARNESS.md`](docs/HARNESS.md).
 * **Six built-in employees** — Mira (coordinator), Noah (research), Bobo (creative), Ava (quality/review), Nia (content), Leo (delivery) — all configurable, plus your own (up to 8 desks).
 
 ## Quick start
@@ -35,6 +36,10 @@ Optional configuration lives in `.env` (see [`.env.example`](.env.example)); not
 | **Activity** | Real-time, persisted feed: messages, tasks, tool calls, model calls, errors, retries, approvals, deliverables (filterable). |
 | **Analytics** | Task success/failure, utilization, durations, tokens, estimated cost (only when you set model prices), rate limits, recovery stats. |
 | **Memory** | Inspect, search, add, correct, delete, expire; retrieval is relevance-ranked, never "dump everything". |
+| **Harness Lab** | Edit versioned harness profiles (context budget, compaction, tool allow/deny, network allow-list, verification rules, routing), skills, version history with diff and rollback; policy-simulation matrix; security timeline, credential-use log and the **kill switch**. |
+| **Traces** | Span timeline of every workflow: model calls with the exact prompt, context sources with token counts, decisions, tool calls, approvals, retries, security events; per-session pinned versions; replay (recorded or live model) with zero side effects. |
+| **Evals** | Repeatable benchmarks in an isolated eval mode; deterministic assertions plus an optional labelled model judge; compare models or harness versions per case. |
+| **Improve** | Failure clusters → bounded proposals → regression suite → baseline-vs-candidate evaluation → your approval → deploy → monitor → rollback. |
 | **Settings** | Providers/keys/models/fallbacks/per-agent models, agents, permission matrix, budgets & limits, tools/search/email, notifications & appearance, backups. |
 
 ## How it works
@@ -71,7 +76,7 @@ scripts/        backup / restore
 docs/AUDIT.md   Project audit, architecture decisions, definition-of-done status, known limitations
 ```
 
-Key backend modules (`apps/runtime/src`): `orchestration/` (engine, planner, stores, chat), `agents/` (runner, prompts, store), `providers/` (OpenAI-compatible, Gemini, Anthropic adapters, gateway: retry/fallback/limits/usage), `tools/` (registry, executor, builtin tools, SSRF-safe fetch, search, mailer), `services/` (memory, approvals, messages, presence, usage/budgets, recovery, settings, audit), `db/` (migrations), `events/` (persisted event bus), `security/` (AES-GCM, redaction).
+Key backend modules (`apps/runtime/src`): `harness/` (context builder, ports, sessions, profiles/skills, versions, rules, replay, evals, improvement), `security/` (policy, grants, credential proxy, guard), `orchestration/` (engine, planner, stores, chat), `agents/` (runner, prompts, store), `providers/` (OpenAI-compatible, Gemini, Anthropic adapters, gateway: retry/fallback/limits/usage), `tools/` (registry, executor, builtin tools, SSRF-safe fetch, search, mailer), `services/` (memory, approvals, messages, presence, usage/budgets, recovery, settings, audit), `db/` (migrations), `events/` (persisted event bus), `security/` (AES-GCM, redaction).
 
 ### Event stream
 
@@ -79,7 +84,7 @@ Key backend modules (`apps/runtime/src`): `orchestration/` (engine, planner, sto
 
 ### Database
 
-SQLite (WAL, foreign keys, indexes) with append-only migrations (`apps/runtime/src/db/migrations.ts`, applied automatically; `npm run migrate` to run manually). Tables: users, workspaces, settings, agents, agent_configs, credentials (encrypted), model_providers, model_configs, tool_definitions, workflows, workflow_executions, tasks, task_dependencies, task_checkpoints, agent_messages, memory_records (+FTS), approval_requests, approval_decisions, tool_executions, execution_events, recovery_attempts, usage_records, deliverables, audit_logs.
+SQLite (WAL, foreign keys, indexes) with append-only migrations (`apps/runtime/src/db/migrations.ts`, applied automatically; `npm run migrate` to run manually). Tables: users, workspaces, settings, agents, agent_configs, credentials (encrypted), model_providers, model_configs, tool_definitions, workflows, workflow_executions, tasks, task_dependencies, task_checkpoints, agent_messages, memory_records (+FTS), config_versions, config_pointers, harness_profiles, skills, harness_sessions, trace_spans, context_records, security_events, eval_suites/cases/runs/results, improvement_proposals, replay_runs, credential_use, approval_requests, approval_decisions, tool_executions, execution_events, recovery_attempts, usage_records, deliverables, audit_logs.
 
 ## Security model
 
@@ -92,13 +97,13 @@ SQLite (WAL, foreign keys, indexes) with append-only migrations (`apps/runtime/s
 ## Testing
 
 ```bash
-npm test                 # 66 tests, mock model — no API credits used
+npm test                 # 111 tests, mock model — no API credits used
 npm run typecheck        # shared + runtime + web
 npm run test:integration # real-provider tests (skipped unless you opt in, spends YOUR credits):
 FOUNDRY_IT_PROVIDER=groq FOUNDRY_IT_MODEL=<model-id> FOUNDRY_IT_API_KEY=<your key> npm run test:integration
 ```
 
-The mock-model suite covers: the full end-to-end scenario (plan → parallel research → review finds an issue → revision → re-review → approval-gated email → delivery), dependencies, parallel vs sequential execution, communication & loop limits, agent creation/assignment, per-agent models, API failures, rate limiting, retry/backoff, model fallback, context overflow, malformed output, reassignment, escalation, budgets, pause/resume/stop, **restart recovery** (resume from checkpoint, pending approvals survive), approval enforcement, tool permissions, SSRF/path sandboxing, secrets handling, memory retrieval, provider adapters against a fake HTTP server, HTTP API and SSE replay.
+The mock-model suite covers: the full end-to-end scenario (plan → parallel research → review finds an issue → revision → re-review → approval-gated email → delivery), dependencies, parallel vs sequential execution, communication & loop limits, **harness: traces, pinned sessions, context budgeting & compaction, grounding rules, policy/grants/credential proxy, kill switch, replay without side effects, evaluation reproducibility, regression detection, improvement approval & rollback**, agent creation/assignment, per-agent models, API failures, rate limiting, retry/backoff, model fallback, context overflow, malformed output, reassignment, escalation, budgets, pause/resume/stop, **restart recovery** (resume from checkpoint, pending approvals survive), approval enforcement, tool permissions, SSRF/path sandboxing, secrets handling, memory retrieval, provider adapters against a fake HTTP server, HTTP API and SSE replay.
 
 `apps/runtime/tests/uiHarness.ts` boots the real runtime with a scripted mock model so you can see the UI work without credits: `cd apps/runtime && npx tsx tests/uiHarness.ts` → <http://127.0.0.1:4777> (test mode is labelled in the UI; the mock model is never offered in the product).
 

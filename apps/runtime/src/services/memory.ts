@@ -9,11 +9,11 @@ export function ftsQuery(text: string): string | null {
   const toks = [...new Set(text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((t) => t.length > 2 && !STOP.has(t)))].slice(0, 24);
   return toks.length ? toks.map((t) => `"${t}"*`).join(' OR ') : null;
 }
-const toDto = (r: Record<string, any>): MemoryDto => ({ id: r.id, scope: r.scope, agentId: r.agent_id, kind: r.kind, content: r.content, source: r.source, sourceRef: r.source_ref, importance: r.importance, createdAt: r.created_at, updatedAt: r.updated_at, expiresAt: r.expires_at, lastAccessedAt: r.last_accessed_at });
+const toDto = (r: Record<string, any>): MemoryDto => ({ trust: r.trust ?? 'trusted', id: r.id, scope: r.scope, agentId: r.agent_id, kind: r.kind, content: r.content, source: r.source, sourceRef: r.source_ref, importance: r.importance, createdAt: r.created_at, updatedAt: r.updated_at, expiresAt: r.expires_at, lastAccessedAt: r.last_accessed_at });
 
 export class MemoryService {
   constructor(private db: DB, private bus: EventBus) {}
-  add(i: { scope: MemoryScope; agentId?: string | null; kind?: MemoryKind; content: string; source?: string | null; sourceRef?: string | null; importance?: number; retentionDays?: number | null }): MemoryDto {
+  add(i: { scope: MemoryScope; agentId?: string | null; kind?: MemoryKind; content: string; source?: string | null; sourceRef?: string | null; importance?: number; retentionDays?: number | null; trust?: 'trusted' | 'unverified' }): MemoryDto {
     const content = i.content.trim();
     if (!content) throw new FoundryError('missing_input', 'Memory content is empty');
     if (i.scope === 'agent' && !i.agentId) throw new FoundryError('missing_input', 'Agent memory needs an agentId');
@@ -22,8 +22,8 @@ export class MemoryService {
     if (dup) { this.db.prepare('UPDATE memory_records SET updated_at=?, importance=MAX(importance,?) WHERE id=?').run(nowIso(), i.importance ?? 0.5, dup.id); return toDto({ ...dup, updated_at: nowIso() }); }
     const id = newId('mem'); const now = nowIso();
     const exp = i.retentionDays ? new Date(Date.now() + i.retentionDays * 86400_000).toISOString() : null;
-    this.db.prepare('INSERT INTO memory_records (id,scope,agent_id,kind,content,source,source_ref,importance,created_at,updated_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id, i.scope, agentId, i.kind ?? 'note', content, i.source ?? null, i.sourceRef ?? null, i.importance ?? 0.5, now, now, exp);
+    this.db.prepare('INSERT INTO memory_records (id,scope,agent_id,kind,content,source,source_ref,importance,created_at,updated_at,expires_at,trust) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id, i.scope, agentId, i.kind ?? 'note', content, i.source ?? null, i.sourceRef ?? null, i.importance ?? 0.5, now, now, exp, i.trust ?? 'trusted');
     this.bus.emit({ type: 'memory.changed', agentId, payload: { op: 'added', id, scope: i.scope, kind: i.kind ?? 'note' } });
     return this.get(id)!;
   }
@@ -36,11 +36,12 @@ export class MemoryService {
     if (f.q) { const q = ftsQuery(f.q); if (q) { where.push('rowid IN (SELECT rowid FROM memory_fts WHERE memory_fts MATCH ?)'); args.push(q); } }
     return (this.db.prepare(`SELECT * FROM memory_records WHERE ${where.join(' AND ')} ORDER BY updated_at DESC LIMIT ?`).all(...args, f.limit ?? 300) as Record<string, any>[]).map(toDto);
   }
-  update(id: string, p: { content?: string; importance?: number; kind?: MemoryKind; retentionDays?: number | null }): MemoryDto {
+  update(id: string, p: { content?: string; importance?: number; kind?: MemoryKind; retentionDays?: number | null; trust?: 'trusted' | 'unverified' }): MemoryDto {
     if (!this.get(id)) throw new FoundryError('missing_input', 'Memory not found');
     if (p.content !== undefined) this.db.prepare('UPDATE memory_records SET content=?, source=?, updated_at=? WHERE id=?').run(p.content.trim(), 'user-correction', nowIso(), id);
     if (p.importance !== undefined) this.db.prepare('UPDATE memory_records SET importance=?, updated_at=? WHERE id=?').run(p.importance, nowIso(), id);
     if (p.kind !== undefined) this.db.prepare('UPDATE memory_records SET kind=?, updated_at=? WHERE id=?').run(p.kind, nowIso(), id);
+    if (p.trust !== undefined) this.db.prepare('UPDATE memory_records SET trust=?, updated_at=? WHERE id=?').run(p.trust, nowIso(), id);
     if (p.retentionDays !== undefined) this.db.prepare('UPDATE memory_records SET expires_at=? WHERE id=?').run(p.retentionDays ? new Date(Date.now() + p.retentionDays * 86400_000).toISOString() : null, id);
     this.bus.emit({ type: 'memory.changed', payload: { op: 'updated', id } });
     return this.get(id)!;
@@ -63,11 +64,11 @@ export class MemoryService {
       rows = raw.map((r) => {
         const ageDays = (Date.now() - Date.parse(r.updated_at)) / 86400_000;
         const rel = 1 / (1 + Math.exp(r.bm)); // bm25 is negative-better → map to (0,1)
-        return { ...r, score: rel * 0.6 + r.importance * 0.25 + Math.exp(-ageDays / 30) * 0.1 + (r.scope === 'agent' ? 0.05 : 0) };
+        return { ...r, score: rel * 0.6 + r.importance * 0.25 + Math.exp(-ageDays / 30) * 0.1 + (r.scope === 'agent' ? 0.05 : 0) - (r.trust === 'unverified' ? 0.12 : 0) };
       });
     }
     // Always surface a few high-importance standing items (preferences / decisions) even without lexical overlap.
-    const standing = this.db.prepare(`SELECT * FROM memory_records WHERE (scope='shared' OR agent_id=?) AND kind IN ('preference','decision') AND importance>=0.7 AND (expires_at IS NULL OR expires_at > ?) ORDER BY importance DESC, updated_at DESC LIMIT 2`).all(o.agentId, nowIso()) as Record<string, any>[];
+    const standing = this.db.prepare(`SELECT * FROM memory_records WHERE (scope='shared' OR agent_id=?) AND trust='trusted' AND kind IN ('preference','decision') AND importance>=0.7 AND (expires_at IS NULL OR expires_at > ?) ORDER BY importance DESC, updated_at DESC LIMIT 2`).all(o.agentId, nowIso()) as Record<string, any>[];
     for (const s of standing) if (!rows.find((r) => r.id === s.id)) rows.push({ ...s, score: 0.3 + s.importance * 0.2 });
     rows.sort((a, b) => b.score - a.score);
     const top = rows.slice(0, limit);

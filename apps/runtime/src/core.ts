@@ -29,6 +29,17 @@ import { Engine } from './orchestration/engine.js';
 import { ChatService } from './orchestration/chat.js';
 import { MockAdapter } from './providers/mock.js';
 import { nowIso } from './util/ids.js';
+import { TraceService } from './services/trace.js';
+import { SecurityService } from './security/guard.js';
+import { GrantService } from './security/grants.js';
+import { PolicyEngine } from './security/policy.js';
+import { ReplayService } from './harness/replay.js';
+import { EvalService } from './harness/evals.js';
+import { ImprovementService } from './harness/improvement.js';
+import { CredentialProxy } from './security/credentialProxy.js';
+import { VersionService } from './harness/versions.js';
+import { ProfileService, SkillService } from './harness/profiles.js';
+import { SessionService } from './harness/sessions.js';
 
 export const VERSION = '1.0.0';
 const WORKSPACE_ID = 'ws_default';
@@ -38,6 +49,7 @@ const OWNER_ID = 'owner';
 export class Foundry {
   readonly startedAt = Date.now();
   db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; recovery!: RecoveryService;
+  improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
   gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
   search!: SearchService; mailer!: Mailer; registry!: ToolRegistry; executor!: ToolExecutor; tasks!: TaskStore; workflows!: WorkflowStore; runner!: AgentRunner; planner!: Planner; engine!: Engine; chat!: ChatService;
 
@@ -54,29 +66,42 @@ export class Foundry {
     this.providers = new ProviderService(db, this.box, this.audit, WORKSPACE_ID);
     if (cfg.enableMockProvider) this.providers.registerAdapter(new MockAdapter());
     this.agents = new AgentStore(db, WORKSPACE_ID); this.agents.seedDefaults();
+    this.traces = new TraceService(db);
+    this.security = new SecurityService(db, this.bus, this.traces);
+    this.grants = new GrantService(db);
+    this.versions = new VersionService(db, this.bus, this.audit);
+    this.profiles = new ProfileService(db, this.versions, this.agents); this.profiles.seed();
+    this.skills = new SkillService(db, this.versions); this.skills.seed();
     this.usage = new UsageService(db, this.bus, this.agents, this.settings);
-    this.recovery = new RecoveryService(db, this.bus);
-    this.gateway = new ModelGateway(this.providers, this.agents, this.settings, this.usage, this.recovery, this.bus);
+    this.recovery = new RecoveryService(db, this.bus, this.traces);
+    this.gateway = new ModelGateway(this.providers, this.agents, this.settings, this.usage, this.recovery, this.bus, undefined, this.traces);
+    this.gateway.isKilled = () => this.security.isKilled();
     this.memory = new MemoryService(db, this.bus);
     this.presence = new PresenceService(this.bus, this.agents, this.settings); this.presence.init();
-    this.messages = new MessageService(db, this.bus, this.agents, this.presence, this.settings);
-    this.approvals = new ApprovalService(db, this.bus, this.audit);
+    this.messages = new MessageService(db, this.bus, this.agents, this.presence, this.settings, this.traces);
+    this.approvals = new ApprovalService(db, this.bus, this.audit, this.traces);
     this.deliverables = new DeliverableService(db, this.bus);
     this.workspace = new WorkspaceFs(cfg.workspaceDir);
     this.search = new SearchService(this.settings, cfg);
     this.registry = new ToolRegistry(); this.registry.syncToDb(db);
-    this.executor = new ToolExecutor(db, this.bus, this.registry, this.settings, this.approvals, this.audit, this.presence);
+    this.sessions = new SessionService(db, this.versions, this.profiles, this.skills, this.traces, this.registry, this.agents);
+    this.policy = new PolicyEngine(this.registry, this.settings, this.security, this.grants);
+    this.proxy = new CredentialProxy(db, cfg, this.mailer, this.search, this.grants, this.security);
+    this.executor = new ToolExecutor(db, this.bus, this.registry, this.settings, this.approvals, this.audit, this.presence, this.traces, this.policy, this.security, this.proxy, cfg.allowPrivateNetworks);
     this.tasks = new TaskStore(db, this.bus);
     this.workflows = new WorkflowStore(db, this.tasks, this.bus, this.usage, WORKSPACE_ID);
     this.runner = new AgentRunner(this.bus, this.agents, this.gateway, this.executor, this.memory, this.messages, this.presence, this.recovery, this.settings, this.tasks, this.workflows,
-      { workspace: this.workspace, deliverables: this.deliverables, messages: this.messages, agents: this.agents, search: this.search, mailer: this.mailer, cfg });
+      { workspace: this.workspace, deliverables: this.deliverables, messages: this.messages, agents: this.agents }, this.sessions, this.traces, this.security, this.grants);
     this.planner = new Planner(this.agents, this.gateway, this.memory, this.recovery, this.settings, this.bus, this.tasks, this.workflows);
-    this.engine = new Engine(db, this.bus, this.agents, this.tasks, this.workflows, this.runner, this.planner, this.gateway, this.presence, this.messages, this.approvals, this.recovery, this.settings, this.memory, this.deliverables, this.audit);
+    this.engine = new Engine(db, this.bus, this.agents, this.tasks, this.workflows, this.runner, this.planner, this.gateway, this.presence, this.messages, this.approvals, this.recovery, this.settings, this.memory, this.deliverables, this.audit, this.traces, this.sessions, this.security, this.grants);
     this.runner.hooks = {
       consult: (from, to, q, ctx) => this.runner.consult(from, to, q, ctx),
       addTask: (wf, t, by) => this.engine.addTask(wf, t, by),
       workflowStatus: (wf) => this.engine.workflowStatus(wf),
     };
+    this.replay = new ReplayService(db, this.bus, this.traces, this.sessions, this.runner, this.tasks, this.workflows, this.agents);
+    this.evals = new EvalService(db, this.bus, this.traces, this.sessions, this.runner, this.tasks, this.workflows, this.agents, this.gateway, this.executor, this.security, cfg.dataDir); this.evals.seedBuiltin();
+    this.improvement = new ImprovementService(db, this.bus, this.versions, this.approvals, this.evals, this.sessions, this.traces, this.agents, this.audit);
     this.chat = new ChatService(this.agents, this.gateway, this.memory, this.messages, this.presence, this.workflows, this.tasks, this.engine);
   }
 
@@ -85,7 +110,7 @@ export class Foundry {
     this.providers.seedFromEnv();
     this.memory.prune(this.settings.get().memoryRetentionDays);
     if (opts.presenceTimer !== false) this.presence.start();
-    if (opts.recover !== false) this.engine.recoverOnBoot();
+    if (opts.recover !== false) { this.evals.recoverOnBoot(); this.engine.recoverOnBoot(); }
   }
   async stop() {
     this.presence.stop(); this.engine.shutdown();
@@ -100,7 +125,7 @@ export class Foundry {
     return { status: dbOk && models > 0 ? 'ok' : 'degraded', uptimeSec: Math.round((Date.now() - this.startedAt) / 1000), providers: this.providers.list().length, models, pendingApprovals: this.approvals.pendingCount(), activeWorkflows: this.workflows.active().length, dbOk, version: VERSION };
   }
   snapshot(): Snapshot {
-    return { seq: this.bus.lastSeq(), setupRequired: this.setupRequired(), agents: this.agents.list(), presence: this.presence.all(), workflows: this.workflows.list(30), approvals: this.approvals.list('pending'), health: this.health(), mode: this.cfg.enableMockProvider ? 'test' : 'live' };
+    return { seq: this.bus.lastSeq(), setupRequired: this.setupRequired(), agents: this.agents.list(), presence: this.presence.all(), workflows: this.workflows.list(30), approvals: this.approvals.list('pending'), health: this.health(), mode: this.cfg.enableMockProvider ? 'test' : 'live', killed: this.security.isKilled() };
   }
   backup(): Promise<string> {
     const dir = path.join(this.cfg.dataDir, 'backups'); fs.mkdirSync(dir, { recursive: true });

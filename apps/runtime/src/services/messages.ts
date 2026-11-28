@@ -6,6 +6,7 @@ import type { PresenceService } from './presence.js';
 import type { SettingsService } from './settings.js';
 import { newId, nowIso, safeJson, truncate } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
+import type { TraceService } from './trace.js';
 
 export interface SendInput {
   workflowId?: string | null; taskId?: string | null; from: string; to: string; type: MessageType; content: string;
@@ -19,7 +20,7 @@ const VISIT: ReadonlySet<MessageType> = new Set(['task_completed', 'review_reque
 const toDto = (r: Record<string, any>): MessageDto => ({ id: r.id, workflowId: r.workflow_id, taskId: r.task_id, from: r.from_id, to: r.to_id, type: r.type, content: r.content, contextRefs: safeJson(r.context_refs, []), createdAt: r.created_at, inReplyTo: r.in_reply_to });
 
 export class MessageService {
-  constructor(private db: DB, private bus: EventBus, private agents: AgentStore, private presence: PresenceService, private settings: SettingsService) {}
+  constructor(private db: DB, private bus: EventBus, private agents: AgentStore, private presence: PresenceService, private settings: SettingsService, private traces: TraceService | null = null) {}
 
   chatterCount(workflowId: string | null | undefined, taskId?: string | null, from?: string): number {
     if (!workflowId) return 0;
@@ -37,6 +38,7 @@ export class MessageService {
     this.db.prepare('INSERT INTO agent_messages (id,workflow_id,task_id,from_id,to_id,type,content,context_refs,in_reply_to,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .run(id, i.workflowId ?? null, i.taskId ?? null, i.from, i.to, i.type, i.content, JSON.stringify(i.contextRefs ?? []), i.inReplyTo ?? null, nowIso());
     const dto = this.get(id)!;
+    if (this.traces && i.workflowId) this.traces.point({ traceId: i.workflowId, parentId: this.traces.parentFor(i.workflowId, i.taskId), kind: 'message', name: `${i.from} → ${i.to} · ${i.type}`, workflowId: i.workflowId, taskId: i.taskId, agentId: i.from === 'user' || i.from === 'system' ? null : i.from, input: { from: i.from, to: i.to, type: i.type, content: i.content, contextRefs: i.contextRefs ?? [] } });
     this.bus.emit({ type: 'agent.message_created', workflowId: i.workflowId, taskId: i.taskId, agentId: i.from === 'user' || i.from === 'system' ? null : i.from, payload: { message: dto } });
     if (i.animate !== false) this.animate(dto);
     return dto;

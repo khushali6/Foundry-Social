@@ -17,6 +17,7 @@ describe('end-to-end: plan → research → review loop → approval → deliver
       .on('noah',
         tool('web_search', { query: 'AI startups founders' }),
         final(LONG('Acme AI — founder unknown. Beta Labs — founder Jane Doe'), 'First pass of research', { memories: [{ kind: 'fact', content: 'Acme AI builds agent platforms (source acme.test)', importance: 0.7 }] }),
+        tool('web_search', { query: 'Acme AI founder official source' }), // the research harness requires a revision to re-retrieve its evidence
         final(LONG('Acme AI — founder John Roe (https://acme.test/about). Beta Labs — founder Jane Doe (https://beta.test)'), 'Revised with sources'))
       .on('ava',
         final('Needs work: founder claim for Acme has no source.', 'Missing source for Acme founder', { verdict: 'revise', issues: [{ target: 't1', problem: 'Acme AI founder is not sourced', fix: 'Add an official source URL' }] }),
