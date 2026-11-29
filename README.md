@@ -18,7 +18,7 @@ npm run build
 npm start            # → http://127.0.0.1:4777
 ```
 
-Open the URL. The first-run wizard asks for a provider and **your own API key**, tests the connection, lists the provider's models and lets you pick one (Ollama needs no key). Then click **▶ New mission** and describe an objective.
+Open the URL, then open the **Env** tab: paste your provider key(s) (and optional Brave/Tavily search keys or SMTP settings), pick a model, and press **▶ Save & run** — Foundry verifies the model with a real call and drops you in the office with the New mission box open. (The first-run wizard does the same for a single provider; Ollama needs no key.)
 
 Development (hot reload): `npm run dev` → UI on <http://127.0.0.1:5173> (proxies `/api` to the runtime on :4777).
 
@@ -28,7 +28,8 @@ Optional configuration lives in `.env` (see [`.env.example`](.env.example)); not
 
 | Area | What it does |
 |---|---|
-| **Office** (default) | Interactive 3D night-time office (React Three Fiber): desks, meeting room, lounge, city skyline, wall TV + task board showing live mission state. Orbit/zoom/pan, focus on an agent, reset view, low-performance mode, rendering pauses when the tab is hidden. |
+| **Office** (default) | Isometric pixel-art night loft (React Three Fiber, orthographic camera rendered at low resolution and upscaled with nearest-neighbour): six desks, sofa + media wall (live mission board), vending machine, crates, glass wall with city skyline and the “Foundry Social” neon sign, task board. Agents are procedurally drawn pixel sprites (hair, glasses, headphones, cap…) whose frames — typing, reading, thinking, talking, waving for approval, head-shaking on errors, jumping with confetti — are chosen **only** from real backend status; the speech-bubble glyph (pencil, chart, magnifier, rocket…) reflects what the agent is actually doing. Pan / zoom, focus an agent, reset view, **Pixel ⇄ Smooth** rendering toggle, effects toggle; rendering pauses when the tab is hidden. |
+| **Env** | One place for every key: AI providers (OpenAI, Anthropic, Gemini, Groq, OpenRouter, custom OpenAI-compatible, Ollama), search (Brave, Tavily, SearXNG), SMTP. Values are sent once to the local backend, stored AES-256-GCM encrypted, **never returned** (only `••••last4` + where the value comes from: Foundry / .env / not set), deletable, audited by name only. A readiness checklist and **Save & run** verify the model with a real call. Paste a `.env` to import. |
 | **Characters** | Six distinct procedural 3D characters with: name + role chip, live caption, speech bubble (from real messages), status ring, and animations for idle, walking, running, typing, reading, thinking, talking, listening, collaborating, presenting, waiting-for-approval, blocked/error, celebrating and paused. They path-find to colleagues' desks to hand over work. |
 | **Agent profile** | Click a character: objective, current task + progress, status, history, messages, memory, tools & per-agent permissions, model/fallback/temperature/budgets, errors & recovery, pause/resume/retry, and direct chat ("Mira, help Noah with the research" goes through the real agent system and can create real tasks). |
 | **Workflows** | The executable task graph (DAG) with owners, state, retries, revisions, checkpoints, recovery log, deliverables, execution history; per-task retry with guidance. |
@@ -119,10 +120,10 @@ Also back up `data/master.key` (or remember `FOUNDRY_MASTER_KEY`), otherwise sto
 
 | Symptom | Fix |
 |---|---|
-| "No AI model is configured" | Complete the setup wizard (Settings → AI models). Foundry never fakes AI output. |
+| "No AI model is configured" | Open the **Env** tab, add a key and press Save & run (or use Settings → AI models). Foundry never fakes AI output. |
 | Provider test fails with `auth` / `rate_limit` / `bad_request` | Wrong/expired key, free-tier limit reached, or wrong model id. The error text from the provider is shown (keys redacted). |
 | Agents keep failing with `invalid_json` | The chosen model is too weak at following a strict JSON protocol; pick a stronger one (or set it as that agent's model). |
-| Web search returns rate-limit errors | DuckDuckGo throttles automated clients. Use Brave/Tavily/SearXNG (Settings → Tools). |
+| Web search returns rate-limit errors | DuckDuckGo throttles automated clients. Add a Brave/Tavily key in the **Env** tab, or choose SearXNG (Settings → Tools). |
 | Approved email fails "SMTP is not configured" | Set `SMTP_*` in `.env` and restart. Drafts work without SMTP; nothing is ever sent without approval. |
 | Blank/slow 3D view | Switch to low-performance mode (✦/◇ button), enable hardware acceleration, or close other GPU-heavy tabs. Rendering pauses automatically when the tab is hidden. |
 | Port in use | Set `FOUNDRY_PORT`. |

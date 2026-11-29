@@ -202,4 +202,10 @@ CREATE TABLE replay_runs (
 CREATE TABLE credential_use (id TEXT PRIMARY KEY, ts TEXT NOT NULL, capability TEXT NOT NULL, task_id TEXT, agent_id TEXT, tool TEXT, outcome TEXT NOT NULL, detail TEXT);
 `,
   },
+  {
+    id: 3, name: 'env_secrets',
+    sql: `
+CREATE TABLE env_values (name TEXT PRIMARY KEY, ciphertext TEXT NOT NULL, iv TEXT NOT NULL, tag TEXT NOT NULL, hint TEXT, secret INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
+`,
+  },
 ];

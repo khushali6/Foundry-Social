@@ -19,31 +19,59 @@ export function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number,
 export function windowTexture(): THREE.CanvasTexture {
   const t = canvasTexture(128, 256, (ctx, w, h) => {
     ctx.fillStyle = '#05050f'; ctx.fillRect(0, 0, w, h);
-    for (let y = 6; y < h - 4; y += 10) for (let x = 6; x < w - 4; x += 10) { if (Math.random() < 0.55) { const pick = Math.random(); ctx.fillStyle = pick < 0.6 ? '#ffd9a0' : pick < 0.85 ? '#9fd8ff' : '#e9b8ff'; ctx.globalAlpha = 0.5 + Math.random() * 0.5; ctx.fillRect(x, y, 6, 6); } }
+    for (let y = 6; y < h - 4; y += 10) for (let x = 6; x < w - 4; x += 10) { if (Math.random() < 0.42) { const pick = Math.random(); ctx.fillStyle = pick < 0.5 ? '#ffc98a' : pick < 0.8 ? '#8fb8ff' : '#d6a8ff'; ctx.globalAlpha = 0.45 + Math.random() * 0.5; ctx.fillRect(x, y, 6, 6); } }
     ctx.globalAlpha = 1;
   });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 1); return t;
 }
-export function plankTexture(): THREE.CanvasTexture {
-  const t = canvasTexture(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#4a3326'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 16; i++) { const y = (i * h) / 16; const l = 38 + Math.random() * 8; ctx.fillStyle = `hsl(22 32% ${l}%)`; ctx.fillRect(0, y + 1, w, h / 16 - 2); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, y, w, 2); for (let k = 0; k < 3; k++) { ctx.fillRect(Math.random() * w, y, 2, h / 16); } }
+const px = (t: THREE.CanvasTexture) => { t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.anisotropy = 1; return t; };
+const rnd = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+/** Warm wooden planks, hand-pixelled: 8 planks per tile, light/dark variation, dark seams and knots. */
+export function plankTexture(repX = 6, repY = 5): THREE.CanvasTexture {
+  const r = rnd(11);
+  const t = canvasTexture(64, 64, (ctx) => {
+    for (let i = 0; i < 8; i++) {
+      const y = i * 8; const l = 31 + Math.floor(r() * 3) * 3.5; ctx.fillStyle = `hsl(${24 + Math.floor(r() * 3) * 2} 52% ${l}%)`; ctx.fillRect(0, y, 64, 8);
+      ctx.fillStyle = `hsl(24 45% ${l - 8}%)`; ctx.fillRect(0, y + 7, 64, 1); ctx.fillStyle = `hsl(26 55% ${l + 7}%)`; ctx.fillRect(0, y, 64, 1);
+      const cut = Math.floor(r() * 56) + 4; ctx.fillStyle = `hsl(22 40% ${l - 14}%)`; ctx.fillRect(cut, y, 1, 8);
+      for (let k = 0; k < 4; k++) { ctx.fillStyle = `hsl(24 45% ${l - 5}%)`; ctx.fillRect(Math.floor(r() * 60), y + 2 + Math.floor(r() * 4), 3 + Math.floor(r() * 4), 1); }
+    }
   });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 4); return t;
+  px(t); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX, repY); return t;
 }
-export function brickTexture(): THREE.CanvasTexture {
-  const t = canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#26202e'; ctx.fillRect(0, 0, w, h);
-    for (let r = 0; r < 12; r++) for (let c = 0; c < 6; c++) { const x = c * 44 + (r % 2 ? 22 : 0) - 22; ctx.fillStyle = `hsl(${268 + Math.random() * 14} ${12 + Math.random() * 10}% ${19 + Math.random() * 8}%)`; ctx.fillRect(x + 2, r * 21 + 2, 40, 17); }
+export function brickTexture(repX = 5, repY = 2): THREE.CanvasTexture {
+  const r = rnd(5);
+  const t = canvasTexture(64, 64, (ctx) => {
+    ctx.fillStyle = '#17121f'; ctx.fillRect(0, 0, 64, 64);
+    for (let row = 0; row < 8; row++) for (let c = 0; c < 4; c++) { const x = c * 16 + (row % 2 ? 8 : 0) - 8; const l = 20 + Math.floor(r() * 4) * 2.5; ctx.fillStyle = `hsl(${262 + Math.floor(r() * 3) * 5} 14% ${l}%)`; ctx.fillRect(x + 1, row * 8 + 1, 14, 6); ctx.fillStyle = `hsl(265 14% ${l + 6}%)`; ctx.fillRect(x + 1, row * 8 + 1, 14, 1); }
   });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 2); return t;
+  px(t); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX, repY); return t;
 }
-export function neonTexture(text: string, color: string, w = 1024, h = 256): THREE.CanvasTexture {
+export function rugTexture(base: string, edge: string): THREE.CanvasTexture {
+  const t = canvasTexture(32, 32, (ctx) => {
+    ctx.fillStyle = edge; ctx.fillRect(0, 0, 32, 32); ctx.fillStyle = base; ctx.fillRect(2, 2, 28, 28); ctx.fillStyle = edge; ctx.fillRect(4, 4, 24, 1); ctx.fillRect(4, 27, 24, 1); ctx.fillRect(4, 4, 1, 24); ctx.fillRect(27, 4, 1, 24);
+    ctx.fillStyle = 'rgba(255,255,255,.07)'; for (let y = 6; y < 26; y += 2) for (let x = 6 + (y % 4); x < 26; x += 4) ctx.fillRect(x, y, 1, 1);
+  });
+  return px(t);
+}
+export function vendingTexture(): THREE.CanvasTexture {
+  const r = rnd(3); const cols = ['#ff5c7a', '#fbbf24', '#34d399', '#60a5fa', '#c084fc', '#fb923c'];
+  const t = canvasTexture(48, 96, (ctx) => {
+    ctx.fillStyle = '#0c1226'; ctx.fillRect(0, 0, 48, 96);
+    for (let row = 0; row < 5; row++) { ctx.fillStyle = '#26304f'; ctx.fillRect(2, row * 18 + 16, 44, 2); for (let k = 0; k < 6; k++) { ctx.fillStyle = cols[Math.floor(r() * cols.length)]; ctx.fillRect(4 + k * 7, row * 18 + 4 + Math.floor(r() * 3), 5, 11); } }
+    ctx.fillStyle = 'rgba(180,220,255,.14)'; ctx.fillRect(0, 0, 14, 96);
+  });
+  return px(t);
+}
+/** "Foundry Social" neon: four-point sparkle plus two-line wordmark (the product / workspace name). */
+export function neonTexture(w = 1024, h = 384): THREE.CanvasTexture {
   return canvasTexture(w, h, (ctx) => {
-    ctx.clearRect(0, 0, w, h); ctx.font = `800 ${h * 0.62}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = color; ctx.shadowBlur = 38; ctx.fillStyle = color; ctx.fillText(text, w / 2 + 60, h / 2); ctx.shadowBlur = 16; ctx.fillStyle = '#fff'; ctx.fillText(text, w / 2 + 60, h / 2);
-    ctx.shadowBlur = 24; ctx.fillStyle = color; ctx.translate(w / 2 - ctx.measureText(text).width / 2 - 20, h / 2); ctx.beginPath();
-    for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; const r = i % 2 ? 22 : 62; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill();
+    ctx.clearRect(0, 0, w, h);
+    const glow = (draw: () => void, color: string) => { ctx.shadowColor = color; ctx.shadowBlur = 44; ctx.fillStyle = color; draw(); ctx.shadowBlur = 14; draw(); };
+    glow(() => { ctx.beginPath(); const cx = 150; const cy = h / 2; ctx.moveTo(cx, cy - 130); ctx.quadraticCurveTo(cx + 14, cy - 14, cx + 100, cy); ctx.quadraticCurveTo(cx + 14, cy + 14, cx, cy + 130); ctx.quadraticCurveTo(cx - 14, cy + 14, cx - 100, cy); ctx.quadraticCurveTo(cx - 14, cy - 14, cx, cy - 130); ctx.fill(); }, '#a78bfa');
+    ctx.font = '800 150px Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    glow(() => { ctx.fillText('Foundry', 300, h / 2 - 78); ctx.fillText('Social', 300, h / 2 + 78); }, '#60a5fa');
+    ctx.shadowBlur = 0; ctx.fillStyle = '#e8f1ff'; ctx.globalAlpha = 0.9; ctx.fillText('Foundry', 300, h / 2 - 78); ctx.fillText('Social', 300, h / 2 + 78); ctx.globalAlpha = 1;
   });
 }
 export function skyTexture(): THREE.CanvasTexture {

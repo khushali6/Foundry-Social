@@ -165,7 +165,7 @@ describe('secrets', () => {
     expect(() => h.f.providers.connection(p.id)).toThrow(/No API key/);
   });
   it('picks up keys from environment variables without storing them', () => {
-    const f2 = h.f; (f2.providers as any).env = { GROQ_API_KEY: 'gsk_envkey1234567890abcdef' };
+    const f2 = h.f; (f2.env as any).proc = { GROQ_API_KEY: 'gsk_envkey1234567890abcdef' };
     f2.providers.seedFromEnv();
     const p = f2.providers.list().find((x) => x.kind === 'groq')!;
     expect(p.keySource).toBe('env'); expect(f2.providers.connection(p.id).apiKey).toBe('gsk_envkey1234567890abcdef');

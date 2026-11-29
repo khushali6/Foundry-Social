@@ -27,7 +27,8 @@ export class CredentialProxy {
   async web(a: ToolAuth, query: string, max: number, signal?: AbortSignal): Promise<SearchResult[]> { this.authorize(a, 'search'); return this.search.search(query, max, signal); }
   async sendMail(a: ToolAuth, msg: { to: string; subject: string; text: string }): Promise<{ messageId: string }> {
     this.authorize(a, 'smtp.send');
-    return this.mailer.send({ from: this.cfg.smtp?.user ?? 'foundry@localhost', ...msg });
+    return this.mailer.send({ from: this.fromAddress(), ...msg });
   }
+  fromAddress: () => string = () => 'foundry@localhost';
   uses(limit = 100) { return this.db.prepare('SELECT * FROM credential_use ORDER BY ts DESC LIMIT ?').all(limit); }
 }

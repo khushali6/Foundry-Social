@@ -18,6 +18,7 @@ import { MessageService } from './services/messages.js';
 import { ApprovalService } from './services/approvals.js';
 import { DeliverableService } from './services/deliverables.js';
 import { WorkspaceFs } from './services/workspaceFs.js';
+import { EnvService } from './services/envService.js';
 import { SearchService } from './tools/search.js';
 import { SmtpMailer, type Mailer } from './tools/mailer.js';
 import { ToolRegistry } from './tools/registry.js';
@@ -48,7 +49,7 @@ const OWNER_ID = 'owner';
 /** Composition root. Every service is constructed once here and shared. */
 export class Foundry {
   readonly startedAt = Date.now();
-  db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; recovery!: RecoveryService;
+  db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; recovery!: RecoveryService;
   improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
   gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
   search!: SearchService; mailer!: Mailer; registry!: ToolRegistry; executor!: ToolExecutor; tasks!: TaskStore; workflows!: WorkflowStore; runner!: AgentRunner; planner!: Planner; engine!: Engine; chat!: ChatService;
@@ -61,9 +62,10 @@ export class Foundry {
     this.bus = new EventBus(db);
     this.box = new SecretBox(cfg.dataDir, cfg.masterKey);
     this.audit = new AuditLog(db);
-    this.mailer = opts.mailer ?? new SmtpMailer(cfg);
+    this.env = new EnvService(db, this.box, this.audit, cfg);
+    this.mailer = opts.mailer ?? new SmtpMailer(() => this.env.smtp());
     this.settings = new SettingsService(db, () => this.mailer.configured());
-    this.providers = new ProviderService(db, this.box, this.audit, WORKSPACE_ID);
+    this.providers = new ProviderService(db, this.box, this.audit, WORKSPACE_ID, (n) => this.env.value(n));
     if (cfg.enableMockProvider) this.providers.registerAdapter(new MockAdapter());
     this.agents = new AgentStore(db, WORKSPACE_ID); this.agents.seedDefaults();
     this.traces = new TraceService(db);
@@ -82,11 +84,12 @@ export class Foundry {
     this.approvals = new ApprovalService(db, this.bus, this.audit, this.traces);
     this.deliverables = new DeliverableService(db, this.bus);
     this.workspace = new WorkspaceFs(cfg.workspaceDir);
-    this.search = new SearchService(this.settings, cfg);
+    this.search = new SearchService(this.settings, { brave: () => this.env.braveKey(), tavily: () => this.env.tavilyKey(), allowPrivateNetworks: cfg.allowPrivateNetworks });
     this.registry = new ToolRegistry(); this.registry.syncToDb(db);
     this.sessions = new SessionService(db, this.versions, this.profiles, this.skills, this.traces, this.registry, this.agents);
     this.policy = new PolicyEngine(this.registry, this.settings, this.security, this.grants);
     this.proxy = new CredentialProxy(db, cfg, this.mailer, this.search, this.grants, this.security);
+    this.proxy.fromAddress = () => this.settings.get().emailFrom ?? this.env.smtp()?.user ?? 'foundry@localhost';
     this.executor = new ToolExecutor(db, this.bus, this.registry, this.settings, this.approvals, this.audit, this.presence, this.traces, this.policy, this.security, this.proxy, cfg.allowPrivateNetworks);
     this.tasks = new TaskStore(db, this.bus);
     this.workflows = new WorkflowStore(db, this.tasks, this.bus, this.usage, WORKSPACE_ID);

@@ -1,0 +1,116 @@
+import nodemailer from 'nodemailer';
+import type { DB } from '../db/database.js';
+import type { SecretBox } from '../security/crypto.js';
+import type { RuntimeConfig } from '../config.js';
+import type { AuditLog } from './audit.js';
+import { keyHint, redact } from '../security/redact.js';
+import { nowIso } from '../util/ids.js';
+import { FoundryError } from '../errors.js';
+
+export type EnvGroup = 'ai' | 'search' | 'email';
+export interface EnvSpec { name: string; label: string; group: EnvGroup; secret: boolean; help: string; placeholder?: string }
+export interface EnvEntry extends EnvSpec { source: 'ui' | 'env' | 'none'; hint: string | null; /** only for non-secret entries */ value: string | null }
+
+/** The only names the Env tab may read or write. Anything else is rejected. */
+export const ENV_CATALOG: EnvSpec[] = [
+  { name: 'OPENAI_API_KEY', label: 'OpenAI', group: 'ai', secret: true, help: 'Paid. platform.openai.com → API keys.', placeholder: 'sk-…' },
+  { name: 'ANTHROPIC_API_KEY', label: 'Anthropic', group: 'ai', secret: true, help: 'Paid. console.anthropic.com → API keys.', placeholder: 'sk-ant-…' },
+  { name: 'GEMINI_API_KEY', label: 'Google Gemini', group: 'ai', secret: true, help: 'Google AI Studio key. Free-tier limits change — check Google’s terms.', placeholder: 'AIza…' },
+  { name: 'GROQ_API_KEY', label: 'Groq', group: 'ai', secret: true, help: 'OpenAI-compatible. Free tier availability changes.', placeholder: 'gsk_…' },
+  { name: 'OPENROUTER_API_KEY', label: 'OpenRouter', group: 'ai', secret: true, help: 'One key, many models (some free-tier).', placeholder: 'sk-or-…' },
+  { name: 'OPENAI_COMPATIBLE_API_KEY', label: 'Custom OpenAI-compatible', group: 'ai', secret: true, help: 'LM Studio, vLLM, Together, Mistral… Set the base URL on the Models panel.' },
+  { name: 'BRAVE_API_KEY', label: 'Brave Search', group: 'search', secret: true, help: 'Optional. Reliable web search for the research agent.' },
+  { name: 'TAVILY_API_KEY', label: 'Tavily', group: 'search', secret: true, help: 'Optional. Search API built for agents.' },
+  { name: 'SMTP_HOST', label: 'SMTP host', group: 'email', secret: false, help: 'Agents can draft email without this; sending always needs your approval.', placeholder: 'smtp.example.com' },
+  { name: 'SMTP_PORT', label: 'SMTP port', group: 'email', secret: false, help: '587 (STARTTLS) or 465 (implicit TLS).', placeholder: '587' },
+  { name: 'SMTP_USER', label: 'SMTP user', group: 'email', secret: false, help: 'Also used as the From address unless you set one in Settings.' },
+  { name: 'SMTP_PASS', label: 'SMTP password', group: 'email', secret: true, help: 'Stored encrypted; never shown again.' },
+  { name: 'SMTP_SECURE', label: 'Implicit TLS', group: 'email', secret: false, help: '1 for port 465, otherwise 0.', placeholder: '0' },
+];
+const NAMES = new Set(ENV_CATALOG.map((e) => e.name));
+
+/**
+ * Keys entered in the UI. Encrypted with the same AES-256-GCM SecretBox as provider credentials; values are never returned
+ * (only a masked hint), never logged and never audited. A UI value overrides the process environment / .env file.
+ */
+export class EnvService {
+  constructor(private db: DB, private box: SecretBox, private audit: AuditLog, private cfg: RuntimeConfig, private proc: NodeJS.ProcessEnv = process.env) {}
+
+  isKnown(name: string) { return NAMES.has(name); }
+  private stored(name: string): string | null {
+    const r = this.db.prepare('SELECT ciphertext,iv,tag FROM env_values WHERE name=?').get(name) as { ciphertext: string; iv: string; tag: string } | undefined;
+    if (!r) return null;
+    try { return this.box.decrypt(r); } catch { return null; }
+  }
+  /** Server-side only. UI value first, then the process environment. */
+  value(name: string): string | null {
+    const v = this.stored(name);
+    if (v) return v;
+    const e = this.proc[name];
+    return e ? e : null;
+  }
+  smtp(): { host: string; port: number; user: string | null; pass: string | null; secure: boolean } | null {
+    const host = this.value('SMTP_HOST');
+    if (!host) return this.cfg.smtp;
+    return { host, port: Number(this.value('SMTP_PORT') ?? 587) || 587, user: this.value('SMTP_USER'), pass: this.value('SMTP_PASS'), secure: this.value('SMTP_SECURE') === '1' };
+  }
+  braveKey() { return this.value('BRAVE_API_KEY') ?? this.cfg.braveKey; }
+  tavilyKey() { return this.value('TAVILY_API_KEY') ?? this.cfg.tavilyKey; }
+
+  list(): EnvEntry[] {
+    const hasStored = new Map((this.db.prepare('SELECT name,hint FROM env_values').all() as { name: string; hint: string | null }[]).map((r) => [r.name, r.hint]));
+    return ENV_CATALOG.map((s) => {
+      const ui = hasStored.has(s.name) && this.stored(s.name) !== null;
+      const envVal = this.proc[s.name] || null;
+      const source: EnvEntry['source'] = ui ? 'ui' : envVal ? 'env' : 'none';
+      const cur = source === 'none' ? null : this.value(s.name);
+      return { ...s, source, hint: cur ? (s.secret ? keyHint(cur) : null) : null, value: !s.secret && cur ? cur : null };
+    });
+  }
+
+  /** Set (string) or delete (null/empty string) each named value. Returns the names that changed — never the values. */
+  set(values: Record<string, string | null>): string[] {
+    const changed: string[] = [];
+    for (const name of Object.keys(values)) if (!NAMES.has(name)) throw new FoundryError('bad_request', `"${name}" is not a configurable setting`);
+    for (const [name, raw] of Object.entries(values)) {
+      const v = raw === null ? '' : String(raw).trim();
+      if (/[\r\n\0]/.test(v)) throw new FoundryError('bad_request', `${name}: value must be a single line`);
+      if (v.length > 2000) throw new FoundryError('bad_request', `${name}: value is too long`);
+      const spec = ENV_CATALOG.find((e) => e.name === name)!;
+      if (name === 'SMTP_PORT' && v && !(Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 65536)) throw new FoundryError('bad_request', 'SMTP port must be a number between 1 and 65535');
+      if (name === 'SMTP_SECURE' && v && !['0', '1'].includes(v)) throw new FoundryError('bad_request', 'Implicit TLS must be 0 or 1');
+      if (!v) { if (this.db.prepare('DELETE FROM env_values WHERE name=?').run(name).changes) changed.push(name); continue; }
+      const enc = this.box.encrypt(v);
+      this.db.prepare('INSERT INTO env_values (name,ciphertext,iv,tag,hint,secret,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET ciphertext=excluded.ciphertext, iv=excluded.iv, tag=excluded.tag, hint=excluded.hint, secret=excluded.secret, updated_at=excluded.updated_at')
+        .run(name, enc.ciphertext, enc.iv, enc.tag, spec.secret ? keyHint(v) : null, spec.secret ? 1 : 0, nowIso());
+      changed.push(name);
+    }
+    if (changed.length) this.audit.log('user', 'env.update', null, { names: changed }); // names only — never values
+    return changed;
+  }
+
+  /** Parse pasted .env text; only catalog names are imported. Returns names imported and names ignored — never values. */
+  parseDotenv(text: string): { values: Record<string, string>; ignored: string[] } {
+    const values: Record<string, string> = {}; const ignored: string[] = [];
+    for (const line of text.split(/\r?\n/)) {
+      const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+      if (!m || line.trim().startsWith('#')) continue;
+      let v = m[2];
+      if (/^(".*"|'.*')$/.test(v)) v = v.slice(1, -1); else v = v.replace(/\s+#.*$/, '');
+      if (!v) continue;
+      if (NAMES.has(m[1])) values[m[1]] = v; else ignored.push(m[1]);
+    }
+    return { values, ignored };
+  }
+
+  /** Real connectivity checks. Never throws; errors are redacted. */
+  async verifySmtp(): Promise<{ ok: boolean; error?: string }> {
+    const c = this.smtp();
+    if (!c) return { ok: false, error: 'SMTP host is not set' };
+    try {
+      const t = nodemailer.createTransport({ host: c.host, port: c.port, secure: c.secure, auth: c.user ? { user: c.user, pass: c.pass ?? '' } : undefined, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000 });
+      await t.verify();
+      return { ok: true };
+    } catch (e) { return { ok: false, error: redact((e as Error).message, [c.pass ?? '']) }; }
+  }
+}

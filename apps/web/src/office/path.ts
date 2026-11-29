@@ -1,4 +1,4 @@
-import { DESK_SLOTS, deskLocal, FLOOR, MEETING_ROOM } from '@foundry/shared';
+import { DESK_SIZE, DESK_SLOTS, deskLocal, FLOOR, LOUNGE_SOFA, TV_UNIT } from '@foundry/shared';
 
 interface Pt { x: number; z: number }
 const CELL = 0.5;
@@ -6,14 +6,13 @@ const W = Math.ceil((FLOOR.maxX - FLOOR.minX) / CELL); const H = Math.ceil((FLOO
 
 /** Static obstacles (oriented boxes) the characters must walk around. */
 const boxes: { cx: number; cz: number; hx: number; hz: number; rot: number }[] = [];
-for (const d of DESK_SLOTS) { const c = deskLocal(d.slot, 0, -0.1); boxes.push({ cx: c.x, cz: c.z, hx: 1.45, hz: 0.85, rot: d.rot }); }
-boxes.push({ cx: -11.5, cz: -7.6, hx: 1.9, hz: 1.0, rot: 0 }); // meeting table
-boxes.push({ cx: 11.6, cz: -9.4, hx: 3.0, hz: 0.7, rot: 0 }); // sofa
-boxes.push({ cx: 11.6, cz: -7.2, hx: 1.0, hz: 0.5, rot: 0 }); // coffee table
-const m = MEETING_ROOM; // glass partition walls with a door gap on the front wall
-boxes.push({ cx: m.cx + m.w / 2, cz: m.cz, hx: 0.12, hz: m.d / 2, rot: 0 });
-boxes.push({ cx: m.cx - 1.9, cz: m.cz + m.d / 2, hx: 1.4, hz: 0.12, rot: 0 });
-boxes.push({ cx: m.cx + 1.85, cz: m.cz + m.d / 2, hx: 1.1, hz: 0.12, rot: 0 });
+for (const d of DESK_SLOTS) { const c = deskLocal(d.slot, 0, 0); boxes.push({ cx: c.x, cz: c.z, hx: DESK_SIZE.w / 2, hz: DESK_SIZE.d / 2, rot: d.rot }); }
+boxes.push({ cx: LOUNGE_SOFA.x, cz: LOUNGE_SOFA.z, hx: LOUNGE_SOFA.depth / 2, hz: LOUNGE_SOFA.length / 2, rot: 0 }); // sofa
+boxes.push({ cx: -4.4, cz: TV_UNIT.z, hx: 0.5, hz: TV_UNIT.length / 2, rot: 0 }); // media unit
+boxes.push({ cx: -4.5, cz: -3.1, hx: 0.5, hz: 0.55, rot: 0 }); // vending machine
+boxes.push({ cx: -4.5, cz: 2.55, hx: 0.4, hz: 0.8, rot: 0 }); // bookshelf
+boxes.push({ cx: 9.2, cz: 6.3, hx: 0.9, hz: 1.7, rot: 0 }); // crates
+boxes.push({ cx: -4.2, cz: 8.3, hx: 0.5, hz: 0.5, rot: 0 }); // lantern
 
 const blockedAt = (x: number, z: number) => boxes.some((b) => {
   const dx = x - b.cx; const dz = z - b.cz; const c = Math.cos(b.rot); const s = Math.sin(b.rot);
