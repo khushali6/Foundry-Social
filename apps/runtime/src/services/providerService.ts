@@ -16,7 +16,7 @@ interface ProviderRow { id: string; kind: string; name: string; base_url: string
 
 export class ProviderService {
   private adapters = new Map<string, ProviderAdapter>();
-  constructor(private db: DB, private box: SecretBox, private audit: AuditLog, private workspaceId: string, private env: NodeJS.ProcessEnv = process.env) {
+  constructor(private db: DB, private box: SecretBox, private audit: AuditLog, private workspaceId: string, private lookup: (name: string) => string | null = (n) => process.env[n] || null) {
     for (const k of ['openai', 'groq', 'openrouter', 'ollama', 'openai_compatible']) this.adapters.set(k, new OpenAICompatAdapter(k));
     this.adapters.set('gemini', new GeminiAdapter());
     this.adapters.set('anthropic', new AnthropicAdapter());
@@ -33,7 +33,7 @@ export class ProviderService {
   private envKeyFor(kind: string): string | null {
     const p = presetFor(kind);
     const names = [p?.envVar, kind === 'gemini' ? 'GOOGLE_API_KEY' : null].filter(Boolean) as string[];
-    for (const n of names) if (this.env[n]) return this.env[n]!;
+    for (const n of names) { const v = this.lookup(n); if (v) return v; }
     return null;
   }
   private toDto(r: ProviderRow): ProviderDto {
@@ -154,7 +154,7 @@ export class ProviderService {
   /** Create provider rows for any preset whose API key is present in the environment (no model is chosen automatically). */
   seedFromEnv() {
     const existing = new Set(this.list().map((p) => p.kind));
-    for (const p of PRESETS) if (p.envVar && !existing.has(p.kind) && this.envKeyFor(p.kind)) this.create({ kind: p.kind, name: `${p.label} (env)` });
+    for (const p of PRESETS) if (p.envVar && !existing.has(p.kind) && this.envKeyFor(p.kind)) this.create({ kind: p.kind, name: p.label });
   }
   hasAnyModel(): boolean { return (this.db.prepare('SELECT COUNT(*) AS n FROM model_configs').get() as { n: number }).n > 0; }
 }

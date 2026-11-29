@@ -76,3 +76,11 @@ Built on top of the existing system without replacing it: the original 66 tests 
 | Security: untrusted content, memory poisoning, per-task grants, network allow-list, policy simulation, security timeline, kill switch | ✅ with the limits listed in HARNESS.md §10 |
 | Adaptive model routing, cost optimiser | ❌ only static routing + escalate-after-repairs |
 | Marketplace, shareable replays, spectator mode, achievements, authentication | ❌ not built |
+
+## Part 3 — Review pass, Env tab, reference-style office
+
+**Review sweep.** Typecheck (shared/runtime/web) clean; 119 runtime tests pass; every GET route probed (no 5xx; unknown ids → 404, missing params → 400); every UI tab opened in a real browser with no console/page errors and no 4xx/5xx from the API. Fixed: the upgrade test now expects migration 3; `SearchService`/`SmtpMailer`/`ProviderService` no longer read secrets from a frozen config, they ask `EnvService` at call time (UI value → process env → startup config).
+
+**Env tab.** `env_values` table (migration 3, AES-256-GCM via the existing `SecretBox`), `EnvService`, `/api/env` (GET overview, PUT set, DELETE one, POST import `.env`, POST verify smtp/search). Only an allow-listed catalog of names can be written. Responses carry `source` (`ui`/`env`/`none`) and a masked hint — never a value; non-secret fields (SMTP host/port/user/TLS) echo back. Audit logs names only. Tests: `tests/env.test.ts` (encryption at rest, no value in any response/audit, delete, unknown-name/bad-input rejection, `.env` import, readiness, UI key reaching search/SMTP/provider connections).
+
+**Office rework.** Orthographic true-isometric camera, low-DPR render + `image-rendering: pixelated` (toggle to smooth), new 15×13 loft layout in `packages/shared/src/office-world.ts` (guarded by `tests/world.test.ts`), procedural pixel-sprite characters (`office/pixelChar.ts`) with per-status frames, reference-style HUD (brand card, pill nav with More menu, mission card, agent-activity list, Run All / Pause / Stop / View Plan dock, status card). Known gaps vs. the mock-up: the scene is procedural 3D rendered pixelated rather than hand-painted art, characters have one chibi body type (hair/skin/outfit/accessories vary per agent), no walk-direction side views (front/back + mirror), and the skyline/helicopter are decorative scenery, not agent activity.

@@ -11,6 +11,7 @@ import type { Foundry } from '../core.js';
 import { FoundryError, classifyUnknown } from '../errors.js';
 import { redact } from '../security/redact.js';
 import { registerHarnessRoutes } from './harnessRoutes.js';
+import { registerEnvRoutes } from './envRoutes.js';
 
 const STATUS_BY_KIND: Record<string, number> = { missing_input: 404, bad_request: 400, no_model: 409, budget: 429, permission: 403, auth: 401 };
 const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => { try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out); } catch (e) { next(e); } };
@@ -143,6 +144,7 @@ export function createApp(f: Foundry) {
   app.post('/api/data/prune-events', wrap((req) => { const days = Math.max(1, Number(req.body?.days ?? 30)); const r = f.db.prepare('DELETE FROM execution_events WHERE ts < ?').run(new Date(Date.now() - days * 86400_000).toISOString()); f.audit.log('user', 'events.prune', null, { days, removed: r.changes }); return { removed: r.changes }; }));
 
   registerHarnessRoutes(app, f);
+  registerEnvRoutes(app, f);
 
   /* ── static web app ── */
   if (f.cfg.webDist) {

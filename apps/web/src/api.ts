@@ -23,7 +23,15 @@ export interface AgentProfile {
 }
 export type WorkflowDetail = WorkflowDto & { executions: WorkflowExecutionDto[]; recovery: RecoveryDto[]; deliverables: (Omit<DeliverableDto, 'content'> & { size: number })[] };
 
+export interface EnvEntry { name: string; label: string; group: 'ai' | 'search' | 'email'; secret: boolean; help: string; placeholder?: string; source: 'ui' | 'env' | 'none'; hint: string | null; value: string | null }
+export interface EnvOverview {
+  entries: EnvEntry[]; groups: { id: string; label: string }[]; checks: { id: string; label: string; ok: boolean; required: boolean; hint: string }[]; ready: boolean;
+  defaultModel: { id: string; model: string; provider: string | null } | null; search: { provider: string; baseUrl: string | null }; mode: 'live' | 'test';
+}
 export const api = {
+  env: () => req<EnvOverview>('/env'), setEnv: (values: Record<string, string | null>) => req<EnvOverview & { changed: string[] }>('/env', 'PUT', { values }), deleteEnv: (name: string) => req<EnvOverview>(`/env/${name}`, 'DELETE'),
+  importEnv: (text: string) => req<EnvOverview & { imported: string[]; ignored: string[] }>('/env/import', 'POST', { text }),
+  verifyEnv: (t: 'smtp' | 'search') => req<{ ok: boolean; error?: string; results?: number; latencyMs?: number }>(`/env/verify/${t}`, 'POST'),
   snapshot: () => req<Snapshot>('/snapshot'),
   agents: () => req<{ agents: AgentDto[]; presence: AgentPresence[]; slots: number }>('/agents'),
   profile: (id: string) => req<AgentProfile>(`/agents/${id}/profile`),
