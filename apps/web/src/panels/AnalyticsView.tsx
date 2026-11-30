@@ -15,7 +15,7 @@ export function AnalyticsView() {
   const u = a.usage; const tok = u.totals.inputTokens + u.totals.outputTokens; const nm = (id: string) => agents[id]?.name ?? id; const priced = u.totals.costUsd > 0;
   const series = [...u.recent].reverse().map((r) => r.inputTokens + r.outputTokens);
   const stat = (label: string, value: string, sub: string, tone?: string, spark?: number[]) => (
-    <div className="stat"><span>{label}</span><b style={tone ? { color: tone } : undefined}>{value}</b><div className="hstack" style={{ justifyContent: 'space-between' }}><small>{sub}</small>{spark && spark.length > 1 && <Sparkline points={spark} color={tone ?? '#00d9ff'} />}</div></div>
+    <div className="stat"><span>{label}</span><b style={tone ? { color: tone } : undefined}>{value}</b><div className="hstack" style={{ justifyContent: 'space-between' }}><small>{sub}</small>{spark && spark.length > 1 && <Sparkline points={spark} color={tone ?? '#4fd8e8'} />}</div></div>
   );
   return (
     <div className="view"><div className="view-inner">
@@ -23,7 +23,7 @@ export function AnalyticsView() {
       <div className="grid4">
         {stat('Success rate', a.tasks.done + a.tasks.failed ? pct(a.tasks.successRate) : '—', `${a.tasks.failed} failed · ${a.tasks.done} done`, '#2ee6a6')}
         {stat('Avg task time', a.tasks.avgDurationMs ? dur(a.tasks.avgDurationMs) : '—', `${a.workflows.completed} workflows completed`)}
-        {stat('Tokens used', tok.toLocaleString(), `${u.totals.inputTokens.toLocaleString()} in · ${u.totals.outputTokens.toLocaleString()} out`, '#b34eff', series)}
+        {stat('Tokens used', tok.toLocaleString(), `${u.totals.inputTokens.toLocaleString()} in · ${u.totals.outputTokens.toLocaleString()} out`, '#ffb36b', series)}
         {stat('Estimated cost', priced ? money(u.totals.costUsd) : 'n/a', priced ? 'from the prices you set per model' : 'set model prices in Settings → Models', '#ffb84d')}
       </div>
       <div className="grid2" style={{ gridTemplateColumns: '1.5fr 1fr' }}>
@@ -31,7 +31,7 @@ export function AnalyticsView() {
           {series.length < 2 ? <Empty art="chart" compact>Not enough calls yet to draw a trend.</Empty> : <AreaChart points={series} height={190} fmt={(n) => n.toLocaleString()} labels={['older', 'latest']} />}
         </Card>
         <Card title="Task outcomes">
-          <Donut parts={[{ label: 'Done', value: a.tasks.done, color: '#2ee6a6' }, { label: 'Running', value: a.tasks.running, color: '#00d9ff' }, { label: 'Failed', value: a.tasks.failed, color: '#ff5c7a' }, { label: 'Other', value: Math.max(0, a.tasks.total - a.tasks.done - a.tasks.running - a.tasks.failed), color: '#6c709b' }]} center={<div><b style={{ fontFamily: 'var(--font-head)', fontSize: 26 }}>{a.tasks.total}</b><small style={{ display: 'block' }}>tasks</small></div>} />
+          <Donut parts={[{ label: 'Done', value: a.tasks.done, color: '#2ee6a6' }, { label: 'Running', value: a.tasks.running, color: '#4fd8e8' }, { label: 'Failed', value: a.tasks.failed, color: '#ff5c7a' }, { label: 'Other', value: Math.max(0, a.tasks.total - a.tasks.done - a.tasks.running - a.tasks.failed), color: '#6c709b' }]} center={<div><b style={{ fontFamily: 'var(--font-head)', fontSize: 26 }}>{a.tasks.total}</b><small style={{ display: 'block' }}>tasks</small></div>} />
         </Card>
       </div>
       <Card title="Agent performance" right={<small>ring = share of finished tasks that succeeded</small>}>

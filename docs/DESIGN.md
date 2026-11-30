@@ -1,32 +1,20 @@
-# Neon Future — Foundry design system
+# Foundry design system — "Sunset Glass"
 
-One visual language across the 3D office and every page.
+Replaces the earlier Neon Future palette. One warm, cinematic language across the 3D office and every page.
 
 | Token | Value | Use |
 |---|---|---|
-| Midnight Navy | `#090B18` | application ground, scene background |
-| Deep Navy | `#17152D` (+ `#1D1A3A`, `#252148`) | panels, cards, drawers, modals |
-| Electric Purple | `#762BFF` | primary actions, active navigation |
-| Cyber Cyan | `#00D9FF` | interactive highlights: focus rings, links, active tab, selection, charts |
-| Neon Violet | `#B34EFF` | secondary accents, card headers, secondary series |
-| Status | good `#2EE6A6` · warn `#FFB84D` · bad `#FF5C7A` | statuses, charts |
+| Glass | `rgba(20,34,56,.52)` + `blur(26px) saturate(1.2)`, 1 px `rgba(255,255,255,.16)` border | every panel, card, sidebar, footer |
+| Text | `#fff`, muted `rgba(255,255,255,.7)`, dim `.5` | all type on glass |
+| Action | white button, black label (hover `#eef2f3`, lifts 1.5 px) | primary actions |
+| Progress / info | `#4fd8e8 → #5aa8ff` | progress bars, rings, focus |
+| Warm accent | `#ffb36b` | card header marks, secondary chart series |
+| Status | good `#5be3a8` · warn `#ffc15e` · bad `#ff7a8c` · pending badge `#f2a43a` | statuses |
 
-Type: **Space Grotesk** (headings, numbers, brand), **Inter** (UI text), **JetBrains Mono** (IDs, tokens, captions, code). Fonts ship with the app (`@fontsource-variable/*`), no network needed.
+Type: **Instrument Serif** for display (brand, page titles, hero; italic for the tagline), **Plus Jakarta Sans** for everything else; mono only for IDs/tokens. Fonts are bundled (`@fontsource`), no network needed.
 
-Shape and depth: 16 px card radius (10–12 px controls, 22 px drawers/modals), restrained glass (blur 14–20 px, alpha ≈ .84 panels), one-pixel violet borders, a single soft glow reserved for primary actions and the active nav item. Motion: 150–300 ms ease-out; `prefers-reduced-motion` disables animation.
+Layout: left glass sidebar (brand + 14 destinations, collapsible, active item lit, approvals badge), status cluster top right, and on Home: hero (“Foundry — A living office for autonomous AI. Plan. Execute. Improve.” + Start New Mission), Live Activity (real events), four glass cards — Current Mission, Team Performance (success rate, avg time, tokens, est. cost from the analytics API), Approvals (first pending request + Review), Quick Actions — and a footer. Other pages sit on frosted glass over the blurred scene.
 
-## Building blocks (`apps/web/src`)
+Scene: perspective 3D office facing a glass wall, with a painted dusk panorama (sun glow, snow-capped range, layered lit skyline) as the backdrop behind the transparent canvas; wooden desks, light polished floor, plants, lounge, TV and task board (live data); six 3D characters whose poses, name cards (role badge · name · live caption) and speech bubbles come only from real backend state. Effects (shadows, bloom, SMAA) can be switched to Light mode.
 
-* `neon.css` — tokens + every shared class (`.card`, `.stat`, `.btn(.primary|.danger|.ghost)`, `.tag`, `.tabs`, `.segmented`, `.list-item`, `.drawer`, `.modal`, `.toast`, `.state`, `.skeleton`, `.spinner`, `.rail`, HUD classes).
-* `ui.tsx` — `Btn`, `Card`, `Field`, `Tag`, `Status`, `Progress`, `PageHeader`, `Modal` (focus-trapped by Esc/overlay, `role="dialog"`), `Empty` (illustrated empty / success / failure via `StateBox`), `Loading`, `Skeleton`.
-* `charts.tsx` — dependency-free SVG `AreaChart`, `Sparkline`, `Ring`, `Donut`, `BarList` (all with `aria-label`s).
-* `art.tsx` — custom assets: `Portrait` (vector face generated from an agent's real appearance settings) and the state illustrations (`workflow`, `approval`, `chart`, `memory`, `activity`, `trace`, `skill`, `lab`, `success`, `failure`, `search`).
-* Navigation: a left rail (icons, expandable, keyboard reachable, `aria-current`) with 11 pages + Env; top bar with kill switch, status, owner.
-
-## The 3D office
-
-Perspective 3D scene (React Three Fiber): glass curtain wall and skyline with the FOUNDRY neon sign, dark polished floor with light seams, graphite desks with per-agent accent edges and live monitors, lounge, media wall showing the live mission, task board, holographic globe, soft shadows, bloom and SMAA (high quality) or a light mode. Six agents are 3D characters whose poses are chosen only from real backend status; each has a name card (portrait · name · role), a live caption (backend presence text), a status glyph and speech bubbles for real agent-to-agent messages. Labels scale with camera distance.
-
-## Accessibility and performance
-
-Visible cyan focus rings; semantic buttons/tabs/dialogs; reduced-motion support; WCAG-AA contrast for body text on panels; rendering pauses when the tab is hidden; Light mode removes shadows/bloom/AA.
+Components: `theme.css` (tokens + all shared classes), `ui.tsx` (Btn, Card, Modal, Empty/Loading/StateBox, PageHeader…), `charts.tsx` (AreaChart, Ring, Donut, BarList, Sparkline), `art.tsx` (vector Portrait + state illustrations). Accessibility: visible white focus rings, semantic buttons/dialogs/tabs, reduced-motion support.

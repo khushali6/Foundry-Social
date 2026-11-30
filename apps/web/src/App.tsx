@@ -4,9 +4,11 @@ import { api } from './api';
 import { useStore, type Tab } from './store';
 import { OfficeScene } from './office/OfficeScene';
 import { STATUS_META } from './office/status';
-import { Btn, Field, Loading, Modal, Progress, useTick } from './ui';
+import { Btn, Field, Loading, Modal, Progress, ago, dur, money, useTick, useAsync } from './ui';
 import { Icon } from './office/icons';
 import { Portrait } from './art';
+import { Ring, AreaChart } from './charts';
+import { describe } from './panels/ActivityView';
 import { AgentPanel } from './panels/AgentPanel';
 import { SetupWizard } from './panels/SetupWizard';
 const lz = <T extends Record<string, unknown>>(f: () => Promise<T>, k: keyof T) => lazy(() => f().then((m) => ({ default: m[k] as React.ComponentType<any> })));
@@ -25,9 +27,10 @@ const ProfilesView = lz(() => import('./panels/ProfilesView'), 'ProfilesView');
 const SkillsView = lz(() => import('./panels/SkillsView'), 'SkillsView');
 
 const NAV: ({ id: Tab; label: string; icon: string } | 'sep' | 'grow')[] = [
-  { id: 'office', label: '3D Office', icon: 'home' }, { id: 'workflows', label: 'Workflows', icon: 'flow' }, { id: 'profiles', label: 'Agents', icon: 'agents' }, { id: 'approvals', label: 'Approvals', icon: 'check' },
-  { id: 'analytics', label: 'Analytics', icon: 'bars' }, { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'activity', label: 'Activity', icon: 'pulse' }, 'sep',
-  { id: 'harness', label: 'Harness Lab', icon: 'lab' }, { id: 'traces', label: 'Trace Explorer', icon: 'trace' }, { id: 'evals', label: 'Evaluations', icon: 'eval' }, { id: 'improve', label: 'Improvement', icon: 'up' }, { id: 'skills', label: 'Skills & Teams', icon: 'skill' }, 'grow',
+  { id: 'office', label: 'Home', icon: 'home' }, { id: 'workflows', label: 'Workflows', icon: 'flow' }, { id: 'profiles', label: 'Agents', icon: 'agents' }, { id: 'approvals', label: 'Approvals', icon: 'check' },
+  { id: 'analytics', label: 'Analytics', icon: 'bars' }, { id: 'activity', label: 'Activity', icon: 'pulse' }, 'sep',
+  { id: 'harness', label: 'Harness Lab', icon: 'lab' }, { id: 'traces', label: 'Traces', icon: 'trace' }, { id: 'evals', label: 'Evaluations', icon: 'eval' }, { id: 'improve', label: 'Improvement', icon: 'up' }, 'sep',
+  { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'skills', label: 'Skills & Teams', icon: 'skill' }, 'grow',
   { id: 'env', label: 'Env & Keys', icon: 'key' }, { id: 'settings', label: 'Settings', icon: 'gear' },
 ];
 const NavIco = ({ k }: { k: string }) => (
@@ -56,6 +59,10 @@ function activeWorkflow(workflows: Record<string, WorkflowDto>): WorkflowDto | u
   return list.find((w) => ['planning', 'running', 'paused', 'needs_attention'].includes(w.status)) ?? list[0];
 }
 
+import { backdropUrl } from './office/materials';
+let backdropCache = '';
+function useBackdrop() { const [u, setU] = useState(backdropCache); useEffect(() => { if (!backdropCache) { backdropCache = backdropUrl(); setU(backdropCache); } }, []); return u; }
+
 export function App() {
   const init = useStore((s) => s.init); const ready = useStore((s) => s.ready); const error = useStore((s) => s.error); const connected = useStore((s) => s.connected);
   const tab = useStore((s) => s.tab); const selected = useStore((s) => s.selectedAgent); const setupRequired = useStore((s) => s.setupRequired);
@@ -67,11 +74,11 @@ export function App() {
   useEffect(() => { if (ready && setupRequired && !sessionStorage.getItem('foundry.setup.dismissed')) setWizard(true); }, [ready, setupRequired]);
   return (
     <div className="app">
-      <div className="scene"><OfficeScene /></div>
+      <div className="scene" style={{ backgroundImage: `url(${useBackdrop()})` }}><OfficeScene /></div>
       <TopBar />
       <Rail />
       {(!connected || error) && ready && <div className="netbanner banner bad">{error ?? 'Reconnecting to the Foundry runtime…'}</div>}
-      {tab === 'office' && <OfficeOverlay onNew={() => useStore.getState().requestCompose()} />}
+      {tab === 'office' && <Home onNew={() => useStore.getState().requestCompose()} />}
       <Suspense fallback={tab !== 'office' ? <div className="view"><div className="view-inner"><Loading /></div></div> : null}>
         {tab === 'workflows' && <WorkflowsView onNew={() => useStore.getState().requestCompose()} />}{tab === 'approvals' && <ApprovalsView />}{tab === 'activity' && <ActivityView />}
         {tab === 'analytics' && <AnalyticsView />}{tab === 'memory' && <MemoryView />}{tab === 'harness' && <HarnessLab />}{tab === 'traces' && <TraceExplorer />}{tab === 'evals' && <EvalLab />}{tab === 'improve' && <ImprovementLab />}
@@ -85,14 +92,15 @@ export function App() {
   );
 }
 
+const Sparkle = ({ id = 'sk' }: { id?: string }) => <svg viewBox="0 0 32 32" aria-hidden><defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#9cc8ff" /></linearGradient></defs><path d="M16 1.5c.9 7.2 3.7 11.9 14.5 14.5-10.8 2.6-13.6 7.3-14.5 14.5C15.1 23.3 12.3 18.6 1.5 16 12.3 13.4 15.1 8.7 16 1.5z" fill={`url(#${id})`} /></svg>;
+
 function Rail() {
   const tab = useStore((s) => s.tab); const setTab = useStore((s) => s.setTab); const pending = useStore((s) => s.approvals.length);
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem('foundry.rail') === '1'; } catch { return false; } });
-  const toggle = () => setOpen((v) => { try { localStorage.setItem('foundry.rail', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('foundry.rail') === 'c'; } catch { return false; } });
+  const toggle = () => setCollapsed((v) => { try { localStorage.setItem('foundry.rail', v ? 'o' : 'c'); } catch { /* ignore */ } return !v; });
   return (
-    <nav className={`rail${open ? ' open' : ''}`} aria-label="Sections">
-      <button className="rail-btn" onClick={toggle} aria-label={open ? 'Collapse navigation' : 'Expand navigation'} aria-expanded={open} title={open ? 'Collapse' : 'Expand'}><NavIco k="menu" /><span className="lbl">Navigation</span></button>
-      <i className="rail-sep" />
+    <nav className={`rail${collapsed ? ' collapsed' : ''}`} aria-label="Sections">
+      <button className="rail-brand" onClick={toggle} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title="Foundry — click to collapse / expand"><Sparkle /><span>Foundry</span></button>
       {NAV.map((n, i) => n === 'sep' ? <i key={i} className="rail-sep" /> : n === 'grow' ? <i key={i} className="rail-grow" /> : (
         <button key={n.id} className={`rail-btn${tab === n.id ? ' on' : ''}`} onClick={() => setTab(n.id)} aria-current={tab === n.id ? 'page' : undefined} title={n.label}>
           <NavIco k={n.icon} /><span className="lbl">{n.label}</span>{n.id === 'approvals' && pending > 0 && <span className="count" aria-label={`${pending} pending`}>{pending}</span>}
@@ -108,70 +116,94 @@ function TopBar() {
   const toggleKill = async () => { try { if (killed) { await api.release(); } else if (confirm('KILL SWITCH\n\nStop ALL workflows now, revoke every task grant, and block new work, model calls and tool use until you release it?')) { await api.kill('Engaged from the top bar'); } } catch (e) { toast({ kind: 'error', title: 'Kill switch failed', body: (e as Error).message }); } };
   const muted = useStore((s) => s.muted); const setupRequired = useStore((s) => s.setupRequired); const mode = useStore((s) => s.mode);
   const wf = useStore((s) => activeWorkflow(s.workflows));
-  const status = setupRequired ? { cls: 'warn', text: 'Setup required' } : wf?.status === 'needs_attention' || pending ? { cls: 'warn', text: 'Needs your attention' } : { cls: '', text: 'All Systems Online' };
+  const status = setupRequired ? { cls: 'warn', text: 'Setup required' } : wf?.status === 'needs_attention' || pending ? { cls: 'warn', text: 'Needs your attention' } : { cls: '', text: 'System Online' };
   return (
     <header className="topbar">
-      <div className="brand" title="Autonomous work. Human control.">
-        <svg viewBox="0 0 32 32" aria-hidden><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#a56bff" /><stop offset="1" stopColor="#00d9ff" /></linearGradient></defs><path d="M16 1.5c.9 7.2 3.7 11.9 14.5 14.5-10.8 2.6-13.6 7.3-14.5 14.5C15.1 23.3 12.3 18.6 1.5 16 12.3 13.4 15.1 8.7 16 1.5z" fill="url(#sg)" /></svg>
-        <div><b>FOUNDRY</b><i>Autonomous work. Human control.</i></div>
-      </div>
-      <div className="spacer" />
       <button className={`killbtn${killed ? ' on' : ''}`} onClick={toggleKill} title={killed ? 'Kill switch ENGAGED — click to release' : 'Emergency stop: cancel everything and block all execution'} aria-label={killed ? 'Release kill switch' : 'Engage kill switch'}>⏻{killed ? ' KILLED' : ''}</button>
-      {mode === 'test' && <div className="pill warn"><i className="led" />TEST MODE</div>}
-      <button className={`pill ${status.cls}`} onClick={setupRequired ? () => setTab('env') : undefined} style={{ cursor: setupRequired ? 'pointer' : 'default', color: 'inherit' }} title={health ? `${health.models} model${health.models === 1 ? '' : 's'} configured` : undefined}><i className="led" />{status.text}</button>
       <button className={`iconbtn${muted ? '' : ' on'}`} title={muted ? 'Sound off — click to enable' : 'Sound on'} aria-label="Toggle sound" onClick={() => useStore.getState().setMuted(!muted)}>{muted ? '🔇' : '🔊'}</button>
-      <button className="userchip" title="Owner — open Settings" onClick={() => setTab('settings')}><Portrait look={{ skin: '#f2c9a5', hair: '#2a1a22', outfit: '#5a3ad6', accent: '#00d9ff', hairStyle: 'short', glasses: false, headphones: false } as never} size={32} /><span>Owner</span></button>
+      <button className={`pill ${status.cls}`} onClick={setupRequired ? () => setTab('env') : undefined} style={{ cursor: setupRequired ? 'pointer' : 'default', color: 'inherit' }}><i className="led" />{status.text}{mode === 'test' && <><span className="sep" />TEST MODE</>}{health && <><span className="sep" />{health.models} model{health.models === 1 ? '' : 's'}</>}</button>
+      <button className="avatar-btn" title="Owner — open Settings" aria-label="Owner settings" onClick={() => setTab('settings')}><Portrait look={{ skin: '#f2c9a5', hair: '#2a1a22', outfit: '#3b6fb0', accent: '#ffb36b', hairStyle: 'short', glasses: false, headphones: false } as never} size={44} /></button>
     </header>
   );
 }
 
-function OfficeOverlay({ onNew }: { onNew: () => void }) {
+const Ic = ({ children }: { children: React.ReactNode }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{children}</svg>;
+const LIVE_TYPES = new Set(['agent.message_created', 'agent.task_started', 'agent.task_completed', 'agent.task_failed', 'approval.requested', 'approval.resolved', 'workflow.created', 'workflow.completed', 'workflow.failed', 'workflow.needs_attention', 'deliverable.created']);
+const LIVE_COLOR = (t: string) => t.includes('failed') ? '#ff7a8c' : t.startsWith('approval') ? '#ffb36b' : t.includes('completed') || t.startsWith('deliverable') ? '#34c98b' : t.includes('message') ? '#5aa8ff' : '#8f7cff';
+
+function Home({ onNew }: { onNew: () => void }) {
   useTick(5000);
-  const wf = useStore((s) => activeWorkflow(s.workflows)); const workflows = useStore((s) => s.workflows); const order = useStore((s) => s.order); const agents = useStore((s) => s.agents); const presence = useStore((s) => s.presence);
-  const selected = useStore((s) => s.selectedAgent); const setupRequired = useStore((s) => s.setupRequired); const toast = useStore((s) => s.toast); const setTab = useStore((s) => s.setTab); const selectWorkflow = useStore((s) => s.selectWorkflow);
-  const quality = useStore((s) => s.quality); const [missionOpen, setMissionOpen] = useState(true); const [actOpen, setActOpen] = useState(true);
-  const live = wf && ['planning', 'running', 'paused', 'needs_attention'].includes(wf.status);
-  const paused = Object.values(workflows).filter((w) => w.status === 'paused');
-  const act = async (a: 'pause' | 'resume' | 'stop') => { if (!wf) return; try { if (a === 'stop' && !confirm('Stop this workflow? Running work is cancelled.')) return; await api.wfAction(wf.id, a); useStore.getState().refreshWorkflows(); } catch (e) { toast({ kind: 'error', title: `Could not ${a}`, body: (e as Error).message }); } };
-  const runAll = async () => { if (!paused.length) return onNew(); try { await Promise.all(paused.map((w) => api.wfAction(w.id, 'resume'))); useStore.getState().refreshWorkflows(); } catch (e) { toast({ kind: 'error', title: 'Could not resume', body: (e as Error).message }); } };
-  const failedTasks = wf ? wf.tasks.filter((t) => t.status === 'failed').length : 0;
-  const shortTitle = wf ? wf.title.replace(/\s*\(demo\)\s*$/i, '') : '';
-  const stat = !wf ? null : wf.status === 'completed' ? { cls: '', text: `${shortTitle} complete!` } : wf.status === 'failed' ? { cls: 'bad', text: `${shortTitle} failed` } : wf.status === 'needs_attention' ? { cls: 'warn', text: `${shortTitle} needs your decision` } : wf.status === 'paused' ? { cls: 'warn', text: `${shortTitle} is paused` } : live ? (failedTasks ? { cls: 'warn', text: `${shortTitle} has ${failedTasks} failed task${failedTasks > 1 ? 's' : ''}` } : { cls: '', text: `${shortTitle} workflow on track!` }) : null;
-  const sorted = useMemo(() => order.map((id) => agents[id]).filter(Boolean), [order, agents]);
+  const wf = useStore((s) => activeWorkflow(s.workflows)); const events = useStore((s) => s.events); const agents = useStore((s) => s.agents); const approvals = useStore((s) => s.approvals); const setTab = useStore((s) => s.setTab);
+  const quality = useStore((s) => s.quality); const selectWorkflow = useStore((s) => s.selectWorkflow); const setupRequired = useStore((s) => s.setupRequired);
+  const { data: an, reload } = useAsync(() => api.analytics(), []);
+  useEffect(() => { const t = setInterval(reload, 6000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const nm = (id: string | null) => (id ? agents[id]?.name ?? id : '');
+  const live = useMemo(() => events.filter((e) => LIVE_TYPES.has(e.type)).slice(-6).reverse(), [events]);
+  const u = an?.usage; const tok = u ? u.totals.inputTokens + u.totals.outputTokens : 0; const series = u ? [...u.recent].reverse().map((r) => r.inputTokens + r.outputTokens) : [];
+  const done = an ? an.tasks.done + an.tasks.failed : 0; const rate = an && done ? an.tasks.successRate : 0;
+  const first = approvals[0];
   return (
     <div className="overlay">
-      <section className="mission">
-        <button className="mission-h" onClick={() => setMissionOpen((v) => !v)} aria-expanded={missionOpen}><span className="mi-ico"><Icon.target /></span><span>Current Mission</span><span className={`chev${missionOpen ? ' open' : ''}`}>⌄</span></button>
-        {wf ? (<>
-          <div className="objective">{wf.title}</div>
-          <div className="mission-bar"><Progress value={wf.progress} /><span className="pct">{Math.round(wf.progress * 100)}%</span></div>
-          {missionOpen && <div className="mission-meta"><span>{wf.status.replace('_', ' ')} · {wf.tasks.filter((t) => t.status === 'done').length}/{wf.tasks.length} tasks</span><span>{wf.tokensUsed.toLocaleString()} tokens · {wf.costUsd > 0 ? `$${wf.costUsd.toFixed(4)}` : 'cost n/a'}</span></div>}
-        </>) : <div className="mission-empty">No mission yet. Give your team an objective.</div>}
-        {setupRequired && <div className="banner" style={{ marginTop: 10 }}><span>No AI model configured.</span><Btn small kind="primary" onClick={() => setTab('env')}>Add keys</Btn></div>}
-      </section>
-      <section className="activity">
-        <button className="mission-h" onClick={() => setActOpen((v) => !v)} aria-expanded={actOpen}><span className="act-title">Agent Activity</span><span className={`chev${actOpen ? ' open' : ''}`}>⌄</span></button>
-        {actOpen && <ul>{sorted.map((a) => { const p = presence[a.id]; const m = STATUS_META[p?.status ?? 'idle']; return (
-          <li key={a.id} className={selected === a.id ? 'sel' : ''} onClick={() => useStore.getState().selectAgent(a.id, true)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && useStore.getState().selectAgent(a.id, true)} title={`${m.label} — ${p?.caption ?? ''}`}>
-            <span style={{ position: 'relative', display: 'grid' }}><Portrait look={a.appearance} size={32} /><i style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: '50%', background: m.color, border: '2px solid #17152d', boxShadow: `0 0 8px ${m.color}` }} /></span>
-            <span className="line"><b>{a.name}</b>{p?.caption ?? '—'}</span><time>{p ? shortAgo(p.since) : ''}</time>
-          </li>); })}</ul>}
-      </section>
-      <div className="dock">
-        <button className="runall" onClick={runAll} title={paused.length ? `Resume ${paused.length} paused workflow${paused.length > 1 ? 's' : ''}` : 'Give the team a new objective'}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path d="M7 4l13 8-13 8z" fill="currentColor" /></svg>{paused.length ? 'Run All' : 'New mission'}</button>
-        <button className="dk" onClick={() => act(wf?.status === 'paused' ? 'resume' : 'pause')} disabled={!live} title={wf?.status === 'paused' ? 'Resume workflow' : 'Pause after current steps'}><span><Icon.pause /></span>{wf?.status === 'paused' ? 'Resume' : 'Pause'}</button>
-        <button className="dk" onClick={() => act('stop')} disabled={!live} title="Stop and cancel the workflow"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="4" y="4" width="16" height="16" rx="3" /><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" /></svg></span>Stop</button>
-        <button className="dk" onClick={() => { if (wf) selectWorkflow(wf.id); setTab('workflows'); }} disabled={!wf} title="View the plan and task graph"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden><path d="M12 3l9 9-9 9-9-9z" /><circle cx="12" cy="12" r="1.8" fill="currentColor" /></svg></span>View Plan</button>
+      <div className="hero">
+        <h1>Foundry</h1><div className="tag-i">A living office for autonomous AI.</div><div className="tag-s">Plan. Execute. Improve.</div>
+        <button className="cta" onClick={onNew}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><path d="M7 4l13 8-13 8z" fill="currentColor" /></svg>Start New Mission<span aria-hidden>→</span></button>
+        {setupRequired && <div className="banner" style={{ marginTop: 14, pointerEvents: 'auto', maxWidth: 380 }}><span>No AI model configured.</span><Btn small kind="primary" onClick={() => setTab('env')}>Add keys</Btn></div>}
       </div>
-      <div className="camdock">
-        <div className="camtools">
-          <Btn kind="ghost" onClick={() => useStore.getState().zoomBy(1 / 1.25)} title="Zoom out">−</Btn><Btn kind="ghost" onClick={() => useStore.getState().zoomBy(1.25)} title="Zoom in">+</Btn>
-          <Btn kind="ghost" onClick={() => useStore.getState().resetCamera()} title="Reset view">⟲ Reset</Btn>
-          <Btn kind="ghost" onClick={() => useStore.getState().setQuality(quality === 'high' ? 'low' : 'high')} title={`Effects: ${quality === 'high' ? 'shadows, bloom, anti-aliasing' : 'off (low-performance mode)'} — click to switch`}>{quality === 'high' ? '✦ High' : '◇ Light'}</Btn>
-          <Btn kind="ghost" onClick={() => useStore.setState((s) => ({ showLabels: !s.showLabels }))} title="Toggle name labels">Aa</Btn>
-        </div>
-        {stat && <div className={`statuscard ${stat.cls}`}><span className="ok">{stat.cls === 'bad' ? '✕' : stat.cls === 'warn' ? '!' : '✓'}</span><span className="st-text">{stat.text}</span><svg className="st-chart" viewBox="0 0 24 24" width="22" height="22" aria-hidden><rect x="3" y="14" width="4" height="7" rx="1" fill="currentColor" /><rect x="10" y="9" width="4" height="12" rx="1" fill="currentColor" /><rect x="17" y="3" width="4" height="18" rx="1" fill="currentColor" /></svg></div>}
+
+      <section className="live" aria-label="Live activity">
+        <div className="live-h"><b>Live Activity</b><button onClick={() => setTab('activity')}><i />View All →</button></div>
+        {live.length === 0 ? <div className="empty" style={{ padding: '18px 0' }}>Nothing yet — activity appears here as agents work.</div> : <ul>{live.map((e) => { const m = describe(e, nm); return (
+          <li key={e.seq} title={m}><span className="ic" style={{ background: LIVE_COLOR(e.type) }}>{e.type.includes('failed') ? '!' : e.type.startsWith('approval') ? '✋' : e.type.includes('message') ? '✉' : '✓'}</span><span className="t">{m}</span><time>{ago(e.ts)}</time></li>); })}</ul>}
+      </section>
+
+      <div className="camtools">
+        <Btn kind="ghost" onClick={() => useStore.getState().zoomBy(1 / 1.25)} title="Zoom out">−</Btn><Btn kind="ghost" onClick={() => useStore.getState().zoomBy(1.25)} title="Zoom in">+</Btn>
+        <Btn kind="ghost" onClick={() => useStore.getState().resetCamera()} title="Reset view">⟲ Reset</Btn>
+        <Btn kind="ghost" onClick={() => useStore.getState().setQuality(quality === 'high' ? 'low' : 'high')} title={`Effects: ${quality === 'high' ? 'shadows, bloom, anti-aliasing' : 'off (low-performance mode)'} — click to switch`}>{quality === 'high' ? '✦ High' : '◇ Light'}</Btn>
+        <Btn kind="ghost" onClick={() => useStore.setState((s) => ({ showLabels: !s.showLabels }))} title="Toggle name labels">Aa</Btn>
       </div>
+
+      <div className="cards">
+        <section className="gcard" aria-label="Current mission">
+          <h4><Ic><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" /></Ic>Current Mission</h4>
+          {wf ? (<>
+            <div className="mission-title">{wf.title}</div><div className="mission-desc">{wf.objective}</div>
+            <div className="bar-row"><Progress value={wf.progress} /><span>{Math.round(wf.progress * 100)}%</span><Btn small onClick={() => { selectWorkflow(wf.id); setTab('workflows'); }}>View Details →</Btn></div>
+          </>) : <div className="empty-s">No mission yet. Start one and Mira will plan it.</div>}
+        </section>
+        <section className="gcard" aria-label="Team performance">
+          <h4><Ic><path d="M5 20V10M12 20V4M19 20v-8" /></Ic>Team Performance</h4>
+          <div className="perf">
+            <Ring value={rate} size={118} stroke={9} color="#4fd8e8" label={`Success rate ${Math.round(rate * 100)}%`}><div className="ring-c"><div><b>{done ? `${Math.round(rate * 100)}%` : '—'}</b><small>Success Rate</small></div></div></Ring>
+            <div className="metrics">
+              <div className="m"><Ic><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></Ic><div><b>{an?.tasks.avgDurationMs ? dur(an.tasks.avgDurationMs) : '—'}</b><small>Avg Time</small></div></div>
+              <div className="m"><Ic><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></Ic><div><b>{tok.toLocaleString()}</b><small>Tokens</small></div></div>
+              <div className="m"><Ic><path d="M12 2v20M17 6.5C16 5 14 4 12 4c-3 0-5 1.5-5 3.5S9 11 12 11.5s5 1.5 5 3.5-2 3.5-5 3.5c-2 0-4-1-5-2.5" /></Ic><div><b>{u && u.totals.costUsd > 0 ? money(u.totals.costUsd) : 'n/a'}</b><small>Est. Cost</small></div></div>
+            </div>
+          </div>
+          {series.length > 1 && <div style={{ marginTop: -6 }}><AreaChart points={series} height={34} color="#6fe0f0" /></div>}
+        </section>
+        <section className="gcard" aria-label="Approvals">
+          <h4><Ic><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /><path d="M8.5 12l2.5 2.5L16 9.5" /></Ic>Approvals{approvals.length > 0 && <span className="badge">{approvals.length} Pending</span>}</h4>
+          {first ? (<>
+            <div className="appr"><span className="ico"><Ic><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></Ic></span><div style={{ minWidth: 0 }}><b>{first.title}</b><p>{first.description}</p></div></div>
+            <div className="acts"><Btn kind="primary" onClick={() => setTab('approvals')}>Review</Btn><Btn onClick={() => setTab('approvals')}>View All →</Btn></div>
+          </>) : <div className="empty-s">All clear — nothing is waiting for your decision.</div>}
+        </section>
+        <section className="gcard" aria-label="Quick actions">
+          <h4><Ic><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></Ic>Quick Actions</h4>
+          <div className="qa">
+            <button onClick={onNew}><Ic><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M10 9l5 3-5 3z" fill="currentColor" /></Ic>Run New Workflow<span className="arr">›</span></button>
+            <button onClick={() => setTab('profiles')}><Ic><path d="M4 5h16v11H10l-5 4v-4H4z" /></Ic>Chat with Agents<span className="arr">›</span></button>
+            <button onClick={() => setTab('analytics')}><Ic><path d="M5 20V10M12 20V4M19 20v-8" /></Ic>View Analytics<span className="arr">›</span></button>
+            <button onClick={() => setTab('harness')}><Ic><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 001.3 2.2h12.4a1.5 1.5 0 001.3-2.2L14 9V3" /></Ic>Open Harness Lab<span className="arr">›</span></button>
+          </div>
+        </section>
+      </div>
+
+      <footer className="foot"><span className="fb"><Sparkle id="sk2" />Foundry</span><span>Build your future with autonomous AI.</span>
+        <nav aria-label="Footer"><button onClick={() => setTab('workflows')}>Workflows</button><button onClick={() => setTab('skills')}>Skills &amp; Teams</button><button onClick={() => setTab('harness')}>Harness Lab</button><button onClick={() => setTab('env')}>Env &amp; Keys</button></nav>
+      </footer>
     </div>
   );
 }

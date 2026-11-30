@@ -1,8 +1,8 @@
 import { useId } from 'react';
 
 /** Neon Future chart primitives (SVG, no dependencies): area/line, sparkline, ring gauge, donut, horizontal bars. */
-const C = { cyan: '#00d9ff', violet: '#b34eff', purple: '#762bff', good: '#2ee6a6', warn: '#ffb84d', bad: '#ff5c7a' };
-export const PALETTE = [C.cyan, C.violet, '#762bff', C.good, C.warn, '#5b8cff', '#ff7ad9', '#7be0ff'];
+const C = { cyan: '#4fd8e8', violet: '#ffb36b', purple: '#5aa8ff', good: '#2ee6a6', warn: '#ffb84d', bad: '#ff5c7a' };
+export const PALETTE = [C.cyan, C.violet, '#5aa8ff', C.good, C.warn, '#5b8cff', '#ff7ad9', '#7be0ff'];
 
 export function AreaChart({ points, height = 150, color = C.cyan, fmt = (n: number) => String(n), labels }: { points: number[]; height?: number; color?: string; fmt?: (n: number) => string; labels?: string[] }) {
   const id = useId().replace(/:/g, ''); const W = 600; const H = height; const pad = { l: 8, r: 8, t: 10, b: 22 };

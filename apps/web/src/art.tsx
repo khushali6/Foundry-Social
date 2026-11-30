@@ -41,8 +41,8 @@ export function Portrait({ look, size = 40, square = false, ring = true }: { loo
 
 const Defs = ({ id }: { id: string }) => (
   <defs>
-    <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#00d9ff" /><stop offset="1" stopColor="#b34eff" /></linearGradient>
-    <radialGradient id={`${id}r`} cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#762bff" stopOpacity=".55" /><stop offset="1" stopColor="#762bff" stopOpacity="0" /></radialGradient>
+    <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#4fd8e8" /><stop offset="1" stopColor="#ffb36b" /></linearGradient>
+    <radialGradient id={`${id}r`} cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#5aa8ff" stopOpacity=".55" /><stop offset="1" stopColor="#5aa8ff" stopOpacity="0" /></radialGradient>
   </defs>
 );
 const Base = ({ id, children }: { id: string; children: React.ReactNode }) => (
@@ -50,15 +50,15 @@ const Base = ({ id, children }: { id: string; children: React.ReactNode }) => (
 );
 const stroke = (id: string) => ({ stroke: `url(#${id}g)`, strokeWidth: 2.5, fill: 'rgba(23,21,45,.9)', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const });
 export const ART: Record<string, () => JSX.Element> = {
-  workflow: () => <Base id="aw"><rect x="46" y="14" width="32" height="16" rx="5" {...stroke('aw')} /><rect x="16" y="64" width="32" height="16" rx="5" {...stroke('aw')} /><rect x="76" y="64" width="32" height="16" rx="5" {...stroke('aw')} /><path d="M62 30v14M62 44H32v20M62 44h30v20" fill="none" stroke="url(#awg)" strokeWidth="2.5" strokeLinecap="round" /><circle cx="62" cy="44" r="3.5" fill="#00d9ff" /></Base>,
+  workflow: () => <Base id="aw"><rect x="46" y="14" width="32" height="16" rx="5" {...stroke('aw')} /><rect x="16" y="64" width="32" height="16" rx="5" {...stroke('aw')} /><rect x="76" y="64" width="32" height="16" rx="5" {...stroke('aw')} /><path d="M62 30v14M62 44H32v20M62 44h30v20" fill="none" stroke="url(#awg)" strokeWidth="2.5" strokeLinecap="round" /><circle cx="62" cy="44" r="3.5" fill="#4fd8e8" /></Base>,
   approval: () => <Base id="ap"><path d="M62 12l30 10v22c0 20-12 34-30 42-18-8-30-22-30-42V22z" {...stroke('ap')} /><path d="M48 50l10 10 18-22" fill="none" stroke="#2ee6a6" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></Base>,
-  chart: () => <Base id="ac"><rect x="20" y="20" width="84" height="60" rx="8" {...stroke('ac')} /><path d="M30 68l16-18 14 10 18-26 16 12" fill="none" stroke="url(#acg)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /><circle cx="94" cy="46" r="3.5" fill="#00d9ff" /></Base>,
-  memory: () => <Base id="am"><ellipse cx="62" cy="28" rx="30" ry="10" {...stroke('am')} /><path d="M32 28v22c0 5.5 13.4 10 30 10s30-4.5 30-10V28" {...stroke('am')} fill="rgba(23,21,45,.9)" /><path d="M32 50v22c0 5.5 13.4 10 30 10s30-4.5 30-10V50" {...stroke('am')} /><circle cx="84" cy="52" r="2.5" fill="#00d9ff" /><circle cx="84" cy="74" r="2.5" fill="#b34eff" /></Base>,
-  activity: () => <Base id="aa"><path d="M16 54h22l10-26 16 50 12-34 8 10h24" fill="none" stroke="url(#aag)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="48" cy="28" r="4" fill="#00d9ff" /></Base>,
-  trace: () => <Base id="at"><rect x="18" y="22" width="60" height="12" rx="4" {...stroke('at')} /><rect x="34" y="44" width="50" height="12" rx="4" {...stroke('at')} /><rect x="50" y="66" width="56" height="12" rx="4" {...stroke('at')} /><circle cx="26" cy="28" r="2.5" fill="#00d9ff" /><circle cx="42" cy="50" r="2.5" fill="#b34eff" /><circle cx="58" cy="72" r="2.5" fill="#2ee6a6" /></Base>,
+  chart: () => <Base id="ac"><rect x="20" y="20" width="84" height="60" rx="8" {...stroke('ac')} /><path d="M30 68l16-18 14 10 18-26 16 12" fill="none" stroke="url(#acg)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /><circle cx="94" cy="46" r="3.5" fill="#4fd8e8" /></Base>,
+  memory: () => <Base id="am"><ellipse cx="62" cy="28" rx="30" ry="10" {...stroke('am')} /><path d="M32 28v22c0 5.5 13.4 10 30 10s30-4.5 30-10V28" {...stroke('am')} fill="rgba(23,21,45,.9)" /><path d="M32 50v22c0 5.5 13.4 10 30 10s30-4.5 30-10V50" {...stroke('am')} /><circle cx="84" cy="52" r="2.5" fill="#4fd8e8" /><circle cx="84" cy="74" r="2.5" fill="#ffb36b" /></Base>,
+  activity: () => <Base id="aa"><path d="M16 54h22l10-26 16 50 12-34 8 10h24" fill="none" stroke="url(#aag)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="48" cy="28" r="4" fill="#4fd8e8" /></Base>,
+  trace: () => <Base id="at"><rect x="18" y="22" width="60" height="12" rx="4" {...stroke('at')} /><rect x="34" y="44" width="50" height="12" rx="4" {...stroke('at')} /><rect x="50" y="66" width="56" height="12" rx="4" {...stroke('at')} /><circle cx="26" cy="28" r="2.5" fill="#4fd8e8" /><circle cx="42" cy="50" r="2.5" fill="#ffb36b" /><circle cx="58" cy="72" r="2.5" fill="#2ee6a6" /></Base>,
   skill: () => <Base id="as"><path d="M62 14l8 18 20 2-15 14 5 20-18-10-18 10 5-20-15-14 20-2z" {...stroke('as')} /></Base>,
-  lab: () => <Base id="al"><path d="M50 14h24M54 14v26L34 78c-2 5 1 8 6 8h44c5 0 8-3 6-8L70 40V14" {...stroke('al')} /><circle cx="58" cy="66" r="3" fill="#00d9ff" /><circle cx="70" cy="72" r="2.2" fill="#b34eff" /></Base>,
-  success: () => <Base id="ok"><circle cx="62" cy="50" r="30" {...stroke('ok')} /><path d="M48 51l10 10 19-22" fill="none" stroke="#2ee6a6" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />{[[18, 24], [104, 30], [100, 78], [22, 74]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2.5" fill={i % 2 ? '#b34eff' : '#00d9ff'} />)}</Base>,
+  lab: () => <Base id="al"><path d="M50 14h24M54 14v26L34 78c-2 5 1 8 6 8h44c5 0 8-3 6-8L70 40V14" {...stroke('al')} /><circle cx="58" cy="66" r="3" fill="#4fd8e8" /><circle cx="70" cy="72" r="2.2" fill="#ffb36b" /></Base>,
+  success: () => <Base id="ok"><circle cx="62" cy="50" r="30" {...stroke('ok')} /><path d="M48 51l10 10 19-22" fill="none" stroke="#2ee6a6" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />{[[18, 24], [104, 30], [100, 78], [22, 74]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2.5" fill={i % 2 ? '#ffb36b' : '#4fd8e8'} />)}</Base>,
   failure: () => <Base id="fl"><path d="M62 18l32 58H30z" {...stroke('fl')} stroke="#ff5c7a" /><path d="M62 40v18M62 66v1" stroke="#ff5c7a" strokeWidth="5" strokeLinecap="round" /></Base>,
   search: () => <Base id="se"><circle cx="56" cy="46" r="24" {...stroke('se')} /><path d="M74 64l22 20" stroke="url(#seg)" strokeWidth="6" strokeLinecap="round" /></Base>,
 };

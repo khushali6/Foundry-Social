@@ -7,8 +7,7 @@ import { resolveLocation } from '@foundry/shared';
 import { useStore } from '../store';
 import { findPath } from './path';
 import { STATUS_META } from './status';
-import { Icon, statusIcon } from './icons';
-import { Portrait } from '../art';
+import { Icon, badgeFor } from './icons';
 
 const geo = {
   torso: new THREE.CapsuleGeometry(0.21, 0.34, 6, 14), head: new THREE.SphereGeometry(0.29, 28, 22), arm: new THREE.CapsuleGeometry(0.065, 0.2, 4, 10), fore: new THREE.CapsuleGeometry(0.055, 0.2, 4, 10),
@@ -166,18 +165,16 @@ function Label({ agent, elRef }: { agent: AgentDto; elRef: React.MutableRefObjec
   if (!show || !p) return null;
   const fresh = bubble && now - bubble.ts < 7000 ? bubble : null;
   const toName = fresh ? (fresh.to === 'user' ? 'Owner' : agentsById[fresh.to]?.name ?? fresh.to) : '';
-  const glyph = statusIcon(agent, p.status); const G = Icon[glyph ?? 'dots']; const live = ['working', 'thinking', 'reading', 'talking', 'collaborating', 'waiting_approval'].includes(p.status);
+  const b = badgeFor(agent); const B = Icon[b.icon];
   return (
-    <Html position={[0, 3.35, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-      <div ref={elRef} className={`agent-label${selected ? ' selected' : ''}`} style={{ ['--accent' as string]: agent.appearance.accent, ['--status' as string]: meta.color }}>
-        {fresh && <div className="bubble" key={fresh.ts}><span className="bubble-to">→ {toName}</span>{fresh.text.length > 110 ? `${fresh.text.slice(0, 108)}…` : fresh.text}</div>}
+    <Html position={[0, 3.3, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+      <div ref={elRef} className={`agent-label${selected ? ' selected' : ''}`} style={{ ['--accent' as string]: b.color, ['--status' as string]: meta.color }}>
+        {fresh && <div className="bubble" key={fresh.ts}><span className="bubble-to">→ {toName}</span>{fresh.text.length > 90 ? `${fresh.text.slice(0, 88)}…` : fresh.text}</div>}
         <button ref={chipRef} className="label-card" style={{ pointerEvents: 'auto' }} aria-label={`Open ${agent.name}'s profile`} title={`${meta.label} — ${p.caption}`}>
-          <Portrait look={agent.appearance} size={34} />
-          <span className="chip-text"><span className="chip-name">{agent.name}</span><span className="chip-role">{agent.title || agent.role.split('/')[0]}</span></span>
+          <span className="lbadge" style={{ ['--c' as string]: b.color }}><B /></span>
+          <span className="chip-text"><span className="chip-name">{agent.name}</span><span className="chip-role">{p.status === 'idle' ? (agent.title || 'Idle') : p.caption}</span></span>
           {approvals > 0 && <span className="chip-badge">!</span>}
-          {glyph && <span className={`ico-bubble ${p.status}`} aria-hidden><G /></span>}
         </button>
-        {p.status !== 'idle' && <div className={`caption${live ? ' live' : ''}`}><i /><span>{p.caption}</span></div>}
       </div>
     </Html>
   );

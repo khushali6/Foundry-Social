@@ -9,26 +9,26 @@ const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {})
 type V3 = [number, number, number];
 function Box({ p, s, m, r = [0, 0, 0], shadow = true }: { p: V3; s: V3; m: THREE.Material; r?: V3; shadow?: boolean }) { return <mesh position={p} rotation={r} material={m} castShadow={shadow} receiveShadow><boxGeometry args={s} /></mesh>; }
 const glass = new THREE.MeshPhysicalMaterial({ color: '#9cc8ff', transparent: true, opacity: 0.07, roughness: 0.05, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
-const frameMat = M('#15162a', { metalness: 0.5, roughness: 0.4 });
+const frameMat = M('#1f2a40', { metalness: 0.5, roughness: 0.4 });
 const dark = M('#1c1a2e');
 const W = { x0: FLOOR.minX, x1: FLOOR.maxX, z0: FLOOR.minZ, z1: FLOOR.maxZ }; const CX = (W.x0 + W.x1) / 2; const CZ = (W.z0 + W.z1) / 2; const LX = W.x1 - W.x0; const LZ = W.z1 - W.z0;
 const WALL_H = 4.6;
 
 const neon = (c: string, i = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), toneMapped: false });
-const CYAN = '#00d9ff'; const VIOLET = '#b34eff'; const PURPLE = '#762bff';
-function Strip({ p, s, c, i = 1.4 }: { p: V3; s: V3; c: string; i?: number }) { return <mesh position={p} material={useMemo(() => neon(c, i), [c, i])}><boxGeometry args={s} /></mesh>; }
+const CYAN = '#4fd8e8'; const VIOLET = '#ffb36b'; const PURPLE = '#5aa8ff';
+function Strip({ p, s, c, i = 1.4 }: { p: V3; s: V3; c: string; i?: number }) { const m = useMemo(() => neon(c, i), [c, i]); return c === '#ffe2b8' ? <mesh position={p} material={m}><boxGeometry args={s} /></mesh> : null; }
 
 function Floor() {
   const tex = useMemo(() => floorTexture(LX / 3, LZ / 3), []);
-  const rugs: { x: number; z: number; w: number; d: number; c: string }[] = [{ x: MEETING_RUG.cx, z: MEETING_RUG.cz, w: MEETING_RUG.w, d: MEETING_RUG.d, c: PURPLE }, { x: 0.6, z: 2.9, w: 4.4, d: 2.2, c: VIOLET }, { x: 7.6, z: 3.0, w: 3.8, d: 2.0, c: CYAN }];
+  const rugs: { x: number; z: number; w: number; d: number; c: string }[] = [{ x: MEETING_RUG.cx, z: MEETING_RUG.cz, w: MEETING_RUG.w, d: MEETING_RUG.d, c: '#4f6fa0' }, { x: 0.6, z: 2.9, w: 4.4, d: 2.2, c: '#6a7fa8' }, { x: 7.6, z: 3.0, w: 3.8, d: 2.0, c: '#5f7aa6' }];
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[CX, 0, CZ]} receiveShadow><planeGeometry args={[LX, LZ]} /><meshStandardMaterial map={tex} roughness={0.34} metalness={0.35} color="#c4c0ff" /></mesh>
-      <Box p={[CX, -0.25, CZ]} s={[LX + 0.4, 0.5, LZ + 0.4]} m={M('#0b0c1d')} shadow={false} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[CX, 0, CZ]} receiveShadow><planeGeometry args={[LX, LZ]} /><meshStandardMaterial map={tex} roughness={0.5} metalness={0} color="#ffffff" emissive="#7d8fae" emissiveIntensity={0.32} /></mesh>
+      <Box p={[CX, -0.25, CZ]} s={[LX + 0.4, 0.5, LZ + 0.4]} m={M('#1b2538')} shadow={false} />
       {rugs.map((r, i) => (
         <group key={i} position={[r.x, 0.012, r.z]}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[r.w, r.d]} /><meshStandardMaterial color="#1b1840" roughness={0.9} /></mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]}><planeGeometry args={[r.w - 0.5, r.d - 0.5]} /><meshStandardMaterial color={r.c} roughness={0.9} transparent opacity={0.13} /></mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[r.w, r.d]} /><meshStandardMaterial color="#2c3c5a" roughness={0.95} /></mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]}><planeGeometry args={[r.w - 0.5, r.d - 0.5]} /><meshStandardMaterial color={r.c} roughness={0.95} transparent opacity={0.55} /></mesh>
           <Strip p={[0, 0.01, r.d / 2 - 0.02]} s={[r.w, 0.012, 0.04]} c={r.c} i={0.9} /><Strip p={[0, 0.01, -r.d / 2 + 0.02]} s={[r.w, 0.012, 0.04]} c={r.c} i={0.9} />
           <Strip p={[r.w / 2 - 0.02, 0.01, 0]} s={[0.04, 0.012, r.d]} c={r.c} i={0.9} /><Strip p={[-r.w / 2 + 0.02, 0.01, 0]} s={[0.04, 0.012, r.d]} c={r.c} i={0.9} />
         </group>
@@ -46,7 +46,7 @@ function Perimeter() {
   return (
     <>
       <group position={[CX, 0, W.z0]}>
-        <Box p={[0, 0.45, 0]} s={[LX, 0.9, 0.3]} m={M('#0f1126', { roughness: 0.4, metalness: 0.4 })} />
+        <Box p={[0, 0.45, 0]} s={[LX, 0.9, 0.3]} m={M('#26324a', { roughness: 0.5, metalness: 0.3 })} />
         <Strip p={[0, 0.93, 0.1]} s={[LX, 0.03, 0.03]} c={CYAN} i={1.2} />
         <mesh position={[0, 0.9 + (WALL_H - 0.9) / 2, 0]} material={glass}><planeGeometry args={[LX, WALL_H - 0.9]} /></mesh>
         {posts.map((x) => <Box key={x} p={[x - CX, WALL_H / 2, 0]} s={[0.14, WALL_H, 0.2]} m={frameMat} shadow={false} />)}
@@ -67,10 +67,10 @@ function Perimeter() {
 /** Dark panelled wall on x = minX with vertical light strips; TV, shelves and vending machine mount to it. */
 function LeftWall() {
   const tex = useMemo(() => panelTexture(LZ / 2, WALL_H / 2), []);
-  const strips = [-3.2, 3.3, 6.3, 8.2];
+  const strips: number[] = [];
   return (
     <group position={[W.x0, 0, CZ]}>
-      <mesh position={[0.02, WALL_H / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow><planeGeometry args={[LZ, WALL_H]} /><meshStandardMaterial map={tex} roughness={0.55} metalness={0.3} color="#b9b4ff" /></mesh>
+      <mesh position={[0.02, WALL_H / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow><planeGeometry args={[LZ, WALL_H]} /><meshStandardMaterial map={tex} roughness={0.6} metalness={0.05} color="#ffffff" /></mesh>
       <Box p={[-0.12, WALL_H / 2, 0]} s={[0.26, WALL_H, LZ]} m={M('#0b0c1d')} shadow={false} />
       <Box p={[0.1, WALL_H, 0]} s={[0.4, 0.16, LZ]} m={frameMat} shadow={false} />
       <Strip p={[0.2, WALL_H - 0.12, 0]} s={[0.03, 0.04, LZ]} c={VIOLET} i={1.2} /><Strip p={[0.08, 0.3, 0]} s={[0.04, 0.03, LZ]} c={CYAN} i={1.1} />
@@ -80,36 +80,36 @@ function LeftWall() {
   );
 }
 
-function Skyline() {
+function SkylineUnused() {
   const ref = useRef<THREE.InstancedMesh>(null!);
   const tex = useMemo(() => windowTexture(), []);
   const data = useMemo(() => {
     let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const out: { x: number; z: number; w: number; h: number; d: number }[] = [];
-    for (let i = 0; i < 90; i++) { const row = Math.floor(i / 30); out.push({ x: -8 + (i % 30) * 1.7 + rnd() * 1.2, z: -9 - row * 11 - rnd() * 5, w: 1.8 + rnd() * 2.6, h: 5 + rnd() * (row === 0 ? 11 : 20), d: 2 + rnd() * 3 }); }
+    for (let i = 0; i < 100; i++) { const row = Math.floor(i / 50); out.push({ x: -80 + (i % 50) * 3.6 + rnd() * 2.4, z: -38 - row * 26 - rnd() * 10, w: 3 + rnd() * 5, h: 10 + rnd() * (row === 0 ? 20 : 34), d: 3 + rnd() * 5 }); }
         return out;
   }, []);
   useLayoutEffect(() => {
     const m = new THREE.Matrix4(); const q = new THREE.Quaternion(); const col = new THREE.Color();
-    data.forEach((b, i) => { m.compose(new THREE.Vector3(b.x, b.h / 2 - 2, b.z), q, new THREE.Vector3(b.w, b.h, b.d)); ref.current.setMatrixAt(i, m); ref.current.setColorAt(i, col.set(i % 5 === 0 ? '#241a4d' : i % 3 === 0 ? '#161b44' : '#1c1546')); });
+    data.forEach((b, i) => { m.compose(new THREE.Vector3(b.x, b.h / 2 - 2, b.z), q, new THREE.Vector3(b.w, b.h, b.d)); ref.current.setMatrixAt(i, m); ref.current.setColorAt(i, col.set(i % 5 === 0 ? '#7e97c2' : i % 3 === 0 ? '#5f7aa8' : '#6d86b2')); });
     ref.current.instanceMatrix.needsUpdate = true; if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
   }, [data]);
   const lights = useRef<THREE.MeshBasicMaterial>(null!);
   useFrame((s) => { if (lights.current) lights.current.opacity = 0.65 + Math.sin(s.clock.elapsedTime * 1.2) * 0.15 + (Math.sin(s.clock.elapsedTime * 7.3) > 0.97 ? 0.2 : 0); });
   return (
     <group>
-      <instancedMesh ref={ref} args={[undefined, undefined, data.length]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={0.32} roughness={0.6} /></instancedMesh>
+      <instancedMesh ref={ref} args={[undefined, undefined, data.length]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={0.28} roughness={0.6} /></instancedMesh>
       {data.filter((_, i) => i % 6 === 0).map((b, i) => <mesh key={i} position={[b.x, b.h - 1.7, b.z + b.d / 2 + 0.1]}><sphereGeometry args={[0.25, 8, 8]} /><meshBasicMaterial ref={i === 0 ? lights : undefined} color="#ff3b5c" toneMapped={false} transparent /></mesh>)}
-      {[[-2, 17, -26, '#ff4fd8', 4, 1.6], [24, 14, -22, '#22d3ee', 4.5, 1.8]].map(([x, y, z, c, w, h], i) => <mesh key={i} position={[x as number, y as number, z as number]}><planeGeometry args={[w as number, h as number]} /><meshBasicMaterial color={c as string} toneMapped={false} transparent opacity={0.8} /></mesh>)}
+      {[[-2, 17, -26, '#ff4fd8', 4, 1.6], [24, 14, -22, '#22d3ee', 4.5, 1.8]].map(([x, y, z, c, w, h], i) => <mesh key={i} position={[x as number, y as number, z as number]}><planeGeometry args={[w as number, h as number]} /><meshBasicMaterial color={c as string} toneMapped={false} transparent opacity={0.5} /></mesh>)}
       <mesh position={[12, 52, -90]}><sphereGeometry args={[5, 24, 18]} /><meshBasicMaterial color="#e9e4ff" toneMapped={false} fog={false} /></mesh>
-      <mesh position={[30, 30, -70]}><planeGeometry args={[220, 120]} /><meshBasicMaterial map={useMemo(() => skyTexture(), [])} fog={false} toneMapped={false} /></mesh>
+      <mesh position={[40, 70, -230]}><planeGeometry args={[800, 380]} /><meshBasicMaterial map={useMemo(() => skyTexture(), [])} fog={false} toneMapped={false} /></mesh>
     </group>
   );
 }
 
 function Helicopter() {
   const g = useRef<THREE.Group>(null!); const rotor = useRef<THREE.Mesh>(null!); const blink = useRef<THREE.MeshBasicMaterial>(null!);
-  useFrame((s) => { const t = s.clock.elapsedTime * 0.12; g.current.position.set(16 + Math.sin(t) * 14, 15.5 + Math.sin(t * 2) * 0.8, -16 - Math.cos(t) * 3); g.current.rotation.y = Math.cos(t) > 0 ? Math.PI / 2 : -Math.PI / 2; rotor.current.rotation.y = s.clock.elapsedTime * 30; blink.current.opacity = Math.sin(s.clock.elapsedTime * 5) > 0 ? 1 : 0.1; });
+  useFrame((s) => { const t = s.clock.elapsedTime * 0.12; g.current.position.set(16 + Math.sin(t) * 14, 11 + Math.sin(t * 2) * 0.8, -22 - Math.cos(t) * 3); g.current.rotation.y = Math.cos(t) > 0 ? Math.PI / 2 : -Math.PI / 2; rotor.current.rotation.y = s.clock.elapsedTime * 30; blink.current.opacity = Math.sin(s.clock.elapsedTime * 5) > 0 ? 1 : 0.1; });
   return (
     <group ref={g} scale={1.0}>
       <mesh><capsuleGeometry args={[0.45, 1.0, 4, 10]} /><meshStandardMaterial color="#222436" /></mesh>
@@ -167,22 +167,14 @@ function Bookshelf({ p }: { p: V3 }) {
 }
 
 
-/** Holographic globe on a pedestal (decor; the rings spin continuously, independent of agent state). */
-function HoloGlobe({ p }: { p: V3 }) {
-  const g = useRef<THREE.Group>(null!); const r1 = useRef<THREE.Mesh>(null!); const r2 = useRef<THREE.Mesh>(null!);
-  useFrame((st) => { const t = st.clock.elapsedTime; g.current.rotation.y = t * 0.25; r1.current.rotation.x = Math.PI / 2 + Math.sin(t * 0.6) * 0.25; r2.current.rotation.z = t * 0.5; });
-  return (
-    <group position={p}>
-      <mesh position={[0, 0.3, 0]} castShadow><cylinderGeometry args={[0.7, 0.85, 0.6, 32]} /><meshStandardMaterial color="#141633" roughness={0.3} metalness={0.7} /></mesh>
-      <Strip p={[0, 0.61, 0]} s={[1.3, 0.02, 1.3]} c={CYAN} i={0.6} />
-      <group ref={g} position={[0, 1.6, 0]}>
-        <mesh><sphereGeometry args={[0.8, 32, 24]} /><meshBasicMaterial color="#35c9ff" wireframe transparent opacity={0.55} toneMapped={false} /></mesh>
-        <mesh><sphereGeometry args={[0.74, 32, 24]} /><meshStandardMaterial color="#6a35ff" emissive="#5b2bff" emissiveIntensity={0.9} transparent opacity={0.5} roughness={0.2} /></mesh>
-        <mesh ref={r1}><torusGeometry args={[1.0, 0.012, 8, 64]} /><meshBasicMaterial color={CYAN} toneMapped={false} /></mesh><mesh ref={r2}><torusGeometry args={[1.12, 0.012, 8, 64]} /><meshBasicMaterial color={VIOLET} toneMapped={false} /></mesh>
-      </group>
-      <pointLight position={[0, 1.8, 0]} intensity={26} distance={9} color="#7a5cff" />
-    </group>
-  );
+/** Distant snow-capped range behind the skyline (scenery). */
+function Mountains() {
+  const peaks: [number, number, number, number][] = [[-50, -170, 80, 52], [0, -190, 110, 64], [55, -175, 90, 56], [105, -195, 118, 66], [150, -170, 76, 48], [-110, -190, 96, 58]];
+  return <group>{peaks.map(([x, z, h, r], i) => (
+    <group key={i} position={[x, 0, z]}>
+      <mesh position={[0, h / 2 - 6, 0]}><coneGeometry args={[r, h, 6]} /><meshStandardMaterial color="#5b78a8" roughness={1} flatShading /></mesh>
+      <mesh position={[0, h - 6 - h * 0.17, 0]}><coneGeometry args={[r * 0.36, h * 0.34, 6]} /><meshStandardMaterial color="#f3f7ff" roughness={0.9} flatShading emissive="#ffd9b0" emissiveIntensity={0.15} /></mesh>
+    </group>))}</group>;
 }
 function SideTable({ p }: { p: V3 }) { return <group position={p}><mesh position={[0, 0.5, 0]} castShadow><cylinderGeometry args={[0.45, 0.45, 0.05, 28]} /><meshStandardMaterial color="#2a2d4f" roughness={0.3} metalness={0.6} /></mesh><mesh position={[0, 0.25, 0]}><cylinderGeometry args={[0.05, 0.05, 0.5, 10]} /><meshStandardMaterial color="#0f1126" metalness={0.7} /></mesh><mesh position={[0.1, 0.6, 0]}><cylinderGeometry args={[0.07, 0.06, 0.13, 14]} /><meshStandardMaterial color="#e8eaff" /></mesh><Strip p={[0, 0.53, 0]} s={[0.9, 0.012, 0.012]} c={CYAN} i={0.7} /></group>; }
 
@@ -271,7 +263,7 @@ function CorkBoard() {
 function NeonSign() {
   const tex = useMemo(() => neonTexture(), []);
   const mat = useRef<THREE.MeshBasicMaterial>(null!);
-  useEffect(() => { let live = true; void document.fonts?.load('700 120px "Space Grotesk Variable"').then(() => { if (live) redrawNeon(tex); }); return () => { live = false; }; }, [tex]);
+  useEffect(() => { let live = true; void document.fonts?.load('400 120px "Instrument Serif"').then(() => { if (live) redrawNeon(tex); }); return () => { live = false; }; }, [tex]);
   useFrame((s) => { if (mat.current) mat.current.opacity = 0.94 + Math.sin(s.clock.elapsedTime * 2.2) * 0.05; });
   return <mesh position={[3.0, 3.4, W.z0 - 0.4]}><planeGeometry args={[6.2, 1.86]} /><meshBasicMaterial ref={mat} map={tex} transparent toneMapped={false} depthWrite={false} /></mesh>;
 }
@@ -279,24 +271,23 @@ function NeonSign() {
 export function Lights({ quality }: { quality: 'high' | 'low' }) {
   return (
     <>
-      <ambientLight intensity={0.85} color="#8a88ff" />
-      <hemisphereLight args={["#9aa0ff", "#3a2a66", 1.0]} />
-      <directionalLight position={[8, 18, 12]} intensity={1.55} color="#d7defe" castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-camera-near={1} shadow-camera-far={55} shadow-bias={-0.0005} shadow-radius={5} />
-      <pointLight position={[-2, 4, -2.5]} intensity={55} distance={16} color="#8f4dff" />
-      <pointLight position={[7, 4, -2]} intensity={50} distance={16} color="#00d9ff" />
-      <pointLight position={[1, 4, 7]} intensity={30} distance={14} color="#ff7ad9" />
-      <pointLight position={[-3.4, 2.2, 5.1]} intensity={9} distance={6} color="#ffb067" />
+      <ambientLight intensity={0.95} color="#cfd9f5" />
+      <hemisphereLight args={['#d8e6ff', '#9a7860', 0.9]} />
+      <directionalLight position={[7, 9, -16]} intensity={2.4} color="#ffb676" castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={60} shadow-bias={-0.0005} shadow-radius={4} />
+      <directionalLight position={[14, 16, 18]} intensity={0.9} color="#e8efff" />
+      <pointLight position={[-3.4, 2.4, 5.1]} intensity={10} distance={7} color="#ffb067" />
+      <pointLight position={[4, 3.5, -2.5]} intensity={22} distance={14} color="#ffcf9a" />
     </>
   );
 }
 
 export function Environment3D() {
-  const plants: [number, number, number, number][] = [[-4.3, -2.2, 0, 1.0], [-4.3, 8.2, 0, 1.2], [3.7, -3.4, 0, 1.1], [9.4, -3.4, 0, 1.0], [9.4, 1.2, 0, 1.0], [5.3, 8.2, 0, 1.1], [0.6, 8.3, 0, 1.0], [-2.4, 2.3, 0, 0.8]];
+  const plants: [number, number, number, number][] = [[-4.3, -2.2, 0, 1.1], [-4.3, 8.2, 0, 1.3], [3.7, -3.4, 0, 1.2], [9.4, -3.4, 0, 1.2], [9.4, 1.2, 0, 1.1], [5.3, 8.2, 0, 1.2], [0.6, 8.3, 0, 1.1], [-2.4, 2.3, 0, 0.9], [7.0, -3.3, 0, 1.0], [-1.0, -3.3, 0, 1.0], [9.4, 5.2, 0, 1.3], [9.4, 8.2, 0, 1.1], [-3.0, 8.4, 0, 1.0]];
   return (
     <>
-      <fogExp2 attach="fog" args={['#120d2e', 0.011]} />
-      <Floor /><Perimeter /><LeftWall /><Skyline /><Helicopter /><MissionTV /><Vending /><Sofa /><TaskBoard /><CorkBoard /><NeonSign />
-      <HoloGlobe p={[8.5, 0, -1.7]} /><SideTable p={[-2.7, 0, 6.8]} />
+      
+      <Floor /><Perimeter /><LeftWall /><MissionTV /><Vending /><Sofa /><TaskBoard /><CorkBoard /><NeonSign />
+      <SideTable p={[-2.7, 0, 6.8]} />
       <Bookshelf p={[W.x0 + 0.3, 0, 2.55]} />
       {plants.map(([x, z, y, sc], i) => <Plant key={i} p={[x, y, z]} s={sc} />)}
     </>
