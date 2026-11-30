@@ -3,6 +3,7 @@ import type { ApprovalDto } from '@foundry/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Btn, Card, Empty, Tag, ago, useAsync } from '../ui';
+import { Portrait } from '../art';
 
 const ST: Record<string, string> = { approved: '#34d399', rejected: '#f87171', changes_requested: '#fbbf24', pending: '#a78bfa' };
 
@@ -13,29 +14,38 @@ export function ApprovalsView() {
   return (
     <div className="view"><div className="view-inner">
       <div><h2>Approval inbox</h2><div className="sub">Agents stop and wait here before doing anything you've marked as “Approval required”. The backend will not execute the action until you decide.</div></div>
-      {pending.length === 0 ? <Card><Empty>✓ Nothing waiting for you.</Empty></Card> : pending.map((a) => <ApprovalCard key={a.id} a={a} agentName={agents[a.agentId]?.name ?? a.agentId} workflow={a.workflowId ? workflows[a.workflowId]?.title : undefined} onDone={reload} />)}
-      <Card title="Decision history">{history.length === 0 ? <Empty>No decisions yet.</Empty> : <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Request</th><th>Decision</th><th>Comment</th></tr></thead><tbody>{history.map((a) => <tr key={a.id}><td>{ago(a.resolvedAt)}</td><td>{agents[a.agentId]?.name ?? a.agentId}</td><td>{a.title}</td><td><Tag color={ST[a.status]}>{a.status.replace('_', ' ')}</Tag></td><td className="muted">{a.decisionComment ?? ''}</td></tr>)}</tbody></table>}</Card>
+      {pending.length === 0 ? <Card><Empty art="approval" title="All clear">Nothing is waiting for your decision. Agents will stop here before any action you have marked “Approval required”.</Empty></Card> : pending.map((a) => <ApprovalCard key={a.id} a={a} agentName={agents[a.agentId]?.name ?? a.agentId} workflow={a.workflowId ? workflows[a.workflowId]?.title : undefined} onDone={reload} />)}
+      <Card title="Decision history">{history.length === 0 ? <Empty art="approval" compact>No decisions yet.</Empty> : <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Request</th><th>Decision</th><th>Comment</th></tr></thead><tbody>{history.map((a) => <tr key={a.id}><td>{ago(a.resolvedAt)}</td><td>{agents[a.agentId]?.name ?? a.agentId}</td><td>{a.title}</td><td><Tag color={ST[a.status]}>{a.status.replace('_', ' ')}</Tag></td><td className="muted">{a.decisionComment ?? ''}</td></tr>)}</tbody></table>}</Card>
     </div></div>
   );
 }
 
 function ApprovalCard({ a, agentName, workflow, onDone }: { a: ApprovalDto; agentName: string; workflow?: string; onDone: () => void }) {
-  const [comment, setComment] = useState(''); const [busy, setBusy] = useState(false); const toast = useStore((s) => s.toast); const esc = a.kind === 'escalation';
+  const [comment, setComment] = useState(''); const [busy, setBusy] = useState(false); const toast = useStore((s) => s.toast); const esc = a.kind === 'escalation'; const agent = useStore((s) => s.agents[a.agentId]);
   const decide = async (d: 'approve' | 'reject' | 'request_changes') => {
     if (d === 'request_changes' && !comment.trim()) { toast({ kind: 'warn', title: 'Describe the changes you want first' }); return; }
-    setBusy(true); try { await api.decide(a.id, d, comment.trim() || undefined); useStore.setState((s) => ({ approvals: s.approvals.filter((x) => x.id !== a.id) })); onDone(); } catch (e) { toast({ kind: 'error', title: 'Could not record decision', body: (e as Error).message }); } finally { setBusy(false); }
+    setBusy(true); try { await api.decide(a.id, d, comment.trim() || undefined); useStore.setState((s) => ({ approvals: s.approvals.filter((x) => x.id !== a.id) })); toast({ kind: d === 'approve' ? 'success' : 'info', title: d === 'approve' ? 'Approved' : d === 'reject' ? 'Rejected' : 'Changes requested', body: a.title }); onDone(); } catch (e) { toast({ kind: 'error', title: 'Could not record decision', body: (e as Error).message }); } finally { setBusy(false); }
   };
   const act = a.proposedAction as { tool?: string; args?: Record<string, unknown> }; const harness = a.kind === 'harness_change'; const regress = harness && a.description.includes('REGRESSES');
+  const kind = harness ? { t: 'Harness change', c: '#00d9ff' } : esc ? { t: 'Escalation', c: '#ffb84d' } : { t: 'Action approval', c: '#b34eff' };
   return (
-    <Card title={<span>{harness ? '🧬 Harness change' : esc ? '⚠ Escalation' : '✋ Action approval'} · {harness ? 'Improvement loop' : agentName}</span>} right={<small>{ago(a.createdAt)}</small>}>
-      <h3 style={{ fontSize: 16, textTransform: 'none', letterSpacing: 0, color: 'var(--text)', marginBottom: 6 }}>{a.title}</h3>
-      {workflow && <div className="muted" style={{ marginBottom: 8, fontSize: 12.5 }}>Workflow: {workflow}</div>}
-      <pre className="block">{a.description}</pre>
-      {!esc && act.tool && <div style={{ marginTop: 10 }}><small>PROPOSED ACTION</small><div className="hstack" style={{ marginTop: 4 }}><Tag color="#fbbf24">{act.tool}</Tag></div><pre className="block" style={{ marginTop: 6 }}>{JSON.stringify(act.args, null, 2)}</pre></div>}
-      <div className="stack" style={{ marginTop: 12 }}>
-        <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder={esc ? 'Optional guidance (required for “Request changes”)…' : 'Comment or requested changes (required for “Request changes”)…'} />
-        <div className="hstack"><Btn kind="primary" disabled={busy || (regress && !comment.trim())} title={regress && !comment.trim() ? 'This change regresses on some cases — write a comment acknowledging that to approve' : undefined} onClick={() => decide('approve')}>{harness ? '✓ Approve & deploy' : esc ? '↻ Approve — retry / accept' : '✓ Approve'}</Btn><Btn disabled={busy} onClick={() => decide('request_changes')}>✎ Request changes</Btn><Btn kind="danger" disabled={busy} onClick={() => decide('reject')}>✕ {esc ? 'Stop workflow' : 'Reject'}</Btn>{!harness && <Btn kind="ghost" onClick={() => useStore.getState().focus(a.agentId)}>◎ Show {agentName}</Btn>}{harness && <Btn kind="ghost" onClick={() => useStore.getState().setTab('improve')}>Open in Improvement Lab →</Btn>}</div>
+    <section className="card approval" style={{ ['--accent' as string]: agent?.appearance.accent ?? '#b34eff' }} aria-label={`Approval: ${a.title}`}>
+      <div className="hstack" style={{ gap: 14, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+        {agent ? <Portrait look={agent.appearance} size={56} /> : <span className="avatar-tile">{harness ? '⌬' : '?'}</span>}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="hstack" style={{ justifyContent: 'space-between' }}><Tag color={kind.c}>{kind.t}</Tag><small className="mono">{ago(a.createdAt)}</small></div>
+          <h3 style={{ fontSize: 18, margin: '6px 0 2px', color: '#fff' }}>{harness ? a.title : `${agentName}: ${a.title}`}</h3>
+          {workflow && <div className="muted" style={{ fontSize: 12.5 }}>Workflow · {workflow}</div>}
+        </div>
       </div>
-    </Card>
+      <div className="grid2" style={{ marginTop: 14, gridTemplateColumns: !esc && act.tool ? '1.2fr 1fr' : '1fr' }}>
+        <div><small>CONTEXT</small><pre className="block" style={{ marginTop: 6 }}>{a.description}</pre></div>
+        {!esc && act.tool && <div><small>ACTION DETAILS</small><div className="hstack" style={{ margin: '6px 0' }}><Tag color="#ffb84d">{act.tool}</Tag></div><pre className="block">{JSON.stringify(act.args, null, 2)}</pre></div>}
+      </div>
+      <div className="stack" style={{ marginTop: 14, gap: 10 }}>
+        <input value={comment} onChange={(e) => setComment(e.target.value)} aria-label="Comment" placeholder={esc ? 'Optional guidance (required for “Request changes”)…' : 'Comment or requested changes (required for “Request changes”)…'} />
+        <div className="hstack"><Btn kind="primary" disabled={busy || (regress && !comment.trim())} title={regress && !comment.trim() ? 'This change regresses on some cases — write a comment acknowledging that to approve' : undefined} onClick={() => decide('approve')}>{harness ? '✓ Approve & deploy' : esc ? '↻ Approve — retry / accept' : '✓ Approve'}</Btn><Btn kind="danger" disabled={busy} onClick={() => decide('reject')}>Reject</Btn><Btn disabled={busy} onClick={() => decide('request_changes')}>Request changes</Btn></div>
+      </div>
+    </section>
   );
 }

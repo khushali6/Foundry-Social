@@ -3,6 +3,7 @@ import { PERMISSION_CATEGORIES, PERMISSION_LABELS, DEFAULT_PERMISSIONS, type Per
 import { api, type AgentProfile } from '../api';
 import { useStore } from '../store';
 import { STATUS_META } from '../office/status';
+import { Portrait } from '../art';
 import { Btn, Empty, Field, Progress, Tag, ago, dur, money, useAsync } from '../ui';
 
 type Sub = 'overview' | 'tasks' | 'messages' | 'memory' | 'tools' | 'config';
@@ -11,7 +12,7 @@ const LEVELS: PermissionLevel[] = ['autonomous', 'notify', 'approval', 'restrict
 const LEVEL_COLOR: Record<string, string> = { autonomous: '#34d399', notify: '#60a5fa', approval: '#fbbf24', restricted: '#f87171' };
 const TASK_COLOR: Record<string, string> = { done: '#34d399', running: '#a78bfa', failed: '#f87171', waiting_approval: '#fbbf24', pending: '#94a3b8', queued: '#94a3b8', blocked: '#fb923c', cancelled: '#64748b' };
 
-export function AgentPanel({ id }: { id: string }) {
+export function AgentPanel({ id, inline = false }: { id: string; inline?: boolean }) {
   const agent = useStore((s) => s.agents[id]); const presence = useStore((s) => s.presence[id]); const [sub, setSub] = useState<Sub>('overview');
   const { data: p, error, reload } = useAsync<AgentProfile>(() => api.profile(id), [id]);
   useEffect(() => { const t = setInterval(reload, 3000); return () => clearInterval(t); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -20,11 +21,11 @@ export function AgentPanel({ id }: { id: string }) {
   const meta = STATUS_META[presence?.status ?? 'idle'];
   const run = async (fn: () => Promise<unknown>, ok?: string) => { try { await fn(); if (ok) toast({ kind: 'success', title: ok }); reload(); } catch (e) { toast({ kind: 'error', title: 'Action failed', body: (e as Error).message }); } };
   return (
-    <aside className="drawer" style={{ ['--accent' as string]: agent.appearance.accent }} aria-label={`${agent.name} profile`}>
+    <aside className={`drawer${inline ? ' inline' : ''}`} style={{ ['--accent' as string]: agent.appearance.accent }} aria-label={`${agent.name} profile`}>
       <div className="drawer-h">
-        <div className="avatar">{agent.name[0]}</div>
+        <Portrait look={agent.appearance} size={inline ? 64 : 52} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="hstack" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 19 }}>{agent.name}</h2><button className="iconbtn" style={{ width: 30, height: 30 }} onClick={() => useStore.getState().selectAgent(null)} aria-label="Close profile">✕</button></div>
+          <div className="hstack" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 19 }}>{agent.name}</h2>{!inline && <button className="iconbtn" style={{ width: 30, height: 30 }} onClick={() => useStore.getState().selectAgent(null)} aria-label="Close profile">✕</button>}</div>
           <div className="muted" style={{ fontSize: 12.5 }}>{agent.role}</div>
           <div style={{ marginTop: 7 }}><Tag color={meta.color}>{meta.label}</Tag> <span className="muted" style={{ fontSize: 12 }}>{presence?.caption}</span></div>
           <div className="hstack" style={{ marginTop: 10 }}>
@@ -72,7 +73,7 @@ function Overview({ p }: { p: AgentProfile }) {
 }
 function Tasks({ p, onRetry }: { p: AgentProfile; onRetry: (id: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
-  if (!p.tasks.length) return <Empty>No tasks yet.</Empty>;
+  if (!p.tasks.length) return <Empty art="activity" compact>No tasks yet.</Empty>;
   return <div className="stack" style={{ gap: 8 }}>{p.tasks.map((t) => (
     <div key={t.id} className="list-item" onClick={() => setOpen(open === t.id ? null : t.id)}>
       <div className="hstack" style={{ justifyContent: 'space-between' }}><b>{t.title}</b><Tag color={TASK_COLOR[t.status]}>{t.status.replace('_', ' ')}</Tag></div>
@@ -84,7 +85,7 @@ function Tasks({ p, onRetry }: { p: AgentProfile; onRetry: (id: string) => void 
 function Messages({ p }: { p: AgentProfile }) {
   const agents = useStore((s) => s.agents); const nm = (id: string) => (id === 'user' ? 'Owner' : id === 'system' ? 'System' : agents[id]?.name ?? id);
   const end = useRef<HTMLDivElement>(null); useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [p.messages.length]);
-  if (!p.messages.length) return <Empty>No messages yet. Say something below.</Empty>;
+  if (!p.messages.length) return <Empty art="activity" compact>No messages yet. Say something below.</Empty>;
   return <div className="stack" style={{ gap: 8 }}>{p.messages.map((m) => <div key={m.id} className={`msg${m.from === 'user' ? ' me' : ''}`}><div className="who">{nm(m.from)} → {nm(m.to)} <Tag>{m.type.replace(/_/g, ' ')}</Tag> <span style={{ marginLeft: 'auto' }}>{ago(m.createdAt)}</span></div>{m.content}</div>)}<div ref={end} /></div>;
 }
 function MemoryTab({ p }: { p: AgentProfile }) {

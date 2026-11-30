@@ -5,9 +5,9 @@ import { useStore } from '../store';
 import { canvasTexture, redraw, wrapText } from './materials';
 import { STATUS_META } from './status';
 
-const wood = new THREE.MeshStandardMaterial({ color: '#e0b073', roughness: 0.7 });
-const woodDark = new THREE.MeshStandardMaterial({ color: '#7a4f2d', roughness: 0.8 });
-const woodFront = new THREE.MeshStandardMaterial({ color: '#a8703c', roughness: 0.8 });
+const wood = new THREE.MeshStandardMaterial({ color: '#3a3f72', roughness: 0.32, metalness: 0.45 });
+const woodDark = new THREE.MeshStandardMaterial({ color: '#171936', roughness: 0.5, metalness: 0.4 });
+const woodFront = new THREE.MeshStandardMaterial({ color: '#202345', roughness: 0.45, metalness: 0.4 });
 const metal = new THREE.MeshStandardMaterial({ color: '#2b2d3a', roughness: 0.4, metalness: 0.6 });
 const black = new THREE.MeshStandardMaterial({ color: '#10111a', roughness: 0.5 });
 const chairMat = new THREE.MeshStandardMaterial({ color: '#2f2b4a', roughness: 0.8 });
@@ -64,6 +64,7 @@ export function Desk({ slot, agent }: { slot: number; agent?: AgentDto }) {
       <mesh position={[0, H * 0.6, -dp / 2 + 0.1]} material={woodDark}><boxGeometry args={[w - 0.1, H * 0.55, 0.04]} /></mesh>
       <mesh position={[w / 2 - 0.5, H / 2 - 0.02, 0.0]} material={woodFront} castShadow><boxGeometry args={[0.95, H - 0.08, dp - 0.14]} /></mesh>
       {[0.62, 0.42, 0.22].map((y) => <mesh key={y} position={[w / 2 - 0.5, y, dp / 2 - 0.06]} material={metal}><boxGeometry args={[0.7, 0.025, 0.02]} /></mesh>)}
+      <mesh position={[0, H + 0.045, dp / 2 + 0.005]}><boxGeometry args={[w, 0.018, 0.02]} /><meshBasicMaterial color={agent?.appearance.accent ?? '#4c4f7a'} toneMapped={false} /></mesh>
       {/* status underglow: colour comes from the live presence status */}
       <mesh position={[-0.3, 0.05, 0.05]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[w - 1.5, dp - 0.3]} /><meshBasicMaterial ref={glow} color="#4c4f7a" toneMapped={false} transparent opacity={hasAgent ? 0.4 : 0.12} depthWrite={false} /></mesh>
       {/* tower PC */}
