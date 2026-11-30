@@ -12,9 +12,9 @@ interface State {
   agents: Record<string, AgentDto>; order: string[]; presence: Record<string, AgentPresence>; workflows: Record<string, WorkflowDto>; approvals: ApprovalDto[];
   events: FoundryEvent[]; lastSeq: number; bubbles: Record<string, Bubble>; toasts: Toast[]; messages: MessageDto[];
   tab: Tab; selectedAgent: string | null; focusRequest: { agentId: string; n: number } | null; resetRequest: number; composeRequest: number; selectedWorkflow: string | null;
-  quality: 'high' | 'low'; pixel: boolean; muted: boolean; showLabels: boolean;
+  quality: 'high' | 'low'; pixel: 'chunky' | 'fine' | 'smooth'; muted: boolean; showLabels: boolean;
   init(): Promise<void>; applyEvent(e: FoundryEvent): void; refreshWorkflows(): Promise<void>; refreshAgents(): Promise<void>; refreshSnapshot(): Promise<void>;
-  setTab(t: Tab): void; selectAgent(id: string | null, focus?: boolean): void; focus(id: string): void; resetCamera(): void; requestCompose(): void; setQuality(q: 'high' | 'low'): void; setPixel(p: boolean): void; zoomBy(f: number): void; zoomRequest: { f: number; n: number } | null; setMuted(m: boolean): void; selectWorkflow(id: string | null): void; openTrace(id: string): void;
+  setTab(t: Tab): void; selectAgent(id: string | null, focus?: boolean): void; focus(id: string): void; resetCamera(): void; requestCompose(): void; setQuality(q: 'high' | 'low'): void; setPixel(p: 'chunky' | 'fine' | 'smooth'): void; zoomBy(f: number): void; zoomRequest: { f: number; n: number } | null; setMuted(m: boolean): void; selectWorkflow(id: string | null): void; openTrace(id: string): void;
   toast(t: Omit<Toast, 'id' | 'ts'>): void; dismissToast(id: number): void;
 }
 const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
@@ -25,7 +25,7 @@ const MAX_EVENTS = 500;
 export const useStore = create<State>((set, get) => ({
   killed: false, focusTrace: null, ready: false, connected: false, error: null, setupRequired: false, mode: 'live', health: null, agents: {}, order: [], presence: {}, workflows: {}, approvals: [], events: [], lastSeq: 0, bubbles: {}, toasts: [], messages: [],
   tab: 'office', selectedAgent: null, focusRequest: null, resetRequest: 0, composeRequest: 0, selectedWorkflow: null,
-  quality: (ls.get('foundry.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), pixel: ls.get('foundry.pixel') !== '0', muted: ls.get('foundry.muted') !== '0', showLabels: true,
+  quality: (ls.get('foundry.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), pixel: (['chunky', 'fine', 'smooth'].includes(ls.get('foundry.pixel') ?? '') ? ls.get('foundry.pixel') : 'fine') as 'chunky' | 'fine' | 'smooth', muted: ls.get('foundry.muted') !== '0', showLabels: true,
 
   async init() {
     try {
@@ -79,7 +79,7 @@ export const useStore = create<State>((set, get) => ({
   setTab: (tab) => set({ tab }),
   selectAgent: (id, focus) => { set({ selectedAgent: id }); if (id && focus) get().focus(id); },
   focus: (id) => set({ focusRequest: { agentId: id, n: (get().focusRequest?.n ?? 0) + 1 }, tab: 'office' }),
-  setPixel: (p) => { ls.set('foundry.pixel', p ? '1' : '0'); set({ pixel: p }); },
+  setPixel: (p) => { ls.set('foundry.pixel', p); set({ pixel: p }); },
   zoomRequest: null, zoomBy: (f) => set({ zoomRequest: { f, n: (get().zoomRequest?.n ?? 0) + 1 } }),
   requestCompose: () => set({ composeRequest: get().composeRequest + 1 }),
   resetCamera: () => set({ resetRequest: get().resetRequest + 1, focusRequest: null }),

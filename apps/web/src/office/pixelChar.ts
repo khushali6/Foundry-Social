@@ -109,12 +109,15 @@ function draw(ctx: CanvasRenderingContext2D, look: Look, p: Pose) {
 }
 
 const cache = new Map<string, THREE.CanvasTexture>();
+let spriteLinear = true;
+/** Chunky mode keeps hard sprite pixels; fine/smooth soften them. */
+export function setSpriteFiltering(linear: boolean) { spriteLinear = linear; for (const t of cache.values()) { t.magFilter = linear ? THREE.LinearFilter : THREE.NearestFilter; t.needsUpdate = true; } }
 export function frameTexture(id: string, look: Look, pose: Pose): THREE.CanvasTexture {
   const key = `${id}|${look.skin}${look.hair}${look.outfit}${look.accent}${look.hairStyle}${look.glasses}${look.headphones}|${poseKey(pose)}`;
   let t = cache.get(key); if (t) return t;
-  const c = document.createElement('canvas'); c.width = SPRITE_W; c.height = SPRITE_H;
-  const ctx = c.getContext('2d')!; ctx.imageSmoothingEnabled = false; draw(ctx, look, pose);
-  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.anisotropy = 1;
+  const c = document.createElement('canvas'); c.width = SPRITE_W * 2; c.height = SPRITE_H * 2; // drawn at 2x so linear magnification stays soft rather than blocky
+  const ctx = c.getContext('2d')!; ctx.scale(2, 2); draw(ctx, look, pose);
+  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = spriteLinear ? THREE.LinearFilter : THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.anisotropy = 1;
   cache.set(key, t); return t;
 }
 export const BASE_POSE: Pose = { view: 'f', sit: true, l: 'down', r: 'down', eyes: 'open', mouth: 0, legs: 0, head: 0, dip: 0 };

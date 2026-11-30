@@ -8,6 +8,7 @@ import { useStore } from '../store';
 import { Character } from './Character';
 import { Desk } from './Desk';
 import { Environment3D, Lights } from './Environment';
+import { setSpriteFiltering } from './pixelChar';
 
 /** True isometric: the camera looks along (-1,-1,-1). +x runs down-right on screen, +z down-left. */
 const DIR = new THREE.Vector3(1, 1, 1).normalize();
@@ -45,13 +46,14 @@ export function OfficeScene() {
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => { const f = () => setVisible(!document.hidden); document.addEventListener('visibilitychange', f); const r = () => setVp({ w: window.innerWidth, h: window.innerHeight }); window.addEventListener('resize', r); return () => { document.removeEventListener('visibilitychange', f); window.removeEventListener('resize', r); }; }, []);
   const bySlot = new Map(order.map((id) => [agents[id]?.deskSlot, agents[id]]));
+  useEffect(() => { setSpriteFiltering(pixel !== 'chunky'); }, [pixel]);
   const hi = quality === 'high'; const base = fitZoom(vp.w, vp.h);
   // One art pixel ≈ one render pixel: sprite pixels are ~0.041·zoom css px wide, so render at 1/that scale and upscale with nearest-neighbour.
   const px = Math.max(2, Math.min(5, Math.round(base * 0.041)));
-  const dpr = pixel ? 1 / px : hi ? Math.min(window.devicePixelRatio || 1, 1.75) : 1;
+  const dpr = pixel === 'chunky' ? 1 / px : pixel === 'fine' ? 1 / Math.max(1.5, px / 2) : hi ? Math.min(window.devicePixelRatio || 1, 1.75) : 1;
   return (
     <Canvas
-      className={pixel ? 'pixelated' : ''} shadows={hi} dpr={dpr} frameloop={visible && onOffice ? 'always' : 'never'} gl={{ antialias: !pixel && hi, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
+      className={pixel !== 'smooth' ? 'pixelated' : ''} shadows={hi} dpr={dpr} frameloop={visible && onOffice ? 'always' : 'never'} gl={{ antialias: pixel === 'smooth' && hi, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
       onPointerMissed={() => useStore.getState().selectAgent(null)} aria-label="Isometric office view"
     >
       <OrthographicCamera makeDefault position={[CENTER.x + DIST, CENTER.y + DIST, CENTER.z + DIST]} zoom={base} near={0.1} far={600} />
