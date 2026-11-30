@@ -18,3 +18,6 @@ Layout: left glass sidebar (brand + 14 destinations, collapsible, active item li
 Scene: perspective 3D office facing a glass wall, with a painted dusk panorama (sun glow, snow-capped range, layered lit skyline) as the backdrop behind the transparent canvas; wooden desks, light polished floor, plants, lounge, TV and task board (live data); six 3D characters whose poses, name cards (role badge · name · live caption) and speech bubbles come only from real backend state. Effects (shadows, bloom, SMAA) can be switched to Light mode.
 
 Components: `theme.css` (tokens + all shared classes), `ui.tsx` (Btn, Card, Modal, Empty/Loading/StateBox, PageHeader…), `charts.tsx` (AreaChart, Ring, Donut, BarList, Sparkline), `art.tsx` (vector Portrait + state illustrations). Accessibility: visible white focus rings, semantic buttons/dialogs/tabs, reduced-motion support.
+
+## 3D assets
+All models are CC0 GLB files listed in `apps/web/public/assets/LICENSES.md` (with a SHA-256 manifest). Add a model by copying the GLB into the matching folder, adding a row to `LICENSES.md`, and regenerating `manifest.json`. Never add assets that need attribution-restricted or paid licences.

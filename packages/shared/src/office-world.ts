@@ -15,25 +15,26 @@ export const FLOOR = { minX: -5, maxX: 10, minZ: -4, maxZ: 9 } as const;
 
 /** Desk frame (rot is always 0 in this layout): 3.0 long along x, 1.3 deep along z; the worker sits behind the far (−z) edge, facing +z. */
 export const DESK_SLOTS: DeskSlot[] = [
-  { slot: 0, x: -0.2, z: 0.65, rot: 0 },
-  { slot: 1, x: -0.3, z: 4.8, rot: 0 },
-  { slot: 2, x: 2.6, z: 3.0, rot: 0 },
-  { slot: 3, x: 4.1, z: 0.8, rot: 0 },
-  { slot: 4, x: 3.4, z: 6.9, rot: 0 },
-  { slot: 5, x: 7.6, z: 2.9, rot: 0 },
-  { slot: 6, x: 7.2, z: 7.3, rot: 0 },
-  { slot: 7, x: 1.2, z: -2.0, rot: 0 },
+  // back row (by the windows) and front row, staggered so no worker hides another from the default camera
+  { slot: 0, x: -1.0, z: 0.7, rot: 0 },
+  { slot: 1, x: 0.9, z: 5.3, rot: 0 },
+  { slot: 2, x: 2.75, z: 0.7, rot: 0 },
+  { slot: 3, x: 6.5, z: 0.7, rot: 0 },
+  { slot: 4, x: 4.6, z: 5.3, rot: 0 },
+  { slot: 5, x: 8.3, z: 5.3, rot: 0 },
+  { slot: 6, x: -1.6, z: -2.6, rot: 0 },
+  { slot: 7, x: 7.8, z: -2.6, rot: 0 },
 ];
-export const DESK_SIZE = { w: 3.0, d: 1.3 } as const;
+export const DESK_SIZE = { w: 3.0, d: 0.85 } as const;
 /** Where the worker sits relative to the desk centre. */
-export const SEAT_LOCAL = { x: -0.95, z: -0.95 } as const;
+export const SEAT_LOCAL = { x: -0.85, z: -0.62 } as const;
 
-export const MEETING_RUG = { cx: 5.6, cz: 5.0, w: 4.6, d: 2.6 } as const;
+export const MEETING_RUG = { cx: 3.4, cz: -2.45, w: 4.6, d: 2.4 } as const;
 export const LOUNGE_SOFA = { x: -4.2, z: 5.1, depth: 1.2, length: 3.0 } as const;
 export const TV_UNIT = { x: -4.4, z: 0, length: 3.2 } as const;
 
 const face = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z);
-const MEETING_SPOTS: Spot[] = [[4.4, 4.5], [6.0, 4.4], [7.3, 4.8], [4.6, 5.6], [6.2, 5.7], [7.4, 5.7]].map(([x, z]) => ({ x, z, facing: face(x, z, MEETING_RUG.cx, MEETING_RUG.cz), sit: false }));
+const MEETING_SPOTS: Spot[] = [[1.9, -3.4], [3.4, -3.4], [4.9, -3.4], [1.9, -1.5], [3.4, -1.5], [4.9, -1.5]].map(([x, z]) => ({ x, z, facing: face(x, z, MEETING_RUG.cx, MEETING_RUG.cz), sit: false }));
 const LOUNGE_SPOTS: Spot[] = [
   { x: -4.0, z: 4.2, facing: Math.PI / 2, sit: true },
   { x: -4.0, z: 5.1, facing: Math.PI / 2, sit: true },
