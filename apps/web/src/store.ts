@@ -105,3 +105,6 @@ function connect(after: number) {
 }
 // Keep health fresh and resync after the tab becomes visible again.
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) useStore.getState().refreshSnapshot(); });
+
+// Test hook (only with ?debug in the URL): lets screenshots drive the scene with explicit state. Never active in normal use.
+if (typeof window !== 'undefined' && /[?&]debug/.test(window.location.search)) (window as unknown as { __store: typeof useStore }).__store = useStore;

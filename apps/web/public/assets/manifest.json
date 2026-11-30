@@ -1,0 +1,461 @@
+{
+ "note": "All assets are CC0 1.0 (public domain). No paid or attribution-required assets are used.",
+ "assets": [
+  {
+   "file": "models/characters/mini_female_a.glb",
+   "bytes": 79300,
+   "sha256": "20624d1b19423ac8ab03ac8f91bbaf02b1da8e1907dfe0972736d1e77cf14c8c",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_female_b.glb",
+   "bytes": 76944,
+   "sha256": "d116f74b076892e10e5375a2eaf0a9bb92e0392f88071e25b6a62ccb387b830c",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_female_c.glb",
+   "bytes": 77216,
+   "sha256": "0bc906e4b8e93afd331a4d95758113f01a2b9a024a5c57b85b99fce1082ee71d",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_female_d.glb",
+   "bytes": 77932,
+   "sha256": "fb8369718489dc09c55b081cd7303c02dac30bd314a5fe8c89204ba056a5de07",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_female_e.glb",
+   "bytes": 77256,
+   "sha256": "cd079f105adf221f9359ebd7a568568d7c9e1d0526c9dc294648a2630ab4b76e",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_female_f.glb",
+   "bytes": 78000,
+   "sha256": "304be80045a74d713a69936da4fe1f77e299df483ab63a99a554b14cbac683c6",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_male_a.glb",
+   "bytes": 76676,
+   "sha256": "d3ddd36feb5b27ceec4117cc264bd52343632b965298cd14d195c9cee11c430b",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_male_b.glb",
+   "bytes": 76704,
+   "sha256": "ca4c27f8e08038179ab991e9be115d1ce0f5a71a78ab45341b57c6199fcdb595",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_male_c.glb",
+   "bytes": 78416,
+   "sha256": "1c2877e852de73300f0da1e5f15615fc71f7506bb37baabd4ffa00403c6e3b94",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_male_d.glb",
+   "bytes": 76776,
+   "sha256": "eb75827cc40dc13d46c26115d27da9542ef28c8f4492821f1bd09dcccdb242c0",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_male_e.glb",
+   "bytes": 76896,
+   "sha256": "ebdb0bc18b47b4e0407a486b0320b442c1f511ec3f98d3052749c471ef507548",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/characters/mini_male_f.glb",
+   "bytes": 76984,
+   "sha256": "4e637719529130260bf11414a4cb7eaab12feebf78bd26820acecfe77e6c0841",
+   "author_pack": "Kenney \u2014 Mini Characters 1.0 (via @netforge/asset-library-files, optimised copy)",
+   "source_url": "https://kenney.nl/assets/mini-characters",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/bookcaseClosedWide.glb",
+   "bytes": 23140,
+   "sha256": "55b9903e9646dc407ed5237a1c41c1f0a14f9edc22e3392bdb9a4804d846af6a",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/bookcaseOpen.glb",
+   "bytes": 18020,
+   "sha256": "750702218d68c062b15dfef6ab06a4014d1cfa8bd05f02e57c53b7e13bec157c",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/books.glb",
+   "bytes": 6864,
+   "sha256": "b8dc56e5d29f6fc1f4727fccb1b9642627fee9942c48060a00034e98df02701c",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/cabinetTelevisionDoors.glb",
+   "bytes": 16876,
+   "sha256": "8959347bfe26b1ac7e44c476f05789466bb84bcd2ad8b0fb40286005399bfcfc",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/chairDesk.glb",
+   "bytes": 39016,
+   "sha256": "46406619186034cbe92b19b79a5f1a8e3f442a17a70a7524ef2c0ad0f35095c6",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/chairModernCushion.glb",
+   "bytes": 7376,
+   "sha256": "245132697e633e907e2b48c86d56f6c8543604a3440a055d1c71c06ce11d2858",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/computerKeyboard.glb",
+   "bytes": 3476,
+   "sha256": "9d9135789de2120e9f41ce3f0a56dd1b15f40adcc7888739bb842a2d820da322",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/computerScreen.glb",
+   "bytes": 6404,
+   "sha256": "5942cbad29a2d2b956619569926e81d50a4174403d592fece6556e57632dc643",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/desk.glb",
+   "bytes": 15048,
+   "sha256": "0164fe828f028b321730fb8c74502e353583f751be74da1682d42fff7d3c5a42",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/lampRoundFloor.glb",
+   "bytes": 6600,
+   "sha256": "50fe1b5b588edf15bfa9cc880f71a02a4fda6036350b24733d0ef4de5cc5e908",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/lampSquareTable.glb",
+   "bytes": 5624,
+   "sha256": "70ec9211af336b1ef3b4da32590b8737b4facf219348c22e6533a1e898cdb13d",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/loungeChairRelax.glb",
+   "bytes": 13904,
+   "sha256": "def698179e44de6cd17f4cfc2730273da54dd25458a29b079fbf4468abe5d98e",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/loungeSofa.glb",
+   "bytes": 9644,
+   "sha256": "1886b811c0d3ad0d8525a4fd43adf4112c497c8e0ed906f06877ca3517f4c7dd",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/loungeSofaCorner.glb",
+   "bytes": 13412,
+   "sha256": "bbdd91791e621ac71321eaf38a2432c53279792ef946707f23b216123bd52655",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/plantSmall1.glb",
+   "bytes": 8224,
+   "sha256": "2b9c022feb47be857b2c4fdc29f36522766ba9b70c578c31d7c05d71b4377d15",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/plantSmall2.glb",
+   "bytes": 12996,
+   "sha256": "d7c8ff42c66dd4f9238a73570549813d1ca6c5f6f661d7af9cb764c4fce314b9",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/pottedPlant.glb",
+   "bytes": 7576,
+   "sha256": "5b760eda2766f75fda36b2c5df652a1662f82981ef64cd8fa7fe7bcd386b3a15",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/rugRectangle.glb",
+   "bytes": 3188,
+   "sha256": "a989d2d59c04e3071e0c90388b113a9a8f339ce1814ef984c51cb6dcd7c8e0eb",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/rugRound.glb",
+   "bytes": 10164,
+   "sha256": "c4cdc8f51ed2dbfb853b147521ed40e995307392fd3b19045b2203ea50f376db",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/speaker.glb",
+   "bytes": 15744,
+   "sha256": "78230b9fb382a937cb19e4bf7556ee9402d33ac80b1baaee2d2eb89493cfa1fc",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/table.glb",
+   "bytes": 8196,
+   "sha256": "ff1a94498d023957f4bc3ff6f55a7a82977d336dbf01a573b3364f03afe5ff61",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/tableCoffee.glb",
+   "bytes": 8256,
+   "sha256": "e38bea760fbd514efbb75528d09b4752c91af44677bbb97e6d4386c263525179",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/tableRound.glb",
+   "bytes": 6444,
+   "sha256": "f8daea9124a542a00b7bdacfddac82dc468573d43e44d7b54dd6316e9695754b",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/furniture/televisionModern.glb",
+   "bytes": 6368,
+   "sha256": "d89519ad0a5f28b5b0dccb0d83209dccf610cda959578238dd21bbf9e219cfc6",
+   "author_pack": "Kenney \u2014 Furniture Kit (via cortico-world-coo-room-3d mirror)",
+   "source_url": "https://kenney.nl/assets/furniture-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/building_a.glb",
+   "bytes": 28324,
+   "sha256": "8eeb41373632a5e1c82fc4f76005fd657cea424dc633f4391703e964c07ab34b",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/building_b.glb",
+   "bytes": 28628,
+   "sha256": "effdff1729c113080a0af9b3b040214c6fd21692d8d54094934978c7c5f2ba4f",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/building_c.glb",
+   "bytes": 27452,
+   "sha256": "43c5fb342706f006f17b2c442acbc0f05fdfef0441b51bd9094c874e12d35be7",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/building_d.glb",
+   "bytes": 26300,
+   "sha256": "f6d9a66fe2073861a3f10a1432c570aeca1b4ec84b3dac1823ef908229ccc810",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/building_e.glb",
+   "bytes": 32188,
+   "sha256": "5a37dc710880c7e8b02aca5b007862f5c5f31bf4914e7f2a88cc80d8455f15ca",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/building_f.glb",
+   "bytes": 33904,
+   "sha256": "62cfca3789f285d500378ea47a91a16ba8448d2b49a96283699df5efe4ef9e7c",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/building_g.glb",
+   "bytes": 37188,
+   "sha256": "e63fdec09bdb2a7d1bb05f41c05d15d71db0882a50cdeee7a6ff3ef750d934ba",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/building_h.glb",
+   "bytes": 30896,
+   "sha256": "f77c97924daab494562c4e0b3d8cd7b53c79e7aba8f15bf4469cdd4b9a51f0ae",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/skyscraper_a.glb",
+   "bytes": 30292,
+   "sha256": "9a4747156219a994c9c51aba63738ad9a882132e93a1a17b8738ff62a1456817",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/skyscraper_b.glb",
+   "bytes": 34228,
+   "sha256": "3de405ed2f785155989d5a95d7700363eb7708aa66c92216f10caa79c8f53536",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/city/skyscraper_c.glb",
+   "bytes": 34608,
+   "sha256": "d1f7a427bf9920a9f3e6bcc9d89ad8da1dc9cfcbd1d4888f1d9c8c272c45b568",
+   "author_pack": "Kenney \u2014 City Kit (Commercial) 2.1 (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/city-kit-commercial",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/nature/bush.glb",
+   "bytes": 2588,
+   "sha256": "682a79f4df51bbf91879c0824b1eb6b059780eb16df6e8bca43207902724884a",
+   "author_pack": "Kenney \u2014 Nature Kit (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/nature-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/nature/bush_large.glb",
+   "bytes": 3180,
+   "sha256": "3866b5d14340c37865e38d5f648f7e77da6a64d92cb0802d357f8f1441b01dff",
+   "author_pack": "Kenney \u2014 Nature Kit (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/nature-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/nature/flower_red.glb",
+   "bytes": 4096,
+   "sha256": "ca591d7f367c205b67a9cbccaecb1e6d7bfd63d40c8f7e2e22290a3ea0e42a28",
+   "author_pack": "Kenney \u2014 Nature Kit (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/nature-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/nature/rock_large.glb",
+   "bytes": 4256,
+   "sha256": "2c9d61bc3d1f491938f40d77feec60cae889eaefdc1490e27deae999ec4668db",
+   "author_pack": "Kenney \u2014 Nature Kit (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/nature-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/nature/rock_tall.glb",
+   "bytes": 5880,
+   "sha256": "1b7c06187c64ccbd5dfee1e020dd0f3943401c0f1a6f31098d76e59bcd737d45",
+   "author_pack": "Kenney \u2014 Nature Kit (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/nature-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/nature/tree_fat.glb",
+   "bytes": 3816,
+   "sha256": "f360b11e4ca93fef09c167a56bf5d14909490c68c75a1ebbe139bacfd850ded3",
+   "author_pack": "Kenney \u2014 Nature Kit (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/nature-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/nature/tree_oak.glb",
+   "bytes": 5812,
+   "sha256": "874b530b24d92f9cb8ee04ac0883d52bc6269582b14f268b8324296cb54c53d5",
+   "author_pack": "Kenney \u2014 Nature Kit (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/nature-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/nature/tree_pine.glb",
+   "bytes": 6140,
+   "sha256": "29abd5450f000b0e7b2580f9b3a32d8ab2f74dc1b2c8ec2d2fcaa5942d61e19a",
+   "author_pack": "Kenney \u2014 Nature Kit (via @netforge/asset-library-files)",
+   "source_url": "https://kenney.nl/assets/nature-kit",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/pets/cat.glb",
+   "bytes": 66584,
+   "sha256": "a7bf890ddb81b945404e396375a4c5dc7c1fbd5f846eedf5f4b7ed2b5c0dda0f",
+   "author_pack": "Quaternius \u2014 Animated Animals, as listed on Poly Pizza (via @netforge/asset-library-files)",
+   "source_url": "https://poly.pizza/u/Quaternius",
+   "license": "CC0-1.0"
+  },
+  {
+   "file": "models/pets/shiba.glb",
+   "bytes": 378632,
+   "sha256": "4c528f41f5a8adf53ee4e80fb2786a4d2fc2b1330535e685e421b570e5c83575",
+   "author_pack": "Quaternius \u2014 Animated Animals, as listed on Poly Pizza (via @netforge/asset-library-files)",
+   "source_url": "https://poly.pizza/u/Quaternius",
+   "license": "CC0-1.0"
+  }
+ ]
+}

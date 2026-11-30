@@ -1,40 +1,37 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Environment, Lightformer, MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import { FLOOR, LOUNGE_SOFA, MEETING_RUG, TV_UNIT } from '@foundry/shared';
 import { useStore } from '../store';
-import { canvasTexture, floorTexture, neonTexture, panelTexture, redraw, redrawNeon, skyTexture, vendingTexture, windowTexture, wrapText } from './materials';
+import { canvasTexture, floorTexture, neonTexture, panelTexture, redraw, redrawNeon, wrapText } from './materials';
+import { FURN, Prop, SC, asset } from './models';
+import { useGLTF } from '@react-three/drei';
 
 const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
 type V3 = [number, number, number];
 function Box({ p, s, m, r = [0, 0, 0], shadow = true }: { p: V3; s: V3; m: THREE.Material; r?: V3; shadow?: boolean }) { return <mesh position={p} rotation={r} material={m} castShadow={shadow} receiveShadow><boxGeometry args={s} /></mesh>; }
-const glass = new THREE.MeshPhysicalMaterial({ color: '#9cc8ff', transparent: true, opacity: 0.07, roughness: 0.05, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
-const frameMat = M('#1f2a40', { metalness: 0.5, roughness: 0.4 });
-const dark = M('#1c1a2e');
+const glass = new THREE.MeshPhysicalMaterial({ color: '#cfe4ff', transparent: true, opacity: 0.08, roughness: 0.04, metalness: 0, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.6 });
+const frameMat = M('#202b3d', { metalness: 0.7, roughness: 0.35 });
+const dark = M('#1c2536');
 const W = { x0: FLOOR.minX, x1: FLOOR.maxX, z0: FLOOR.minZ, z1: FLOOR.maxZ }; const CX = (W.x0 + W.x1) / 2; const CZ = (W.z0 + W.z1) / 2; const LX = W.x1 - W.x0; const LZ = W.z1 - W.z0;
 const WALL_H = 4.6;
+const neonM = (c: string, i = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), toneMapped: false });
+function Strip({ p, s, c, i = 1.4 }: { p: V3; s: V3; c: string; i?: number }) { const m = useMemo(() => neonM(c, i), [c, i]); return c === '#ffe2b8' ? <mesh position={p} material={m}><boxGeometry args={s} /></mesh> : null; }
+const CYAN = '#4fd8e8'; const VIOLET = '#ffb36b';
 
-const neon = (c: string, i = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), toneMapped: false });
-const CYAN = '#4fd8e8'; const VIOLET = '#ffb36b'; const PURPLE = '#5aa8ff';
-function Strip({ p, s, c, i = 1.4 }: { p: V3; s: V3; c: string; i?: number }) { const m = useMemo(() => neon(c, i), [c, i]); return c === '#ffe2b8' ? <mesh position={p} material={m}><boxGeometry args={s} /></mesh> : null; }
-
-function Floor() {
+/** Polished stone floor with real planar reflections (high quality) or a plain PBR floor (light mode). */
+function Floor({ reflective }: { reflective: boolean }) {
   const tex = useMemo(() => floorTexture(LX / 3, LZ / 3), []);
-  const rugs: { x: number; z: number; w: number; d: number; c: string }[] = [{ x: MEETING_RUG.cx, z: MEETING_RUG.cz, w: MEETING_RUG.w, d: MEETING_RUG.d, c: '#4f6fa0' }, { x: 0.6, z: 2.9, w: 4.4, d: 2.2, c: '#6a7fa8' }, { x: 7.6, z: 3.0, w: 3.8, d: 2.0, c: '#5f7aa6' }];
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[CX, 0, CZ]} receiveShadow><planeGeometry args={[LX, LZ]} /><meshStandardMaterial map={tex} roughness={0.5} metalness={0} color="#ffffff" emissive="#7d8fae" emissiveIntensity={0.32} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[CX, 0, CZ]} receiveShadow>
+        <planeGeometry args={[LX, LZ]} />
+        {reflective
+          ? <MeshReflectorMaterial map={tex} color="#c9cfdc" resolution={512} blur={[260, 80]} mixBlur={1} mixStrength={0.4} mirror={0.25} roughness={0.55} metalness={0.1} depthScale={0.4} minDepthThreshold={0.6} maxDepthThreshold={1.4} />
+          : <meshStandardMaterial map={tex} roughness={0.45} metalness={0.1} color="#c9cfdc" />}
+      </mesh>
       <Box p={[CX, -0.25, CZ]} s={[LX + 0.4, 0.5, LZ + 0.4]} m={M('#1b2538')} shadow={false} />
-      {rugs.map((r, i) => (
-        <group key={i} position={[r.x, 0.012, r.z]}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[r.w, r.d]} /><meshStandardMaterial color="#2c3c5a" roughness={0.95} /></mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]}><planeGeometry args={[r.w - 0.5, r.d - 0.5]} /><meshStandardMaterial color={r.c} roughness={0.95} transparent opacity={0.55} /></mesh>
-          <Strip p={[0, 0.01, r.d / 2 - 0.02]} s={[r.w, 0.012, 0.04]} c={r.c} i={0.9} /><Strip p={[0, 0.01, -r.d / 2 + 0.02]} s={[r.w, 0.012, 0.04]} c={r.c} i={0.9} />
-          <Strip p={[r.w / 2 - 0.02, 0.01, 0]} s={[0.04, 0.012, r.d]} c={r.c} i={0.9} /><Strip p={[-r.w / 2 + 0.02, 0.01, 0]} s={[0.04, 0.012, r.d]} c={r.c} i={0.9} />
-        </group>
-      ))}
-      {/* floor edge light */}
-      <Strip p={[CX, 0.03, W.z1 - 0.12]} s={[LX, 0.03, 0.05]} c={VIOLET} /><Strip p={[W.x1 - 0.12, 0.03, CZ]} s={[0.05, 0.03, LZ]} c={CYAN} />
     </>
   );
 }
@@ -80,105 +77,7 @@ function LeftWall() {
   );
 }
 
-function SkylineUnused() {
-  const ref = useRef<THREE.InstancedMesh>(null!);
-  const tex = useMemo(() => windowTexture(), []);
-  const data = useMemo(() => {
-    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    const out: { x: number; z: number; w: number; h: number; d: number }[] = [];
-    for (let i = 0; i < 100; i++) { const row = Math.floor(i / 50); out.push({ x: -80 + (i % 50) * 3.6 + rnd() * 2.4, z: -38 - row * 26 - rnd() * 10, w: 3 + rnd() * 5, h: 10 + rnd() * (row === 0 ? 20 : 34), d: 3 + rnd() * 5 }); }
-        return out;
-  }, []);
-  useLayoutEffect(() => {
-    const m = new THREE.Matrix4(); const q = new THREE.Quaternion(); const col = new THREE.Color();
-    data.forEach((b, i) => { m.compose(new THREE.Vector3(b.x, b.h / 2 - 2, b.z), q, new THREE.Vector3(b.w, b.h, b.d)); ref.current.setMatrixAt(i, m); ref.current.setColorAt(i, col.set(i % 5 === 0 ? '#7e97c2' : i % 3 === 0 ? '#5f7aa8' : '#6d86b2')); });
-    ref.current.instanceMatrix.needsUpdate = true; if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
-  }, [data]);
-  const lights = useRef<THREE.MeshBasicMaterial>(null!);
-  useFrame((s) => { if (lights.current) lights.current.opacity = 0.65 + Math.sin(s.clock.elapsedTime * 1.2) * 0.15 + (Math.sin(s.clock.elapsedTime * 7.3) > 0.97 ? 0.2 : 0); });
-  return (
-    <group>
-      <instancedMesh ref={ref} args={[undefined, undefined, data.length]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={0.28} roughness={0.6} /></instancedMesh>
-      {data.filter((_, i) => i % 6 === 0).map((b, i) => <mesh key={i} position={[b.x, b.h - 1.7, b.z + b.d / 2 + 0.1]}><sphereGeometry args={[0.25, 8, 8]} /><meshBasicMaterial ref={i === 0 ? lights : undefined} color="#ff3b5c" toneMapped={false} transparent /></mesh>)}
-      {[[-2, 17, -26, '#ff4fd8', 4, 1.6], [24, 14, -22, '#22d3ee', 4.5, 1.8]].map(([x, y, z, c, w, h], i) => <mesh key={i} position={[x as number, y as number, z as number]}><planeGeometry args={[w as number, h as number]} /><meshBasicMaterial color={c as string} toneMapped={false} transparent opacity={0.5} /></mesh>)}
-      <mesh position={[12, 52, -90]}><sphereGeometry args={[5, 24, 18]} /><meshBasicMaterial color="#e9e4ff" toneMapped={false} fog={false} /></mesh>
-      <mesh position={[40, 70, -230]}><planeGeometry args={[800, 380]} /><meshBasicMaterial map={useMemo(() => skyTexture(), [])} fog={false} toneMapped={false} /></mesh>
-    </group>
-  );
-}
-
-function Helicopter() {
-  const g = useRef<THREE.Group>(null!); const rotor = useRef<THREE.Mesh>(null!); const blink = useRef<THREE.MeshBasicMaterial>(null!);
-  useFrame((s) => { const t = s.clock.elapsedTime * 0.12; g.current.position.set(16 + Math.sin(t) * 14, 11 + Math.sin(t * 2) * 0.8, -22 - Math.cos(t) * 3); g.current.rotation.y = Math.cos(t) > 0 ? Math.PI / 2 : -Math.PI / 2; rotor.current.rotation.y = s.clock.elapsedTime * 30; blink.current.opacity = Math.sin(s.clock.elapsedTime * 5) > 0 ? 1 : 0.1; });
-  return (
-    <group ref={g} scale={1.0}>
-      <mesh><capsuleGeometry args={[0.45, 1.0, 4, 10]} /><meshStandardMaterial color="#222436" /></mesh>
-      <mesh position={[0, 0.1, -1.4]}><boxGeometry args={[0.12, 0.12, 1.6]} /><meshStandardMaterial color="#222436" /></mesh>
-      <mesh ref={rotor} position={[0, 0.6, 0]}><boxGeometry args={[4, 0.03, 0.18]} /><meshStandardMaterial color="#555a7a" /></mesh>
-      <mesh position={[0, 0.2, 0.3]}><sphereGeometry args={[0.12, 8, 8]} /><meshBasicMaterial ref={blink} color="#ff3b3b" transparent toneMapped={false} /></mesh>
-    </group>
-  );
-}
-
-function Plant({ p, s = 1 }: { p: V3; s?: number }) {
-  const g = useRef<THREE.Group>(null!); const ph = useMemo(() => Math.random() * 6, []);
-  useFrame((st) => { g.current.rotation.z = Math.sin(st.clock.elapsedTime * 0.8 + ph) * 0.02; g.current.rotation.x = Math.cos(st.clock.elapsedTime * 0.6 + ph) * 0.015; });
-  return (
-    <group position={p} scale={s}>
-      <mesh position={[0, 0.3, 0]} castShadow><cylinderGeometry args={[0.32, 0.24, 0.6, 14]} /><meshStandardMaterial color="#7c5a44" roughness={0.8} /></mesh>
-      <group ref={g} position={[0, 0.6, 0]}>
-        {Array.from({ length: 9 }).map((_, i) => { const a = (i / 9) * Math.PI * 2; const tilt = 0.35 + (i % 3) * 0.2; return <mesh key={i} position={[Math.cos(a) * 0.14, 0.45 + (i % 3) * 0.12, Math.sin(a) * 0.14]} rotation={[Math.sin(a) * tilt, 0, -Math.cos(a) * tilt]} castShadow><capsuleGeometry args={[0.07, 0.7 + (i % 3) * 0.2, 4, 8]} /><meshStandardMaterial color={i % 2 ? '#2f8f5b' : '#3fae6a'} roughness={0.6} /></mesh>; })}
-      </group>
-    </group>
-  );
-}
-
-function Cat({ p, r = 0 }: { p: V3; r?: number }) {
-  const tail = useRef<THREE.Mesh>(null!); const body = useRef<THREE.Group>(null!);
-  useFrame((s) => { tail.current.rotation.z = Math.sin(s.clock.elapsedTime * 1.6) * 0.5; body.current.scale.y = 1 + Math.sin(s.clock.elapsedTime * 1.8) * 0.03; });
-  return (
-    <group position={p} rotation={[0, r, 0]}>
-      <group ref={body}>
-        <mesh position={[0, 0.14, 0]} scale={[1.4, 0.8, 1]}><sphereGeometry args={[0.2, 14, 12]} /><meshStandardMaterial color="#e08a3c" roughness={0.9} /></mesh>
-        <mesh position={[0.26, 0.17, 0]}><sphereGeometry args={[0.13, 12, 10]} /><meshStandardMaterial color="#e08a3c" roughness={0.9} /></mesh>
-        <mesh position={[0.3, 0.3, 0.07]} rotation={[0, 0, 0.2]}><coneGeometry args={[0.04, 0.09, 4]} /><meshStandardMaterial color="#e08a3c" /></mesh>
-        <mesh position={[0.3, 0.3, -0.07]} rotation={[0, 0, 0.2]}><coneGeometry args={[0.04, 0.09, 4]} /><meshStandardMaterial color="#e08a3c" /></mesh>
-        <mesh position={[0.1, 0.1, 0]} scale={[0.9, 0.5, 1.05]}><sphereGeometry args={[0.16, 10, 8]} /><meshStandardMaterial color="#fff4e6" /></mesh>
-      </group>
-      <mesh ref={tail} position={[-0.3, 0.16, 0]}><capsuleGeometry args={[0.035, 0.28, 4, 8]} /><meshStandardMaterial color="#c9732c" /></mesh>
-    </group>
-  );
-}
-
-function Bookshelf({ p }: { p: V3 }) {
-  const ref = useRef<THREE.InstancedMesh>(null!);
-  useLayoutEffect(() => {
-    const m = new THREE.Matrix4(); const c = new THREE.Color(); let i = 0; const cols = ['#a78bfa', '#22d3ee', '#f472b6', '#facc15', '#34d399', '#fb923c', '#60a5fa'];
-    for (let row = 0; row < 4; row++) for (let k = 0; k < 14; k++) { const h = 0.3 + ((k * 7 + row * 3) % 5) * 0.04; m.makeScale(0.07, h, 0.3).setPosition(-1.1 + k * 0.165, 0.45 + row * 0.55 + h / 2, 0); ref.current.setMatrixAt(i, m); ref.current.setColorAt(i, c.set(cols[(k + row * 2) % cols.length])); i++; }
-    ref.current.instanceMatrix.needsUpdate = true; ref.current.instanceColor!.needsUpdate = true;
-  }, []);
-  return (
-    <group position={p} rotation={[0, Math.PI / 2, 0]} scale={[0.55, 0.9, 1]}>
-      <Box p={[0, 1.2, -0.05]} s={[2.5, 2.4, 0.08]} m={M('#2a2038')} /><Box p={[-1.25, 1.2, 0.1]} s={[0.06, 2.4, 0.4]} m={M('#3a2c4f')} /><Box p={[1.25, 1.2, 0.1]} s={[0.06, 2.4, 0.4]} m={M('#3a2c4f')} />
-      {[0.2, 0.75, 1.3, 1.85, 2.4].map((y) => <Box key={y} p={[0, y, 0.1]} s={[2.5, 0.05, 0.4]} m={M('#3a2c4f')} shadow={false} />)}
-      <instancedMesh ref={ref} args={[undefined, undefined, 56]} position={[0, 0, 0.1]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial roughness={0.7} /></instancedMesh>
-    </group>
-  );
-}
-
-
-/** Distant snow-capped range behind the skyline (scenery). */
-function Mountains() {
-  const peaks: [number, number, number, number][] = [[-50, -170, 80, 52], [0, -190, 110, 64], [55, -175, 90, 56], [105, -195, 118, 66], [150, -170, 76, 48], [-110, -190, 96, 58]];
-  return <group>{peaks.map(([x, z, h, r], i) => (
-    <group key={i} position={[x, 0, z]}>
-      <mesh position={[0, h / 2 - 6, 0]}><coneGeometry args={[r, h, 6]} /><meshStandardMaterial color="#5b78a8" roughness={1} flatShading /></mesh>
-      <mesh position={[0, h - 6 - h * 0.17, 0]}><coneGeometry args={[r * 0.36, h * 0.34, 6]} /><meshStandardMaterial color="#f3f7ff" roughness={0.9} flatShading emissive="#ffd9b0" emissiveIntensity={0.15} /></mesh>
-    </group>))}</group>;
-}
-function SideTable({ p }: { p: V3 }) { return <group position={p}><mesh position={[0, 0.5, 0]} castShadow><cylinderGeometry args={[0.45, 0.45, 0.05, 28]} /><meshStandardMaterial color="#2a2d4f" roughness={0.3} metalness={0.6} /></mesh><mesh position={[0, 0.25, 0]}><cylinderGeometry args={[0.05, 0.05, 0.5, 10]} /><meshStandardMaterial color="#0f1126" metalness={0.7} /></mesh><mesh position={[0.1, 0.6, 0]}><cylinderGeometry args={[0.07, 0.06, 0.13, 14]} /><meshStandardMaterial color="#e8eaff" /></mesh><Strip p={[0, 0.53, 0]} s={[0.9, 0.012, 0.012]} c={CYAN} i={0.7} /></group>; }
-
-/** Wall TV above the media unit: live current-mission board from backend state (nothing decorative). */
+/** Presentation screen on the media wall: live current-mission board from backend state (nothing decorative). */
 function MissionTV() {
   const draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
     const st = useStore.getState(); const list = Object.values(st.workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -197,42 +96,16 @@ function MissionTV() {
   const tex = useMemo(() => canvasTexture(768, 440, draw), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { let t: ReturnType<typeof setTimeout> | null = null; const unsub = useStore.subscribe((s, p) => { if (s.workflows !== p.workflows && !t) t = setTimeout(() => { t = null; redraw(tex, draw); }, 300); }); return () => { unsub(); if (t) clearTimeout(t); }; }, [tex]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <group position={[W.x0, 0, TV_UNIT.z]}>
-      <Box p={[0.45, 0.32, 0]} s={[0.8, 0.64, TV_UNIT.length]} m={M('#4a3022')} />
-      <Box p={[0.45, 0.66, 0]} s={[0.84, 0.05, TV_UNIT.length + 0.1]} m={M('#2a1d16')} shadow={false} />
-      {[-1.1, 0, 1.1].map((z) => <Box key={z} p={[0.88, 0.32, z]} s={[0.04, 0.5, 0.95]} m={M('#352418')} shadow={false} />)}
-      <group position={[0.12, 2.15, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <Box p={[0, 0, -0.03]} s={[3.2, 1.9, 0.1]} m={M('#0b0b16', { metalness: 0.5 })} shadow={false} />
-        <mesh position={[0, 0, 0.03]}><planeGeometry args={[3.06, 1.76]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
-        <pointLight position={[0, -0.2, 1.4]} intensity={14} distance={7} color="#9d8cff" />
-      </group>
+    <group position={[W.x0 + 0.6, 0, TV_UNIT.z]} rotation={[0, Math.PI / 2, 0]}>
+      <Prop file={FURN('cabinetTelevisionDoors')} s={3.3} />
+      <Prop file={FURN('televisionModern')} s={3.3} pos={[0, 1.02, 0]}>
+        <mesh position={[0, 0.2, 0.066]}><planeGeometry args={[0.6, 0.34]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
+      </Prop>
+      <pointLight position={[0, 1.8, 1.6]} intensity={9} distance={7} color="#9cc4ff" />
     </group>
   );
 }
 
-function Vending() {
-  const tex = useMemo(() => vendingTexture(), []);
-  return (
-    <group position={[W.x0 + 0.42, 0, -3.1]}>
-      <Box p={[0, 1.05, 0]} s={[0.8, 2.1, 1.05]} m={M('#2a2540', { metalness: 0.3 })} />
-      <mesh position={[0.41, 1.15, -0.05]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[0.78, 1.6]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
-      <mesh position={[0.41, 1.15, 0.45]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[0.1, 1.5]} /><meshBasicMaterial color="#ff6a3d" toneMapped={false} /></mesh>
-      <pointLight position={[1.2, 1.3, 0]} intensity={8} distance={5} color="#7dd3fc" />
-    </group>
-  );
-}
-function Sofa() {
-  const { x, z, depth, length } = LOUNGE_SOFA; const body = M('#3f4a86', { roughness: 0.95 }); const cush = M('#5663b0', { roughness: 0.95 }); const pillow = M('#f472b6');
-  return (
-    <group position={[x, 0, z]}>
-      <Box p={[0, 0.28, 0]} s={[depth, 0.56, length]} m={body} /><Box p={[-depth / 2 + 0.14, 0.85, 0]} s={[0.28, 0.9, length]} m={body} />
-      <Box p={[0, 0.5, -length / 2 + 0.15]} s={[depth, 0.9, 0.3]} m={body} /><Box p={[0, 0.5, length / 2 - 0.15]} s={[depth, 0.9, 0.3]} m={body} />
-      {[-0.9, 0, 0.9].map((o) => <Box key={o} p={[0.05, 0.62, o]} s={[depth - 0.4, 0.16, 0.8]} m={cush} shadow={false} />)}
-      <Box p={[-0.2, 0.9, 0.95]} s={[0.18, 0.4, 0.4]} m={pillow} shadow={false} />
-      <Cat p={[0.0, 0.7, -0.55]} r={Math.PI / 2 + 0.4} />
-    </group>
-  );
-}
 function TaskBoard() {
   const draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
     const st = useStore.getState(); const list = Object.values(st.workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -268,28 +141,99 @@ function NeonSign() {
   return <mesh position={[3.0, 3.4, W.z0 - 0.4]}><planeGeometry args={[6.2, 1.86]} /><meshBasicMaterial ref={mat} map={tex} transparent toneMapped={false} depthWrite={false} /></mesh>;
 }
 
-export function Lights({ quality }: { quality: 'high' | 'low' }) {
+
+/** City beyond the glass wall: Kenney city-kit towers (CC0) in two hazy rows, lit by the same sun. Loaded lazily after the first frame. */
+const CITY = ['skyscraper_a', 'skyscraper_b', 'skyscraper_c', 'building_a', 'building_b', 'building_c', 'building_d', 'building_e', 'building_f', 'building_g', 'building_h'];
+function Skyline() {
+  const files = useMemo(() => CITY.map((n) => asset(`city/${n}.glb`)), []);
+  const gl = useGLTF(files) as unknown as { scene: THREE.Group }[];
+  const items = useMemo(() => {
+    let seed = 11; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const out: { g: THREE.Group; p: V3; s: V3; ry: number }[] = [];
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 26; i++) {
+      const k = Math.floor(r() * CITY.length); const tall = k < 3; const s = (tall ? 14 + r() * 8 : 9 + r() * 6) * (1 + row * 0.15);
+      const base = gl[k].scene.clone(true); base.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; const mm = (m.material as THREE.MeshStandardMaterial).clone(); mm.emissiveMap = mm.map; mm.emissive = new THREE.Color('#c4d2ee'); mm.emissiveIntensity = 0.85; mm.roughness = 0.5; m.material = mm; } });
+      out.push({ g: base, p: [-90 + i * 7.4 + r() * 3, 0, -70 - row * 26 - r() * 10], s: [s, s * (tall ? 1 + r() * 0.9 : 1 + r() * 0.3), s], ry: Math.floor(r() * 4) * (Math.PI / 2) });
+    }
+    return out;
+  }, [gl]);
+  return <group position={[0, -1.4, 0]}>{items.map((it, i) => <primitive key={i} object={it.g} position={it.p} scale={it.s} rotation={[0, it.ry, 0]} />)}</group>;
+}
+
+
+
+/** Furniture, lounge, meeting area and plants from the CC0 Kenney Furniture Kit. */
+function Furniture() {
+  const sofaZ = LOUNGE_SOFA.z; const rug = MEETING_RUG;
+  const plants: [number, number, number][] = [[-4.4, -3.3, 2.7], [-4.4, 8.3, 3.1], [0.6, -3.5, 2.9], [9.3, -3.4, 3.2], [9.3, 1.3, 2.8], [9.3, 8.2, 3.2], [5.0, 8.4, 2.9], [0.6, 8.4, 3.0], [-2.3, 2.1, 2.5], [-1.0, -3.4, 2.6], [9.4, 3.2, 3.0], [-3.2, 8.5, 2.6]];
   return (
     <>
-      <ambientLight intensity={0.95} color="#cfd9f5" />
-      <hemisphereLight args={['#d8e6ff', '#9a7860', 0.9]} />
-      <directionalLight position={[7, 9, -16]} intensity={2.4} color="#ffb676" castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={60} shadow-bias={-0.0005} shadow-radius={4} />
-      <directionalLight position={[14, 16, 18]} intensity={0.9} color="#e8efff" />
-      <pointLight position={[-3.4, 2.4, 5.1]} intensity={10} distance={7} color="#ffb067" />
-      <pointLight position={[4, 3.5, -2.5]} intensity={22} distance={14} color="#ffcf9a" />
+      {/* media wall: bookcases either side of the presentation screen */}
+      <Prop file={FURN('bookcaseClosedWide')} s={2.3} pos={[W.x0 + 0.35, 0, 2.7]} rot={Math.PI / 2} />
+      <Prop file={FURN('bookcaseOpen')} s={3.0} pos={[W.x0 + 0.4, 0, -3.1]} rot={Math.PI / 2} />
+      <Prop file={FURN('books')} s={3.2} pos={[W.x0 + 0.4, 0.62 * 3.0 + 0.02, -3.1]} rot={Math.PI / 2} />
+      <Prop file={FURN('speaker')} s={2.6} pos={[W.x0 + 0.5, 0, -1.9]} rot={Math.PI / 2} />
+      <Prop file={FURN('speaker')} s={2.6} pos={[W.x0 + 0.5, 0, 1.9]} rot={Math.PI / 2} />
+      {/* lounge */}
+      <Prop file={FURN('rugRound')} s={4.2} pos={[-2.9, 0.012, sofaZ]} />
+      <Prop file={FURN('loungeSofa')} s={3.0} pos={[LOUNGE_SOFA.x - 0.1, 0, sofaZ]} rot={Math.PI / 2} />
+      <Prop file={FURN('tableCoffee')} s={2.6} pos={[-2.5, 0, sofaZ]} rot={Math.PI / 2} />
+      <Prop file={FURN('loungeChairRelax')} s={2.6} pos={[-2.2, 0, sofaZ - 2.4]} rot={Math.PI / 2 + 0.5} />
+      <Prop file={FURN('lampRoundFloor')} s={2.5} pos={[-4.3, 0, 7.4]} />
+      {/* collaboration area: meeting table with chairs */}
+      <Prop file={FURN('rugRectangle')} s={3.1} pos={[rug.cx, 0.012, rug.cz]} />
+      <Prop file={FURN('table')} s={2.35} pos={[rug.cx - 0.97, 0, rug.cz]} />
+      <Prop file={FURN('table')} s={2.35} pos={[rug.cx + 0.97, 0, rug.cz]} />
+      {[[-1.5, -0.85, Math.PI], [0, -0.85, Math.PI], [1.5, -0.85, Math.PI], [-1.5, 0.85, 0], [0, 0.85, 0], [1.5, 0.85, 0]].map(([x, z, r], i) => <Prop key={i} file={FURN('chairDesk')} s={SC} pos={[rug.cx + x, 0, rug.cz + z]} rot={r} />)}
+      <Prop file={FURN('lampSquareTable')} s={2.4} pos={[rug.cx, 0.77, rug.cz]} />
+      {plants.map(([x, z, s], i) => <Prop key={i} file={FURN('pottedPlant')} s={s} pos={[x, 0, z]} rot={i * 1.7} />)}
     </>
   );
 }
 
-export function Environment3D() {
-  const plants: [number, number, number, number][] = [[-4.3, -2.2, 0, 1.1], [-4.3, 8.2, 0, 1.3], [3.7, -3.4, 0, 1.2], [9.4, -3.4, 0, 1.2], [9.4, 1.2, 0, 1.1], [5.3, 8.2, 0, 1.2], [0.6, 8.3, 0, 1.1], [-2.4, 2.3, 0, 0.9], [7.0, -3.3, 0, 1.0], [-1.0, -3.3, 0, 1.0], [9.4, 5.2, 0, 1.3], [9.4, 8.2, 0, 1.1], [-3.0, 8.4, 0, 1.0]];
+export function Lights({ quality }: { quality: 'high' | 'low' }) {
   return (
     <>
-      
-      <Floor /><Perimeter /><LeftWall /><MissionTV /><Vending /><Sofa /><TaskBoard /><CorkBoard /><NeonSign />
-      <SideTable p={[-2.7, 0, 6.8]} />
-      <Bookshelf p={[W.x0 + 0.3, 0, 2.55]} />
-      {plants.map(([x, z, y, sc], i) => <Plant key={i} p={[x, y, z]} s={sc} />)}
+      <ambientLight intensity={0.8} color="#e6ecfa" />
+      <hemisphereLight args={['#dbe9ff', '#7a5a46', 0.7]} />
+      {/* cool natural light from the windows */}
+      <directionalLight position={[10, 12, -18]} intensity={2.1} color="#ffc08a" castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={70} shadow-bias={-0.0004} shadow-radius={5} />
+      <directionalLight position={[-6, 10, 22]} intensity={0.55} color="#bcd4ff" />
+      {/* warm interior pools */}
+      <pointLight position={[-3.2, 2.6, sofaLightZ]} intensity={14} distance={8} color="#ffb067" />
+      <pointLight position={[4.6, 3.4, 4.6]} intensity={26} distance={11} color="#ffc98a" />
+      <pointLight position={[8.0, 3.4, 4.6]} intensity={18} distance={9} color="#ffc98a" />
+      <pointLight position={[0.5, 3.4, 1.2]} intensity={22} distance={10} color="#ffc98a" />
+      <pointLight position={[5.0, 3.4, 0.6]} intensity={22} distance={10} color="#ffd3a0" />
     </>
   );
 }
+const sofaLightZ = LOUNGE_SOFA.z;
+
+/** Offline image-based lighting: warm window panels + cool fill give glass and floor believable reflections. */
+function EnvLight() {
+  return (
+    <Environment resolution={256} frames={1} background={false}>
+      <Lightformer form="rect" intensity={3.2} color="#ffb77a" position={[0, 4, -9]} scale={[22, 6, 1]} />
+      <Lightformer form="rect" intensity={1.6} color="#9cc4ff" position={[-9, 3, 2]} rotation-y={Math.PI / 2} scale={[10, 5, 1]} />
+      <Lightformer form="rect" intensity={1.2} color="#ffffff" position={[0, 9, 0]} rotation-x={Math.PI / 2} scale={[20, 12, 1]} />
+      <Lightformer form="rect" intensity={0.9} color="#ffd9b0" position={[10, 3, 6]} rotation-y={-Math.PI / 2} scale={[10, 5, 1]} />
+    </Environment>
+  );
+}
+
+export function Environment3D({ quality = 'high' }: { quality?: 'high' | 'low' }) {
+  const [cityReady, setCityReady] = useReady(600);
+  return (
+    <>
+      <fogExp2 attach="fog" args={['#e3c6b0', 0.0045]} />
+      <EnvLight />
+      <Floor reflective={quality === 'high'} /><Perimeter /><LeftWall /><MissionTV /><TaskBoard /><CorkBoard /><NeonSign />
+      <Suspense fallback={null}><Furniture /></Suspense>
+      <Suspense fallback={null}>{cityReady && <Skyline />}</Suspense>
+    </>
+  );
+}
+import { useState } from 'react';
+/** Defer non-essential assets until the scene has rendered (lazy-load). */
+function useReady(ms: number): [boolean, () => void] { const [r, set] = useState(false); useEffect(() => { const t = setTimeout(() => set(true), ms); return () => clearTimeout(t); }, [ms]); return [r, () => set(true)]; }
