@@ -2,43 +2,50 @@ import { useEffect } from 'react';
 import type { AnalyticsDto } from '@foundry/shared';
 import { api } from '../api';
 import { useStore } from '../store';
-import { Card, Empty, dur, money, useAsync } from '../ui';
+import { Portrait } from '../art';
+import { AreaChart, BarList, Donut, Ring, Sparkline, PALETTE } from '../charts';
+import { Card, Empty, Loading, PageHeader, StateBox, Btn, dur, money, useAsync } from '../ui';
 
-const PALETTE = ['#a78bfa', '#22d3ee', '#f472b6', '#34d399', '#fbbf24', '#60a5fa', '#fb923c', '#c084fc'];
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
-function Bars({ rows, fmt, color }: { rows: { label: string; value: number; sub?: string; color?: string }[]; fmt: (n: number) => string; color?: string }) {
-  const max = Math.max(...rows.map((r) => r.value), 1e-9);
-  if (!rows.length) return <Empty>No data yet.</Empty>;
-  return <div>{rows.map((r, i) => <div key={r.label} className="barrow"><span title={r.label} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.label}</span><div className="bar"><i style={{ width: `${(r.value / max) * 100}%`, background: r.color ?? color ?? PALETTE[i % PALETTE.length] }} /></div><span style={{ textAlign: 'right' }} title={r.sub}>{fmt(r.value)}</span></div>)}</div>;
-}
-
 export function AnalyticsView() {
-  const { data: a, reload } = useAsync<AnalyticsDto>(() => api.analytics(), []); const agents = useStore((s) => s.agents);
+  const { data: a, error, reload } = useAsync<AnalyticsDto>(() => api.analytics(), []); const agents = useStore((s) => s.agents);
   useEffect(() => { const t = setInterval(reload, 4000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!a) return <div className="view"><div className="view-inner"><Empty>Loading analytics…</Empty></div></div>;
-  const u = a.usage; const tok = u.totals.inputTokens + u.totals.outputTokens; const nm = (id: string) => agents[id]?.name ?? id;
-  const priced = u.totals.costUsd > 0;
+  if (!a) return <div className="view"><div className="view-inner">{error ? <StateBox kind="failure" title="Could not load analytics" action={<Btn onClick={reload}>Retry</Btn>}>{error}</StateBox> : <Loading label="Loading analytics…" />}</div></div>;
+  const u = a.usage; const tok = u.totals.inputTokens + u.totals.outputTokens; const nm = (id: string) => agents[id]?.name ?? id; const priced = u.totals.costUsd > 0;
+  const series = [...u.recent].reverse().map((r) => r.inputTokens + r.outputTokens);
+  const stat = (label: string, value: string, sub: string, tone?: string, spark?: number[]) => (
+    <div className="stat"><span>{label}</span><b style={tone ? { color: tone } : undefined}>{value}</b><div className="hstack" style={{ justifyContent: 'space-between' }}><small>{sub}</small>{spark && spark.length > 1 && <Sparkline points={spark} color={tone ?? '#00d9ff'} />}</div></div>
+  );
   return (
     <div className="view"><div className="view-inner">
-      <div><h2>Analytics</h2><div className="sub">Computed from the persisted task, usage and recovery records. Token counts come from provider responses; when a provider doesn't report usage the figure is an estimate and is flagged as such in Activity.</div></div>
+      <PageHeader title="Analytics" sub="Computed from persisted task, usage and recovery records. Token counts come from provider responses; when a provider doesn't report usage the figure is an estimate and is flagged in Activity." />
       <div className="grid4">
-        <div className="stat"><span>Tasks completed</span><b>{a.tasks.done}</b><small>of {a.tasks.total} total · {a.tasks.running} in progress</small></div>
-        <div className="stat"><span>Success rate</span><b style={{ color: 'var(--good)' }}>{a.tasks.done + a.tasks.failed ? pct(a.tasks.successRate) : '—'}</b><small>{a.tasks.failed} failed · failure rate {pct(a.tasks.failureRate)}</small></div>
-        <div className="stat"><span>Avg task time</span><b>{a.tasks.avgDurationMs ? dur(a.tasks.avgDurationMs) : '—'}</b><small>{a.workflows.completed} workflows completed · {a.workflows.failed} failed</small></div>
-        <div className="stat"><span>Estimated API cost</span><b>{priced ? money(u.totals.costUsd) : 'n/a'}</b><small>{priced ? 'from the prices you set per model' : 'set model prices in Settings → Models'}</small></div>
-        <div className="stat"><span>Model calls</span><b>{u.totals.calls}</b><small>{u.totals.failedCalls} failed · {u.totals.rateLimited} rate-limited</small></div>
-        <div className="stat"><span>Tokens</span><b>{tok.toLocaleString()}</b><small>{u.totals.inputTokens.toLocaleString()} in · {u.totals.outputTokens.toLocaleString()} out</small></div>
-        <div className="stat"><span>Recovery actions</span><b>{a.recovery.total}</b><small>{a.recovery.succeeded} succeeded · {a.recovery.failed} failed · {a.recovery.escalated} escalated</small></div>
-        <div className="stat"><span>Workflows</span><b>{a.workflows.total}</b><small>{a.workflows.running} active</small></div>
+        {stat('Success rate', a.tasks.done + a.tasks.failed ? pct(a.tasks.successRate) : '—', `${a.tasks.failed} failed · ${a.tasks.done} done`, '#2ee6a6')}
+        {stat('Avg task time', a.tasks.avgDurationMs ? dur(a.tasks.avgDurationMs) : '—', `${a.workflows.completed} workflows completed`)}
+        {stat('Tokens used', tok.toLocaleString(), `${u.totals.inputTokens.toLocaleString()} in · ${u.totals.outputTokens.toLocaleString()} out`, '#b34eff', series)}
+        {stat('Estimated cost', priced ? money(u.totals.costUsd) : 'n/a', priced ? 'from the prices you set per model' : 'set model prices in Settings → Models', '#ffb84d')}
       </div>
+      <div className="grid2" style={{ gridTemplateColumns: '1.5fr 1fr' }}>
+        <Card title="Token usage · recent model calls" right={<small className="mono">{u.totals.calls} calls · {u.totals.failedCalls} failed · {u.totals.rateLimited} rate-limited</small>}>
+          {series.length < 2 ? <Empty art="chart" compact>Not enough calls yet to draw a trend.</Empty> : <AreaChart points={series} height={190} fmt={(n) => n.toLocaleString()} labels={['older', 'latest']} />}
+        </Card>
+        <Card title="Task outcomes">
+          <Donut parts={[{ label: 'Done', value: a.tasks.done, color: '#2ee6a6' }, { label: 'Running', value: a.tasks.running, color: '#00d9ff' }, { label: 'Failed', value: a.tasks.failed, color: '#ff5c7a' }, { label: 'Other', value: Math.max(0, a.tasks.total - a.tasks.done - a.tasks.running - a.tasks.failed), color: '#6c709b' }]} center={<div><b style={{ fontFamily: 'var(--font-head)', fontSize: 26 }}>{a.tasks.total}</b><small style={{ display: 'block' }}>tasks</small></div>} />
+        </Card>
+      </div>
+      <Card title="Agent performance" right={<small>ring = share of finished tasks that succeeded</small>}>
+        {a.agents.length === 0 ? <Empty art="chart" compact>No agent has finished a task yet.</Empty> : (
+          <div className="hstack" style={{ justifyContent: 'space-around', gap: 18 }}>{a.agents.map((x, i) => { const ag = agents[x.agentId]; const fin = x.done + x.failed; const v = fin ? x.done / fin : 0; return (
+            <div key={x.agentId} className="ring-stat"><Ring value={v} size={76} stroke={5} color={PALETTE[i % PALETTE.length]} label={`${nm(x.agentId)} ${fin ? pct(v) : 'no finished tasks'}`}>{ag ? <Portrait look={ag.appearance} size={52} ring={false} /> : null}</Ring><b>{nm(x.agentId)}</b><span className="mono" style={{ color: 'var(--muted)' }}>{fin ? pct(v) : '—'} · {x.done}/{fin}</span></div>); })}</div>)}
+      </Card>
       <div className="grid2">
-        <Card title="Tasks per agent (done)"><Bars rows={a.agents.map((x) => ({ label: nm(x.agentId), value: x.done, sub: `${x.failed} failed`, color: agents[x.agentId]?.appearance.accent }))} fmt={(n) => String(n)} /></Card>
-        <Card title="Agent utilization (busy time / elapsed)"><Bars rows={a.agents.map((x) => ({ label: nm(x.agentId), value: x.utilization, sub: dur(x.busyMs), color: agents[x.agentId]?.appearance.accent }))} fmt={pct} /></Card>
-        <Card title="Token usage by agent"><Bars rows={u.byAgent.map((x) => ({ label: nm(x.agentId), value: x.tokens, sub: `${x.calls} calls`, color: agents[x.agentId]?.appearance.accent }))} fmt={(n) => n.toLocaleString()} /></Card>
-        <Card title="Usage by model"><Bars rows={u.byModel.map((x) => ({ label: x.model, value: x.tokens, sub: `${x.calls} calls · ${x.failed} failed · ${money(x.costUsd)}` }))} fmt={(n) => n.toLocaleString()} /></Card>
-        <Card title="Recovery by strategy"><Bars rows={Object.entries(a.recovery.byStrategy).map(([k, v]) => ({ label: k.replace(/_/g, ' '), value: v }))} fmt={(n) => String(n)} color="#fbbf24" /></Card>
-        <Card title="Recent model calls">{u.recent.length === 0 ? <Empty>No calls yet.</Empty> : <table className="t"><tbody>{u.recent.slice(0, 8).map((r, i) => <tr key={i}><td>{r.agentId ? nm(r.agentId) : 'system'}</td><td className="mono">{r.model}</td><td>{(r.inputTokens + r.outputTokens).toLocaleString()}</td><td style={{ color: r.status === 'ok' ? 'var(--good)' : 'var(--bad)' }}>{r.status === 'ok' ? 'ok' : r.errorKind}</td></tr>)}</tbody></table>}</Card>
+        <Card title="Tasks done per agent"><BarList rows={a.agents.map((x) => ({ label: nm(x.agentId), value: x.done, sub: `${x.failed} failed`, color: agents[x.agentId]?.appearance.accent }))} /></Card>
+        <Card title="Agent utilization (busy time / elapsed)"><BarList rows={a.agents.map((x) => ({ label: nm(x.agentId), value: x.utilization, sub: dur(x.busyMs), color: agents[x.agentId]?.appearance.accent }))} fmt={pct} /></Card>
+        <Card title="Token usage by agent"><BarList rows={u.byAgent.map((x) => ({ label: nm(x.agentId), value: x.tokens, sub: `${x.calls} calls`, color: agents[x.agentId]?.appearance.accent }))} fmt={(n) => n.toLocaleString()} /></Card>
+        <Card title="Usage by model">{u.byModel.length === 0 ? <Empty art="chart" compact>No model calls yet.</Empty> : <BarList rows={u.byModel.map((x) => ({ label: x.model, value: x.tokens, sub: `${x.calls} calls · ${x.failed} failed · ${money(x.costUsd)}` }))} fmt={(n) => n.toLocaleString()} />}</Card>
+        <Card title="Recovery by strategy" right={<small className="mono">{a.recovery.succeeded} ok · {a.recovery.failed} failed · {a.recovery.escalated} escalated</small>}>{Object.keys(a.recovery.byStrategy).length === 0 ? <Empty art="approval" compact>No recovery actions were needed.</Empty> : <BarList rows={Object.entries(a.recovery.byStrategy).map(([k, v]) => ({ label: k.replace(/_/g, ' '), value: v }))} color="#ffb84d" />}</Card>
+        <Card title="Recent model calls">{u.recent.length === 0 ? <Empty art="chart" compact>No calls yet.</Empty> : <table className="t"><tbody>{u.recent.slice(0, 8).map((r, i) => <tr key={i}><td>{r.agentId ? nm(r.agentId) : 'system'}</td><td className="mono">{r.model}</td><td className="mono">{(r.inputTokens + r.outputTokens).toLocaleString()}</td><td style={{ color: r.status === 'ok' ? 'var(--good)' : 'var(--bad)' }}>{r.status === 'ok' ? 'ok' : r.errorKind}</td></tr>)}</tbody></table>}</Card>
       </div>
     </div></div>
   );

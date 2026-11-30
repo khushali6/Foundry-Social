@@ -1,80 +1,81 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { DESK_SLOTS, FLOOR, LOUNGE_SOFA, MEETING_RUG, TV_UNIT } from '@foundry/shared';
+import { FLOOR, LOUNGE_SOFA, MEETING_RUG, TV_UNIT } from '@foundry/shared';
 import { useStore } from '../store';
-import { brickTexture, canvasTexture, neonTexture, plankTexture, rugTexture, redraw, skyTexture, vendingTexture, windowTexture, wrapText } from './materials';
+import { canvasTexture, floorTexture, neonTexture, panelTexture, redraw, redrawNeon, skyTexture, vendingTexture, windowTexture, wrapText } from './materials';
 
 const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
 type V3 = [number, number, number];
 function Box({ p, s, m, r = [0, 0, 0], shadow = true }: { p: V3; s: V3; m: THREE.Material; r?: V3; shadow?: boolean }) { return <mesh position={p} rotation={r} material={m} castShadow={shadow} receiveShadow><boxGeometry args={s} /></mesh>; }
-const glass = new THREE.MeshPhysicalMaterial({ color: '#9cc8ff', transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
+const glass = new THREE.MeshPhysicalMaterial({ color: '#9cc8ff', transparent: true, opacity: 0.07, roughness: 0.05, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
 const frameMat = M('#15162a', { metalness: 0.5, roughness: 0.4 });
 const dark = M('#1c1a2e');
 const W = { x0: FLOOR.minX, x1: FLOOR.maxX, z0: FLOOR.minZ, z1: FLOOR.maxZ }; const CX = (W.x0 + W.x1) / 2; const CZ = (W.z0 + W.z1) / 2; const LX = W.x1 - W.x0; const LZ = W.z1 - W.z0;
 const WALL_H = 4.6;
 
+const neon = (c: string, i = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), toneMapped: false });
+const CYAN = '#00d9ff'; const VIOLET = '#b34eff'; const PURPLE = '#762bff';
+function Strip({ p, s, c, i = 1.4 }: { p: V3; s: V3; c: string; i?: number }) { return <mesh position={p} material={useMemo(() => neon(c, i), [c, i])}><boxGeometry args={s} /></mesh>; }
+
 function Floor() {
-  const tex = useMemo(() => plankTexture(LX / 2.4, LZ / 2.4), []);
-  const rug = useMemo(() => rugTexture('#5b3f9a', '#8566d6'), []); const rug2 = useMemo(() => rugTexture('#4a3a86', '#6f5bc0'), []);
+  const tex = useMemo(() => floorTexture(LX / 3, LZ / 3), []);
+  const rugs: { x: number; z: number; w: number; d: number; c: string }[] = [{ x: MEETING_RUG.cx, z: MEETING_RUG.cz, w: MEETING_RUG.w, d: MEETING_RUG.d, c: PURPLE }, { x: 0.6, z: 2.9, w: 4.4, d: 2.2, c: VIOLET }, { x: 7.6, z: 3.0, w: 3.8, d: 2.0, c: CYAN }];
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[CX, 0, CZ]} receiveShadow><planeGeometry args={[LX, LZ]} /><meshStandardMaterial map={tex} roughness={0.85} /></mesh>
-      <Box p={[CX, -0.2, CZ]} s={[LX + 0.4, 0.4, LZ + 0.4]} m={M('#120f26')} shadow={false} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[MEETING_RUG.cx, 0.012, MEETING_RUG.cz]} receiveShadow><planeGeometry args={[MEETING_RUG.w, MEETING_RUG.d]} /><meshStandardMaterial map={rug} roughness={1} /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.6, 0.012, 2.9]} receiveShadow><planeGeometry args={[4.4, 2.2]} /><meshStandardMaterial map={rug2} roughness={1} /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[7.6, 0.012, 3.0]} receiveShadow><planeGeometry args={[3.8, 2.0]} /><meshStandardMaterial map={rug2} roughness={1} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[CX, 0, CZ]} receiveShadow><planeGeometry args={[LX, LZ]} /><meshStandardMaterial map={tex} roughness={0.34} metalness={0.35} color="#c4c0ff" /></mesh>
+      <Box p={[CX, -0.25, CZ]} s={[LX + 0.4, 0.5, LZ + 0.4]} m={M('#0b0c1d')} shadow={false} />
+      {rugs.map((r, i) => (
+        <group key={i} position={[r.x, 0.012, r.z]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[r.w, r.d]} /><meshStandardMaterial color="#1b1840" roughness={0.9} /></mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]}><planeGeometry args={[r.w - 0.5, r.d - 0.5]} /><meshStandardMaterial color={r.c} roughness={0.9} transparent opacity={0.13} /></mesh>
+          <Strip p={[0, 0.01, r.d / 2 - 0.02]} s={[r.w, 0.012, 0.04]} c={r.c} i={0.9} /><Strip p={[0, 0.01, -r.d / 2 + 0.02]} s={[r.w, 0.012, 0.04]} c={r.c} i={0.9} />
+          <Strip p={[r.w / 2 - 0.02, 0.01, 0]} s={[0.04, 0.012, r.d]} c={r.c} i={0.9} /><Strip p={[-r.w / 2 + 0.02, 0.01, 0]} s={[0.04, 0.012, r.d]} c={r.c} i={0.9} />
+        </group>
+      ))}
+      {/* floor edge light */}
+      <Strip p={[CX, 0.03, W.z1 - 0.12]} s={[LX, 0.03, 0.05]} c={VIOLET} /><Strip p={[W.x1 - 0.12, 0.03, CZ]} s={[0.05, 0.03, LZ]} c={CYAN} />
     </>
   );
 }
 
-/** Glass curtain wall on z = minZ with the city beyond, plus railings on the two open edges. */
+/** Glass curtain wall on z = minZ with the city beyond, plus glass railings on the two open edges. */
 function Perimeter() {
   const posts = Array.from({ length: 7 }, (_, i) => W.x0 + (i * LX) / 6);
   const rails = (len: number) => Array.from({ length: Math.round(len / 2.5) + 1 }, (_, i) => -len / 2 + (i * len) / Math.round(len / 2.5));
   return (
     <>
       <group position={[CX, 0, W.z0]}>
-        <Box p={[0, 0.45, 0]} s={[LX, 0.9, 0.3]} m={M('#1a1530')} />
-        <Box p={[0, 0.95, 0]} s={[LX, 0.08, 0.38]} m={M('#3b2f66')} shadow={false} />
+        <Box p={[0, 0.45, 0]} s={[LX, 0.9, 0.3]} m={M('#0f1126', { roughness: 0.4, metalness: 0.4 })} />
+        <Strip p={[0, 0.93, 0.1]} s={[LX, 0.03, 0.03]} c={CYAN} i={1.2} />
         <mesh position={[0, 0.9 + (WALL_H - 0.9) / 2, 0]} material={glass}><planeGeometry args={[LX, WALL_H - 0.9]} /></mesh>
-        {posts.map((x) => <Box key={x} p={[x - CX, WALL_H / 2, 0]} s={[0.18, WALL_H, 0.22]} m={frameMat} shadow={false} />)}
-        <Box p={[0, WALL_H, 0]} s={[LX, 0.2, 0.3]} m={frameMat} shadow={false} /><Box p={[0, 2.5, 0]} s={[LX, 0.07, 0.14]} m={frameMat} shadow={false} />
+        {posts.map((x) => <Box key={x} p={[x - CX, WALL_H / 2, 0]} s={[0.14, WALL_H, 0.2]} m={frameMat} shadow={false} />)}
+        <Box p={[0, WALL_H, 0]} s={[LX, 0.16, 0.26]} m={frameMat} shadow={false} /><Strip p={[0, WALL_H - 0.1, 0.1]} s={[LX, 0.03, 0.03]} c={VIOLET} i={1.1} />
       </group>
-      {/* right railing (x = maxX) and front railing (z = maxZ) */}
       <group position={[W.x1, 0, CZ]}>
-        <mesh position={[0, 0.8, 0]} material={glass}><boxGeometry args={[0.04, 1.2, LZ]} /></mesh><Box p={[0, 1.35, 0]} s={[0.16, 0.12, LZ]} m={dark} /><Box p={[0, 0.12, 0]} s={[0.3, 0.24, LZ]} m={dark} />
-        {rails(LZ).map((z) => <Box key={z} p={[0, 0.7, z]} s={[0.16, 1.4, 0.14]} m={frameMat} />)}
+        <mesh position={[0, 0.8, 0]} material={glass}><boxGeometry args={[0.04, 1.2, LZ]} /></mesh><Box p={[0, 1.4, 0]} s={[0.1, 0.07, LZ]} m={frameMat} /><Box p={[0, 0.1, 0]} s={[0.26, 0.2, LZ]} m={M('#0f1126')} />
+        {rails(LZ).map((z) => <Box key={z} p={[0, 0.7, z]} s={[0.1, 1.4, 0.1]} m={frameMat} />)}<Strip p={[0, 1.45, 0]} s={[0.03, 0.025, LZ]} c={CYAN} i={1} />
       </group>
       <group position={[CX, 0, W.z1]}>
-        <mesh position={[0, 0.8, 0]} material={glass}><boxGeometry args={[LX, 1.2, 0.04]} /></mesh><Box p={[0, 1.35, 0]} s={[LX, 0.12, 0.16]} m={dark} /><Box p={[0, 0.12, 0]} s={[LX, 0.24, 0.3]} m={dark} />
-        {rails(LX).map((x) => <Box key={x} p={[x, 0.7, 0]} s={[0.14, 1.4, 0.16]} m={frameMat} />)}
+        <mesh position={[0, 0.8, 0]} material={glass}><boxGeometry args={[LX, 1.2, 0.04]} /></mesh><Box p={[0, 1.4, 0]} s={[LX, 0.07, 0.1]} m={frameMat} /><Box p={[0, 0.1, 0]} s={[LX, 0.2, 0.26]} m={M('#0f1126')} />
+        {rails(LX).map((x) => <Box key={x} p={[x, 0.7, 0]} s={[0.1, 1.4, 0.1]} m={frameMat} />)}<Strip p={[0, 1.45, 0]} s={[LX, 0.025, 0.03]} c={VIOLET} i={1} />
       </group>
     </>
   );
 }
 
-/** Brick wall on x = minX with warm window, ceiling light bars, frames. */
+/** Dark panelled wall on x = minX with vertical light strips; TV, shelves and vending machine mount to it. */
 function LeftWall() {
-  const tex = useMemo(() => brickTexture(LZ / 2.6, WALL_H / 2.6), []);
-  const glow = useRef<THREE.MeshBasicMaterial>(null!);
-  useFrame((s) => { if (glow.current) glow.current.opacity = 0.9 + Math.sin(s.clock.elapsedTime * 1.3) * 0.05; });
+  const tex = useMemo(() => panelTexture(LZ / 2, WALL_H / 2), []);
+  const strips = [-3.2, 3.3, 6.3, 8.2];
   return (
     <group position={[W.x0, 0, CZ]}>
-      <mesh position={[0.02, WALL_H / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow><planeGeometry args={[LZ, WALL_H]} /><meshStandardMaterial map={tex} roughness={0.95} /></mesh>
-      <Box p={[-0.12, WALL_H / 2, 0]} s={[0.26, WALL_H, LZ]} m={M('#161226')} shadow={false} />
-      <Box p={[0.1, WALL_H, 0]} s={[0.4, 0.2, LZ]} m={frameMat} shadow={false} /><Box p={[0.08, 0.14, 0]} s={[0.2, 0.28, LZ]} m={M('#0f0c1e')} shadow={false} />
-      {/* warm window near the front corner */}
-      <group position={[0.07, 2.1, 7.2 - CZ]}>
-        <mesh rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[1.9, 1.9]} /><meshBasicMaterial ref={glow} color="#ffb454" toneMapped={false} transparent opacity={0.9} /></mesh>
-        <Box p={[0.02, 0, 0]} s={[0.08, 2.0, 0.08]} m={frameMat} shadow={false} /><Box p={[0.02, 0, 0]} s={[0.08, 0.08, 2.0]} m={frameMat} shadow={false} />
-        <Box p={[0.03, 0, 0]} s={[0.1, 2.0, 2.1]} m={M('#2a2038')} shadow={false} />
-        <pointLight position={[1.2, 0.2, 0]} intensity={12} distance={7} color="#ff9a3c" />
-      </group>
-      {/* ceiling light bars */}
-      {[-2.3, 2.6].map((z, i) => <group key={i} position={[0.35, 3.75, z - CZ + 0.2]}><Box p={[0, 0, 0]} s={[0.35, 0.12, 2.0]} m={M('#2a2438')} shadow={false} /><mesh position={[0.2, -0.04, 0]}><boxGeometry args={[0.08, 0.06, 1.8]} /><meshBasicMaterial color="#ffd9a0" toneMapped={false} /></mesh><pointLight position={[0.9, -0.3, 0]} intensity={10} distance={6.5} color="#ffb86b" /></group>)}
-      {/* picture frames */}
-      {[[-3.3 - CZ + 0, 2.1, 0.7, 0.9, '#a78bfa'], [4.1 - CZ + 0.0, 2.2, 0.6, 0.8, '#22d3ee']].map(([z, y, w, h, c], i) => <group key={i} position={[0.05, y as number, z as number]}><Box p={[0, 0, 0]} s={[0.06, h as number, w as number]} m={M('#2a1d33')} shadow={false} /><mesh position={[0.04, 0, 0]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[(w as number) - 0.12, (h as number) - 0.12]} /><meshBasicMaterial color={c as string} toneMapped={false} opacity={0.75} transparent /></mesh></group>)}
+      <mesh position={[0.02, WALL_H / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow><planeGeometry args={[LZ, WALL_H]} /><meshStandardMaterial map={tex} roughness={0.55} metalness={0.3} color="#b9b4ff" /></mesh>
+      <Box p={[-0.12, WALL_H / 2, 0]} s={[0.26, WALL_H, LZ]} m={M('#0b0c1d')} shadow={false} />
+      <Box p={[0.1, WALL_H, 0]} s={[0.4, 0.16, LZ]} m={frameMat} shadow={false} />
+      <Strip p={[0.2, WALL_H - 0.12, 0]} s={[0.03, 0.04, LZ]} c={VIOLET} i={1.2} /><Strip p={[0.08, 0.3, 0]} s={[0.04, 0.03, LZ]} c={CYAN} i={1.1} />
+      {strips.map((z) => <group key={z} position={[0.06, 2.3, z - CZ]}><Strip p={[0, 0, 0]} s={[0.03, 3.0, 0.05]} c={z < 4 ? VIOLET : CYAN} i={0.9} /><pointLight position={[0.9, 0, 0]} intensity={4} distance={5} color={z < 4 ? VIOLET : CYAN} /></group>)}
+      {[[-1.1 - CZ + 0, 3.6], [4.4 - CZ + 0, 3.2]].map(([z, y], i) => <group key={i} position={[0.07, y as number, z as number]}><Box p={[0, 0, 0]} s={[0.05, 0.7, 1.1]} m={M('#0c0d20')} shadow={false} /><mesh position={[0.03, 0, 0]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[1.0, 0.6]} /><meshBasicMaterial color={i ? CYAN : VIOLET} toneMapped={false} transparent opacity={0.32} /></mesh></group>)}
     </group>
   );
 }
@@ -90,14 +91,14 @@ function Skyline() {
   }, []);
   useLayoutEffect(() => {
     const m = new THREE.Matrix4(); const q = new THREE.Quaternion(); const col = new THREE.Color();
-    data.forEach((b, i) => { m.compose(new THREE.Vector3(b.x, b.h / 2 - 2, b.z), q, new THREE.Vector3(b.w, b.h, b.d)); ref.current.setMatrixAt(i, m); ref.current.setColorAt(i, col.set(i % 5 === 0 ? '#3a2468' : i % 3 === 0 ? '#1f2552' : '#2a1d55')); });
+    data.forEach((b, i) => { m.compose(new THREE.Vector3(b.x, b.h / 2 - 2, b.z), q, new THREE.Vector3(b.w, b.h, b.d)); ref.current.setMatrixAt(i, m); ref.current.setColorAt(i, col.set(i % 5 === 0 ? '#241a4d' : i % 3 === 0 ? '#161b44' : '#1c1546')); });
     ref.current.instanceMatrix.needsUpdate = true; if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
   }, [data]);
   const lights = useRef<THREE.MeshBasicMaterial>(null!);
   useFrame((s) => { if (lights.current) lights.current.opacity = 0.65 + Math.sin(s.clock.elapsedTime * 1.2) * 0.15 + (Math.sin(s.clock.elapsedTime * 7.3) > 0.97 ? 0.2 : 0); });
   return (
     <group>
-      <instancedMesh ref={ref} args={[undefined, undefined, data.length]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={0.55} roughness={0.6} /></instancedMesh>
+      <instancedMesh ref={ref} args={[undefined, undefined, data.length]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={0.32} roughness={0.6} /></instancedMesh>
       {data.filter((_, i) => i % 6 === 0).map((b, i) => <mesh key={i} position={[b.x, b.h - 1.7, b.z + b.d / 2 + 0.1]}><sphereGeometry args={[0.25, 8, 8]} /><meshBasicMaterial ref={i === 0 ? lights : undefined} color="#ff3b5c" toneMapped={false} transparent /></mesh>)}
       {[[-2, 17, -26, '#ff4fd8', 4, 1.6], [24, 14, -22, '#22d3ee', 4.5, 1.8]].map(([x, y, z, c, w, h], i) => <mesh key={i} position={[x as number, y as number, z as number]}><planeGeometry args={[w as number, h as number]} /><meshBasicMaterial color={c as string} toneMapped={false} transparent opacity={0.8} /></mesh>)}
       <mesh position={[12, 52, -90]}><sphereGeometry args={[5, 24, 18]} /><meshBasicMaterial color="#e9e4ff" toneMapped={false} fog={false} /></mesh>
@@ -166,31 +167,24 @@ function Bookshelf({ p }: { p: V3 }) {
 }
 
 
-function Crates() {
-  const crate = M('#b08a3e', { roughness: 0.8 }); const band = M('#4a3a1c'); const olive = M('#6b6a3a');
-  const unit = (x: number, y: number, z: number, s: number, m: THREE.Material, r = 0) => <group position={[x, y + s / 2, z]} rotation={[0, r, 0]}><Box p={[0, 0, 0]} s={[s, s, s]} m={m} /><Box p={[0, 0, 0]} s={[s + 0.02, 0.12, s + 0.02]} m={band} shadow={false} /><Box p={[0, 0, 0]} s={[0.12, s + 0.02, s + 0.02]} m={band} shadow={false} /></group>;
+/** Holographic globe on a pedestal (decor; the rings spin continuously, independent of agent state). */
+function HoloGlobe({ p }: { p: V3 }) {
+  const g = useRef<THREE.Group>(null!); const r1 = useRef<THREE.Mesh>(null!); const r2 = useRef<THREE.Mesh>(null!);
+  useFrame((st) => { const t = st.clock.elapsedTime; g.current.rotation.y = t * 0.25; r1.current.rotation.x = Math.PI / 2 + Math.sin(t * 0.6) * 0.25; r2.current.rotation.z = t * 0.5; });
   return (
-    <group position={[9.05, 0, 5.6]}>
-      {unit(0, 0, 0, 1.2, crate, 0.05)}{unit(-0.05, 0, 1.4, 1.1, olive, -0.1)}{unit(0.05, 1.2, 0.5, 0.9, olive, 0.1)}{unit(-0.5, 1.1, 1.5, 0.7, crate)}
-      <mesh position={[0, 1.65, 0.55]} castShadow><sphereGeometry args={[0.36, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62]} /><meshStandardMaterial color="#6b6f9e" roughness={0.5} metalness={0.25} /></mesh>
-      <mesh position={[0, 1.62, 0.9]} rotation={[0.2, 0, 0]}><boxGeometry args={[0.3, 0.12, 0.04]} /><meshStandardMaterial color="#c0392b" roughness={0.5} /></mesh>
-      <Plush p={[-0.2, 1.5, 1.4]} />
+    <group position={p}>
+      <mesh position={[0, 0.3, 0]} castShadow><cylinderGeometry args={[0.7, 0.85, 0.6, 32]} /><meshStandardMaterial color="#141633" roughness={0.3} metalness={0.7} /></mesh>
+      <Strip p={[0, 0.61, 0]} s={[1.3, 0.02, 1.3]} c={CYAN} i={0.6} />
+      <group ref={g} position={[0, 1.6, 0]}>
+        <mesh><sphereGeometry args={[0.8, 32, 24]} /><meshBasicMaterial color="#35c9ff" wireframe transparent opacity={0.55} toneMapped={false} /></mesh>
+        <mesh><sphereGeometry args={[0.74, 32, 24]} /><meshStandardMaterial color="#6a35ff" emissive="#5b2bff" emissiveIntensity={0.9} transparent opacity={0.5} roughness={0.2} /></mesh>
+        <mesh ref={r1}><torusGeometry args={[1.0, 0.012, 8, 64]} /><meshBasicMaterial color={CYAN} toneMapped={false} /></mesh><mesh ref={r2}><torusGeometry args={[1.12, 0.012, 8, 64]} /><meshBasicMaterial color={VIOLET} toneMapped={false} /></mesh>
+      </group>
+      <pointLight position={[0, 1.8, 0]} intensity={26} distance={9} color="#7a5cff" />
     </group>
   );
 }
-function Plush({ p }: { p: V3 }) {
-  const g = useRef<THREE.Group>(null!);
-  useFrame((s) => { g.current.position.y = p[1] + Math.abs(Math.sin(s.clock.elapsedTime * 1.4)) * 0.03; });
-  const fur = M('#f3dcc0', { roughness: 1 });
-  return (
-    <group ref={g} position={p} rotation={[0, 0.6, 0]}>
-      <mesh position={[0, 0.2, 0]} material={fur}><sphereGeometry args={[0.24, 12, 10]} /></mesh>
-      <mesh position={[0, 0.5, 0.02]} material={fur}><sphereGeometry args={[0.22, 12, 10]} /></mesh>
-      <mesh position={[-0.15, 0.7, 0]} material={fur}><sphereGeometry args={[0.08, 8, 8]} /></mesh><mesh position={[0.15, 0.7, 0]} material={fur}><sphereGeometry args={[0.08, 8, 8]} /></mesh>
-      <mesh position={[-0.08, 0.52, 0.2]}><sphereGeometry args={[0.03, 6, 6]} /><meshBasicMaterial color="#1c1430" /></mesh><mesh position={[0.08, 0.52, 0.2]}><sphereGeometry args={[0.03, 6, 6]} /><meshBasicMaterial color="#1c1430" /></mesh>
-    </group>
-  );
-}
+function SideTable({ p }: { p: V3 }) { return <group position={p}><mesh position={[0, 0.5, 0]} castShadow><cylinderGeometry args={[0.45, 0.45, 0.05, 28]} /><meshStandardMaterial color="#2a2d4f" roughness={0.3} metalness={0.6} /></mesh><mesh position={[0, 0.25, 0]}><cylinderGeometry args={[0.05, 0.05, 0.5, 10]} /><meshStandardMaterial color="#0f1126" metalness={0.7} /></mesh><mesh position={[0.1, 0.6, 0]}><cylinderGeometry args={[0.07, 0.06, 0.13, 14]} /><meshStandardMaterial color="#e8eaff" /></mesh><Strip p={[0, 0.53, 0]} s={[0.9, 0.012, 0.012]} c={CYAN} i={0.7} /></group>; }
 
 /** Wall TV above the media unit: live current-mission board from backend state (nothing decorative). */
 function MissionTV() {
@@ -247,16 +241,6 @@ function Sofa() {
     </group>
   );
 }
-function Lantern() {
-  return (
-    <group position={[-4.2, 0, 8.3]}>
-      <Box p={[0, 0.9, 0]} s={[0.8, 1.8, 0.8]} m={M('#25203a')} />
-      <mesh position={[0.41, 1.0, 0]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[0.42, 0.7]} /><meshBasicMaterial color="#ffc062" toneMapped={false} /></mesh>
-      <mesh position={[0, 0.95, 0.41]}><planeGeometry args={[0.42, 0.7]} /><meshBasicMaterial color="#ffc062" toneMapped={false} /></mesh>
-      <Box p={[0, 1.95, 0]} s={[0.55, 0.3, 0.55]} m={M('#0f0c1e')} /><pointLight position={[0.6, 1.2, 0.6]} intensity={9} distance={5} color="#ffb454" />
-    </group>
-  );
-}
 function TaskBoard() {
   const draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
     const st = useStore.getState(); const list = Object.values(st.workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -287,29 +271,34 @@ function CorkBoard() {
 function NeonSign() {
   const tex = useMemo(() => neonTexture(), []);
   const mat = useRef<THREE.MeshBasicMaterial>(null!);
-  useFrame((s) => { if (mat.current) mat.current.opacity = 0.92 + Math.sin(s.clock.elapsedTime * 2.2) * 0.06; });
-  return <mesh position={[6.0, 3.4, W.z0 - 0.35]}><planeGeometry args={[5.6, 2.1]} /><meshBasicMaterial ref={mat} map={tex} transparent toneMapped={false} depthWrite={false} /></mesh>;
+  useEffect(() => { let live = true; void document.fonts?.load('700 120px "Space Grotesk Variable"').then(() => { if (live) redrawNeon(tex); }); return () => { live = false; }; }, [tex]);
+  useFrame((s) => { if (mat.current) mat.current.opacity = 0.94 + Math.sin(s.clock.elapsedTime * 2.2) * 0.05; });
+  return <mesh position={[3.0, 3.4, W.z0 - 0.4]}><planeGeometry args={[6.2, 1.86]} /><meshBasicMaterial ref={mat} map={tex} transparent toneMapped={false} depthWrite={false} /></mesh>;
 }
 
 export function Lights({ quality }: { quality: 'high' | 'low' }) {
   return (
     <>
-      <ambientLight intensity={0.78} color="#8f84ff" />
-      <hemisphereLight args={['#a79bff', '#6a4630', 0.6]} />
-      <directionalLight position={[9, 17, 11]} intensity={1.7} color="#ffd2a8" castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={60} shadow-bias={-0.0006} />
-      <pointLight position={[5, 3.5, 2]} intensity={26} distance={14} color="#ff9a5c" />
-      <pointLight position={[2, 3.5, 7]} intensity={18} distance={12} color="#ff7ad9" />
+      <ambientLight intensity={0.85} color="#8a88ff" />
+      <hemisphereLight args={["#9aa0ff", "#3a2a66", 1.0]} />
+      <directionalLight position={[8, 18, 12]} intensity={1.55} color="#d7defe" castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-camera-near={1} shadow-camera-far={55} shadow-bias={-0.0005} shadow-radius={5} />
+      <pointLight position={[-2, 4, -2.5]} intensity={55} distance={16} color="#8f4dff" />
+      <pointLight position={[7, 4, -2]} intensity={50} distance={16} color="#00d9ff" />
+      <pointLight position={[1, 4, 7]} intensity={30} distance={14} color="#ff7ad9" />
+      <pointLight position={[-3.4, 2.2, 5.1]} intensity={9} distance={6} color="#ffb067" />
     </>
   );
 }
 
 export function Environment3D() {
-  const plants: [number, number, number, number][] = [[-4.3, -2.2, 0, 1.0], [-4.3, 8.2, 0, 1.2], [3.7, -3.4, 0, 1.1], [9.3, -3.3, 0, 1.2], [9.3, 1.2, 0, 1.0], [5.3, 8.2, 0, 1.1], [0.6, 8.3, 0, 1.0], [-2.4, 2.3, 0, 0.8]];
+  const plants: [number, number, number, number][] = [[-4.3, -2.2, 0, 1.0], [-4.3, 8.2, 0, 1.2], [3.7, -3.4, 0, 1.1], [9.4, -3.4, 0, 1.0], [9.4, 1.2, 0, 1.0], [5.3, 8.2, 0, 1.1], [0.6, 8.3, 0, 1.0], [-2.4, 2.3, 0, 0.8]];
   return (
     <>
-      <Floor /><Perimeter /><LeftWall /><Skyline /><Helicopter /><MissionTV /><Vending /><Sofa /><Lantern /><TaskBoard /><CorkBoard /><NeonSign /><Crates />
+      <fogExp2 attach="fog" args={['#120d2e', 0.011]} />
+      <Floor /><Perimeter /><LeftWall /><Skyline /><Helicopter /><MissionTV /><Vending /><Sofa /><TaskBoard /><CorkBoard /><NeonSign />
+      <HoloGlobe p={[8.5, 0, -1.7]} /><SideTable p={[-2.7, 0, 6.8]} />
       <Bookshelf p={[W.x0 + 0.3, 0, 2.55]} />
-      {plants.map(([x, z, y, s], i) => <Plant key={i} p={[x, y, z]} s={s} />)}
+      {plants.map(([x, z, y, sc], i) => <Plant key={i} p={[x, y, z]} s={sc} />)}
     </>
   );
 }

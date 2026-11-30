@@ -15,7 +15,7 @@ export function WorkflowsView({ onNew }: { onNew?: () => void }) {
   return (
     <div className="view"><div className="view-inner">
       <div className="hstack" style={{ justifyContent: 'space-between' }}><div><h2>Workflows</h2><div className="sub">Executable task graphs created by Mira. Every node is real work with an owner, a state and a history.</div></div><Btn kind="primary" onClick={onNew}>▶ New mission</Btn></div>
-      {list.length === 0 ? <Card><Empty>No workflows yet. Start a mission and Mira will plan it here.</Empty></Card> : (
+      {list.length === 0 ? <Card><Empty art="workflow" compact>No workflows yet. Start a mission and Mira will plan it here.</Empty></Card> : (
         <div className="split">
           <div className="stack" style={{ gap: 8 }}>{list.map((w) => (
             <div key={w.id} className={`list-item${w.id === current ? ' sel' : ''}`} onClick={() => select(w.id)}>
@@ -50,7 +50,7 @@ function Detail({ id, summary }: { id: string; summary: WorkflowDto }) {
       <div className="tabs" style={{ marginTop: 14 }}>{([['graph', 'Graph & tasks'], ['messages', 'Agent messages'], ['recovery', `Recovery${d?.recovery.length ? ` (${d.recovery.length})` : ''}`], ['deliverables', `Deliverables${d?.deliverables.length ? ` (${d.deliverables.length})` : ''}`], ['history', 'Execution history']] as [Sub, string][]).map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
       {sub === 'graph' && <><Graph tasks={summary.tasks} selected={taskId} onSelect={setTaskId} />{taskId && <TaskDetail key={taskId} task={summary.tasks.find((t) => t.id === taskId)!} onChange={reload} />}</>}
       {sub === 'messages' && <WfMessages id={id} sig={sig} />}
-      {sub === 'recovery' && (d?.recovery.length ? <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Failure</th><th>Action</th><th>Result</th></tr></thead><tbody>{d.recovery.map((r) => <tr key={r.id}><td>{ago(r.createdAt)}</td><td>{r.agentId ?? '—'}</td><td><Tag color="#f87171">{r.failureKind}</Tag><div className="muted" style={{ fontSize: 12 }}>{r.error.slice(0, 140)}</div></td><td>{r.strategy.replace(/_/g, ' ')}<div className="muted" style={{ fontSize: 12 }}>{r.detail}</div></td><td><Tag color={r.status === 'succeeded' ? '#34d399' : r.status === 'failed' ? '#f87171' : r.status === 'escalated' ? '#fbbf24' : '#60a5fa'}>{r.status}</Tag></td></tr>)}</tbody></table> : <Empty>No failures or recovery actions — clean run.</Empty>)}
+      {sub === 'recovery' && (d?.recovery.length ? <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Failure</th><th>Action</th><th>Result</th></tr></thead><tbody>{d.recovery.map((r) => <tr key={r.id}><td>{ago(r.createdAt)}</td><td>{r.agentId ?? '—'}</td><td><Tag color="#f87171">{r.failureKind}</Tag><div className="muted" style={{ fontSize: 12 }}>{r.error.slice(0, 140)}</div></td><td>{r.strategy.replace(/_/g, ' ')}<div className="muted" style={{ fontSize: 12 }}>{r.detail}</div></td><td><Tag color={r.status === 'succeeded' ? '#34d399' : r.status === 'failed' ? '#f87171' : r.status === 'escalated' ? '#fbbf24' : '#60a5fa'}>{r.status}</Tag></td></tr>)}</tbody></table> : <Empty art="workflow" compact>No failures or recovery actions — clean run.</Empty>)}
       {sub === 'deliverables' && <Deliverables items={d?.deliverables ?? []} />}
       {sub === 'history' && (d ? <table className="t"><thead><tr><th>Run</th><th>Started</th><th>Ended</th><th>Status</th><th>Note</th></tr></thead><tbody>{d.executions.map((e) => <tr key={e.id}><td>#{e.runNumber}</td><td>{ago(e.startedAt)}</td><td>{e.endedAt ? ago(e.endedAt) : '—'}</td><td><Tag>{e.status}</Tag></td><td>{e.note}</td></tr>)}</tbody></table> : null)}
     </Card>
@@ -70,7 +70,7 @@ function Graph({ tasks, selected, onSelect }: { tasks: TaskDto[]; selected: stri
     cols.forEach((col, ci) => { col.sort((a, b) => { const av = a.dependsOn.map((d) => pos.get(d)?.y ?? 0); const bv = b.dependsOn.map((d) => pos.get(d)?.y ?? 0); return (av.length ? av.reduce((x, y) => x + y, 0) / av.length : 0) - (bv.length ? bv.reduce((x, y) => x + y, 0) / bv.length : 0); }); const off = ((maxRows - col.length) * (H + GY)) / 2; col.forEach((t, ri) => pos.set(t.id, { x: 12 + ci * (W + GX), y: 12 + off + ri * (H + GY) })); });
     return { pos, W, H, width: 24 + cols.length * (W + GX) - GX, height: 24 + maxRows * (H + GY) - GY };
   }, [tasks]);
-  if (!tasks.length) return <Empty>Mira is still planning…</Empty>;
+  if (!tasks.length) return <Empty art="workflow" compact>Mira is still planning…</Empty>;
   const { pos, W, H } = layout;
   return (
     <div style={{ overflow: 'auto', border: '1px solid var(--line)', borderRadius: 12, background: 'rgba(5,4,20,.55)' }}>
@@ -112,11 +112,11 @@ function TaskDetail({ task, onChange }: { task: TaskDto; onChange: () => void })
 function WfMessages({ id, sig }: { id: string; sig: string }) {
   const agents = useStore((s) => s.agents); const nm = (x: string) => (x === 'user' ? 'Owner' : x === 'system' ? 'System' : agents[x]?.name ?? x);
   const { data } = useAsync(() => api.wfMessages(id), [id, sig, useStore((s) => s.messages.length)]);
-  if (!data?.length) return <Empty>No messages yet.</Empty>;
+  if (!data?.length) return <Empty art="workflow" compact>No messages yet.</Empty>;
   return <div className="stack" style={{ gap: 8 }}>{data.map((m) => <div key={m.id} className={`msg${m.from === 'user' ? ' me' : ''}`}><div className="who"><b>{nm(m.from)}</b> → {nm(m.to)} <Tag>{m.type.replace(/_/g, ' ')}</Tag>{m.contextRefs.map((r) => <Tag key={r.id} color="#22d3ee">↳ {r.label}</Tag>)}<span style={{ marginLeft: 'auto' }}>{ago(m.createdAt)}</span></div>{m.content}</div>)}</div>;
 }
 function Deliverables({ items }: { items: WorkflowDetail['deliverables'] }) {
   const [open, setOpen] = useState<string | null>(null); const { data } = useAsync(async () => (open ? api.deliverable(open) : null), [open]);
-  if (!items.length) return <Empty>Nothing delivered yet.</Empty>;
+  if (!items.length) return <Empty art="workflow" compact>Nothing delivered yet.</Empty>;
   return <div className="stack">{items.map((d) => <div key={d.id} className="list-item" onClick={() => setOpen(open === d.id ? null : d.id)}><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{d.title}</b><span className="hstack"><Tag>{d.kind.replace('_', ' ')}</Tag><a href={`/api/deliverables/${d.id}/download`} onClick={(e) => e.stopPropagation()}>Download</a></span></div><small>{d.path ? `workspace/${d.path} · ` : ''}{d.size.toLocaleString()} chars · {ago(d.createdAt)}</small>{open === d.id && data && <pre className="block">{data.content}</pre>}</div>)}</div>;
 }

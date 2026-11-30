@@ -47,7 +47,7 @@ export function ActivityView() {
         <select style={{ width: 220 }} value={wf} onChange={(e) => setWf(e.target.value)} aria-label="Filter by workflow"><option value="">All workflows</option>{Object.values(workflows).map((w) => <option key={w.id} value={w.id}>{w.title.slice(0, 40)}</option>)}</select>
         <Btn small onClick={async () => setMore(await api.events({ limit: 1000 }))}>Load earlier</Btn>
       </div>
-      <Card>{rows.length === 0 ? <Empty>No activity yet.</Empty> : <div className="stack" style={{ gap: 4 }}>{rows.map((e) => { const c = CAT_OF(e.type); return (
+      <Card>{rows.length === 0 ? <Empty art="activity" compact>No activity yet.</Empty> : <div className="stack" style={{ gap: 4 }}>{rows.map((e) => { const c = CAT_OF(e.type); return (
         <div key={e.seq} style={{ display: 'grid', gridTemplateColumns: '78px 100px 1fr', gap: 10, padding: '6px 4px', borderBottom: '1px solid rgba(167,139,250,.1)', alignItems: 'start' }}>
           <small title={e.ts}>{ago(e.ts)}</small><Tag color={COLOR[c]}>{c}</Tag><span style={{ fontSize: 13, lineHeight: 1.45, wordBreak: 'break-word' }}>{describe(e, nm)}</span>
         </div>); })}</div>}</Card>

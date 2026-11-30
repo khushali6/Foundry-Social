@@ -30,14 +30,14 @@ function Models({ onSetup }: { onSetup?: () => void }) {
   const run = async (fn: () => Promise<unknown>, ok?: string) => { try { await fn(); if (ok) toast({ kind: 'success', title: ok }); reload(); useStore.getState().refreshSnapshot(); } catch (e) { toast({ kind: 'error', title: 'Failed', body: (e as Error).message }); } };
   const [test, setTest] = useState<Record<string, string>>({});
   const doTest = async (id: string, model?: string) => { setTest((t) => ({ ...t, [id + (model ?? '')]: 'testing…' })); const r = await api.testProvider(id, model); setTest((t) => ({ ...t, [id + (model ?? '')]: r.ok ? `✓ ${r.latencyMs}ms${r.sample ? ` · “${r.sample}”` : ''}${r.models ? ` · ${r.models.length} models` : ''}` : `✕ ${r.error}` })); };
-  if (!data) return <Empty>Loading…</Empty>;
+  if (!data) return <Empty art="search" compact>Loading…</Empty>;
   const { providers, models, settings } = data;
   return (
     <div className="stack">
       <div className="hstack" style={{ justifyContent: 'space-between' }}><div className="muted">Add providers with your own keys, choose models, then set a default and fallbacks. Assign models per agent from each agent’s Config tab.</div><Btn kind="primary" onClick={onSetup}>＋ Add provider</Btn></div>
-      {providers.length === 0 && <Card><Empty>No providers yet. Use “Add provider” to connect OpenAI, Gemini, Groq, OpenRouter, Anthropic, a local Ollama, or any OpenAI-compatible endpoint.</Empty></Card>}
+      {providers.length === 0 && <Card><Empty art="search" compact>No providers yet. Use “Add provider” to connect OpenAI, Gemini, Groq, OpenRouter, Anthropic, a local Ollama, or any OpenAI-compatible endpoint.</Empty></Card>}
       {providers.map((p) => <ProviderCard key={p.id} p={p} models={models.filter((m) => m.providerId === p.id)} defaultId={settings.defaultModelConfigId} fallbacks={settings.fallbackModelConfigIds} testMsg={test} onTest={doTest} run={run} setDefaults={(d, f) => save({ defaultModelConfigId: d, fallbackModelConfigIds: f }, 'Model defaults saved').then(reload)} />)}
-      <Card title="Usage & errors by model">{(usage.data?.usage.byModel.length ?? 0) === 0 ? <Empty>No model calls yet.</Empty> : <table className="t"><thead><tr><th>Model</th><th>Calls</th><th>Failed</th><th>Tokens</th><th>Est. cost</th></tr></thead><tbody>{usage.data!.usage.byModel.map((m) => <tr key={m.model}><td className="mono">{m.model}</td><td>{m.calls}</td><td style={{ color: m.failed ? 'var(--bad)' : undefined }}>{m.failed}</td><td>{m.tokens.toLocaleString()}</td><td>{m.costUsd ? money(m.costUsd) : 'n/a'}</td></tr>)}</tbody></table>}
+      <Card title="Usage & errors by model">{(usage.data?.usage.byModel.length ?? 0) === 0 ? <Empty art="search" compact>No model calls yet.</Empty> : <table className="t"><thead><tr><th>Model</th><th>Calls</th><th>Failed</th><th>Tokens</th><th>Est. cost</th></tr></thead><tbody>{usage.data!.usage.byModel.map((m) => <tr key={m.model}><td className="mono">{m.model}</td><td>{m.calls}</td><td style={{ color: m.failed ? 'var(--bad)' : undefined }}>{m.failed}</td><td>{m.tokens.toLocaleString()}</td><td>{m.costUsd ? money(m.costUsd) : 'n/a'}</td></tr>)}</tbody></table>}
         <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>Costs are estimates computed only from the per-million-token prices you enter for each model. Rate limit hits: {usage.data?.usage.totals.rateLimited ?? 0}.</div></Card>
     </div>
   );
@@ -93,7 +93,7 @@ function Agents() {
 
 function Permissions() {
   const { s, save } = useSettings(); const [p, setP] = useState<Record<string, PermissionLevel>>({}); useEffect(() => { if (s) setP(s.permissions as Record<string, PermissionLevel>); }, [s]);
-  if (!s) return <Empty>Loading…</Empty>;
+  if (!s) return <Empty art="search" compact>Loading…</Empty>;
   return (
     <Card title="Workspace permission defaults" right={<Btn kind="primary" small onClick={() => save({ permissions: p })}>Save</Btn>}>
       <div className="muted" style={{ marginBottom: 10, fontSize: 12.5 }}><b>Autonomous</b>: runs without asking · <b>Notify</b>: runs and tells you · <b>Approval</b>: waits for your decision · <b>Restricted</b>: blocked. Individual agents can override these in their profile.</div>
@@ -104,7 +104,7 @@ function Permissions() {
 
 function Execution() {
   const { s, save } = useSettings(); const [f, setF] = useState<Record<string, string>>({}); useEffect(() => { if (s) setF({ maxParallelTasks: String(s.maxParallelTasks), maxRetries: String(s.maxRetries), maxHelpRequestsPerTask: String(s.maxHelpRequestsPerTask), maxMessagesPerWorkflow: String(s.maxMessagesPerWorkflow), maxTasksPerPlan: String(s.maxTasksPerPlan), maxRevisions: String(s.maxRevisions), taskTimeoutMs: String(s.taskTimeoutMs / 1000), workflowBudgetTokens: s.workflowBudgetTokens?.toString() ?? '', taskBudgetTokens: s.taskBudgetTokens?.toString() ?? '', idleToLoungeSec: String(s.idleToLoungeSec), memoryRetentionDays: s.memoryRetentionDays?.toString() ?? '' }); }, [s]);
-  if (!s) return <Empty>Loading…</Empty>;
+  if (!s) return <Empty art="search" compact>Loading…</Empty>;
   const F = ({ k, label, hint }: { k: string; label: string; hint?: string }) => <Field label={label} hint={hint}><input type="number" value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>;
   const n = (k: string) => (f[k] === '' ? null : Number(f[k]));
   return (
@@ -126,7 +126,7 @@ function Tools() {
         <div className="row2"><Field label="Search provider" hint="DuckDuckGo needs no key but may rate-limit. Brave/Tavily keys go in the runtime .env (BRAVE_API_KEY / TAVILY_API_KEY)."><select value={prov} onChange={(e) => setProv(e.target.value as never)}><option value="duckduckgo">DuckDuckGo (no key)</option><option value="brave">Brave Search API</option><option value="tavily">Tavily</option><option value="searxng">SearXNG (self-hosted)</option></select></Field>{prov === 'searxng' && <Field label="SearXNG base URL"><input value={base} onChange={(e) => setBase(e.target.value)} placeholder="http://127.0.0.1:8080" /></Field>}</div>
         <div style={{ marginTop: 10 }}><Field label="Email sender address" hint={s?.smtpConfigured ? 'SMTP is configured — approved emails will really be sent.' : 'SMTP is not configured (set SMTP_* in .env). Approved emails will fail with a clear message; drafts still work.'}><input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="you@example.com" /></Field></div>
       </Card>
-      <Card title="Registered tools">{!tools.data ? <Empty>Loading…</Empty> : <table className="t"><thead><tr><th>Tool</th><th>Category</th><th>Default level</th><th>Description</th></tr></thead><tbody>{tools.data.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{PERMISSION_LABELS[t.category]}</td><td><Tag color={{ autonomous: '#34d399', notify: '#60a5fa', approval: '#fbbf24', restricted: '#f87171' }[t.defaultLevel]}>{t.defaultLevel}</Tag></td><td className="muted">{t.description}</td></tr>)}</tbody></table>}</Card>
+      <Card title="Registered tools">{!tools.data ? <Empty art="search" compact>Loading…</Empty> : <table className="t"><thead><tr><th>Tool</th><th>Category</th><th>Default level</th><th>Description</th></tr></thead><tbody>{tools.data.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{PERMISSION_LABELS[t.category]}</td><td><Tag color={{ autonomous: '#34d399', notify: '#60a5fa', approval: '#fbbf24', restricted: '#f87171' }[t.defaultLevel]}>{t.defaultLevel}</Tag></td><td className="muted">{t.description}</td></tr>)}</tbody></table>}</Card>
     </div>
   );
 }
@@ -154,7 +154,7 @@ function Data() {
   return (
     <div className="stack">
       <Card title="Backups" right={<Btn kind="primary" small onClick={async () => { const r = await api.backup(); toast({ kind: 'success', title: 'Backup created', body: r.file }); reload(); }}>Back up now</Btn>}>
-        {!data?.length ? <Empty>No backups yet.</Empty> : <table className="t"><tbody>{data.map((b) => <tr key={b.name}><td className="mono">{b.name}</td><td>{(b.bytes / 1024).toFixed(0)} KB</td></tr>)}</tbody></table>}
+        {!data?.length ? <Empty art="search" compact>No backups yet.</Empty> : <table className="t"><tbody>{data.map((b) => <tr key={b.name}><td className="mono">{b.name}</td><td>{(b.bytes / 1024).toFixed(0)} KB</td></tr>)}</tbody></table>}
         <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>Backups are consistent SQLite snapshots in <span className="mono">data/backups/</span>. Restore with <span className="mono">npm run restore -- &lt;file&gt;</span> while Foundry is stopped (see README). API keys are encrypted with <span className="mono">data/master.key</span> — back that up too.</div>
       </Card>
       <Card title="Housekeeping"><div className="hstack"><Field label="Delete event log entries older than (days)"><input style={{ width: 120 }} type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} /></Field><Btn onClick={async () => { const r = await api.pruneEvents(Number(days)); toast({ kind: 'info', title: `Removed ${r.removed} old events` }); }}>Prune events</Btn><Btn onClick={async () => { const r = await api.pruneMemory(); toast({ kind: 'info', title: `Removed ${r.removed} memories` }); }}>Apply memory retention</Btn></div></Card>

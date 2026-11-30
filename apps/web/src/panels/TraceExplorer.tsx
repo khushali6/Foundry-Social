@@ -21,11 +21,11 @@ export function TraceExplorer() {
       <div className="split" style={{ gridTemplateColumns: '310px 1fr' }}>
         <div className="stack" style={{ gap: 8 }}>
           <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Filter traces"><option value="">Live + evals + replays</option><option value="live">Live workflows</option><option value="eval">Evaluation runs</option><option value="replay">Replays</option></select>
-          {list.length === 0 ? <Empty>No traces yet. Run a mission.</Empty> : list.map((t) => <div key={t.traceId} className={`list-item${t.traceId === current ? ' sel' : ''}`} onClick={() => setSel(t.traceId)}>
+          {list.length === 0 ? <Empty art="trace" compact>No traces yet. Run a mission.</Empty> : list.map((t) => <div key={t.traceId} className={`list-item${t.traceId === current ? ' sel' : ''}`} onClick={() => setSel(t.traceId)}>
             <div className="hstack" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><b style={{ fontSize: 12.5 }}>{t.title}</b><Tag color={t.kind === 'live' ? '#a78bfa' : t.kind === 'eval' ? '#22d3ee' : '#fbbf24'}>{t.kind}</Tag></div>
             <small>{t.spans} spans · {t.modelCalls} model · {t.toolCalls} tools · {t.tokens.toLocaleString()} tok{t.errors ? ` · ${t.errors} issue(s)` : ''} · {ago(t.startedAt)}</small></div>)}
         </div>
-        {current ? <TraceView key={current} id={current} /> : <Card><Empty>Select a trace.</Empty></Card>}
+        {current ? <TraceView key={current} id={current} /> : <Card><Empty art="trace" compact>Select a trace.</Empty></Card>}
       </div>
     </div></div>
   );
@@ -39,14 +39,14 @@ function TraceView({ id }: { id: string }) {
     const byParent = new Map<string | null, TraceSpanDto[]>(); for (const s of spans) { const k = s.parentId && spans.some((x) => x.id === s.parentId) ? s.parentId : null; byParent.set(k, [...(byParent.get(k) ?? []), s]); }
     const out: { s: TraceSpanDto; depth: number }[] = []; const walk = (pid: string | null, d: number) => { for (const s of byParent.get(pid) ?? []) { out.push({ s, depth: d }); walk(s.id, d + 1); } }; walk(null, 0); return out;
   }, [spans]);
-  if (!data) return <Card><Empty>Loading trace…</Empty></Card>;
+  if (!data) return <Card><Empty art="trace" compact>Loading trace…</Empty></Card>;
   const t0 = Math.min(...spans.map((s) => Date.parse(s.startedAt))); const t1 = Math.max(...spans.map((s) => Date.parse(s.endedAt ?? s.startedAt)), t0 + 1); const span = t1 - t0;
   const visible = rows.filter((r) => !hide.has(r.s.kind)); const chrono = [...spans].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt)); const stepSpan = step !== null ? chrono[Math.min(step, chrono.length - 1)] : null;
   const kinds = [...new Set(spans.map((s) => s.kind))];
   return (
     <div className="stack">
       <Card title="Sessions in this trace">
-        {data.sessions.length === 0 ? <Empty>No harness sessions.</Empty> : <div className="stack" style={{ gap: 8 }}>{data.sessions.map((s) => <SessionCard key={s.id} s={s} onOpenTrace={(tid) => useStore.getState().openTrace(tid)} />)}</div>}
+        {data.sessions.length === 0 ? <Empty art="trace" compact>No harness sessions.</Empty> : <div className="stack" style={{ gap: 8 }}>{data.sessions.map((s) => <SessionCard key={s.id} s={s} onOpenTrace={(tid) => useStore.getState().openTrace(tid)} />)}</div>}
       </Card>
       <Card title={`Timeline — ${spans.length} spans · ${dur(span)}`} right={<span className="hstack"><Btn small onClick={() => setStep(step === null ? 0 : null)}>{step === null ? '⏵ Step through' : 'Exit step mode'}</Btn></span>}>
         <div className="hstack" style={{ marginBottom: 8 }}>{kinds.map((k) => <label key={k} className="hstack" style={{ fontSize: 12 }}><input type="checkbox" style={{ width: 'auto' }} checked={!hide.has(k)} onChange={() => setHide((h) => { const n = new Set(h); if (n.has(k)) n.delete(k); else n.add(k); return n; })} /><i style={{ width: 9, height: 9, borderRadius: 2, background: KIND[k].color, display: 'inline-block' }} />{KIND[k].label}</label>)}</div>
@@ -84,7 +84,7 @@ function SessionCard({ s, onOpenTrace }: { s: SessionDto; onOpenTrace: (id: stri
 
 function SpanDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { data: s } = useAsync(() => api.span(id), [id]);
-  if (!s) return <Card><Empty>Loading span…</Empty></Card>;
+  if (!s) return <Card><Empty art="trace" compact>Loading span…</Empty></Card>;
   const meta = s.meta as Record<string, any>; const input = s.input as any; const output = s.output as any;
   return (
     <Card title={<span><Tag color={KIND[s.kind].color}>{KIND[s.kind].label}</Tag> {s.name}</span>} right={<span className="hstack"><Tag color={ST[s.status]}>{s.status}</Tag><small>{s.durationMs != null ? dur(s.durationMs) : 'running'} · {s.agentId ?? 'system'}</small><Btn small onClick={onClose}>✕</Btn></span>}>

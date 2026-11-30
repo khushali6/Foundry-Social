@@ -28,7 +28,7 @@ function Profiles() {
   const [cfg, setCfg] = useState<HarnessConfig | null>(null); const [note, setNote] = useState(''); const [json, setJson] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (profile) { setCfg(structuredClone(profile.activeVersion.content as HarnessConfig)); setJson(null); setErr(null); setNote(''); } }, [profile?.activeVersion.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = useMemo(() => !!profile && !!cfg && JSON.stringify(cfg) !== JSON.stringify(profile.activeVersion.content), [cfg, profile]);
-  if (!profiles.data || !profile || !cfg) return <Empty>Loading…</Empty>;
+  if (!profiles.data || !profile || !cfg) return <Empty art="lab" compact>Loading…</Empty>;
   const set = (fn: (c: HarnessConfig) => void) => setCfg((c) => { const n = structuredClone(c!); fn(n); return n; });
   const save = async () => { setErr(null); try { const c = json !== null ? JSON.parse(json) : cfg; await api.saveProfile(profile.id, c, note || 'Edited in Harness Lab'); toast({ kind: 'success', title: 'New version saved & activated' }); profiles.reload(); } catch (e) { setErr((e as Error).message); } };
   const num = (v: string) => (v === '' ? null : Number(v));
@@ -93,7 +93,7 @@ function Skills() {
   const [c, setC] = useState<SkillContent | null>(null); const [note, setNote] = useState('');
   useEffect(() => { if (skill) setC(structuredClone(skill.activeVersion.content as SkillContent)); }, [skill?.activeVersion.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const create = async () => { const name = prompt('Skill name'); if (!name) return; try { const s = await api.createSkill({ name, description: '', content: { instructions: 'Describe how the agent should perform this skill, step by step.' } }); setSel(s.id); skills.reload(); } catch (e) { toast({ kind: 'error', title: 'Could not create', body: (e as Error).message }); } };
-  if (!skills.data) return <Empty>Loading…</Empty>;
+  if (!skills.data) return <Empty art="lab" compact>Loading…</Empty>;
   return (
     <div className="split" style={{ gridTemplateColumns: '260px 1fr' }}>
       <div className="stack" style={{ gap: 8 }}>{skills.data.map((s: SkillDto) => <div key={s.id} className={`list-item${s.id === skill?.id ? ' sel' : ''}`} onClick={() => setSel(s.id)}><b style={{ fontSize: 13 }}>{s.name}</b><small>{s.description}</small><small>v{s.activeVersion.version} · {s.agents.length ? s.agents.map((a) => agents[a]?.name).join(', ') : 'not attached'}</small></div>)}<Btn onClick={create}>＋ New skill</Btn></div>
@@ -117,7 +117,7 @@ function Policy() {
   const [mode, setMode] = useState<'live' | 'eval'>('live'); const order = useStore((s) => s.order); const agents = useStore((s) => s.agents);
   const { data } = useAsync(async () => { if (mode === 'live') return api.policyMatrix(); return Promise.all(order.filter((id) => agents[id]?.enabled).map(async (id) => ({ agentId: id, profileId: agents[id].config.profileId ?? 'default', decisions: await api.simulate(id, mode) }))); }, [mode, order.length]);
   const tools = useAsync(() => api.tools(), []);
-  if (!data) return <Empty>Loading…</Empty>;
+  if (!data) return <Empty art="lab" compact>Loading…</Empty>;
   const names = data[0]?.decisions.map((d) => d.tool) ?? []; const by = (agentId: string, tool: string): PolicyDecisionDto | undefined => data.find((m) => m.agentId === agentId)?.decisions.find((d) => d.tool === tool);
   return (
     <div className="stack">
@@ -126,7 +126,7 @@ function Policy() {
         <div style={{ overflow: 'auto' }}><table className="t"><thead><tr><th>Tool</th><th>Side effect</th>{data.map((m) => <th key={m.agentId}>{agents[m.agentId]?.name}<br /><small>{m.profileId}</small></th>)}</tr></thead>
           <tbody>{names.map((n) => { const t = tools.data?.find((x) => x.name === n); return <tr key={n}><td className="mono">{n}</td><td><Tag color={t?.sideEffect === 'external_effect' ? '#f87171' : t?.sideEffect === 'write_local' ? '#fbbf24' : '#94a3b8'}>{t?.sideEffect ?? ''}</Tag></td>{data.map((m) => { const d = by(m.agentId, n); return <td key={m.agentId} title={d?.reasons.join('; ') || d?.level}><Tag color={DEC[d?.decision ?? 'deny']}>{d?.decision}</Tag></td>; })}</tr>; })}</tbody></table></div>
       </Card>
-      <Card title="Tool registry — declared behaviour">{!tools.data ? <Empty>Loading…</Empty> : <table className="t"><thead><tr><th>Tool</th><th>Side effect</th><th>Idempotent</th><th>Output</th><th>Credential capability</th></tr></thead><tbody>{tools.data.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{t.sideEffect}</td><td>{t.idempotent ? 'yes' : <b style={{ color: 'var(--warn)' }}>no — never re-run on restart</b>}</td><td>{t.untrustedOutput ? <Tag color="#fbbf24">untrusted</Tag> : <Tag>trusted</Tag>}</td><td>{t.capabilities?.length ? t.capabilities.join(', ') : '—'}</td></tr>)}</tbody></table>}</Card>
+      <Card title="Tool registry — declared behaviour">{!tools.data ? <Empty art="lab" compact>Loading…</Empty> : <table className="t"><thead><tr><th>Tool</th><th>Side effect</th><th>Idempotent</th><th>Output</th><th>Credential capability</th></tr></thead><tbody>{tools.data.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{t.sideEffect}</td><td>{t.idempotent ? 'yes' : <b style={{ color: 'var(--warn)' }}>no — never re-run on restart</b>}</td><td>{t.untrustedOutput ? <Tag color="#fbbf24">untrusted</Tag> : <Tag>trusted</Tag>}</td><td>{t.capabilities?.length ? t.capabilities.join(', ') : '—'}</td></tr>)}</tbody></table>}</Card>
     </div>
   );
 }
@@ -142,10 +142,10 @@ function Security() {
         {killed ? <div className="hstack"><Btn kind="primary" onClick={async () => { await api.release(); toast({ kind: 'success', title: 'Released' }); }}>Release kill switch</Btn><span className="muted">{status.data?.reason}{status.data?.at ? ` · ${ago(status.data.at)}` : ''}</span></div> : <Btn kind="danger" onClick={async () => { if (confirm('Stop ALL work and block everything until released?')) { const r = await api.kill('Engaged from Harness Lab'); toast({ kind: 'error', title: 'Kill switch engaged', body: `${r.workflows} workflow(s) cancelled, ${r.grantsRevoked} grant(s) revoked` }); } }}>⏻ Engage kill switch</Btn>}
       </Card>
       <Card title="Security event timeline" right={<select style={{ width: 150 }} value={sev} onChange={(e) => setSev(e.target.value)}><option value="">All severities</option><option value="high">High</option><option value="warn">Warning</option><option value="info">Info</option></select>}>
-        {!events.data?.length ? <Empty>No security events.</Empty> : <table className="t"><thead><tr><th>When</th><th>Event</th><th>Agent</th><th>Detail</th></tr></thead><tbody>{events.data.slice(0, 60).map((e) => <tr key={e.id}><td>{ago(e.ts)}</td><td><Tag color={e.severity === 'high' ? '#f87171' : e.severity === 'warn' ? '#fbbf24' : '#94a3b8'}>{e.kind.replace(/_/g, ' ')}</Tag></td><td>{e.agentId ?? '—'}</td><td className="muted mono" style={{ fontSize: 11.5 }}>{JSON.stringify(e.detail).slice(0, 220)}</td></tr>)}</tbody></table>}
+        {!events.data?.length ? <Empty art="lab" compact>No security events.</Empty> : <table className="t"><thead><tr><th>When</th><th>Event</th><th>Agent</th><th>Detail</th></tr></thead><tbody>{events.data.slice(0, 60).map((e) => <tr key={e.id}><td>{ago(e.ts)}</td><td><Tag color={e.severity === 'high' ? '#f87171' : e.severity === 'warn' ? '#fbbf24' : '#94a3b8'}>{e.kind.replace(/_/g, ' ')}</Tag></td><td>{e.agentId ?? '—'}</td><td className="muted mono" style={{ fontSize: 11.5 }}>{JSON.stringify(e.detail).slice(0, 220)}</td></tr>)}</tbody></table>}
       </Card>
       <Card title="Credential use (secrets never leave the proxy — only these operations are recorded)">
-        {!cred.data?.length ? <Empty>No credential-backed operations yet.</Empty> : <table className="t"><thead><tr><th>When</th><th>Capability</th><th>Tool</th><th>Agent</th><th>Outcome</th></tr></thead><tbody>{cred.data.slice(0, 30).map((c) => <tr key={c.id}><td>{ago(c.ts)}</td><td className="mono">{c.capability}</td><td>{c.tool}</td><td>{c.agent_id}</td><td><Tag color={c.outcome === 'granted' ? '#34d399' : '#f87171'}>{c.outcome}</Tag>{c.detail && <small> {c.detail}</small>}</td></tr>)}</tbody></table>}
+        {!cred.data?.length ? <Empty art="lab" compact>No credential-backed operations yet.</Empty> : <table className="t"><thead><tr><th>When</th><th>Capability</th><th>Tool</th><th>Agent</th><th>Outcome</th></tr></thead><tbody>{cred.data.slice(0, 30).map((c) => <tr key={c.id}><td>{ago(c.ts)}</td><td className="mono">{c.capability}</td><td>{c.tool}</td><td>{c.agent_id}</td><td><Tag color={c.outcome === 'granted' ? '#34d399' : '#f87171'}>{c.outcome}</Tag>{c.detail && <small> {c.detail}</small>}</td></tr>)}</tbody></table>}
       </Card>
     </div>
   );

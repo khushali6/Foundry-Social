@@ -16,9 +16,9 @@ export function ImprovementLab() {
     <div className="view"><div className="view-inner">
       <div><h2>Improvement Lab</h2><div className="sub">Turns repeated failures into evidence-backed harness changes: cluster the failures → diagnose → propose a bounded change → regression-test it against the current version on identical inputs → <b>you approve</b> → deploy → monitor → roll back if it gets worse. Agents can never edit their own harness, and proposals cannot touch tools, network or safety settings.</div></div>
       <Card title="Failure clusters (live work, last 90 days)">
-        {!clusters.data ? <Empty>Analysing…</Empty> : clusters.data.length === 0 ? <Empty>No failures recorded — nothing to improve yet.</Empty> : <div className="stack" style={{ gap: 8 }}>{clusters.data.map((c) => <ClusterRow key={c.id} c={c} onPropose={() => propose(c)} />)}</div>}
+        {!clusters.data ? <Empty art="lab" compact>Analysing…</Empty> : clusters.data.length === 0 ? <Empty art="lab" compact>No failures recorded — nothing to improve yet.</Empty> : <div className="stack" style={{ gap: 8 }}>{clusters.data.map((c) => <ClusterRow key={c.id} c={c} onPropose={() => propose(c)} />)}</div>}
       </Card>
-      <Card title="Proposals">{!proposals.data?.length ? <Empty>No proposals. Draft one from a recurring cluster above.</Empty> : <div className="stack">{proposals.data.map((p) => <Proposal key={p.id} p={p} reload={proposals.reload} />)}</div>}</Card>
+      <Card title="Proposals">{!proposals.data?.length ? <Empty art="lab" compact>No proposals. Draft one from a recurring cluster above.</Empty> : <div className="stack">{proposals.data.map((p) => <Proposal key={p.id} p={p} reload={proposals.reload} />)}</div>}</Card>
     </div></div>
   );
 }

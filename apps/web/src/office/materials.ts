@@ -24,56 +24,47 @@ export function windowTexture(): THREE.CanvasTexture {
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 1); return t;
 }
-const px = (t: THREE.CanvasTexture) => { t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.anisotropy = 1; return t; };
 const rnd = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-/** Warm wooden planks, hand-pixelled: 8 planks per tile, light/dark variation, dark seams and knots. */
-export function plankTexture(repX = 6, repY = 5): THREE.CanvasTexture {
-  const r = rnd(11);
-  const t = canvasTexture(64, 64, (ctx) => {
-    for (let i = 0; i < 8; i++) {
-      const y = i * 8; const l = 31 + Math.floor(r() * 3) * 3.5; ctx.fillStyle = `hsl(${24 + Math.floor(r() * 3) * 2} 52% ${l}%)`; ctx.fillRect(0, y, 64, 8);
-      ctx.fillStyle = `hsl(24 45% ${l - 8}%)`; ctx.fillRect(0, y + 7, 64, 1); ctx.fillStyle = `hsl(26 55% ${l + 7}%)`; ctx.fillRect(0, y, 64, 1);
-      const cut = Math.floor(r() * 56) + 4; ctx.fillStyle = `hsl(22 40% ${l - 14}%)`; ctx.fillRect(cut, y, 1, 8);
-      for (let k = 0; k < 4; k++) { ctx.fillStyle = `hsl(24 45% ${l - 5}%)`; ctx.fillRect(Math.floor(r() * 60), y + 2 + Math.floor(r() * 4), 3 + Math.floor(r() * 4), 1); }
-    }
-  });
-  px(t); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX, repY); return t;
+const smooth = (t: THREE.CanvasTexture, repX = 1, repY = 1) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX, repY); t.anisotropy = 8; return t; };
+/** Polished dark floor: deep navy tiles with faint violet seams and soft variation. */
+export function floorTexture(repX = 5, repY = 5): THREE.CanvasTexture {
+  const r = rnd(9);
+  return smooth(canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#15172f'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const l = 15 + r() * 4; ctx.fillStyle = `hsl(236 34% ${l}%)`; ctx.fillRect(i * 64 + 1, j * 64 + 1, 62, 62); }
+    const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.7); g.addColorStop(0, 'rgba(120,110,255,.10)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(150,120,255,.35)'; ctx.lineWidth = 1.5; ctx.strokeRect(0.75, 0.75, w - 1.5, h - 1.5); ctx.strokeStyle = 'rgba(0,217,255,.08)'; ctx.lineWidth = 1; for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(k * 64, 0); ctx.lineTo(k * 64, h); ctx.moveTo(0, k * 64); ctx.lineTo(w, k * 64); ctx.stroke(); }
+  }), repX, repY);
 }
-export function brickTexture(repX = 5, repY = 2): THREE.CanvasTexture {
-  const r = rnd(5);
-  const t = canvasTexture(64, 64, (ctx) => {
-    ctx.fillStyle = '#17121f'; ctx.fillRect(0, 0, 64, 64);
-    for (let row = 0; row < 8; row++) for (let c = 0; c < 4; c++) { const x = c * 16 + (row % 2 ? 8 : 0) - 8; const l = 20 + Math.floor(r() * 4) * 2.5; ctx.fillStyle = `hsl(${262 + Math.floor(r() * 3) * 5} 14% ${l}%)`; ctx.fillRect(x + 1, row * 8 + 1, 14, 6); ctx.fillStyle = `hsl(265 14% ${l + 6}%)`; ctx.fillRect(x + 1, row * 8 + 1, 14, 1); }
-  });
-  px(t); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX, repY); return t;
-}
-export function rugTexture(base: string, edge: string): THREE.CanvasTexture {
-  const t = canvasTexture(32, 32, (ctx) => {
-    ctx.fillStyle = edge; ctx.fillRect(0, 0, 32, 32); ctx.fillStyle = base; ctx.fillRect(2, 2, 28, 28); ctx.fillStyle = edge; ctx.fillRect(4, 4, 24, 1); ctx.fillRect(4, 27, 24, 1); ctx.fillRect(4, 4, 1, 24); ctx.fillRect(27, 4, 1, 24);
-    ctx.fillStyle = 'rgba(255,255,255,.07)'; for (let y = 6; y < 26; y += 2) for (let x = 6 + (y % 4); x < 26; x += 4) ctx.fillRect(x, y, 1, 1);
-  });
-  return px(t);
+export function panelTexture(repX = 6, repY = 2): THREE.CanvasTexture {
+  return smooth(canvasTexture(256, 256, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1a1c3a'); g.addColorStop(1, '#0f1128'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(i * 64 + 62, 0, 2, h); ctx.fillStyle = 'rgba(160,150,255,.10)'; ctx.fillRect(i * 64, 0, 1, h); }
+    ctx.fillStyle = 'rgba(160,150,255,.07)'; ctx.fillRect(0, h * 0.5, w, 1);
+  }), repX, repY);
 }
 export function vendingTexture(): THREE.CanvasTexture {
-  const r = rnd(3); const cols = ['#ff5c7a', '#fbbf24', '#34d399', '#60a5fa', '#c084fc', '#fb923c'];
-  const t = canvasTexture(48, 96, (ctx) => {
-    ctx.fillStyle = '#0c1226'; ctx.fillRect(0, 0, 48, 96);
-    for (let row = 0; row < 5; row++) { ctx.fillStyle = '#26304f'; ctx.fillRect(2, row * 18 + 16, 44, 2); for (let k = 0; k < 6; k++) { ctx.fillStyle = cols[Math.floor(r() * cols.length)]; ctx.fillRect(4 + k * 7, row * 18 + 4 + Math.floor(r() * 3), 5, 11); } }
-    ctx.fillStyle = 'rgba(180,220,255,.14)'; ctx.fillRect(0, 0, 14, 96);
+  const r = rnd(3); const cols = ['#ff5c7a', '#ffb84d', '#2ee6a6', '#00d9ff', '#b34eff', '#762bff'];
+  const t = canvasTexture(96, 192, (ctx) => {
+    ctx.fillStyle = '#0a0d22'; ctx.fillRect(0, 0, 96, 192);
+    for (let row = 0; row < 5; row++) { ctx.fillStyle = '#26304f'; ctx.fillRect(4, row * 36 + 32, 88, 3); for (let k = 0; k < 6; k++) { ctx.fillStyle = cols[Math.floor(r() * cols.length)]; ctx.beginPath(); ctx.roundRect(8 + k * 14, row * 36 + 8 + Math.floor(r() * 5), 10, 22, 3); ctx.fill(); } }
+    ctx.fillStyle = 'rgba(180,220,255,.12)'; ctx.fillRect(0, 0, 28, 192);
   });
-  return px(t);
+  t.anisotropy = 4; return t;
 }
-/** "Foundry Social" neon: four-point sparkle plus two-line wordmark (the product / workspace name). */
-export function neonTexture(w = 1024, h = 384): THREE.CanvasTexture {
-  return canvasTexture(w, h, (ctx) => {
-    ctx.clearRect(0, 0, w, h);
-    const glow = (draw: () => void, color: string) => { ctx.shadowColor = color; ctx.shadowBlur = 44; ctx.fillStyle = color; draw(); ctx.shadowBlur = 14; draw(); };
-    glow(() => { ctx.beginPath(); const cx = 150; const cy = h / 2; ctx.moveTo(cx, cy - 130); ctx.quadraticCurveTo(cx + 14, cy - 14, cx + 100, cy); ctx.quadraticCurveTo(cx + 14, cy + 14, cx, cy + 130); ctx.quadraticCurveTo(cx - 14, cy + 14, cx - 100, cy); ctx.quadraticCurveTo(cx - 14, cy - 14, cx, cy - 130); ctx.fill(); }, '#a78bfa');
-    ctx.font = '800 150px Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    glow(() => { ctx.fillText('Foundry', 300, h / 2 - 78); ctx.fillText('Social', 300, h / 2 + 78); }, '#60a5fa');
-    ctx.shadowBlur = 0; ctx.fillStyle = '#e8f1ff'; ctx.globalAlpha = 0.9; ctx.fillText('Foundry', 300, h / 2 - 78); ctx.fillText('Social', 300, h / 2 + 78); ctx.globalAlpha = 1;
-  });
+/** "FOUNDRY" neon: four-point sparkle plus wordmark. Redrawn once the web font is available. */
+function drawNeon(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.clearRect(0, 0, w, h);
+  const glow = (draw: () => void, color: string) => { ctx.shadowColor = color; ctx.shadowBlur = 40; ctx.fillStyle = color; draw(); ctx.shadowBlur = 12; draw(); };
+  const cx = 170; const cy = h / 2;
+  glow(() => { ctx.beginPath(); ctx.moveTo(cx, cy - 150); ctx.quadraticCurveTo(cx + 16, cy - 16, cx + 118, cy); ctx.quadraticCurveTo(cx + 16, cy + 16, cx, cy + 150); ctx.quadraticCurveTo(cx - 16, cy + 16, cx - 118, cy); ctx.quadraticCurveTo(cx - 16, cy - 16, cx, cy - 150); ctx.fill(); }, '#a56bff');
+  ctx.font = '700 190px "Space Grotesk Variable", "Space Grotesk", Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '14px';
+  glow(() => ctx.fillText('FOUNDRY', 340, cy + 6), '#5aa8ff');
+  ctx.shadowBlur = 0; ctx.fillStyle = '#eaf2ff'; ctx.globalAlpha = 0.92; ctx.fillText('FOUNDRY', 340, cy + 6); ctx.globalAlpha = 1;
 }
+export function neonTexture(w = 1536, h = 460): THREE.CanvasTexture { const t = canvasTexture(w, h, drawNeon); t.anisotropy = 8; return t; }
+export function redrawNeon(t: THREE.CanvasTexture) { redraw(t, drawNeon); }
 export function skyTexture(): THREE.CanvasTexture {
-  return canvasTexture(16, 512, (ctx, w, h) => { const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#07051a'); g.addColorStop(0.45, '#1a0f3d'); g.addColorStop(0.72, '#4a1d6e'); g.addColorStop(0.9, '#c2417a'); g.addColorStop(1, '#f59e6b'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); });
+  return canvasTexture(16, 512, (ctx, w, h) => { const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0a0c2a'); g.addColorStop(0.4, '#1d1250'); g.addColorStop(0.7, '#4a1f8a'); g.addColorStop(0.88, '#b2399a'); g.addColorStop(1, '#ff8a6b'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); });
 }
