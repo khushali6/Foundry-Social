@@ -5,12 +5,12 @@ import { useStore } from '../store';
 import { canvasTexture, redraw, wrapText } from './materials';
 import { STATUS_META } from './status';
 
-const wood = new THREE.MeshStandardMaterial({ color: '#3a3f72', roughness: 0.32, metalness: 0.45 });
-const woodDark = new THREE.MeshStandardMaterial({ color: '#171936', roughness: 0.5, metalness: 0.4 });
-const woodFront = new THREE.MeshStandardMaterial({ color: '#202345', roughness: 0.45, metalness: 0.4 });
-const metal = new THREE.MeshStandardMaterial({ color: '#2b2d3a', roughness: 0.4, metalness: 0.6 });
+const wood = new THREE.MeshStandardMaterial({ color: '#9a6a44', roughness: 0.55, metalness: 0.05 });
+const woodDark = new THREE.MeshStandardMaterial({ color: '#5b3d2a', roughness: 0.7, metalness: 0.05 });
+const woodFront = new THREE.MeshStandardMaterial({ color: '#6e4a32', roughness: 0.65, metalness: 0.05 });
+const metal = new THREE.MeshStandardMaterial({ color: '#3a4152', roughness: 0.4, metalness: 0.6 });
 const black = new THREE.MeshStandardMaterial({ color: '#10111a', roughness: 0.5 });
-const chairMat = new THREE.MeshStandardMaterial({ color: '#2f2b4a', roughness: 0.8 });
+const chairMat = new THREE.MeshStandardMaterial({ color: '#2b3040', roughness: 0.8 });
 
 function drawMain(ctx: CanvasRenderingContext2D, w: number, h: number, agent: AgentDto | undefined) {
   const st = useStore.getState(); const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#12315a'); g.addColorStop(1, '#0b1a3c'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
@@ -29,7 +29,7 @@ function drawSide(ctx: CanvasRenderingContext2D, w: number, h: number, agent: Ag
   tasks.forEach((t, i) => { const y = 52 + i * 34; ctx.fillStyle = t.status === 'done' ? '#34d399' : t.status === 'running' ? '#a78bfa' : t.status === 'failed' ? '#f87171' : t.status === 'waiting_approval' ? '#fbbf24' : '#5b6fa8'; ctx.fillRect(14, y, 22, 22); ctx.fillStyle = '#e8ecff'; ctx.font = '600 21px ui-monospace, monospace'; ctx.fillText(t.title.slice(0, 15), 46, y + 18); });
 }
 
-const YAW = Math.PI / 4;
+const YAW = 0.42;
 function Monitor({ tex, pos, yaw = YAW, size = [0.92, 0.55] }: { tex: THREE.CanvasTexture; pos: [number, number, number]; yaw?: number; size?: [number, number] }) {
   return (
     <group position={pos} rotation={[0, yaw, 0]}>
