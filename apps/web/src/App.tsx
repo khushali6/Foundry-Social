@@ -145,7 +145,7 @@ function OfficeOverlay({ onNew, onSetup }: { onNew: () => void; onSetup: () => v
         <div className="hstack camtools">
           <Btn kind="ghost" onClick={() => useStore.getState().zoomBy(1 / 1.25)} title="Zoom out">−</Btn><Btn kind="ghost" onClick={() => useStore.getState().zoomBy(1.25)} title="Zoom in">+</Btn>
           <Btn kind="ghost" onClick={() => useStore.getState().resetCamera()} title="Reset view">⟲</Btn>
-          <Btn kind="ghost" onClick={() => useStore.getState().setPixel(!pixel)} title={pixel ? 'Pixel-art rendering — click for smooth' : 'Smooth rendering — click for pixel art'}>{pixel ? '▦ Pixel' : '◌ Smooth'}</Btn>
+          <Btn kind="ghost" onClick={() => useStore.getState().setPixel(pixel === 'chunky' ? 'fine' : pixel === 'fine' ? 'smooth' : 'chunky')} title={`Rendering: ${pixel} — click to change (chunky → fine → smooth)`}>{pixel === 'chunky' ? '▦ Chunky' : pixel === 'fine' ? '▫ Fine' : '◌ Smooth'}</Btn>
           <Btn kind="ghost" onClick={() => useStore.getState().setQuality(quality === 'high' ? 'low' : 'high')} title={`Effects: ${quality === 'high' ? 'shadows + bloom' : 'off (low-performance)'} — click to switch`}>{quality === 'high' ? '✦' : '◇'}</Btn>
           <Btn kind="ghost" onClick={() => useStore.setState((s) => ({ showLabels: !s.showLabels }))} title="Toggle name labels">Aa</Btn>
         </div>
