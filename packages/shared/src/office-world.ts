@@ -57,6 +57,13 @@ export function deskSeat(slot: number): Spot {
 
 export type LocationId = string;
 
+/** Standing spot beside colleague n's chair; side 0 = their left, 1 = their right (so two visitors never overlap). */
+export function nearSpot(n: number, side: 0 | 1): Spot {
+  const d = DESK_SLOTS[n % DESK_SLOTS.length]; const k = side ? 1 : -1;
+  const p = deskLocal(n, k * 0.62, -0.62);
+  return { x: p.x, z: p.z, facing: d.rot - k * (Math.PI / 2 + 0.35), sit: false };
+}
+
 export function resolveLocation(loc: LocationId): Spot {
   const [kind, raw] = loc.split(':');
   const n = Number(raw ?? 0) || 0;
@@ -64,10 +71,8 @@ export function resolveLocation(loc: LocationId): Spot {
     case 'desk':
       return deskSeat(n);
     case 'near': {
-      // Standing at the open (left) end of a colleague's desk, turned towards them.
-      const d = DESK_SLOTS[n % DESK_SLOTS.length];
-      const p = deskLocal(n, -0.62, -0.62);
-      return { x: p.x, z: p.z, facing: Math.PI / 2 + d.rot + 0.35, sit: false };
+      // Standing beside a colleague's chair, turned towards them.
+      return nearSpot(n, 0);
     }
     case 'meeting':
       return MEETING_SPOTS[n % MEETING_SPOTS.length];
