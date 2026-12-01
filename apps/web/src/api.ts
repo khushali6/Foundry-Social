@@ -1,6 +1,6 @@
 import type {
   ConfigVersionDto, ContextRecordDto, EvalComparisonDto, EvalRunDto, EvalSuiteDto, FailureClusterDto, HarnessConfig, PolicyDecisionDto, ProfileDto, ProposalDto, SecurityEventDto, SessionDto, SkillDto, TraceSpanDto, TraceSummaryDto,
-  AgentDto, AgentPresence, AnalyticsDto, ApprovalDto, DeliverableDto, FoundryEvent, MemoryDto, MessageDto, ModelConfigDto, ProviderDto, ProviderPreset, RecoveryDto, SettingsDto, Snapshot,
+  AgentDto, AgentPresence, BrandDto, AnalyticsDto, ApprovalDto, DeliverableDto, FoundryEvent, MemoryDto, MessageDto, ModelConfigDto, ProviderDto, ProviderPreset, RecoveryDto, SettingsDto, Snapshot,
   TaskDto, ToolDto, ToolExecutionDto, UsageSummary, WorkflowDto, WorkflowExecutionDto,
 } from '@foundry/shared';
 
@@ -23,7 +23,7 @@ export interface AgentProfile {
 }
 export type WorkflowDetail = WorkflowDto & { executions: WorkflowExecutionDto[]; recovery: RecoveryDto[]; deliverables: (Omit<DeliverableDto, 'content'> & { size: number })[] };
 
-export interface EnvEntry { name: string; label: string; group: 'ai' | 'search' | 'email'; secret: boolean; help: string; placeholder?: string; source: 'ui' | 'env' | 'none'; hint: string | null; value: string | null }
+export interface EnvEntry { name: string; label: string; group: 'ai' | 'search' | 'email' | 'integrations'; secret: boolean; help: string; placeholder?: string; source: 'ui' | 'env' | 'none'; hint: string | null; value: string | null }
 export interface EnvOverview {
   entries: EnvEntry[]; groups: { id: string; label: string }[]; checks: { id: string; label: string; ok: boolean; required: boolean; hint: string }[]; ready: boolean;
   defaultModel: { id: string; model: string; provider: string | null } | null; search: { provider: string; baseUrl: string | null }; mode: 'live' | 'test';
@@ -31,7 +31,9 @@ export interface EnvOverview {
 export const api = {
   env: () => req<EnvOverview>('/env'), setEnv: (values: Record<string, string | null>) => req<EnvOverview & { changed: string[] }>('/env', 'PUT', { values }), deleteEnv: (name: string) => req<EnvOverview>(`/env/${name}`, 'DELETE'),
   importEnv: (text: string) => req<EnvOverview & { imported: string[]; ignored: string[] }>('/env/import', 'POST', { text }),
-  verifyEnv: (t: 'smtp' | 'search') => req<{ ok: boolean; error?: string; results?: number; latencyMs?: number }>(`/env/verify/${t}`, 'POST'),
+  verifyEnv: (t: 'smtp' | 'search' | 'firecrawl' | 'zernio') => req<{ ok: boolean; error?: string; results?: number; latencyMs?: number; detail?: Record<string, unknown> }>(`/env/verify/${t}`, 'POST'),
+  brands: () => req<{ brands: BrandDto[]; activeBrandId: string | null }>('/brands'), createBrand: (b: unknown) => req<BrandDto>('/brands', 'POST', b), updateBrand: (id: string, b: unknown) => req<BrandDto>(`/brands/${id}`, 'PATCH', b),
+  deleteBrand: (id: string) => req<{ ok: boolean; activeBrandId: string | null }>(`/brands/${id}`, 'DELETE'), setActiveBrand: (brandId: string | null) => req<{ activeBrandId: string | null }>('/brands/active', 'PUT', { brandId }),
   snapshot: () => req<Snapshot>('/snapshot'),
   agents: () => req<{ agents: AgentDto[]; presence: AgentPresence[]; slots: number }>('/agents'),
   profile: (id: string) => req<AgentProfile>(`/agents/${id}/profile`),

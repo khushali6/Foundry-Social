@@ -1,13 +1,14 @@
 import { create } from 'zustand';
-import type { AgentDto, AgentPresence, ApprovalDto, FoundryEvent, HealthDto, MessageDto, Snapshot, TaskDto, WorkflowDto } from '@foundry/shared';
+import type { BrandDto, AgentDto, AgentPresence, ApprovalDto, FoundryEvent, HealthDto, MessageDto, Snapshot, TaskDto, WorkflowDto } from '@foundry/shared';
 import { api } from './api';
 import { sfx } from './sound';
 
-export type Tab = 'office' | 'workflows' | 'approvals' | 'activity' | 'analytics' | 'memory' | 'harness' | 'traces' | 'evals' | 'improve' | 'env' | 'settings' | 'profiles' | 'skills';
+export type Tab = 'office' | 'brands' | 'workflows' | 'approvals' | 'activity' | 'analytics' | 'memory' | 'harness' | 'traces' | 'evals' | 'improve' | 'env' | 'settings' | 'profiles' | 'skills';
 export interface Bubble { text: string; to: string; type: string; ts: number }
 export interface Toast { id: number; kind: 'info' | 'warn' | 'error' | 'success'; title: string; body?: string; ts: number }
 
 interface State {
+  brands: BrandDto[]; activeBrandId: string | null; refreshBrands(): Promise<void>; setActiveBrand(id: string | null): Promise<void>;
   killed: boolean; focusTrace: string | null; ready: boolean; connected: boolean; error: string | null; setupRequired: boolean; mode: 'live' | 'test'; health: HealthDto | null;
   agents: Record<string, AgentDto>; order: string[]; presence: Record<string, AgentPresence>; workflows: Record<string, WorkflowDto>; approvals: ApprovalDto[];
   events: FoundryEvent[]; lastSeq: number; bubbles: Record<string, Bubble>; toasts: Toast[]; messages: MessageDto[];
@@ -23,6 +24,9 @@ const debounce = (k: string, ms: number, fn: () => void) => { clearTimeout(timer
 const MAX_EVENTS = 500;
 
 export const useStore = create<State>((set, get) => ({
+  brands: [], activeBrandId: null,
+  async refreshBrands() { try { const r = await api.brands(); set({ brands: r.brands, activeBrandId: r.activeBrandId }); } catch { /* connection banner covers it */ } },
+  async setActiveBrand(id) { try { const r = await api.setActiveBrand(id); set({ activeBrandId: r.activeBrandId }); } catch (e) { get().toast({ kind: 'error', title: 'Could not switch brand', body: (e as Error).message }); } },
   killed: false, focusTrace: null, ready: false, connected: false, error: null, setupRequired: false, mode: 'live', health: null, agents: {}, order: [], presence: {}, workflows: {}, approvals: [], events: [], lastSeq: 0, bubbles: {}, toasts: [], messages: [],
   tab: 'office', selectedAgent: null, focusRequest: null, resetRequest: 0, composeRequest: 0, composeDraft: null, selectedWorkflow: null,
   quality: (ls.get('foundry.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), muted: ls.get('foundry.muted') !== '0', showLabels: true,
@@ -31,7 +35,7 @@ export const useStore = create<State>((set, get) => ({
     try {
       const s = await api.snapshot(); applySnapshot(set, s);
       const recent = await api.events({ limit: 200 }); set({ events: recent.slice(-MAX_EVENTS) });
-      set({ ready: true, error: null }); connect(s.seq);
+      set({ ready: true, error: null }); connect(s.seq); void get().refreshBrands();
     } catch (e) { set({ error: (e as Error).message, ready: true }); setTimeout(() => get().init(), 3000); }
   },
   async refreshSnapshot() { try { applySnapshot(set, await api.snapshot()); } catch { /* connection banner covers it */ } },

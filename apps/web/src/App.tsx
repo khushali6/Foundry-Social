@@ -25,10 +25,11 @@ const EvalLab = lz(() => import('./panels/EvalLab'), 'EvalLab');
 const ImprovementLab = lz(() => import('./panels/ImprovementLab'), 'ImprovementLab');
 const EnvView = lz(() => import('./panels/EnvView'), 'EnvView');
 const ProfilesView = lz(() => import('./panels/ProfilesView'), 'ProfilesView');
+const BrandsView = lz(() => import('./panels/BrandsView'), 'BrandsView');
 const SkillsView = lz(() => import('./panels/SkillsView'), 'SkillsView');
 
 const NAV: ({ id: Tab; label: string; icon: string } | 'sep' | 'grow')[] = [
-  { id: 'office', label: 'Home', icon: 'home' }, { id: 'workflows', label: 'Workflows', icon: 'flow' }, { id: 'profiles', label: 'Agents', icon: 'agents' }, { id: 'approvals', label: 'Approvals', icon: 'check' },
+  { id: 'office', label: 'Home', icon: 'home' }, { id: 'brands', label: 'Brands', icon: 'brand' }, { id: 'workflows', label: 'Workflows', icon: 'flow' }, { id: 'profiles', label: 'Agents', icon: 'agents' }, { id: 'approvals', label: 'Approvals', icon: 'check' },
   { id: 'analytics', label: 'Analytics', icon: 'bars' }, { id: 'activity', label: 'Activity', icon: 'pulse' }, 'sep',
   { id: 'harness', label: 'Harness Lab', icon: 'lab' }, { id: 'traces', label: 'Traces', icon: 'trace' }, { id: 'evals', label: 'Evaluations', icon: 'eval' }, { id: 'improve', label: 'Improvement', icon: 'up' }, 'sep',
   { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'skills', label: 'Skills & Teams', icon: 'skill' }, 'grow',
@@ -36,6 +37,7 @@ const NAV: ({ id: Tab; label: string; icon: string } | 'sep' | 'grow')[] = [
 ];
 const NavIco = ({ k }: { k: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {k === 'brand' && <><path d="M4 7l8-4 8 4v10l-8 4-8-4z" /><path d="M4 7l8 4 8-4M12 11v10" /></>}
     {k === 'home' && <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /><path d="M10 20v-6h4v6" /></>}
     {k === 'flow' && <><rect x="3" y="3" width="6" height="6" rx="1.5" /><rect x="15" y="15" width="6" height="6" rx="1.5" /><path d="M9 6h4a2 2 0 012 2v7M3 15h6M3 19h6" /></>}
     {k === 'agents' && <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 010 7M18 14.8c2 .7 3.2 2.4 3.5 5" /></>}
@@ -83,7 +85,7 @@ export function App() {
       <Suspense fallback={tab !== 'office' ? <div className="view"><div className="view-inner"><Loading /></div></div> : null}>
         {tab === 'workflows' && <WorkflowsView onNew={() => useStore.getState().requestCompose()} />}{tab === 'approvals' && <ApprovalsView />}{tab === 'activity' && <ActivityView />}
         {tab === 'analytics' && <AnalyticsView />}{tab === 'memory' && <MemoryView />}{tab === 'harness' && <HarnessLab />}{tab === 'traces' && <TraceExplorer />}{tab === 'evals' && <EvalLab />}{tab === 'improve' && <ImprovementLab />}
-        {tab === 'profiles' && <ProfilesView />}{tab === 'skills' && <SkillsView />}{tab === 'env' && <EnvView />}{tab === 'settings' && <SettingsView onSetup={() => setWizard(true)} />}
+        {tab === 'brands' && <BrandsView />}{tab === 'profiles' && <ProfilesView />}{tab === 'skills' && <SkillsView />}{tab === 'env' && <EnvView />}{tab === 'settings' && <SettingsView onSetup={() => setWizard(true)} />}
       </Suspense>
       {selected && tab === 'office' && <AgentPanel id={selected} />}
       <Footer />
@@ -112,6 +114,20 @@ function Rail() {
   );
 }
 
+function BrandSwitcher() {
+  const brands = useStore((s) => s.brands); const active = useStore((s) => s.activeBrandId); const setTab = useStore((s) => s.setTab);
+  const usable = brands.filter((b) => b.status === 'active');
+  if (!usable.length) return <button className="pill" onClick={() => setTab('brands')} title="Create a brand workspace"><span style={{ opacity: 0.8 }}>＋</span>Add brand</button>;
+  return (
+    <label className="pill brandpick" title="Active brand — new missions and memories are scoped to it">
+      <span className="muted" style={{ fontSize: 12 }}>Brand</span>
+      <select value={active ?? ''} onChange={(e) => void useStore.getState().setActiveBrand(e.target.value || null)} aria-label="Active brand">
+        <option value="">No brand (workspace-wide)</option>{usable.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function TopBar() {
   const setTab = useStore((s) => s.setTab); const pending = useStore((s) => s.approvals.length); const health = useStore((s) => s.health);
   const killed = useStore((s) => s.killed); const toast = useStore((s) => s.toast);
@@ -121,6 +137,7 @@ function TopBar() {
   const status = setupRequired ? { cls: 'warn', text: 'Setup required' } : wf?.status === 'needs_attention' || pending ? { cls: 'warn', text: 'Needs your attention' } : { cls: '', text: 'System Online' };
   return (
     <header className="topbar">
+      <BrandSwitcher />
       <button className={`killbtn${killed ? ' on' : ''}`} onClick={toggleKill} title={killed ? 'Kill switch ENGAGED — click to release' : 'Emergency stop: cancel everything and block all execution'} aria-label={killed ? 'Release kill switch' : 'Engage kill switch'}>⏻{killed ? ' KILLED' : ''}</button>
       <button className={`iconbtn${muted ? '' : ' on'}`} title={muted ? 'Sound off — click to enable' : 'Sound on'} aria-label="Toggle sound" onClick={() => useStore.getState().setMuted(!muted)}>{muted ? '🔇' : '🔊'}</button>
       <button className={`pill ${status.cls}`} onClick={setupRequired ? () => setTab('env') : undefined} style={{ cursor: setupRequired ? 'pointer' : 'default', color: 'inherit' }}><i className="led" />{status.text}{mode === 'test' && <><span className="sep" />TEST MODE</>}{health && <><span className="sep" />{health.models} model{health.models === 1 ? '' : 's'}</>}</button>
@@ -264,7 +281,7 @@ const EXAMPLES = [
 ];
 function Composer({ onClose, onSetup }: { onClose: () => void; onSetup: () => void }) {
   const [text, setText] = useState(useStore.getState().composeDraft ?? ''); const [budget, setBudget] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<{ kind?: string; msg: string } | null>(null);
-  const setupRequired = useStore((s) => s.setupRequired);
+  const setupRequired = useStore((s) => s.setupRequired); const activeBrand = useStore((s) => s.brands.find((b) => b.id === s.activeBrandId));
   const go = async () => {
     setBusy(true); setErr(null);
     try { const w = await api.createWorkflow(text.trim(), budget ? Number(budget) : null); useStore.setState((s) => ({ workflows: { ...s.workflows, [w.id]: w } })); useStore.getState().setTab('office'); onClose(); }
@@ -272,7 +289,7 @@ function Composer({ onClose, onSetup }: { onClose: () => void; onSetup: () => vo
   };
   return (
     <Modal onClose={onClose} label="New mission">
-      <div><h2>New mission</h2><div className="muted" style={{ marginTop: 4 }}>Describe the outcome. Mira will plan it and assign the work. Anything externally visible (like sending email) will ask for your approval first.</div></div>
+      <div><h2>New mission</h2><div className="muted" style={{ marginTop: 4 }}>{activeBrand ? <>For brand <b style={{ color: '#fff' }}>{activeBrand.name}</b> — research and memories stay in this brand. </> : <>Workspace-wide (no brand selected). </>}Describe the outcome. Mira will plan it and assign the work. Anything externally visible (like sending email) will ask for your approval first.</div></div>
       <Field label="Objective"><textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder="e.g. Research 50 AI startups, identify their founders, … Ask me before sending any email." /></Field>
       <div className="hstack">{EXAMPLES.map((x, i) => <Btn key={i} small kind="ghost" onClick={() => setText(x)}>Example {i + 1}</Btn>)}</div>
       <Field label="Token budget for this mission (optional)" hint="The workflow stops and asks you when the limit is reached."><input type="number" min={1000} step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="no limit" /></Field>

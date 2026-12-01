@@ -227,3 +227,5 @@ code { background: rgba(255, 255, 255, 0.12); }
 .agent-label { transform: translate(var(--dx, 0px), calc(-6px + var(--dy, 0px))) scale(var(--ls, 0.85)) !important; }
 @media (max-height: 900px) and (min-width: 761px) { .app.home .rail { bottom: 60px; } .app.home .cards { left: 182px; } .app.home .rail-btn { height: 32px; } }
 @media (max-width: 760px) { .app.home .rail { bottom: 0; top: auto; } .mini-mission { top: 64px; width: auto; right: 12px; } }
+
+.brandpick { padding: 6px 8px 6px 16px; gap: 8px; } .brandpick select { width: auto; max-width: 210px; padding: 4px 8px; border: 0; background: rgba(255,255,255,.08); font-weight: 600; } .brandpick select option { background: #1c2c47; }

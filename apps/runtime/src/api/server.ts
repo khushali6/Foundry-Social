@@ -12,6 +12,7 @@ import { FoundryError, classifyUnknown } from '../errors.js';
 import { redact } from '../security/redact.js';
 import { registerHarnessRoutes } from './harnessRoutes.js';
 import { registerEnvRoutes } from './envRoutes.js';
+import { registerBrandRoutes } from './brandRoutes.js';
 
 const STATUS_BY_KIND: Record<string, number> = { missing_input: 404, bad_request: 400, no_model: 409, budget: 429, permission: 403, auth: 401 };
 const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => { try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out); } catch (e) { next(e); } };
@@ -82,8 +83,8 @@ export function createApp(f: Foundry) {
   }));
 
   /* ── workflows / tasks ── */
-  app.get('/api/workflows', wrap(() => f.workflows.list(60)));
-  app.post('/api/workflows', wrap((req, res) => { const b = createWorkflowBody.parse(req.body); const w = f.engine.createWorkflow(b.objective, b.budgetTokens ?? null); res.status(201); return w; }));
+  app.get('/api/workflows', wrap((req) => { const b = q(req, 'brandId'); return f.workflows.list(60, b === undefined ? undefined : b === 'none' ? null : b); }));
+  app.post('/api/workflows', wrap((req, res) => { const b = createWorkflowBody.parse(req.body); const brandId = b.brandId === undefined ? f.brands.active() : b.brandId; if (brandId) f.brands.requireActive(brandId); const w = f.engine.createWorkflow(b.objective, b.budgetTokens ?? null, 'live', brandId ?? null); res.status(201); return w; }));
   app.get('/api/workflows/:id', wrap((req) => { const id = param(req, 'id'); f.workflows.require(id); return { ...f.workflows.dto(id), executions: f.workflows.executions(id), recovery: f.recovery.list({ workflowId: id, limit: 100 }), deliverables: f.deliverables.list(id).map(({ content, ...d }) => ({ ...d, size: content.length })) }; }));
   app.post('/api/workflows/:id/pause', wrap((req) => { f.engine.pause(param(req, 'id')); return f.workflows.dto(param(req, 'id')); }));
   app.post('/api/workflows/:id/resume', wrap((req) => { f.engine.resume(param(req, 'id')); return f.workflows.dto(param(req, 'id')); }));
@@ -103,8 +104,8 @@ export function createApp(f: Foundry) {
   app.post('/api/approvals/:id/decision', wrap((req) => { const b = approvalDecisionBody.parse(req.body); return f.approvals.resolve(param(req, 'id'), b.decision, b.comment, 'owner'); }));
 
   /* ── memory ── */
-  app.get('/api/memory', wrap((req) => f.memory.list({ scope: q(req, 'scope') as never, agentId: q(req, 'agentId'), kind: q(req, 'kind'), q: q(req, 'q'), limit: 500 })));
-  app.post('/api/memory', wrap((req, res) => { const b = memoryBody.parse(req.body); res.status(201); return f.memory.add({ ...b, source: 'owner' }); }));
+  app.get('/api/memory', wrap((req) => { const b = q(req, 'brandId'); return f.memory.list({ scope: q(req, 'scope') as never, agentId: q(req, 'agentId'), kind: q(req, 'kind'), q: q(req, 'q'), limit: 500, brandId: b === undefined ? undefined : b === 'none' ? null : b }); }));
+  app.post('/api/memory', wrap((req, res) => { const b = memoryBody.parse(req.body); const brandId = typeof req.body?.brandId === 'string' ? f.brands.requireActive(req.body.brandId).id : null; res.status(201); return f.memory.add({ ...b, brandId, source: 'owner' }); }));
   app.patch('/api/memory/:id', wrap((req) => f.memory.update(param(req, 'id'), memoryPatch.parse(req.body) as never)));
   app.delete('/api/memory/:id', wrap((req) => { f.memory.remove(param(req, 'id')); return { ok: true }; }));
   app.post('/api/memory/prune', wrap(() => ({ removed: f.memory.prune(f.settings.get().memoryRetentionDays) })));
@@ -145,6 +146,7 @@ export function createApp(f: Foundry) {
 
   registerHarnessRoutes(app, f);
   registerEnvRoutes(app, f);
+  registerBrandRoutes(app, f);
 
   /* ── static web app ── */
   if (f.cfg.webDist) {

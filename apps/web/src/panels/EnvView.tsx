@@ -75,9 +75,9 @@ export function EnvView() {
       setPick((x) => ({ ...x, note: `${pick.model} replied “${t.sample ?? 'OK'}” in ${t.latencyMs}ms — now the default model for all agents.` })); return true;
     } catch (e) { setPick((x) => ({ ...x, err: (e as Error).message })); return false; } finally { setBusy(null); }
   };
-  const runVerify = async (t: 'smtp' | 'search') => {
+  const runVerify = async (t: 'smtp' | 'search' | 'firecrawl' | 'zernio') => {
     setBusy(`v-${t}`); setVerify((v) => ({ ...v, [t]: 'Checking…' }));
-    try { const r = await api.verifyEnv(t); setVerify((v) => ({ ...v, [t]: r.ok ? `✓ OK${r.results !== undefined ? ` · ${r.results} results` : ''}${r.latencyMs ? ` · ${r.latencyMs}ms` : ''}` : `✕ ${r.error}` })); }
+    try { const r = await api.verifyEnv(t); setVerify((v) => ({ ...v, [t]: r.ok ? `✓ OK${r.results !== undefined ? ` · ${r.results} results` : ''}${r.detail ? ` · ${Object.entries(r.detail).map(([k, x]) => `${k}: ${x ?? 'n/a'}`).join(', ')}` : ''}${r.latencyMs ? ` · ${r.latencyMs}ms` : ''}` : `✕ ${r.error}` })); }
     catch (e) { setVerify((v) => ({ ...v, [t]: `✕ ${(e as Error).message}` })); } finally { setBusy(null); }
   };
   const saveAndRun = async () => {
@@ -148,6 +148,15 @@ export function EnvView() {
         <div className="envgrid">{group('email')}</div>
         <div className="row2" style={{ marginTop: 8 }}><Field label="From address" hint="Defaults to the SMTP user."><input value={emailFrom} onChange={(e) => setEmailFrom(e.target.value)} placeholder="you@example.com" /></Field></div>
         <div className="hstack"><Btn small onClick={async () => { await saveSettings(); await save(true); await runVerify('smtp'); }} disabled={busy === 'v-smtp'}>Save &amp; verify SMTP</Btn><small className="muted">{verify.smtp}</small></div>
+      </Card>
+
+      <Card title="Research & social integrations" right={<small className="muted">optional · free tiers first, never auto-billed</small>}>
+        <div className="envgrid">{group('integrations')}</div>
+        <div className="hstack" style={{ marginTop: 8 }}>
+          <Btn small onClick={async () => { await save(true); await runVerify('firecrawl'); }} disabled={busy === 'v-firecrawl'}>Save &amp; test Firecrawl</Btn><small className="muted">{verify.firecrawl}</small>
+          <Btn small onClick={async () => { await save(true); await runVerify('zernio'); }} disabled={busy === 'v-zernio'}>Save &amp; test Zernio</Btn><small className="muted">{verify.zernio}</small>
+        </div>
+        <small className="muted">Tests are read-only (Firecrawl credit balance, Zernio connected-account list) and use no credits. Foundry never connects social accounts or publishes without your approval.</small>
       </Card>
 
       <Card title="Import a .env file">

@@ -19,6 +19,7 @@ import { ApprovalService } from './services/approvals.js';
 import { DeliverableService } from './services/deliverables.js';
 import { WorkspaceFs } from './services/workspaceFs.js';
 import { EnvService } from './services/envService.js';
+import { BrandService } from './services/brands.js';
 import { SearchService } from './tools/search.js';
 import { SmtpMailer, type Mailer } from './tools/mailer.js';
 import { ToolRegistry } from './tools/registry.js';
@@ -49,7 +50,7 @@ const OWNER_ID = 'owner';
 /** Composition root. Every service is constructed once here and shared. */
 export class Foundry {
   readonly startedAt = Date.now();
-  db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; recovery!: RecoveryService;
+  db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; recovery!: RecoveryService;
   improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
   gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
   search!: SearchService; mailer!: Mailer; registry!: ToolRegistry; executor!: ToolExecutor; tasks!: TaskStore; workflows!: WorkflowStore; runner!: AgentRunner; planner!: Planner; engine!: Engine; chat!: ChatService;
@@ -63,6 +64,7 @@ export class Foundry {
     this.box = new SecretBox(cfg.dataDir, cfg.masterKey);
     this.audit = new AuditLog(db);
     this.env = new EnvService(db, this.box, this.audit, cfg);
+    this.brands = new BrandService(db, this.bus, this.audit, WORKSPACE_ID);
     this.mailer = opts.mailer ?? new SmtpMailer(() => this.env.smtp());
     this.settings = new SettingsService(db, () => this.mailer.configured());
     this.providers = new ProviderService(db, this.box, this.audit, WORKSPACE_ID, (n) => this.env.value(n));

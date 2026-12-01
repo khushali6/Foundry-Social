@@ -64,7 +64,7 @@ export class Planner {
     const planner = this.agents.planner();
     if (!planner) throw new FoundryError('missing_input', 'No enabled agent is allowed to plan (enable Mira or mark an agent as coordinator).');
     const team = this.agents.list(); const max = this.settings.get().maxTasksPerPlan;
-    const mem = this.memory.retrieve({ agentId: planner.id, query: wf.objective, limit: 5 });
+    const mem = this.memory.retrieve({ agentId: planner.id, query: wf.objective, limit: 5, brandId: wf.brand_id ?? null });
     const planTask = this.tasks.byKey(workflowId, 'plan');
     const system = `${agentSystemPrompt(planner, team, [], 'chat')}
 

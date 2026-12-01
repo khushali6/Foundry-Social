@@ -6,6 +6,7 @@ export const permissionLevelSchema = z.enum(PERMISSION_LEVELS);
 export const permissionCategorySchema = z.enum(PERMISSION_CATEGORIES);
 
 export const createWorkflowBody = z.object({
+  brandId: z.string().max(64).nullish(),
   objective: z.string().trim().min(8, 'Describe the objective in a bit more detail').max(8000),
   budgetTokens: z.number().int().positive().nullable().optional(),
 });
@@ -66,3 +67,12 @@ export const settingsPatch = z.object({
 export type CreateWorkflowBody = z.infer<typeof createWorkflowBody>;
 export type CreateAgentBody = z.infer<typeof createAgentBody>;
 export type SettingsPatch = z.infer<typeof settingsPatch>;
+
+const shortText = (n: number) => z.string().trim().max(n).nullish();
+export const brandBody = z.object({
+  name: z.string().trim().min(1).max(120), domain: z.string().trim().max(200).regex(/^(https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i, 'must be a domain like brand.com').nullish().or(z.literal('')),
+  description: shortText(4000), industry: shortText(120), category: shortText(120), geography: shortText(120), languages: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+  positioning: shortText(2000), audience: shortText(2000), tone: shortText(1000), values: shortText(1000), restrictions: shortText(2000),
+  products: z.array(z.string().trim().min(1).max(120)).max(100).optional(), competitors: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
+});
+export const brandPatch = brandBody.partial().extend({ status: z.enum(['active', 'archived']).optional() });
