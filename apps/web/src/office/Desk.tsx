@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { DESK_SLOTS, DESK_SIZE, SEAT_LOCAL, type AgentDto } from '@foundry/shared';
-import { FURN, Prop, SC } from './models';
+import { DeskFrame, DeskLamp, DeskPlant, Keyboard, Monitor, Mug, OfficeChair, Papers } from './furniture';
 import { useStore } from '../store';
 import { canvasTexture, redraw, wrapText } from './materials';
 import { STATUS_META } from './status';
@@ -24,12 +24,11 @@ function drawSide(ctx: CanvasRenderingContext2D, w: number, h: number, agent: Ag
   tasks.forEach((t, i) => { const y = 52 + i * 34; ctx.fillStyle = t.status === 'done' ? '#34d399' : t.status === 'running' ? '#a78bfa' : t.status === 'failed' ? '#f87171' : t.status === 'waiting_approval' ? '#fbbf24' : '#5b6fa8'; ctx.fillRect(14, y, 22, 22); ctx.fillStyle = '#e8ecff'; ctx.font = '600 21px ui-monospace, monospace'; ctx.fillText(t.title.slice(0, 15), 46, y + 18); });
 }
 
-const H = 0.79;
-/** One workstation built from CC0 Kenney Furniture Kit models. Monitors show live agent state (real presence + task queue). */
+/** One real-scale workstation (metres). The worker sits on −z facing +z; monitors show live agent state (presence + task queue). */
 export function Desk({ slot, agent }: { slot: number; agent?: AgentDto }) {
   const d = DESK_SLOTS[slot]; const { w } = DESK_SIZE;
-  const main = useMemo(() => canvasTexture(384, 224, (c, cw, ch) => drawMain(c, cw, ch, agent)), [agent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const side = useMemo(() => canvasTexture(256, 192, (c, cw, ch) => drawSide(c, cw, ch, agent)), [agent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const main = useMemo(() => canvasTexture(640, 380, (c, cw, ch) => drawMain(c, cw, ch, agent)), [agent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const side = useMemo(() => canvasTexture(640, 380, (c, cw, ch) => drawSide(c, cw, ch, agent)), [agent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const glow = useRef<THREE.MeshBasicMaterial>(null!);
   useEffect(() => {
     if (!agent) return; let timer: ReturnType<typeof setTimeout> | null = null;
@@ -39,21 +38,21 @@ export function Desk({ slot, agent }: { slot: number; agent?: AgentDto }) {
     return () => { unsub(); if (timer) clearTimeout(timer); };
   }, [agent, main, side]);
   const select = (e: { stopPropagation(): void }) => { if (agent) { e.stopPropagation(); useStore.getState().selectAgent(agent.id, false); } };
-  const accent = agent?.appearance.accent ?? '#7c8aa8';
+  const accent = agent?.appearance.accent ?? '#7c8aa8'; const H = 0.75;
   return (
     <group position={[d.x, 0, d.z]} rotation={[0, d.rot, 0]} onClick={select}>
-      <Prop file={FURN('desk')} s={SC} pos={[-w / 4, 0, 0]} /><Prop file={FURN('desk')} s={SC} pos={[w / 4, 0, 0]} mirror />
-      <Prop file={FURN('chairDesk')} s={SC} pos={[SEAT_LOCAL.x, 0, SEAT_LOCAL.z - 0.12]} rot={0.2} />
-      {/* monitors face the room so their screens read from the default camera */}
-      <Prop file={FURN('computerScreen')} s={2.1} pos={[0.28, H, -0.12]} rot={0.3}><mesh position={[0, 0.172, 0.0535]}><planeGeometry args={[0.352, 0.206]} /><meshBasicMaterial map={main} toneMapped={false} /></mesh></Prop>
-      <Prop file={FURN('computerScreen')} s={1.8} pos={[1.12, H, -0.14]} rot={0.1}><mesh position={[0, 0.172, 0.0535]}><planeGeometry args={[0.352, 0.206]} /><meshBasicMaterial map={side} toneMapped={false} /></mesh></Prop>
-      <Prop file={FURN('computerKeyboard')} s={2.2} pos={[-0.85, H, 0.02]} rot={0.14} />
-      <Prop file={FURN('books')} s={2.4} pos={[1.38, H, 0.12]} rot={-0.3} />
-      <Prop file={FURN('plantSmall1')} s={3.2} pos={[-1.38, H, -0.12]} />
-      <Prop file={FURN('lampSquareTable')} s={1.8} pos={[0.72, H, -0.28]} />
-      {/* identity strip along the desk front + live status underglow (colour = real presence status) */}
-      <mesh position={[0, H - 0.03, 0.43]}><boxGeometry args={[w - 0.08, 0.025, 0.02]} /><meshBasicMaterial color={accent} toneMapped={false} /></mesh>
-      <mesh position={[0, 0.02, 0.1]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[w - 0.3, 0.8]} /><meshBasicMaterial ref={glow} color="#6c8ab0" toneMapped={false} transparent opacity={agent ? 0.28 : 0.08} depthWrite={false} /></mesh>
+      <DeskFrame />
+      <OfficeChair p={[SEAT_LOCAL.x, 0, SEAT_LOCAL.z - 0.06]} />
+      <Monitor p={[-0.26, H, 0.18]} rotY={0.2} screen={main} />
+      <Monitor p={[0.42, H, 0.14]} rotY={-0.42} screen={side} scale={0.85} />
+      <Keyboard p={[-0.08, H, -0.2]} />
+      <Mug p={[-0.62, H, -0.12]} />
+      <Papers p={[0.55, H, -0.18]} rotY={-0.2} />
+      <DeskLamp p={[-0.66, H, 0.22]} rotY={0.6} />
+      <DeskPlant p={[0.7, H, 0.25]} />
+      {/* identity strip on the modesty panel (faces the room) + live status underglow (colour = real presence status) */}
+      <mesh position={[0, 0.44, DESK_SIZE.d / 2 - 0.07]}><boxGeometry args={[w - 0.3, 0.012, 0.004]} /><meshBasicMaterial color={accent} toneMapped={false} /></mesh>
+      <mesh position={[0, 0.006, -0.1]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[w + 0.2, 1.5]} /><meshBasicMaterial ref={glow} color="#6c8ab0" toneMapped={false} transparent opacity={agent ? 0.05 : 0.02} depthWrite={false} /></mesh>
     </group>
   );
 }

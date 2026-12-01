@@ -1,11 +1,12 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Environment, Lightformer, MeshReflectorMaterial } from '@react-three/drei';
+import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { FLOOR, LOUNGE_SOFA, MEETING_RUG, TV_UNIT } from '@foundry/shared';
 import { useStore } from '../store';
 import { canvasTexture, floorTexture, neonTexture, panelTexture, redraw, redrawNeon, wrapText } from './materials';
-import { FURN, Prop, SC, asset } from './models';
+import { KHR, asset } from './models';
+import { MeetingTable, OfficeChair, Planter, RoundTable, Shelving } from './furniture';
 import { useGLTF } from '@react-three/drei';
 
 const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
@@ -15,23 +16,24 @@ const glass = new THREE.MeshPhysicalMaterial({ color: '#cfe4ff', transparent: tr
 const frameMat = M('#202b3d', { metalness: 0.7, roughness: 0.35 });
 const dark = M('#1c2536');
 const W = { x0: FLOOR.minX, x1: FLOOR.maxX, z0: FLOOR.minZ, z1: FLOOR.maxZ }; const CX = (W.x0 + W.x1) / 2; const CZ = (W.z0 + W.z1) / 2; const LX = W.x1 - W.x0; const LZ = W.z1 - W.z0;
-const WALL_H = 4.6;
+const WALL_H = 3.6;
+let _rug: THREE.Texture | null = null; let _rug2: THREE.Texture | null = null;
+const rugTexFn = (a: string, b: string) => { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d')!; c.fillStyle = a; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 6000; i++) { c.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.05)'; c.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5); } c.strokeStyle = b; c.lineWidth = 6; c.strokeRect(14, 14, 228, 228); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+
 const neonM = (c: string, i = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), toneMapped: false });
 function Strip({ p, s, c, i = 1.4 }: { p: V3; s: V3; c: string; i?: number }) { const m = useMemo(() => neonM(c, i), [c, i]); return c === '#ffe2b8' ? <mesh position={p} material={m}><boxGeometry args={s} /></mesh> : null; }
 const CYAN = '#4fd8e8'; const VIOLET = '#ffb36b';
 
 /** Polished stone floor with real planar reflections (high quality) or a plain PBR floor (light mode). */
 function Floor({ reflective }: { reflective: boolean }) {
-  const tex = useMemo(() => floorTexture(LX / 3, LZ / 3), []);
+  const tex = useMemo(() => floorTexture(LX / 2.4, LZ / 2.4), []);
   return (
     <>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[CX, 0, CZ]} receiveShadow>
         <planeGeometry args={[LX, LZ]} />
-        {reflective
-          ? <MeshReflectorMaterial map={tex} color="#c9cfdc" resolution={512} blur={[260, 80]} mixBlur={1} mixStrength={0.4} mirror={0.25} roughness={0.55} metalness={0.1} depthScale={0.4} minDepthThreshold={0.6} maxDepthThreshold={1.4} />
-          : <meshStandardMaterial map={tex} roughness={0.45} metalness={0.1} color="#c9cfdc" />}
+        <meshPhysicalMaterial map={tex} roughness={0.32} metalness={0} clearcoat={reflective ? 0.35 : 0} clearcoatRoughness={0.25} envMapIntensity={0.9} />
       </mesh>
-      <Box p={[CX, -0.25, CZ]} s={[LX + 0.4, 0.5, LZ + 0.4]} m={M('#1b2538')} shadow={false} />
+      <Box p={[CX, -0.26, CZ]} s={[LX + 0.4, 0.5, LZ + 0.4]} m={M('#1b2538')} shadow={false} />
     </>
   );
 }
@@ -96,12 +98,11 @@ function MissionTV() {
   const tex = useMemo(() => canvasTexture(768, 440, draw), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { let t: ReturnType<typeof setTimeout> | null = null; const unsub = useStore.subscribe((s, p) => { if (s.workflows !== p.workflows && !t) t = setTimeout(() => { t = null; redraw(tex, draw); }, 300); }); return () => { unsub(); if (t) clearTimeout(t); }; }, [tex]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <group position={[W.x0 + 0.6, 0, TV_UNIT.z]} rotation={[0, Math.PI / 2, 0]}>
-      <Prop file={FURN('cabinetTelevisionDoors')} s={3.3} />
-      <Prop file={FURN('televisionModern')} s={3.3} pos={[0, 1.02, 0]}>
-        <mesh position={[0, 0.2, 0.066]}><planeGeometry args={[0.6, 0.34]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
-      </Prop>
-      <pointLight position={[0, 1.8, 1.6]} intensity={9} distance={7} color="#9cc4ff" />
+    <group position={[W.x0 + 0.06, 0, TV_UNIT.z]} rotation={[0, Math.PI / 2, 0]}>
+      <mesh position={[0, 1.55, 0.03]} castShadow><boxGeometry args={[1.95, 1.12, 0.04]} /><meshStandardMaterial color="#0d0f13" roughness={0.35} metalness={0.4} /></mesh>
+      <mesh position={[0, 1.55, 0.052]}><planeGeometry args={[1.88, 1.06]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
+      <mesh position={[0, 0.25, 0.22]} castShadow receiveShadow><boxGeometry args={[2.2, 0.5, 0.42]} /><meshStandardMaterial color="#2a2219" roughness={0.6} /></mesh>
+      <pointLight position={[0, 1.4, 1.2]} intensity={3} distance={4} color="#9cc4ff" />
     </group>
   );
 }
@@ -163,30 +164,36 @@ function Skyline() {
 
 
 /** Furniture, lounge, meeting area and plants from the CC0 Kenney Furniture Kit. */
+/** Khronos sample model (metres, PBR). Optional decorative sub-meshes can be hidden by name. */
+function Khr({ name, p, rotY = 0, s = 1, hide }: { name: string; p: V3; rotY?: number; s?: number; hide?: RegExp }) {
+  const { scene } = useGLTF(KHR(name)) as unknown as { scene: THREE.Group };
+  const obj = useMemo(() => { const o = scene.clone(true); o.traverse((x) => { const m = x as THREE.Mesh; if (hide && hide.test(x.name)) x.visible = false; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; }, [scene, hide]);
+  return <primitive object={obj} position={p} rotation={[0, rotY, 0]} scale={s} />;
+}
+const NO_FIREFLIES = /firefly/i;
+function Plant({ p, s = 1, rotY = 0 }: { p: V3; s?: number; rotY?: number }) { return <Khr name="DiffuseTransmissionPlant" p={p} s={s} rotY={rotY} hide={NO_FIREFLIES} />; }
+
+/** Lounge, meeting area, shelving and plants: real-scale furniture (see furniture.tsx) plus CC0/CC-BY Khronos models. */
 function Furniture() {
   const sofaZ = LOUNGE_SOFA.z; const rug = MEETING_RUG;
-  const plants: [number, number, number][] = [[-4.4, -3.3, 2.7], [-4.4, 8.3, 3.1], [0.6, -3.5, 2.9], [9.3, -3.4, 3.2], [9.3, 1.3, 2.8], [9.3, 8.2, 3.2], [5.0, 8.4, 2.9], [0.6, 8.4, 3.0], [-2.3, 2.1, 2.5], [-1.0, -3.4, 2.6], [9.4, 3.2, 3.0], [-3.2, 8.5, 2.6]];
+  const plants: [number, number, number, number][] = [[-4.5, -3.4, 1.4, 0], [-4.5, 7.6, 1.6, 1], [1.0, -3.5, 1.3, 2], [9.4, -3.4, 1.5, 3], [9.4, 2.6, 1.3, 4], [9.4, 8.3, 1.6, 5], [6.6, 8.4, 1.3, 1], [2.8, 8.4, 1.4, 2], [-2.6, 2.6, 1.1, 3], [5.9, -3.5, 1.2, 4]];
   return (
     <>
-      {/* media wall: bookcases either side of the presentation screen */}
-      <Prop file={FURN('bookcaseClosedWide')} s={2.3} pos={[W.x0 + 0.35, 0, 2.7]} rot={Math.PI / 2} />
-      <Prop file={FURN('bookcaseOpen')} s={3.0} pos={[W.x0 + 0.4, 0, -3.1]} rot={Math.PI / 2} />
-      <Prop file={FURN('books')} s={3.2} pos={[W.x0 + 0.4, 0.62 * 3.0 + 0.02, -3.1]} rot={Math.PI / 2} />
-      <Prop file={FURN('speaker')} s={2.6} pos={[W.x0 + 0.5, 0, -1.9]} rot={Math.PI / 2} />
-      <Prop file={FURN('speaker')} s={2.6} pos={[W.x0 + 0.5, 0, 1.9]} rot={Math.PI / 2} />
+      {/* media wall: shelving either side of the presentation display */}
+      <Shelving p={[W.x0 + 0.2, 0, 3.2]} rotY={Math.PI / 2} w={1.9} h={2.3} seed={2} />
+      <Shelving p={[W.x0 + 0.2, 0, -2.2]} rotY={Math.PI / 2} w={1.9} h={2.3} seed={5} />
       {/* lounge */}
-      <Prop file={FURN('rugRound')} s={4.2} pos={[-2.9, 0.012, sofaZ]} />
-      <Prop file={FURN('loungeSofa')} s={3.0} pos={[LOUNGE_SOFA.x - 0.1, 0, sofaZ]} rot={Math.PI / 2} />
-      <Prop file={FURN('tableCoffee')} s={2.6} pos={[-2.5, 0, sofaZ]} rot={Math.PI / 2} />
-      <Prop file={FURN('loungeChairRelax')} s={2.6} pos={[-2.2, 0, sofaZ - 2.4]} rot={Math.PI / 2 + 0.5} />
-      <Prop file={FURN('lampRoundFloor')} s={2.5} pos={[-4.3, 0, 7.4]} />
-      {/* collaboration area: meeting table with chairs */}
-      <Prop file={FURN('rugRectangle')} s={3.1} pos={[rug.cx, 0.012, rug.cz]} />
-      <Prop file={FURN('table')} s={2.35} pos={[rug.cx - 0.97, 0, rug.cz]} />
-      <Prop file={FURN('table')} s={2.35} pos={[rug.cx + 0.97, 0, rug.cz]} />
-      {[[-1.5, -0.85, Math.PI], [0, -0.85, Math.PI], [1.5, -0.85, Math.PI], [-1.5, 0.85, 0], [0, 0.85, 0], [1.5, 0.85, 0]].map(([x, z, r], i) => <Prop key={i} file={FURN('chairDesk')} s={SC} pos={[rug.cx + x, 0, rug.cz + z]} rot={r} />)}
-      <Prop file={FURN('lampSquareTable')} s={2.4} pos={[rug.cx, 0.77, rug.cz]} />
-      {plants.map(([x, z, s], i) => <Prop key={i} file={FURN('pottedPlant')} s={s} pos={[x, 0, z]} rot={i * 1.7} />)}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-3.0, 0.008, sofaZ]} receiveShadow><circleGeometry args={[1.7, 64]} /><meshStandardMaterial map={(_rug ??= rugTexFn('#5b6475', '#8b93a5'))} roughness={1} /></mesh>
+      <Khr name="GlamVelvetSofa" p={[LOUNGE_SOFA.x, 0, sofaZ]} rotY={Math.PI / 2} />
+      <RoundTable p={[-2.7, 0, sofaZ]} r={0.42} h={0.42} />
+      <Khr name="SheenChair" p={[-1.7, 0, sofaZ - 0.9]} rotY={-Math.PI / 2 + 0.4} />
+      <Khr name="SheenChair" p={[-1.7, 0, sofaZ + 0.9]} rotY={-Math.PI / 2 - 0.4} />
+      <Planter p={[-4.4, 0, 6.6]} r={0.2} h={0.36} /><Plant p={[-4.4, 0.32, 6.6]} s={0.9} />
+      {/* collaboration area: meeting table with task chairs */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[rug.cx, 0.008, rug.cz]} receiveShadow><planeGeometry args={[rug.w, rug.d]} /><meshStandardMaterial map={(_rug2 ??= rugTexFn('#45505f', '#6d7889'))} roughness={1} /></mesh>
+      <MeetingTable p={[rug.cx, 0, rug.cz]} w={2.6} d={1.1} />
+      {[[-0.9, -0.85, 0], [0.9, -0.85, 0], [-0.9, 0.85, Math.PI], [0.9, 0.85, Math.PI], [-1.75, 0, Math.PI / 2], [1.75, 0, -Math.PI / 2]].map(([x, z, r], i) => <OfficeChair key={i} p={[rug.cx + x, 0, rug.cz + z]} rotY={r} />)}
+      {plants.map(([x, z, s, r], i) => <group key={i}><Planter p={[x, 0, z]} r={0.24} h={0.42} /><Plant p={[x, 0.38, z]} s={s * 0.9} rotY={r} /></group>)}
     </>
   );
 }
@@ -194,17 +201,18 @@ function Furniture() {
 export function Lights({ quality }: { quality: 'high' | 'low' }) {
   return (
     <>
-      <ambientLight intensity={0.8} color="#e6ecfa" />
-      <hemisphereLight args={['#dbe9ff', '#7a5a46', 0.7]} />
-      {/* cool natural light from the windows */}
-      <directionalLight position={[10, 12, -18]} intensity={2.1} color="#ffc08a" castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={70} shadow-bias={-0.0004} shadow-radius={5} />
-      <directionalLight position={[-6, 10, 22]} intensity={0.55} color="#bcd4ff" />
+      <ambientLight intensity={0.9} color="#f2eee8" />
+      <hemisphereLight args={['#e4ecff', '#8a6a52', 1.5]} />
+      {/* warm low sun through the glass wall (key, casts soft shadows) */}
+      <directionalLight position={[9, 11, -16]} intensity={2.6} color="#ffc48c" castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-camera-left={-13} shadow-camera-right={13} shadow-camera-top={13} shadow-camera-bottom={-13} shadow-camera-near={1} shadow-camera-far={60} shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-radius={6} />
+      {/* cool sky fill from the open side + soft front fill so faces read */}
+      <directionalLight position={[-8, 9, 14]} intensity={1.1} color="#cfdcff" />
+      <directionalLight position={[6, 12, 16]} intensity={0.9} color="#fff4e6" />
       {/* warm interior pools */}
-      <pointLight position={[-3.2, 2.6, sofaLightZ]} intensity={14} distance={8} color="#ffb067" />
-      <pointLight position={[4.6, 3.4, 4.6]} intensity={26} distance={11} color="#ffc98a" />
-      <pointLight position={[8.0, 3.4, 4.6]} intensity={18} distance={9} color="#ffc98a" />
-      <pointLight position={[0.5, 3.4, 1.2]} intensity={22} distance={10} color="#ffc98a" />
-      <pointLight position={[5.0, 3.4, 0.6]} intensity={22} distance={10} color="#ffd3a0" />
+      <pointLight position={[-3.2, 2.5, sofaLightZ]} intensity={6} distance={6} color="#ffb067" />
+      <pointLight position={[3.4, 2.6, -2.3]} intensity={8} distance={7} color="#ffd3a0" />
+      <pointLight position={[2.0, 2.8, 2.8]} intensity={8} distance={8} color="#ffd9b0" />
+      <pointLight position={[7.2, 2.8, 2.8]} intensity={8} distance={8} color="#ffd9b0" />
     </>
   );
 }

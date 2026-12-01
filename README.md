@@ -136,3 +136,6 @@ See [`docs/AUDIT.md`](docs/AUDIT.md#known-limitations-and-what-was-not-verified)
 ## License
 
 MIT.
+
+## Credits (3D assets)
+Characters and animations: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (© 2020 Microsoft, MIT). “Glam Velvet Sofa” and “Diffuse Transmission Plant” (by Eric Chadwick) from the [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets), CC BY 4.0. “Sheen Chair” (Khronos) and the Kenney City Kit, CC0. Everything else in the office is modelled procedurally in this repo. Details and hashes: `apps/web/public/assets/LICENSES.md`.

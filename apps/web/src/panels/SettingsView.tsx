@@ -153,6 +153,15 @@ function Data() {
   const { data, reload } = useAsync(() => api.backups(), []); const toast = useStore((s) => s.toast); const [days, setDays] = useState('30');
   return (
     <div className="stack">
+      <Card title="Credits — 3D assets">
+        <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7, fontSize: 13 }}>
+          <li>Characters and animations: Microsoft Rocketbox Avatar Library, © 2020 Microsoft, MIT License.</li>
+          <li>“Glam Velvet Sofa” — Khronos glTF Sample Assets, licensed CC BY 4.0.</li>
+          <li>“Diffuse Transmission Plant” by Eric Chadwick — Khronos glTF Sample Assets, licensed CC BY 4.0.</li>
+          <li>“Sheen Chair” — Khronos glTF Sample Assets, CC0. City buildings — Kenney City Kit, CC0.</li>
+          <li>Full list with file hashes: <code>apps/web/public/assets/LICENSES.md</code>.</li>
+        </ul>
+      </Card>
       <Card title="Backups" right={<Btn kind="primary" small onClick={async () => { const r = await api.backup(); toast({ kind: 'success', title: 'Backup created', body: r.file }); reload(); }}>Back up now</Btn>}>
         {!data?.length ? <Empty art="search" compact>No backups yet.</Empty> : <table className="t"><tbody>{data.map((b) => <tr key={b.name}><td className="mono">{b.name}</td><td>{(b.bytes / 1024).toFixed(0)} KB</td></tr>)}</tbody></table>}
         <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>Backups are consistent SQLite snapshots in <span className="mono">data/backups/</span>. Restore with <span className="mono">npm run restore -- &lt;file&gt;</span> while Foundry is stopped (see README). API keys are encrypted with <span className="mono">data/master.key</span> — back that up too.</div>

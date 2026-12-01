@@ -5,7 +5,6 @@ import * as THREE from 'three';
 /** CC0 GLB pipeline (see public/assets/LICENSES.md). Models are meshopt-compressed; drei's useGLTF enables the decoder. */
 export const SC = 2.05; // Kenney kit units → metres-ish: a 0.73-wide kit desk becomes 1.5 wide, a 0.78-tall mini character 1.6 tall
 export const asset = (p: string) => `/assets/models/${p}`;
-export const FURN = (n: string) => asset(`furniture/${n}.glb`);
 
 /** Studio palette for the Kenney kit's named materials: walnut wood, slate-blue upholstery, brushed metal. */
 const PALETTE: Record<string, [string, number, number]> = { wood: ['#8a6446', 0.55, 0.05], woodDark: ['#4b3628', 0.6, 0.05], carpet: ['#3f5679', 0.9, 0], carpetBlue: ['#4f78b0', 0.9, 0], carpetDarker: ['#2b3a57', 0.95, 0], carpetWhite: ['#cdd5e4', 0.9, 0], plant: ['#3f9a5c', 0.7, 0], metal: ['#a9b4c6', 0.35, 0.7], metalMedium: ['#6a7587', 0.4, 0.6], metalDark: ['#1d2431', 0.45, 0.4], lamp: ['#ffe9c4', 0.4, 0] };
@@ -32,12 +31,16 @@ export function Prop({ file, pos = [0, 0, 0], rot = 0, s = SC, mirror = false, c
 }
 export function sizeOf(file: string, s = SC): THREE.Vector3 { const { scene } = useGLTF(file) as unknown as { scene: THREE.Group }; return prepare(scene).size.clone().multiplyScalar(s); }
 
-export const CHARACTER_FILES = ['mini_female_a', 'mini_male_a', 'mini_male_b', 'mini_female_b', 'mini_female_c', 'mini_male_c', 'mini_female_d', 'mini_male_d', 'mini_female_e', 'mini_male_e', 'mini_female_f', 'mini_male_f'];
-export const characterUrl = (agentId: string, slot: number): string => {
-  const fixed: Record<string, string> = { mira: 'mini_female_d', noah: 'mini_male_e', bobo: 'mini_male_a', ava: 'mini_female_e', nia: 'mini_female_c', leo: 'mini_male_c' };
-  return asset(`characters/${fixed[agentId] ?? CHARACTER_FILES[(6 + slot) % CHARACTER_FILES.length]}.glb`);
+/** The six employees (Microsoft Rocketbox avatars, MIT). Extra agents reuse the pool by desk slot. */
+const PEOPLE: Record<string, { file: string; gender: 'f' | 'm' }> = {
+  mira: { file: 'Business_Female_02', gender: 'f' }, noah: { file: 'Male_Adult_08', gender: 'm' }, bobo: { file: 'Male_Adult_05', gender: 'm' },
+  ava: { file: 'Business_Female_01', gender: 'f' }, nia: { file: 'Female_Adult_05', gender: 'f' }, leo: { file: 'Business_Male_05', gender: 'm' },
 };
+const POOL = Object.values(PEOPLE);
+export const personFor = (agentId: string, slot: number) => { const p = PEOPLE[agentId] ?? POOL[slot % POOL.length]; return { url: asset(`people/${p.file}.glb`), gender: p.gender }; };
+export const animsUrl = (g: 'f' | 'm') => asset(`people/anims_${g}.glb`);
+export const KHR = (n: string) => asset(`khronos/${n}.glb`);
 export function preloadCore() {
-  for (const n of ['desk', 'chairDesk', 'computerScreen', 'computerKeyboard']) useGLTF.preload(FURN(n));
-  for (const id of ['mira', 'noah', 'bobo', 'ava', 'nia', 'leo']) useGLTF.preload(characterUrl(id, 0));
+  for (const id of Object.keys(PEOPLE)) useGLTF.preload(personFor(id, 0).url);
+  useGLTF.preload(animsUrl('f')); useGLTF.preload(animsUrl('m'));
 }

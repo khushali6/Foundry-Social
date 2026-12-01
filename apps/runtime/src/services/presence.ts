@@ -15,6 +15,12 @@ export class PresenceService {
   private states = new Map<string, Internal>();
   private idleSince = new Map<string, number>();
   private loungeCount = 0;
+  /** A lounge spot nobody else is standing or sitting in (round-robin start, so agents spread out). */
+  freeLoungeSpot(): string {
+    const used = new Set([...this.states.values()].map((x) => x.location));
+    for (let k = 0; k < 6; k++) { const spot = `lounge:${(this.loungeCount + k) % 6}`; if (!used.has(spot)) { this.loungeCount += k + 1; return spot; } }
+    return `lounge:${this.loungeCount++ % 6}`;
+  }
   private timer: NodeJS.Timeout | null = null;
   constructor(private bus: EventBus, private agents: AgentStore, private settings: SettingsService, public dwellMs = 3500, public celebrateMs = 3000) {}
 
@@ -93,7 +99,7 @@ export class PresenceService {
     for (const [id, since] of this.idleSince) {
       const s = this.states.get(id)!;
       if (s.status === 'idle' && s.location.startsWith('near:') && Date.now() - since > this.dwellMs + 1500) this.goToDesk(id, 'returning'); // never leave an idle agent standing at a colleague's desk
-      else if (s.status === 'idle' && Date.now() - since > limit && s.location.startsWith('desk:')) this.move(id, `lounge:${this.loungeCount++ % 6}`, 'walk', 'idle');
+      else if (s.status === 'idle' && Date.now() - since > limit && s.location.startsWith('desk:')) this.move(id, this.freeLoungeSpot(), 'walk', 'idle');
     }
   }
 }
