@@ -67,6 +67,23 @@ Owner objective ─► Mira plans (JSON DAG, validated + auto-repaired) ─► t
 * **Permissions** — four levels per capability (`autonomous`, `notify`, `approval`, `restricted`), workspace defaults overridable per agent. Defaults: research/read/write/draft/report = autonomous; delete files, send email, publish = approval; spend money = restricted. Restricted tools are hidden from the model *and* refused by the executor; approval is re-verified in the database immediately before a gated tool executes.
 * **Memory** — SQLite FTS5 (BM25) blended with importance and recency; agent-private and shared scopes; source attribution; editable/deletable; retention controls.
 
+## Brand intelligence & marketing
+
+Foundry includes a brand-intelligence platform built on the same office, agents, approvals and traces:
+
+- **Research Center** — a 15-stage, resumable research run per brand (website, products, market, competitors, social presence, content, comments, audience, trends, knowledge graph, opportunities, synthesis) with a coverage report that says exactly what was *not* analysed and why.
+- **Evidence first** — every fact is a verbatim quote from a stored source; statements are labelled *stated*, *observed*, *interpretation*, *hypothesis* or *prediction*. Ungrounded model output is discarded.
+- **Knowledge Graph** — evidenced relationships with confidence, method and correction history; interactive explorer with search, neighbourhoods, paths and export.
+- **Social** — authorized accounts via Zernio (or CSV import), content library, FFmpeg video analysis, aggregate PII-redacted comment intelligence, audience and competitor intelligence.
+- **Campaigns** — Campaign Studio with an explainable 100-point opportunity score (adjustable weights), production with Ava's QA, an approval-gated publishing calendar, and a performance/learning loop.
+- **Reports** — frozen, print-to-PDF reports with methodology, coverage, limitations and sources; CSV exports.
+
+It works with **no paid API configured** (deterministic extraction, labelled templates, direct website fetching, CSV import). Optional: a model (Claude, OpenAI, Gemini, Ollama…), Firecrawl, Zernio, ffmpeg, a local whisper engine. Monthly hard limits for metered services live under **Usage & Jobs**. See `IMPLEMENTATION_STATUS.md` for exactly what is tested and what has not been run against live services.
+
+## Deployment
+
+Local: `npm run build && npm start`. Docker: `docker compose up -d --build` (published on 127.0.0.1 only). Remote/hosted access needs an authenticating reverse proxy — read `docs/DEPLOYMENT.md` first.
+
 ## Project layout
 
 ```

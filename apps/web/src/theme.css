@@ -290,3 +290,4 @@ svg.kg:active { cursor: grabbing; } .kg-n { cursor: pointer; } .kg-n text { fill
 input[type=checkbox], input[type=radio] { width: auto; padding: 0; accent-color: #9cc8ff; } input[type=range] { width: 130px; padding: 0; border: 0; background: none; box-shadow: none; accent-color: #9cc8ff; }
 .tag { white-space: nowrap; } label.hstack { flex-wrap: nowrap; }
 .filters > input:not([type=range]):not([type=checkbox]), .filters > select, select.sel { width: auto; max-width: 220px; } .filters { justify-content: flex-end; }
+.bubble { width: max-content; max-width: 260px; }

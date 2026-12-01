@@ -296,6 +296,10 @@ describe('HTTP API (intel)', () => {
       const s = h.f.intel.evidence.addSource({ brandId: a.id, url: 'https://a.test/', kind: 'web', fetchedVia: 'direct', status: 'ok', text: 'A long enough sentence about brand A products.' });
       expect((await api(`/api/intel/${b.id}/sources/${s.id}`)).status).toBe(404); // other brand's source
       expect((await api(`/api/intel/${a.id}/sources/${s.id}`)).body.text).toContain('brand A');
+      const na = h.f.intel.graph.upsertNode(a.id, 'brand', 'A'); const nb = h.f.intel.graph.upsertNode(a.id, 'product', 'A bar'); const ea = h.f.intel.graph.link(a.id, na.id, nb.id, 'offers', { confidence: 0.9, method: 't' });
+      expect((await api(`/api/intel/${b.id}/graph/nodes/${na.id}`)).status).toBe(404); expect((await api(`/api/intel/${b.id}/graph/edges/${ea.id}`)).status).toBe(404);
+      expect((await api(`/api/intel/${b.id}/graph/edges/${ea.id}`, { method: 'PATCH', json: { status: 'rejected', reason: 'x' } })).status).toBe(404);
+      expect((await api(`/api/intel/${a.id}/graph/edges/${ea.id}`)).body.edge.relation).toBe('offers');
       expect((await api(`/api/intel/${a.id}/campaigns`, { method: 'POST', json: { name: 'x' } })).status).toBe(400);
       const imp = await api(`/api/intel/${a.id}/content/import`, { method: 'POST', headers: { 'content-type': 'text/csv' }, body: 'platform,url,caption,views,likes,comments,published_at\ninstagram,https://i.test/1,"Hello, world",100,10,1,2026-10-01\ninstagram,https://i.test/2,Second,200,5,0,2026-10-02\ninstagram,https://i.test/3,Third,300,60,3,2026-10-03' });
       expect(imp.body).toMatchObject({ imported: 3 });

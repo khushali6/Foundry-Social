@@ -95,6 +95,7 @@ function activeWorkflow(workflows: Record<string, WorkflowDto>): WorkflowDto | u
 }
 
 import { backdropUrl } from './office/materials';
+import { intel as intelApi } from './intel/api';
 let backdropCache = '';
 function useBackdrop() { const [u, setU] = useState(backdropCache); useEffect(() => { if (!backdropCache) { backdropCache = backdropUrl(); setU(backdropCache); } }, []); return u; }
 
@@ -234,13 +235,20 @@ function Home({ onNew }: { onNew: () => void }) {
   const done = an ? an.tasks.done + an.tasks.failed : 0; const rate = an && done ? an.tasks.successRate : 0;
   const first = approvals[0]; const firstAgent = first ? agents[first.agentId] : undefined;
   const openWf = () => { if (wf) selectWorkflow(wf.id); setTab('workflows'); };
+  const brandId = useStore((s) => s.activeBrandId); const intelRev = useStore((s) => s.intelRev);
+  const { data: rs } = useAsync(() => (brandId ? intelApi.runs(brandId).catch(() => []) : Promise.resolve([])), [brandId, intelRev]);
+  const run = (rs ?? [])[0] && ['queued', 'running', 'needs_input', 'paused'].includes((rs ?? [])[0].status) ? (rs ?? [])[0] : null;
+  const runProgress = run ? run.stages.filter((x) => !['pending', 'running'].includes(x.status)).length / run.stages.length : 0;
+  const wfActive = !!wf && ['planning', 'running', 'paused', 'needs_attention'].includes(wf.status);
   const fmtTok = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
   return (
     <div className="overlay">
       <div className="tagline-pill">A living office for autonomous AI.</div>
-      <button className="mini-mission" onClick={wf ? openWf : onNew} aria-label={wf ? `Current mission: ${wf.title}` : 'Start a new mission'}>
+      <button className="mini-mission" onClick={wf && wfActive ? openWf : run ? () => setTab('research') : wf ? openWf : onNew} aria-label={wf ? `Current mission: ${wf.title}` : 'Start a new mission'}>
         <span className="mm-h"><span className="mm-ico"><Ic><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" /></Ic></span>Current Mission<span className="mm-arr">→</span></span>
-        {wf ? <><span className="mm-t">{wf.title}</span><span className="mm-bar"><Progress value={wf.progress} /><b>{Math.round(wf.progress * 100)}%</b></span></> : <span className="mm-t muted">No mission yet — start one</span>}
+        {wf && (wfActive || !run) ? <><span className="mm-t">{wf.title}</span><span className="mm-bar"><Progress value={wf.progress} /><b>{Math.round(wf.progress * 100)}%</b></span></>
+          : run ? <><span className="mm-t">Brand research · {run.stages.find((x) => x.status === 'running')?.title ?? (run.status === 'needs_input' ? 'needs your input' : run.status)}</span><span className="mm-bar"><Progress value={runProgress} /><b>{Math.round(runProgress * 100)}%</b></span></>
+          : <span className="mm-t muted">No mission yet — start one</span>}
       </button>
       {setupRequired && <div className="banner setup-banner"><span>No AI model configured.</span><Btn small kind="primary" onClick={() => setTab('env')}>Add keys</Btn></div>}
 

@@ -1,0 +1,24 @@
+# Local deployment. Foundry has no login: the port is published on 127.0.0.1 only.
+# For access from other machines read docs/DEPLOYMENT.md (reverse proxy with authentication + TLS).
+services:
+  foundry:
+    build: .
+    image: foundry:local
+    restart: unless-stopped
+    init: true                      # proper signal handling / zombie reaping
+    ports:
+      - "127.0.0.1:4777:4777"
+    volumes:
+      - foundry-data:/data          # SQLite DB, encrypted credentials (master.key), workspace files, media, backups
+    env_file:
+      - path: .env                  # optional; every key can also be entered in the app (Env & Keys)
+        required: false
+    environment:
+      FOUNDRY_ALLOWED_HOSTS: localhost,127.0.0.1
+      # Reach an Ollama running on the host machine: set the provider base URL to http://host.docker.internal:11434/v1
+      # and uncomment the next line (local models never leave your machine).
+      # FOUNDRY_ALLOW_PRIVATE_NETWORKS: "1"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+volumes:
+  foundry-data:
