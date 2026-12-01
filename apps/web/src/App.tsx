@@ -27,13 +27,31 @@ const EnvView = lz(() => import('./panels/EnvView'), 'EnvView');
 const ProfilesView = lz(() => import('./panels/ProfilesView'), 'ProfilesView');
 const BrandsView = lz(() => import('./panels/BrandsView'), 'BrandsView');
 const SkillsView = lz(() => import('./panels/SkillsView'), 'SkillsView');
+const ResearchView = lz(() => import('./intel/ResearchViews'), 'ResearchView');
+const IntelView = lz(() => import('./intel/ResearchViews'), 'IntelView');
+const OnboardingView = lz(() => import('./intel/ResearchViews'), 'OnboardingView');
+const SocialView = lz(() => import('./intel/SocialViews'), 'SocialView');
+const LibraryView = lz(() => import('./intel/SocialViews'), 'LibraryView');
+const AnalysisView = lz(() => import('./intel/SocialViews'), 'AnalysisView');
+const AudienceView = lz(() => import('./intel/SocialViews'), 'AudienceView');
+const CompetitorsView = lz(() => import('./intel/SocialViews'), 'CompetitorsView');
+const StudioView = lz(() => import('./intel/CampaignViews'), 'StudioView');
+const ProductionView = lz(() => import('./intel/CampaignViews'), 'ProductionView');
+const CalendarView = lz(() => import('./intel/CampaignViews'), 'CalendarView');
+const PerformanceView = lz(() => import('./intel/CampaignViews'), 'PerformanceView');
+const ReportsView = lz(() => import('./intel/CampaignViews'), 'ReportsView');
+const GraphView = lz(() => import('./intel/GraphView'), 'GraphView');
+const OpsView = lz(() => import('./intel/OpsView'), 'OpsView');
 
-const NAV: ({ id: Tab; label: string; icon: string } | 'sep' | 'grow')[] = [
-  { id: 'office', label: 'Home', icon: 'home' }, { id: 'brands', label: 'Brands', icon: 'brand' }, { id: 'workflows', label: 'Workflows', icon: 'flow' }, { id: 'profiles', label: 'Agents', icon: 'agents' }, { id: 'approvals', label: 'Approvals', icon: 'check' },
-  { id: 'analytics', label: 'Analytics', icon: 'bars' }, { id: 'activity', label: 'Activity', icon: 'pulse' }, 'sep',
-  { id: 'harness', label: 'Harness Lab', icon: 'lab' }, { id: 'traces', label: 'Traces', icon: 'trace' }, { id: 'evals', label: 'Evaluations', icon: 'eval' }, { id: 'improve', label: 'Improvement', icon: 'up' }, 'sep',
-  { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'skills', label: 'Skills & Teams', icon: 'skill' }, 'grow',
-  { id: 'env', label: 'Env & Keys', icon: 'key' }, { id: 'settings', label: 'Settings', icon: 'gear' },
+type NavItem = { id: Tab; label: string; icon: string };
+const NAV: { group: string; items: NavItem[] }[] = [
+  { group: 'Overview', items: [{ id: 'office', label: 'Home', icon: 'home' }, { id: 'onboarding', label: 'Get started', icon: 'flag' }] },
+  { group: 'Brand', items: [{ id: 'brands', label: 'Brands', icon: 'brand' }, { id: 'intel', label: 'Intelligence', icon: 'intel' }, { id: 'research', label: 'Research Center', icon: 'search' }, { id: 'graph', label: 'Graph', icon: 'graph' }, { id: 'competitors', label: 'Competitors', icon: 'target' }, { id: 'audience', label: 'Audience', icon: 'aud' }] },
+  { group: 'Social', items: [{ id: 'social', label: 'Social Accounts', icon: 'at' }, { id: 'library', label: 'Content Library', icon: 'grid' }, { id: 'analysis', label: 'Content Analysis', icon: 'film' }] },
+  { group: 'Campaigns', items: [{ id: 'studio', label: 'Studio', icon: 'bulb' }, { id: 'production', label: 'Production', icon: 'pen' }, { id: 'calendar', label: 'Calendar', icon: 'cal' }, { id: 'performance', label: 'Performance', icon: 'up' }, { id: 'reports', label: 'Reports', icon: 'doc' }] },
+  { group: 'Team', items: [{ id: 'workflows', label: 'Workflows', icon: 'flow' }, { id: 'profiles', label: 'Agents', icon: 'agents' }, { id: 'approvals', label: 'Approvals', icon: 'check' }, { id: 'analytics', label: 'Analytics', icon: 'bars' }, { id: 'activity', label: 'Activity', icon: 'pulse' }] },
+  { group: 'Lab', items: [{ id: 'harness', label: 'Harness Lab', icon: 'lab' }, { id: 'traces', label: 'Traces', icon: 'trace' }, { id: 'evals', label: 'Evaluations', icon: 'eval' }, { id: 'improve', label: 'Improvement', icon: 'up' }, { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'skills', label: 'Skills & Teams', icon: 'skill' }] },
+  { group: 'System', items: [{ id: 'ops', label: 'Usage & Jobs', icon: 'gauge' }, { id: 'env', label: 'Env & Keys', icon: 'key' }, { id: 'settings', label: 'Settings', icon: 'gear' }] },
 ];
 const NavIco = ({ k }: { k: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -53,6 +71,20 @@ const NavIco = ({ k }: { k: string }) => (
     {k === 'key' && <><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M16 7l3 3" /></>}
     {k === 'gear' && <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></>}
     {k === 'menu' && <><path d="M4 7h16M4 12h16M4 17h16" /></>}
+    {k === 'flag' && <><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></>}
+    {k === 'intel' && <><path d="M12 3a6 6 0 016 6c0 2.4-1.3 3.7-2.3 4.8-.7.7-.7 1.4-.7 2.2h-6c0-.8 0-1.5-.7-2.2C7.3 12.7 6 11.4 6 9a6 6 0 016-6z" /><path d="M9.5 19h5M10.5 22h3" /></>}
+    {k === 'search' && <><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></>}
+    {k === 'graph' && <><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="8" r="2.5" /><circle cx="9" cy="18" r="2.5" /><path d="M8.3 7l7.4.8M7 8.4l1.4 7.2M16.6 10l-5.8 6.3" /></>}
+    {k === 'target' && <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" /></>}
+    {k === 'aud' && <><circle cx="12" cy="8" r="3.2" /><path d="M5.5 20c.8-3.5 3.3-5.3 6.5-5.3s5.7 1.8 6.5 5.3" /><circle cx="4.5" cy="10" r="2" /><circle cx="19.5" cy="10" r="2" /></>}
+    {k === 'at' && <><circle cx="12" cy="12" r="3.8" /><path d="M15.8 12v1.5a2.7 2.7 0 005.2 0V12a9 9 0 10-3.6 7.2" /></>}
+    {k === 'grid' && <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>}
+    {k === 'film' && <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.5v5l4.5-2.5z" /></>}
+    {k === 'bulb' && <><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z" /></>}
+    {k === 'pen' && <><path d="M4 20l4-1 10.5-10.5a2.1 2.1 0 00-3-3L5 16z" /><path d="M14 6.5l3 3" /></>}
+    {k === 'cal' && <><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>}
+    {k === 'doc' && <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>}
+    {k === 'gauge' && <><path d="M4 16a8 8 0 1116 0" /><path d="M12 16l4-5" /><circle cx="12" cy="16" r="1.2" /></>}
   </svg>
 );
 const shortAgo = (iso: string | null | undefined) => { if (!iso) return ''; const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000); return s < 60 ? `${Math.floor(s)}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`; };
@@ -85,7 +117,8 @@ export function App() {
       <Suspense fallback={tab !== 'office' ? <div className="view"><div className="view-inner"><Loading /></div></div> : null}>
         {tab === 'workflows' && <WorkflowsView onNew={() => useStore.getState().requestCompose()} />}{tab === 'approvals' && <ApprovalsView />}{tab === 'activity' && <ActivityView />}
         {tab === 'analytics' && <AnalyticsView />}{tab === 'memory' && <MemoryView />}{tab === 'harness' && <HarnessLab />}{tab === 'traces' && <TraceExplorer />}{tab === 'evals' && <EvalLab />}{tab === 'improve' && <ImprovementLab />}
-        {tab === 'brands' && <BrandsView />}{tab === 'profiles' && <ProfilesView />}{tab === 'skills' && <SkillsView />}{tab === 'env' && <EnvView />}{tab === 'settings' && <SettingsView onSetup={() => setWizard(true)} />}
+        {tab === 'brands' && <BrandsView />}{tab === 'onboarding' && <OnboardingView />}{tab === 'intel' && <IntelView />}{tab === 'research' && <ResearchView />}{tab === 'graph' && <GraphView />}{tab === 'competitors' && <CompetitorsView />}{tab === 'audience' && <AudienceView />}
+        {tab === 'social' && <SocialView />}{tab === 'library' && <LibraryView />}{tab === 'analysis' && <AnalysisView />}{tab === 'studio' && <StudioView />}{tab === 'production' && <ProductionView />}{tab === 'calendar' && <CalendarView />}{tab === 'performance' && <PerformanceView />}{tab === 'reports' && <ReportsView />}{tab === 'ops' && <OpsView />}{tab === 'profiles' && <ProfilesView />}{tab === 'skills' && <SkillsView />}{tab === 'env' && <EnvView />}{tab === 'settings' && <SettingsView onSetup={() => setWizard(true)} />}
       </Suspense>
       {selected && tab === 'office' && <AgentPanel id={selected} />}
       <Footer />
@@ -102,14 +135,21 @@ function Rail() {
   const tab = useStore((s) => s.tab); const setTab = useStore((s) => s.setTab); const pending = useStore((s) => s.approvals.length);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('foundry.rail') === 'c'; } catch { return false; } });
   const toggle = () => setCollapsed((v) => { try { localStorage.setItem('foundry.rail', v ? 'o' : 'c'); } catch { /* ignore */ } return !v; });
+  const [open, setOpen] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('foundry.railGroups') ?? '{}'); } catch { return {}; } });
+  const toggleGroup = (g: string, v: boolean) => setOpen((o) => { const n = { ...o, [g]: v }; try { localStorage.setItem('foundry.railGroups', JSON.stringify(n)); } catch { /* ignore */ } return n; });
   return (
     <nav className={`rail${collapsed ? ' collapsed' : ''}`} aria-label="Sections">
       <button className="rail-brand" onClick={toggle} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title="Foundry — click to collapse / expand"><Sparkle /><span>Foundry</span></button>
-      {NAV.map((n, i) => n === 'sep' ? <i key={i} className="rail-sep" /> : n === 'grow' ? <i key={i} className="rail-grow" /> : (
-        <button key={n.id} className={`rail-btn${tab === n.id ? ' on' : ''}`} onClick={() => setTab(n.id)} aria-current={tab === n.id ? 'page' : undefined} title={n.label}>
-          <NavIco k={n.icon} /><span className="lbl">{n.label}</span>{n.id === 'approvals' && pending > 0 && <span className="count" aria-label={`${pending} pending`}>{pending}</span>}
-        </button>
-      ))}
+      {NAV.map((g) => {
+        const isOpen = open[g.group] ?? (g.group !== 'Lab' && g.group !== 'Team') ; const showItems = isOpen || g.items.some((n) => n.id === tab);
+        return <div key={g.group} className="rail-group">
+          <button className="rail-gh" onClick={() => toggleGroup(g.group, !isOpen)} aria-expanded={showItems}><span>{g.group}</span><i>{showItems ? '▾' : '▸'}</i></button>
+          {showItems && g.items.map((n) => (
+            <button key={n.id} className={`rail-btn${tab === n.id ? ' on' : ''}`} onClick={() => setTab(n.id)} aria-current={tab === n.id ? 'page' : undefined} title={n.label}>
+              <NavIco k={n.icon} /><span className="lbl">{n.label}</span>{n.id === 'approvals' && pending > 0 && <span className="count" aria-label={`${pending} pending`}>{pending}</span>}
+            </button>))}
+        </div>;
+      })}
     </nav>
   );
 }

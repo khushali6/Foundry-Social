@@ -25,6 +25,7 @@ const VIRAL = /\b(will go viral|guaranteed (reach|views|results)|go viral guaran
  * blocking check cannot be scheduled.
  */
 export class ProductionService {
+  addendum: (profileId: string) => string = () => '';
   constructor(private db: DB, private bus: EventBus, private gateway: ModelGateway, private evidence: EvidenceService, private campaigns: CampaignService, private brands: BrandService, private perf: PerformanceService, private crew: Crew, private hasModel: () => boolean) {}
 
   private dto(r: Record<string, any>): DraftDto { return { id: r.id, brandId: r.brand_id, campaignId: r.campaign_id, conceptId: r.concept_id, platform: r.platform, format: r.format, caption: r.caption, script: r.script, shotList: safeJson(r.shot_list, []), hashtags: safeJson(r.hashtags, []), altText: r.alt_text, mediaUrl: r.media_url, variantOf: r.variant_of, author: r.author, method: r.method, status: r.status, qa: safeJson(r.qa, null), createdAt: r.created_at, updatedAt: r.updated_at }; }
@@ -102,7 +103,7 @@ export class ProductionService {
   private async modelDraft(brand: BrandDto, k: { title: string; idea: string; hook: string | null; format: string; rationale: string | null }, platform: string, agent: 'nia' | 'bobo', wf: string | null, signal?: AbortSignal, avoid?: string) {
     const spec = PLATFORM_SPECS[platform] ?? { caption: 2200, hashtags: 10 };
     const res = await this.gateway.call({ agentId: agent, workflowId: wf, purpose: 'production.draft', json: true, signal, messages: [
-      { role: 'system', content: `You are ${agent === 'nia' ? 'Nia, Content and Production' : 'Bobo, Creative and Ideation'} at Foundry. Write ${platform} copy for the concept. Max ${spec.caption} characters, max ${spec.hashtags} hashtags. Tone: ${brand.tone ?? 'on-brand'}. Restrictions: ${brand.restrictions ?? 'none'}. No unverifiable claims (best, #1, healthiest, guaranteed), no promises of virality.${avoid ? ' Write a clearly different alternative to the existing caption.' : ''}\nReturn JSON {"caption":"","script":"","shot_list":[""],"hashtags":["#"],"alt_text":""}` },
+      { role: 'system', content: `You are ${agent === 'nia' ? 'Nia, Content and Production' : 'Bobo, Creative and Ideation'} at Foundry. Write ${platform} copy for the concept. Max ${spec.caption} characters, max ${spec.hashtags} hashtags. Tone: ${brand.tone ?? 'on-brand'}. Restrictions: ${brand.restrictions ?? 'none'}. No unverifiable claims (best, #1, healthiest, guaranteed), no promises of virality.${avoid ? ' Write a clearly different alternative to the existing caption.' : ''}\n${this.addendum(agent === 'nia' ? 'content-production' : 'creative-strategy')}\nReturn JSON {"caption":"","script":"","shot_list":[""],"hashtags":["#"],"alt_text":""}` },
       { role: 'user', content: `Brand: ${brand.name}\nConcept: ${k.title}\nIdea: ${k.idea}\nHook: ${k.hook ?? ''}\nFormat: ${k.format}${avoid ? `\nExisting caption: ${avoid}` : ''}` }] });
     const j = JSON.parse(res.text.replace(/^```(?:json)?|```$/g, '').trim()) as { caption?: string; script?: string; shot_list?: string[]; hashtags?: string[]; alt_text?: string };
     if (!j.caption) throw new Error('no caption');

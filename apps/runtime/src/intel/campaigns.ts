@@ -28,6 +28,7 @@ export interface ConceptInput { title: string; idea: string; hook?: string | nul
  * shows the signals behind it. The score is a relative prioritisation aid with a stated confidence — never a promise of reach or virality.
  */
 export class CampaignService {
+  addendum: (profileId: string) => string = () => '';
   constructor(private db: DB, private bus: EventBus, private gateway: ModelGateway, private budget: BudgetService, private evidence: EvidenceService, private comments: CommentService, private perf: PerformanceService,
     private competitors: CompetitorService, private audience: AudienceService, private graph: KnowledgeGraph, private brands: BrandService, private workflows: WorkflowStore, private crew: Crew, private hasModel: () => boolean) {}
 
@@ -146,7 +147,7 @@ export class CampaignService {
         const facts = ctx.facts.filter((f) => f.claimType !== 'hypothesis').slice(0, 70); const hyps = ctx.facts.filter((f) => f.claimType === 'hypothesis').slice(0, 10);
         try {
           const res = await this.gateway.call({ agentId: 'bobo', workflowId: wf, purpose: 'campaign.concepts', json: true, signal, messages: [
-            { role: 'system', content: `You are Bobo, Creative and Ideation at Foundry. Propose 3 to 5 DISTINCT campaign concepts for ${brand.name}. Each must cite fact ids from the list as evidence. Respect restrictions: ${brand.restrictions ?? 'none'}. Tone: ${brand.tone ?? 'brand-appropriate'}. Never promise virality or results. Formats: image, carousel, short_video, video, meme, ugc, story, text. Platforms: ${plats.join(', ')}.\nReturn JSON {"concepts":[{"title":"","idea":"2-3 sentences","hook":"opening line","format":"","platforms":[""],"rationale":"why, referencing evidence","fact_ids":[""]}]}` },
+            { role: 'system', content: `You are Bobo, Creative and Ideation at Foundry. Propose 3 to 5 DISTINCT campaign concepts for ${brand.name}. Each must cite fact ids from the list as evidence. Respect restrictions: ${brand.restrictions ?? 'none'}. Tone: ${brand.tone ?? 'brand-appropriate'}. Never promise virality or results. Formats: image, carousel, short_video, video, meme, ugc, story, text. Platforms: ${plats.join(', ')}.\n${this.addendum('creative-strategy')}\nReturn JSON {"concepts":[{"title":"","idea":"2-3 sentences","hook":"opening line","format":"","platforms":[""],"rationale":"why, referencing evidence","fact_ids":[""]}]}` },
             { role: 'user', content: `Campaign: ${c.name}\nObjective: ${c.objective}\nBrief: ${JSON.stringify(c.brief)}\nAudience themes: ${ctx.themes.slice(0, 8).map((t) => `${t.theme} (${t.count})`).join('; ') || 'none yet'}\nFacts:\n${[...facts, ...hyps].map((f) => `[${f.id}] (${f.claimType}) ${f.statement}`).join('\n')}` }] });
           const out = JSON.parse(res.text.replace(/^```(?:json)?|```$/g, '').trim()) as { concepts?: { title?: string; idea?: string; hook?: string; format?: string; platforms?: string[]; rationale?: string; fact_ids?: string[] }[] };
           for (const k of (out.concepts ?? []).slice(0, 5)) {

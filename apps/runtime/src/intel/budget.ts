@@ -54,7 +54,7 @@ export class BudgetService {
     this.db.transaction(() => {
       const used = this.used(resource);
       if (limit !== null && used + amount > limit) {
-        this.bus.emit({ type: 'budget.exceeded', payload: { resource, used, limit, brandId } });
+        this.bus.emit({ type: 'budget.exceeded', payload: { resource, used, limit, brandId, message: `Monthly ${resource.replace('_', ' ')} limit reached (${used}/${limit})` } });
         throw new FoundryError('budget', `Monthly limit for ${resource.replace('_', ' ')} reached (${used}/${limit}). Raise it in Settings → Usage & limits.`);
       }
       this.db.prepare('INSERT INTO usage_counters (resource,period,brand_id,amount,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(resource,period,brand_id) DO UPDATE SET amount=amount+excluded.amount, updated_at=excluded.updated_at')
