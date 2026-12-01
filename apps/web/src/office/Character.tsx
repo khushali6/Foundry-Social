@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { AgentDto, AgentStatus } from '@foundry/shared';
-import { resolveLocation } from '@foundry/shared';
+import { nearSpot, resolveLocation } from '@foundry/shared';
 import { useStore } from '../store';
 import { findPath } from './path';
 import { STATUS_META } from './status';
@@ -91,7 +91,7 @@ function CharacterBody({ agent }: { agent: AgentDto }) {
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05); const dtMove = Math.min(dtRaw, 0.25); const c = s.current; const P = useStore.getState().presence[agent.id]; if (!P) return;
-    if (P.location !== c.target) { c.target = P.location; c.spot = resolveLocation(P.location); c.path = findPath({ x: c.x, z: c.z }, { x: c.spot.x, z: c.spot.z }); c.run = P.pace === 'run'; }
+    if (P.location !== c.target) { c.target = P.location; c.spot = P.location.startsWith('near:') ? nearSpot(Number(P.location.slice(5)) || 0, (agent.deskSlot % 2) as 0 | 1) : resolveLocation(P.location); c.path = findPath({ x: c.x, z: c.z }, { x: c.spot.x, z: c.spot.z }); c.run = P.pace === 'run'; }
     let moving = false;
     if (c.path.length) {
       const w = c.path[0]; const dx = w.x - c.x; const dz = w.z - c.z; const d = Math.hypot(dx, dz); const step = (c.run ? 2.6 : 1.25) * dtMove;
