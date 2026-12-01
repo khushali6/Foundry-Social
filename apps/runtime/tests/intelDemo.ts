@@ -13,7 +13,8 @@ import type { Foundry } from '../src/core.js';
 const page = (t: string, d: string, body: string) => `<!doctype html><html><head><title>${t}</title><meta name="description" content="${d}"></head><body>${body}</body></html>`;
 export async function seedIntelDemo(f: Foundry, opts: { port?: number; runResearch?: boolean } = {}) {
   const port = opts.port ?? 4798; const base = `http://127.0.0.1:${port}`;
-  const srv = http.createServer((req, res) => {
+  const delay = Number(process.env.INTEL_DEMO_LATENCY ?? 0); // emulate real-world network latency for screenshots
+  const srv = http.createServer((req, res) => setTimeout(() => {
     const host = String(req.headers.host ?? ''); const u = req.url ?? '/'; const send = (s: number, b: string, t = 'text/html') => { res.writeHead(s, { 'content-type': t }); res.end(b); };
     if (host.startsWith('localhost')) return u === '/' ? send(200, page('Rushbar — chocolate for people in a hurry', 'Rushbar makes high-energy peanut and caramel bars for busy commuters.', '<p>Rushbar launched the Rushbar Turbo bar in 2025 for people on the go.</p><p>Rushbar sponsors city marathons and morning radio shows.</p>')) : send(404, '');
     switch (u) {
@@ -29,7 +30,7 @@ export async function seedIntelDemo(f: Foundry, opts: { port?: number; runResear
       case '/trends': return send(200, page('Slow living goes mainstream', 'Trend piece', '<p>Slow-living and do-nothing memes are trending with Gen Z on TikTok in 2026.</p><p>Creators post "bed rotting" and "unplugged evening" videos that celebrate rest.</p>'));
       default: return send(404, 'not found');
     }
-  });
+  }, delay));
   await new Promise<void>((r) => srv.listen(port, '127.0.0.1', () => r()));
   const prev = f.search.override;
   f.search.override = { search: async (q, max, signal) => (/chocolate|slowbar|confection/i.test(q) ? (/trend|meme/i.test(q) ? [{ title: 'Slow living goes mainstream', url: `${base}/trends`, snippet: '' }] : [{ title: 'UK chocolate market review', url: `${base}/market`, snippet: '' }]) : prev ? prev.search(q, max, signal) : []) };

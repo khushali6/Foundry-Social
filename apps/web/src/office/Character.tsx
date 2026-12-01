@@ -145,7 +145,7 @@ function Label({ agent, elRef, anchor }: { agent: AgentDto; elRef: React.Mutable
   return (
     <group ref={htmlRef}><Html center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
       <div ref={elRef} className={`agent-label${selected ? ' selected' : ''}`} style={{ ['--accent' as string]: b.color, ['--status' as string]: meta.color }}>
-        {fresh && <div className="bubble" key={fresh.ts}><span className="bubble-to">→ {toName}</span>{fresh.text.length > 90 ? `${fresh.text.slice(0, 88)}…` : fresh.text}</div>}
+        {fresh && <div className="bubble" key={fresh.ts}><span className="bubble-to">→ {toName}</span>{fresh.text.length > 64 ? `${fresh.text.slice(0, 62)}…` : fresh.text}</div>}
         <button ref={chipRef} className="label-card" style={{ pointerEvents: 'auto' }} aria-label={`Open ${agent.name}'s profile`} title={`${meta.label} — ${p.caption}`}>
           <span className="lbadge" style={{ ['--c' as string]: b.color }}><B /></span>
           <span className="chip-text"><span className="chip-name">{agent.name}</span><span className="chip-role">{p.status === 'idle' ? (agent.title || 'Idle') : p.caption}</span></span>

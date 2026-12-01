@@ -33,6 +33,9 @@ export class KnowledgeGraph {
     this.hist(brandId, 'node', id, 'create', undefined, { type, label }, actor);
     return this.node(id)!;
   }
+  /** Brand-checked lookups for API use: an id from another brand reads as not found. */
+  nodeOf(brandId: string, id: string): KgNodeDto | null { const r = this.db.prepare('SELECT * FROM kg_nodes WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; return r ? this.ndto(r) : null; }
+  edgeOf(brandId: string, id: string): KgEdgeDto | null { const r = this.db.prepare('SELECT * FROM kg_edges WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; return r ? this.edto(r) : null; }
   node(id: string): KgNodeDto | null { const r = this.db.prepare('SELECT * FROM kg_nodes WHERE id=?').get(id) as Record<string, any> | undefined; return r ? this.ndto(r) : null; }
 
   /** Create or reinforce an edge. Evidence (fact ids) accumulates; confidence takes the max of independent assertions. */
@@ -55,7 +58,7 @@ export class KnowledgeGraph {
 
   /** Human correction of an edge: change confidence/relation, or reject it. History keeps the before/after and reason. */
   correct(brandId: string, edgeId: string, patch: { status?: 'active' | 'rejected' | 'corrected'; confidence?: number; relation?: string; note?: string }, reason: string, actor = 'user'): KgEdgeDto {
-    const e = this.edge(edgeId); if (!e || (this.db.prepare('SELECT brand_id FROM kg_edges WHERE id=?').get(edgeId) as { brand_id: string }).brand_id !== brandId) throw new FoundryError('missing_input', 'Edge not found');
+    const e = this.edgeOf(brandId, edgeId); if (!e) throw new FoundryError('missing_input', 'Edge not found');
     const next = { status: patch.status ?? (patch.relation || patch.confidence !== undefined ? 'corrected' : e.status), confidence: patch.confidence ?? e.confidence, relation: patch.relation ?? e.relation, note: patch.note ?? e.note };
     this.db.prepare('UPDATE kg_edges SET status=?, confidence=?, relation=?, note=?, updated_at=? WHERE id=?').run(next.status, next.confidence, next.relation, next.note, nowIso(), edgeId);
     this.hist(brandId, 'edge', edgeId, 'correct', { status: e.status, confidence: e.confidence, relation: e.relation }, next, actor, reason);
