@@ -121,6 +121,7 @@ export const EVENT_TYPES = [
   'recovery.started', 'recovery.completed',
   'deliverable.created', 'memory.changed', 'budget.exceeded', 'system.notice',
   'security.blocked', 'security.injection_suspected', 'security.kill_switch', 'harness.version_changed', 'eval.run_updated', 'improvement.updated', 'replay.completed',
+  'research.updated', 'intel.updated', 'job.updated',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

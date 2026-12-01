@@ -223,4 +223,121 @@ CREATE INDEX idx_workflows_brand ON workflows(brand_id);
 CREATE INDEX idx_memory_brand ON memory_records(brand_id);
 `,
   },
+  {
+    id: 5, name: 'brand_intelligence',
+    sql: `
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, brand_id TEXT REFERENCES brands(id) ON DELETE CASCADE, payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 3, timeout_ms INTEGER NOT NULL DEFAULT 900000, idempotency_key TEXT UNIQUE,
+  run_after TEXT NOT NULL, lease_owner TEXT, lease_until TEXT, heartbeat_at TEXT, checkpoint TEXT, result TEXT, error TEXT, cancel_requested INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, started_at TEXT, ended_at TEXT
+);
+CREATE INDEX idx_jobs_ready ON jobs(status, run_after);
+CREATE TABLE usage_counters (resource TEXT NOT NULL, period TEXT NOT NULL, brand_id TEXT NOT NULL DEFAULT '', amount REAL NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (resource, period, brand_id));
+
+CREATE TABLE research_runs (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, workflow_id TEXT, job_id TEXT, status TEXT NOT NULL, objective TEXT NOT NULL,
+  options TEXT NOT NULL DEFAULT '{}', coverage TEXT, summary TEXT, error TEXT, created_at TEXT NOT NULL, started_at TEXT, ended_at TEXT
+);
+CREATE INDEX idx_runs_brand ON research_runs(brand_id, created_at);
+CREATE TABLE research_stages (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES research_runs(id) ON DELETE CASCADE, key TEXT NOT NULL, idx INTEGER NOT NULL, title TEXT NOT NULL, agent_id TEXT NOT NULL,
+  status TEXT NOT NULL, reason TEXT, detail TEXT NOT NULL DEFAULT '{}', started_at TEXT, ended_at TEXT, UNIQUE(run_id, key)
+);
+CREATE TABLE sources (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, run_id TEXT, url TEXT NOT NULL, title TEXT, kind TEXT NOT NULL, fetched_via TEXT NOT NULL,
+  status TEXT NOT NULL, http_status INTEGER, content_hash TEXT, text TEXT, chars INTEGER NOT NULL DEFAULT 0, error TEXT, fetched_at TEXT NOT NULL, UNIQUE(brand_id, url)
+);
+CREATE TABLE facts (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, run_id TEXT, stage TEXT, subject TEXT NOT NULL, predicate TEXT NOT NULL, object TEXT NOT NULL,
+  statement TEXT NOT NULL, claim_type TEXT NOT NULL, confidence REAL NOT NULL, status TEXT NOT NULL, method TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX idx_facts_brand ON facts(brand_id, status);
+CREATE TABLE evidence (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, fact_id TEXT NOT NULL REFERENCES facts(id) ON DELETE CASCADE,
+  source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE, excerpt TEXT NOT NULL, location INTEGER, grounded INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX idx_evidence_fact ON evidence(fact_id);
+CREATE VIRTUAL TABLE facts_fts USING fts5(fact_id UNINDEXED, brand_id UNINDEXED, statement);
+CREATE TABLE competitors (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, name TEXT NOT NULL, domain TEXT, status TEXT NOT NULL, source TEXT NOT NULL,
+  rationale TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_competitors_name ON competitors(brand_id, lower(name));
+CREATE TABLE social_accounts (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, platform TEXT NOT NULL, handle TEXT NOT NULL, url TEXT, source TEXT NOT NULL,
+  zernio_account_id TEXT, authorized INTEGER NOT NULL DEFAULT 0, display_name TEXT, followers INTEGER, status TEXT NOT NULL, last_synced_at TEXT, sync_error TEXT, created_at TEXT NOT NULL,
+  UNIQUE(brand_id, platform, handle)
+);
+CREATE TABLE content_items (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, account_id TEXT REFERENCES social_accounts(id) ON DELETE SET NULL, platform TEXT NOT NULL,
+  external_id TEXT NOT NULL, url TEXT, kind TEXT NOT NULL, caption TEXT, published_at TEXT, metrics TEXT NOT NULL DEFAULT '{}', normalized TEXT NOT NULL DEFAULT '{}', thumbnail TEXT,
+  media_asset_id TEXT, source TEXT NOT NULL, campaign_id TEXT, draft_id TEXT, ingested_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(brand_id, platform, external_id)
+);
+CREATE INDEX idx_content_brand ON content_items(brand_id, published_at);
+CREATE TABLE media_assets (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, content_item_id TEXT, filename TEXT NOT NULL, path TEXT NOT NULL, mime TEXT NOT NULL,
+  bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, origin TEXT NOT NULL, consent_cloud INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+);
+CREATE TABLE video_analyses (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE, status TEXT NOT NULL,
+  metadata TEXT, scenes TEXT, keyframes TEXT, audio TEXT, transcript TEXT, transcript_status TEXT, transcript_reason TEXT, observations TEXT, error TEXT, created_at TEXT NOT NULL, ended_at TEXT
+);
+CREATE TABLE comment_records (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, content_item_id TEXT REFERENCES content_items(id) ON DELETE CASCADE, external_id TEXT,
+  author_hash TEXT, text_redacted TEXT NOT NULL, lang TEXT, sentiment REAL NOT NULL DEFAULT 0, is_question INTEGER NOT NULL DEFAULT 0, is_objection INTEGER NOT NULL DEFAULT 0,
+  themes TEXT NOT NULL DEFAULT '[]', like_count INTEGER NOT NULL DEFAULT 0, created_time TEXT, text_hash TEXT NOT NULL, ingested_at TEXT NOT NULL, UNIQUE(brand_id, content_item_id, text_hash)
+);
+CREATE TABLE comment_themes (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, theme TEXT NOT NULL, terms TEXT NOT NULL, count INTEGER NOT NULL, sentiment REAL NOT NULL,
+  questions INTEGER NOT NULL, objections INTEGER NOT NULL, examples TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(brand_id, theme)
+);
+CREATE TABLE audience_insights (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, run_id TEXT, kind TEXT NOT NULL, statement TEXT NOT NULL, claim_type TEXT NOT NULL,
+  confidence REAL NOT NULL, sample_size INTEGER NOT NULL DEFAULT 0, evidence TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL
+);
+CREATE TABLE kg_nodes (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, type TEXT NOT NULL, label TEXT NOT NULL, norm TEXT NOT NULL, props TEXT NOT NULL DEFAULT '{}',
+  confidence REAL NOT NULL DEFAULT 0.5, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(brand_id, type, norm)
+);
+CREATE TABLE kg_edges (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, src TEXT NOT NULL REFERENCES kg_nodes(id) ON DELETE CASCADE, dst TEXT NOT NULL REFERENCES kg_nodes(id) ON DELETE CASCADE,
+  relation TEXT NOT NULL, confidence REAL NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', evidence TEXT NOT NULL DEFAULT '[]', note TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(brand_id, src, dst, relation)
+);
+CREATE TABLE kg_history (id TEXT PRIMARY KEY, brand_id TEXT NOT NULL, entity_kind TEXT NOT NULL, entity_id TEXT NOT NULL, action TEXT NOT NULL, before TEXT, after TEXT, actor TEXT NOT NULL, reason TEXT, ts TEXT NOT NULL);
+CREATE INDEX idx_kg_history ON kg_history(entity_id);
+CREATE VIRTUAL TABLE kg_fts USING fts5(node_id UNINDEXED, brand_id UNINDEXED, label, type);
+CREATE TABLE campaigns (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, name TEXT NOT NULL, objective TEXT NOT NULL, brief TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL,
+  weights TEXT NOT NULL, workflow_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE campaign_concepts (
+  id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, title TEXT NOT NULL, idea TEXT NOT NULL,
+  hook TEXT, format TEXT NOT NULL, platforms TEXT NOT NULL, rationale TEXT, evidence TEXT NOT NULL DEFAULT '[]', score TEXT NOT NULL, risks TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL,
+  author TEXT NOT NULL, method TEXT NOT NULL, decided_at TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE content_drafts (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, campaign_id TEXT REFERENCES campaigns(id) ON DELETE CASCADE, concept_id TEXT, platform TEXT NOT NULL,
+  format TEXT NOT NULL, caption TEXT NOT NULL, script TEXT, shot_list TEXT NOT NULL DEFAULT '[]', hashtags TEXT NOT NULL DEFAULT '[]', alt_text TEXT, media_url TEXT, variant_of TEXT, author TEXT NOT NULL,
+  method TEXT NOT NULL, status TEXT NOT NULL, qa TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE publishing_jobs (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, draft_id TEXT NOT NULL REFERENCES content_drafts(id) ON DELETE CASCADE, account_id TEXT NOT NULL,
+  platform TEXT NOT NULL, scheduled_for TEXT NOT NULL, status TEXT NOT NULL, approval_id TEXT, job_id TEXT, zernio_post_id TEXT, platform_post_url TEXT, error TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE performance_snapshots (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, content_item_id TEXT NOT NULL REFERENCES content_items(id) ON DELETE CASCADE, captured_at TEXT NOT NULL,
+  metrics TEXT NOT NULL, normalized TEXT NOT NULL, source TEXT NOT NULL
+);
+CREATE INDEX idx_perf_item ON performance_snapshots(content_item_id, captured_at);
+CREATE TABLE learnings (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, statement TEXT NOT NULL, claim_type TEXT NOT NULL, sample_size INTEGER NOT NULL, evidence TEXT NOT NULL,
+  proposed_guideline TEXT, status TEXT NOT NULL, approval_id TEXT, created_at TEXT NOT NULL, decided_at TEXT
+);
+CREATE TABLE brand_guidelines (id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, text TEXT NOT NULL, origin TEXT NOT NULL, learning_id TEXT, status TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE reports (id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, kind TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL);
+`,
+  },
 ];
