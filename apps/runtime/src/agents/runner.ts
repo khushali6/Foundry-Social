@@ -99,7 +99,7 @@ export class AgentRunner {
       const reviewTargets = task.kind === 'review' ? deps.filter((d) => d.kind !== 'plan').map((d) => ({ key: d.key, title: d.title, agentName: nameOf(d.agent_id) })) : [];
       const inbox = this.messages.inboxFor(agent.id, wf.id).map((m) => ({ ...m, fromName: m.from === 'user' ? 'Owner' : nameOf(m.from) }));
       inbox.forEach((m) => seen.add(m.id));
-      const memories = quiet ? [] : this.memory.retrieve({ agentId: agent.id, query: `${task.title} ${task.description} ${wf.objective}`, limit: Math.max(config.context.memoryLimit, 1) + 4 });
+      const memories = quiet ? [] : this.memory.retrieve({ brandId: wf.brand_id ?? null, agentId: agent.id, query: `${task.title} ${task.description} ${wf.objective}`, limit: Math.max(config.context.memoryLimit, 1) + 4 });
       base = this.builder.buildBase({ agent, team, tools: toolList, task: this.tasks.dto(task), objective: wf.objective, upstream, reviewTargets, feedback: task.feedback, previousResult: task.feedback ? task.result : null, inbox, memories, skills: session.skills.map((s) => ({ id: s.id, name: s.name, content: { instructions: s.content.instructions, outputContract: s.content.outputContract, requiredTools: s.content.requiredTools } })), config });
       this.sessions.saveBasePrompt(session.id, { system: base.system, user: base.user });
     }
@@ -258,7 +258,7 @@ export class AgentRunner {
       // Memory-poisoning guard: anything learned in a task that consumed untrusted content is stored as an UNVERIFIED lead, and can never
       // become a standing preference/decision (those steer future behaviour and are owner-only unless the task saw no untrusted input).
       if (tainted && (kind === 'preference' || kind === 'decision')) kind = 'fact';
-      this.memory.add({ scope: 'agent', agentId: agent.id, kind, content: truncate(m.content.trim(), 600), source: `task ${task.key}: ${truncate(task.title, 60)}`, sourceRef: task.id, importance: Math.min(1, Math.max(0, Number(m.importance) || 0.5)), trust: tainted ? 'unverified' : 'trusted' });
+      this.memory.add({ brandId: this.workflows.brandOf(task.workflow_id), scope: 'agent', agentId: agent.id, kind, content: truncate(m.content.trim(), 600), source: `task ${task.key}: ${truncate(task.title, 60)}`, sourceRef: task.id, importance: Math.min(1, Math.max(0, Number(m.importance) || 0.5)), trust: tainted ? 'unverified' : 'trusted' });
     }
   }
 
@@ -280,7 +280,7 @@ export class AgentRunner {
     this.presence.set(from.id, { status: 'collaborating', caption: `Asking ${to.name}: ${truncate(question, 55)}` });
     if (beforeTo.status === 'idle') this.presence.set(to.id, { status: 'talking', caption: `Answering ${from.name}…` });
     try {
-      const memories = this.memory.retrieve({ agentId: to.id, query: question, limit: 4 });
+      const memories = this.memory.retrieve({ agentId: to.id, query: question, limit: 4, brandId: this.workflows.brandOf(ctx.workflowId) });
       const sys = agentSystemPrompt(to, this.agents.list(), [], 'consult');
       const user = `${from.name} (working on "${task.title}" for the objective: ${wf.objective}) asks:\n${question}${memories.length ? `\n\nRelevant things you remember:\n${memories.map((m) => `- ${truncate(m.content, 300)}`).join('\n')}` : ''}`;
       const res = await this.gateway.call({ agentId: to.id, taskId: ctx.taskId, workflowId: ctx.workflowId, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }], purpose: 'consult' });

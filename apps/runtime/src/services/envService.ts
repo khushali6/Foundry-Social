@@ -7,7 +7,7 @@ import { keyHint, redact } from '../security/redact.js';
 import { nowIso } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
 
-export type EnvGroup = 'ai' | 'search' | 'email';
+export type EnvGroup = 'ai' | 'search' | 'email' | 'integrations';
 export interface EnvSpec { name: string; label: string; group: EnvGroup; secret: boolean; help: string; placeholder?: string }
 export interface EnvEntry extends EnvSpec { source: 'ui' | 'env' | 'none'; hint: string | null; /** only for non-secret entries */ value: string | null }
 
@@ -21,6 +21,8 @@ export const ENV_CATALOG: EnvSpec[] = [
   { name: 'OPENAI_COMPATIBLE_API_KEY', label: 'Custom OpenAI-compatible', group: 'ai', secret: true, help: 'LM Studio, vLLM, Together, Mistral… Set the base URL on the Models panel.' },
   { name: 'BRAVE_API_KEY', label: 'Brave Search', group: 'search', secret: true, help: 'Optional. Reliable web search for the research agent.' },
   { name: 'TAVILY_API_KEY', label: 'Tavily', group: 'search', secret: true, help: 'Optional. Search API built for agents.' },
+  { name: 'FIRECRAWL_API_KEY', label: 'Firecrawl', group: 'integrations', secret: true, help: 'Optional. Website discovery and crawling for brand research. Free tier has a monthly credit allowance; Foundry never enables paid billing.', placeholder: 'fc-…' },
+  { name: 'ZERNIO_API_KEY', label: 'Zernio', group: 'integrations', secret: true, help: 'Optional. Authorized social accounts (posts, metrics, comments, publishing). Publishing always needs your approval.', placeholder: 'sk_…' },
   { name: 'SMTP_HOST', label: 'SMTP host', group: 'email', secret: false, help: 'Agents can draft email without this; sending always needs your approval.', placeholder: 'smtp.example.com' },
   { name: 'SMTP_PORT', label: 'SMTP port', group: 'email', secret: false, help: '587 (STARTTLS) or 465 (implicit TLS).', placeholder: '587' },
   { name: 'SMTP_USER', label: 'SMTP user', group: 'email', secret: false, help: 'Also used as the From address unless you set one in Settings.' },
@@ -101,6 +103,22 @@ export class EnvService {
       if (NAMES.has(m[1])) values[m[1]] = v; else ignored.push(m[1]);
     }
     return { values, ignored };
+  }
+
+  /** Firecrawl: read-only credit check (GET /v2/team/credit-usage — the endpoint the official SDK uses; consumes no credits). */
+  async verifyFirecrawl(fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; error?: string; detail?: unknown }> {
+    const key = this.value('FIRECRAWL_API_KEY'); if (!key) return { ok: false, error: 'Firecrawl key is not set' };
+    try { const r = await fetchImpl('https://api.firecrawl.dev/v2/team/credit-usage', { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) }); const body = await r.json().catch(() => null) as Record<string, any> | null;
+      return r.ok ? { ok: true, detail: { remainingCredits: body?.data?.remainingCredits ?? body?.data?.remaining_credits ?? null } } : { ok: false, error: `Firecrawl HTTP ${r.status}${body?.error ? `: ${redact(String(body.error), [key])}` : ''}` }; }
+    catch (e) { return { ok: false, error: redact((e as Error).message, [key]) }; }
+  }
+  /** Zernio: read-only list of connected accounts (GET /api/v1/accounts — as in the official @zernio/node SDK). Publishes nothing. */
+  async verifyZernio(fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; error?: string; detail?: unknown }> {
+    const key = this.value('ZERNIO_API_KEY'); if (!key) return { ok: false, error: 'Zernio key is not set' };
+    try { const r = await fetchImpl('https://zernio.com/api/v1/accounts', { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) }); const body = await r.json().catch(() => null) as any;
+      const list = Array.isArray(body) ? body : Array.isArray(body?.accounts) ? body.accounts : Array.isArray(body?.data) ? body.data : null;
+      return r.ok ? { ok: true, detail: { connectedAccounts: list ? list.length : null } } : { ok: false, error: `Zernio HTTP ${r.status}${body?.error ? `: ${redact(String(body.error), [key])}` : ''}` }; }
+    catch (e) { return { ok: false, error: redact((e as Error).message, [key]) }; }
   }
 
   /** Real connectivity checks. Never throws; errors are redacted. */

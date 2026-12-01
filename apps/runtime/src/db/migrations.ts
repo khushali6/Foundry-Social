@@ -208,4 +208,19 @@ CREATE TABLE credential_use (id TEXT PRIMARY KEY, ts TEXT NOT NULL, capability T
 CREATE TABLE env_values (name TEXT PRIMARY KEY, ciphertext TEXT NOT NULL, iv TEXT NOT NULL, tag TEXT NOT NULL, hint TEXT, secret INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
 `,
   },
+  {
+    id: 4, name: 'brand_workspaces',
+    sql: `
+CREATE TABLE brands (
+  id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), name TEXT NOT NULL, domain TEXT, description TEXT, industry TEXT, category TEXT,
+  geography TEXT, languages TEXT NOT NULL DEFAULT '[]', positioning TEXT, audience TEXT, tone TEXT, brand_values TEXT, restrictions TEXT,
+  products TEXT NOT NULL DEFAULT '[]', competitors TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_brands_name ON brands(workspace_id, lower(name));
+ALTER TABLE workflows ADD COLUMN brand_id TEXT REFERENCES brands(id) ON DELETE SET NULL;
+ALTER TABLE memory_records ADD COLUMN brand_id TEXT REFERENCES brands(id) ON DELETE CASCADE;
+CREATE INDEX idx_workflows_brand ON workflows(brand_id);
+CREATE INDEX idx_memory_brand ON memory_records(brand_id);
+`,
+  },
 ];

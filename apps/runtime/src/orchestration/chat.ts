@@ -28,7 +28,7 @@ export class ChatService {
       const team = this.agents.list();
       const taskTable = wf ? this.engine.workflowStatus(wf.id) : '';
       const recent = wf ? this.messages.list({ workflowId: wf.id, limit: 8 }).map((m) => `${m.from === 'user' ? 'Owner' : this.agents.get(m.from)?.name ?? m.from} → ${m.to === 'user' ? 'Owner' : this.agents.get(m.to)?.name ?? m.to}: ${truncate(m.content, 200)}`).join('\n') : '';
-      const mem = this.memory.retrieve({ agentId: agent.id, query: text, limit: 4 });
+      const mem = this.memory.retrieve({ agentId: agent.id, query: text, limit: 4, brandId: wf?.brand_id ?? null });
       const actions = [
         '{"type":"message","to":"<colleague>","message":"<text>"}  — send a colleague a message',
         '{"type":"remember","content":"<durable fact/preference>","kind":"preference|fact|decision","scope":"agent|shared"}',
@@ -76,7 +76,7 @@ If the instruction is unclear, ask a question in "reply" and use no actions.`;
         }
         case 'remember': {
           const scope = a.scope === 'shared' ? 'shared' : 'agent';
-          this.memory.add({ scope, agentId: scope === 'agent' ? agentId : null, kind: ['preference', 'fact', 'decision'].includes(a.kind) ? a.kind : 'note', content: String(a.content ?? ''), source: 'owner conversation', importance: 0.7 });
+          this.memory.add({ brandId: this.workflows.brandOf(workflowId), scope, agentId: scope === 'agent' ? agentId : null, kind: ['preference', 'fact', 'decision'].includes(a.kind) ? a.kind : 'note', content: String(a.content ?? ''), source: 'owner conversation', importance: 0.7 });
           return { type, ok: true, detail: 'saved to memory' };
         }
         case 'create_task': {

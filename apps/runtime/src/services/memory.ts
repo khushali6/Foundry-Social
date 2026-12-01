@@ -9,30 +9,31 @@ export function ftsQuery(text: string): string | null {
   const toks = [...new Set(text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((t) => t.length > 2 && !STOP.has(t)))].slice(0, 24);
   return toks.length ? toks.map((t) => `"${t}"*`).join(' OR ') : null;
 }
-const toDto = (r: Record<string, any>): MemoryDto => ({ trust: r.trust ?? 'trusted', id: r.id, scope: r.scope, agentId: r.agent_id, kind: r.kind, content: r.content, source: r.source, sourceRef: r.source_ref, importance: r.importance, createdAt: r.created_at, updatedAt: r.updated_at, expiresAt: r.expires_at, lastAccessedAt: r.last_accessed_at });
+const toDto = (r: Record<string, any>): MemoryDto => ({ brandId: r.brand_id ?? null, trust: r.trust ?? 'trusted', id: r.id, scope: r.scope, agentId: r.agent_id, kind: r.kind, content: r.content, source: r.source, sourceRef: r.source_ref, importance: r.importance, createdAt: r.created_at, updatedAt: r.updated_at, expiresAt: r.expires_at, lastAccessedAt: r.last_accessed_at });
 
 export class MemoryService {
   constructor(private db: DB, private bus: EventBus) {}
-  add(i: { scope: MemoryScope; agentId?: string | null; kind?: MemoryKind; content: string; source?: string | null; sourceRef?: string | null; importance?: number; retentionDays?: number | null; trust?: 'trusted' | 'unverified' }): MemoryDto {
-    const content = i.content.trim();
+  add(i: { scope: MemoryScope; agentId?: string | null; kind?: MemoryKind; content: string; source?: string | null; sourceRef?: string | null; importance?: number; retentionDays?: number | null; trust?: 'trusted' | 'unverified'; brandId?: string | null }): MemoryDto {
+    const content = i.content.trim(); const brandId = i.brandId ?? null;
     if (!content) throw new FoundryError('missing_input', 'Memory content is empty');
     if (i.scope === 'agent' && !i.agentId) throw new FoundryError('missing_input', 'Agent memory needs an agentId');
     const agentId = i.scope === 'agent' ? i.agentId! : null;
-    const dup = this.db.prepare('SELECT * FROM memory_records WHERE scope=? AND COALESCE(agent_id,\'\')=? AND content=?').get(i.scope, agentId ?? '', content) as Record<string, any> | undefined;
+    const dup = this.db.prepare('SELECT * FROM memory_records WHERE scope=? AND COALESCE(agent_id,\'\')=? AND COALESCE(brand_id,\'\')=? AND content=?').get(i.scope, agentId ?? '', brandId ?? '', content) as Record<string, any> | undefined;
     if (dup) { this.db.prepare('UPDATE memory_records SET updated_at=?, importance=MAX(importance,?) WHERE id=?').run(nowIso(), i.importance ?? 0.5, dup.id); return toDto({ ...dup, updated_at: nowIso() }); }
     const id = newId('mem'); const now = nowIso();
     const exp = i.retentionDays ? new Date(Date.now() + i.retentionDays * 86400_000).toISOString() : null;
-    this.db.prepare('INSERT INTO memory_records (id,scope,agent_id,kind,content,source,source_ref,importance,created_at,updated_at,expires_at,trust) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id, i.scope, agentId, i.kind ?? 'note', content, i.source ?? null, i.sourceRef ?? null, i.importance ?? 0.5, now, now, exp, i.trust ?? 'trusted');
-    this.bus.emit({ type: 'memory.changed', agentId, payload: { op: 'added', id, scope: i.scope, kind: i.kind ?? 'note' } });
+    this.db.prepare('INSERT INTO memory_records (id,scope,agent_id,kind,content,source,source_ref,importance,created_at,updated_at,expires_at,trust,brand_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id, i.scope, agentId, i.kind ?? 'note', content, i.source ?? null, i.sourceRef ?? null, i.importance ?? 0.5, now, now, exp, i.trust ?? 'trusted', brandId);
+    this.bus.emit({ type: 'memory.changed', agentId, payload: { op: 'added', id, scope: i.scope, kind: i.kind ?? 'note', brandId } });
     return this.get(id)!;
   }
   get(id: string): MemoryDto | null { const r = this.db.prepare('SELECT * FROM memory_records WHERE id=?').get(id) as Record<string, any> | undefined; return r ? toDto(r) : null; }
-  list(f: { scope?: MemoryScope; agentId?: string; kind?: string; q?: string; limit?: number } = {}): MemoryDto[] {
+  list(f: { scope?: MemoryScope; agentId?: string; kind?: string; q?: string; limit?: number; brandId?: string | null } = {}): MemoryDto[] {
     const where = ['(expires_at IS NULL OR expires_at > ?)']; const args: unknown[] = [nowIso()];
     if (f.scope) { where.push('scope=?'); args.push(f.scope); }
     if (f.agentId) { where.push('agent_id=?'); args.push(f.agentId); }
     if (f.kind) { where.push('kind=?'); args.push(f.kind); }
+    if (f.brandId !== undefined) { if (f.brandId === null) where.push('brand_id IS NULL'); else { where.push('brand_id=?'); args.push(f.brandId); } }
     if (f.q) { const q = ftsQuery(f.q); if (q) { where.push('rowid IN (SELECT rowid FROM memory_fts WHERE memory_fts MATCH ?)'); args.push(q); } }
     return (this.db.prepare(`SELECT * FROM memory_records WHERE ${where.join(' AND ')} ORDER BY updated_at DESC LIMIT ?`).all(...args, f.limit ?? 300) as Record<string, any>[]).map(toDto);
   }
@@ -55,12 +56,17 @@ export class MemoryService {
     return n;
   }
   /** Relevance retrieval: FTS5 bm25 blended with importance and recency. Never dumps the whole store into a prompt. */
-  retrieve(o: { agentId: string; query: string; limit?: number }): MemoryDto[] {
+  /**
+   * Brand isolation: with a brandId, only that brand's memories plus workspace-wide ones (no brand) are eligible; without one,
+   * only workspace-wide memories are. Another brand's memories are never retrievable.
+   */
+  retrieve(o: { agentId: string; query: string; limit?: number; brandId?: string | null }): MemoryDto[] {
+    const brand = o.brandId ?? '';
     const limit = o.limit ?? 6; const q = ftsQuery(o.query);
     let rows: (Record<string, any> & { score: number })[] = [];
     if (q) {
       const raw = this.db.prepare(`SELECT m.*, bm25(memory_fts) AS bm FROM memory_fts JOIN memory_records m ON m.rowid = memory_fts.rowid
-        WHERE memory_fts MATCH ? AND (m.scope='shared' OR m.agent_id=?) AND (m.expires_at IS NULL OR m.expires_at > ?) ORDER BY bm LIMIT 40`).all(q, o.agentId, nowIso()) as (Record<string, any> & { bm: number })[];
+        WHERE memory_fts MATCH ? AND (m.scope='shared' OR m.agent_id=?) AND COALESCE(m.brand_id,'') IN ('', ?) AND (m.expires_at IS NULL OR m.expires_at > ?) ORDER BY bm LIMIT 40`).all(q, o.agentId, brand, nowIso()) as (Record<string, any> & { bm: number })[];
       rows = raw.map((r) => {
         const ageDays = (Date.now() - Date.parse(r.updated_at)) / 86400_000;
         const rel = 1 / (1 + Math.exp(r.bm)); // bm25 is negative-better → map to (0,1)
@@ -68,7 +74,7 @@ export class MemoryService {
       });
     }
     // Always surface a few high-importance standing items (preferences / decisions) even without lexical overlap.
-    const standing = this.db.prepare(`SELECT * FROM memory_records WHERE (scope='shared' OR agent_id=?) AND trust='trusted' AND kind IN ('preference','decision') AND importance>=0.7 AND (expires_at IS NULL OR expires_at > ?) ORDER BY importance DESC, updated_at DESC LIMIT 2`).all(o.agentId, nowIso()) as Record<string, any>[];
+    const standing = this.db.prepare(`SELECT * FROM memory_records WHERE (scope='shared' OR agent_id=?) AND COALESCE(brand_id,'') IN ('', ?) AND trust='trusted' AND kind IN ('preference','decision') AND importance>=0.7 AND (expires_at IS NULL OR expires_at > ?) ORDER BY importance DESC, updated_at DESC LIMIT 2`).all(o.agentId, brand, nowIso()) as Record<string, any>[];
     for (const s of standing) if (!rows.find((r) => r.id === s.id)) rows.push({ ...s, score: 0.3 + s.importance * 0.2 });
     rows.sort((a, b) => b.score - a.score);
     const top = rows.slice(0, limit);

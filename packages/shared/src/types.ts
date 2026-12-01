@@ -40,6 +40,7 @@ export interface TaskDto {
   tokensUsed: number;
 }
 export interface WorkflowDto {
+  brandId: string | null;
   id: string; title: string; objective: string; status: WorkflowStatus; summary: string | null; error: string | null;
   createdAt: string; startedAt: string | null; completedAt: string | null; budgetTokens: number | null;
   tokensUsed: number; costUsd: number; progress: number; tasks: TaskDto[]; runNumber: number;
@@ -66,7 +67,7 @@ export interface ApprovalDto {
 export type MemoryScope = 'agent' | 'shared';
 export type MemoryKind = 'fact' | 'preference' | 'decision' | 'lesson' | 'task_summary' | 'note';
 export interface MemoryDto {
-  trust: 'trusted' | 'unverified';
+  trust: 'trusted' | 'unverified'; brandId: string | null;
   id: string; scope: MemoryScope; agentId: string | null; kind: MemoryKind; content: string; source: string | null;
   sourceRef: string | null; importance: number; createdAt: string; updatedAt: string; expiresAt: string | null; lastAccessedAt: string | null;
 }
@@ -140,4 +141,12 @@ export interface SettingsDto {
   memoryRetentionDays: number | null; idleToLoungeSec: number; notifications: { sound: boolean; desktop: boolean };
   permissions: Partial<Record<PermissionCategory, PermissionLevel>>; searchProvider: 'duckduckgo' | 'brave' | 'tavily' | 'searxng';
   searchBaseUrl: string | null; emailFrom: string | null; smtpConfigured: boolean;
+}
+
+/* ───────── Brand workspaces ───────── */
+export interface BrandDto {
+  id: string; name: string; domain: string | null; description: string | null; industry: string | null; category: string | null; geography: string | null;
+  languages: string[]; positioning: string | null; audience: string | null; tone: string | null; values: string | null; restrictions: string | null;
+  products: string[]; competitors: string[]; status: 'active' | 'archived'; createdAt: string; updatedAt: string;
+  stats: { workflows: number; memories: number };
 }

@@ -60,12 +60,12 @@ export class Engine {
   }
 
   /* ───────────── workflow lifecycle ───────────── */
-  createWorkflow(objective: string, budgetTokens: number | null = null, kind: 'live' | 'eval' | 'replay' = 'live'): WorkflowDto {
+  createWorkflow(objective: string, budgetTokens: number | null = null, kind: 'live' | 'eval' | 'replay' = 'live', brandId: string | null = null): WorkflowDto {
     if (this.security.isKilled()) throw new FoundryError('permission', 'The global kill switch is engaged. Release it (Harness Lab → Security) before starting work.');
     const planner = this.agents.planner();
     if (!planner) throw new FoundryError('missing_input', 'No enabled coordinator agent is available');
     if (!this.gateway.chainFor(planner.id).length) throw new FoundryError('no_model', 'No AI model is configured. Add a provider and model in Settings → Models before starting work.');
-    const { id } = this.workflows.create(objective, budgetTokens, kind);
+    const { id } = this.workflows.create(objective, budgetTokens, kind, 'planning', brandId);
     this.traces.start({ traceId: id, kind: 'workflow', name: objective.length > 80 ? `${objective.slice(0, 77)}…` : objective, workflowId: id, input: { objective, budgetTokens } });
     this.workflows.beginExecution(id, 'initial run');
     this.tasks.create({ workflowId: id, key: 'plan', title: 'Create execution plan', description: `Understand the objective and break it into tasks: ${objective}`, kind: 'plan', agentId: planner.id });
@@ -183,7 +183,7 @@ export class Engine {
       this.messages.send({ workflowId: wf.id, taskId: t.id, from: agent.id, to: plannerId, type: t.kind === 'review' ? 'feedback' : 'task_completed', content, contextRefs: [{ kind: 'task', id: t.id, label: t.title }] });
     }
     if (t.kind !== 'plan') {
-      this.memory.add({ scope: 'agent', agentId: agent.id, kind: 'task_summary', content: `${t.title}: ${o.summary}`, source: `workflow ${wf.title}`, sourceRef: t.id, importance: 0.4 });
+      this.memory.add({ brandId: wf.brand_id ?? null, scope: 'agent', agentId: agent.id, kind: 'task_summary', content: `${t.title}: ${o.summary}`, source: `workflow ${wf.title}`, sourceRef: t.id, importance: 0.4 });
       this.presence.celebrate(agent.id, `Done: ${truncate(t.title, 50)}`);
     }
     this.evaluateWorkflow(wf.id);
@@ -199,7 +199,7 @@ export class Engine {
       this.workflows.setStatus(workflowId, 'completed', { completed: true, summary, error: null, paused: false });
       this.workflows.endExecutions(workflowId, 'completed');
       const rs = this.traces.rootSpan(workflowId); if (rs) this.traces.end(rs, { output: { summary } });
-      this.memory.add({ scope: 'shared', kind: 'task_summary', content: `Completed workflow "${w.title}": ${truncate(summary ?? '', 400)}`, source: `workflow ${workflowId}`, sourceRef: workflowId, importance: 0.5 });
+      this.memory.add({ brandId: w.brand_id ?? null, scope: 'shared', kind: 'task_summary', content: `Completed workflow "${w.title}": ${truncate(summary ?? '', 400)}`, source: `workflow ${workflowId}`, sourceRef: workflowId, importance: 0.5 });
       this.audit.log('system', 'workflow.completed', workflowId);
       this.bus.emit({ type: 'workflow.completed', workflowId, payload: { title: w.title, summary } });
       const plannerId = (JSON.parse(w.plan ?? '{}') as { plannerId?: string }).plannerId; if (plannerId) this.presence.celebrate(plannerId, 'Workflow complete!');

@@ -24,7 +24,7 @@ export function envOverview(f: Foundry) {
     { id: 'smtp', label: 'Email sending (SMTP)', ok: !!f.env.smtp(), required: false, hint: 'Optional — agents can still draft email; sending needs your approval.' },
     { id: 'kill', label: 'Kill switch released', ok: !f.security.isKilled(), required: true, hint: 'Release it from the top bar.' },
   ];
-  return { entries: f.env.list(), groups: [{ id: 'ai', label: 'AI providers' }, { id: 'search', label: 'Web search' }, { id: 'email', label: 'Email (SMTP)' }], checks, ready: checks.filter((c) => c.required).every((c) => c.ok), defaultModel: def ? { id: def.id, model: def.model, provider: defProvider?.name ?? null } : null, search: { provider: s.searchProvider, baseUrl: s.searchBaseUrl }, mode: f.cfg.enableMockProvider ? 'test' : 'live' };
+  return { entries: f.env.list(), groups: [{ id: 'ai', label: 'AI providers' }, { id: 'search', label: 'Web search' }, { id: 'email', label: 'Email (SMTP)' }, { id: 'integrations', label: 'Research & social integrations' }], checks, ready: checks.filter((c) => c.required).every((c) => c.ok), defaultModel: def ? { id: def.id, model: def.model, provider: defProvider?.name ?? null } : null, search: { provider: s.searchProvider, baseUrl: s.searchBaseUrl }, mode: f.cfg.enableMockProvider ? 'test' : 'live' };
 }
 
 export function registerEnvRoutes(app: Express, f: Foundry) {
@@ -51,12 +51,14 @@ export function registerEnvRoutes(app: Express, f: Foundry) {
   app.post('/api/env/verify/:target', wrap(async (req) => {
     const t = String(req.params.target);
     if (t === 'smtp') return f.env.verifySmtp();
+    if (t === 'firecrawl') return f.env.verifyFirecrawl();
+    if (t === 'zernio') return f.env.verifyZernio();
     if (t === 'search') {
       const t0 = Date.now();
       try { const r = await f.search.search('foundry agent', 3); return { ok: true, results: r.length, latencyMs: Date.now() - t0 }; }
       catch (e) { return { ok: false, error: (e as Error).message, latencyMs: Date.now() - t0 }; }
     }
-    throw new FoundryError('bad_request', 'target must be smtp or search');
+    throw new FoundryError('bad_request', 'target must be smtp, search, firecrawl or zernio');
   }));
   app.get('/api/env/catalog', wrap(() => ENV_CATALOG));
 }
