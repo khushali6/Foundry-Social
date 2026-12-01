@@ -197,7 +197,7 @@ export class ResearchEngine {
   }
   private async searchWeb(sx: Sx, q: string, max = 5) {
     const used = this.searches.get(sx.run.id) ?? 0; if (used >= this.d.budget.settings().searchQueriesPerRun) return [];
-    this.searches.set(sx.run.id, used + 1);
+    this.searches.set(sx.run.id, used + 1); this.d.budget.reserve('search_queries', 1, sx.brand.id);
     return this.d.search.search(q, max, sx.signal);
   }
   private stageDetail(runId: string, key: string): Record<string, any> { return safeJson((this.d.db.prepare('SELECT detail FROM research_stages WHERE run_id=? AND key=?').get(runId, key) as { detail: string } | undefined)?.detail, {}); }
@@ -364,8 +364,10 @@ export class ResearchEngine {
       if (top.length) summary.push(`SUMMARY: Most used hashtags: ${top.map(([h, n]) => `${h} (${n})`).join(', ')}.`);
       summary.push(`SUMMARY: Average caption length ${Math.round(len / items.length)} characters; ${Math.round((q / items.length) * 100)}% open with a question; ${Math.round((withEmoji / items.length) * 100)}% use emoji.`);
     }
-    for (const a of analyses) // transcript-derived observations stay on the media page: private speech is never forwarded into model prompts via facts
-    for (const o of a.observations.filter((x) => x.claimType === 'observed' && !x.text.startsWith('Opening words'))) summary.push(`MEDIA ${a.filename}: ${o.text}`);
+    // Transcript-derived observations (private speech) become facts — which the configured model may later read — only when the owner
+    // allowed it globally (Usage & Jobs) AND for that file at upload time. Otherwise they stay on the media page.
+    const allowSpeech = this.d.budget.settings().allowCloudModelsForPrivateContent;
+    for (const a of analyses) for (const o of a.observations.filter((x) => x.claimType === 'observed' && (!x.text.startsWith('Opening words') || (allowSpeech && a.consentCloud)))) summary.push(`MEDIA ${a.filename}: ${o.text}`);
     const src = this.d.evidence.addSource({ brandId: brand.id, runId: run.id, url: `foundry://content/${brand.id}`, title: 'Content dataset (own posts + analysed media)', kind: 'social_content', fetchedVia: 'computed', status: 'ok', text: [...summary, ...items.map((i) => `[${i.platform} ${i.kind} ${i.published_at ?? ''}] ${(i.caption ?? '').replace(/\s+/g, ' ').slice(0, 300)}`)].join('\n') });
     for (const line of summary) this.d.evidence.addFact({ brandId: brand.id, runId: run.id, stage: 'content_analysis', subject: brand.name, predicate: line.startsWith('MEDIA') ? 'media_observation' : 'content_pattern', object: line, statement: line.replace(/^SUMMARY: |^MEDIA /, ''), claimType: 'observed', confidence: 0.8, method: 'computed', evidence: [{ sourceId: src.id, excerpt: line }] });
     return { status: 'completed', detail: { items: items.length, mediaAnalysed: analyses.length, observations: summary.length } };
@@ -446,7 +448,7 @@ export class ResearchEngine {
     return { status: 'completed', detail: { opportunities: made.length, learnings: learnings.length, note: 'Opportunities are hypotheses grounded in cited facts — not predictions of performance.' } };
   }
   /* 15 */ private stSynthesis({ brand, run }: Sx): StageOut {
-    const fin = this.get(run.id); const cov = this.coverage(fin);
+    const fin = this.get(run.id); fin.stages = fin.stages.map((s) => (s.key === 'synthesis' ? { ...s, status: 'completed' } : s)); const cov = this.coverage(fin);
     const facts = this.d.evidence.facts(brand.id, { status: 'grounded' });
     const pick = (pred: (f: (typeof facts)[number]) => boolean, n: number) => facts.filter(pred).slice(0, n).map((f) => `• ${f.statement} [${f.claimType}]`);
     const summary = [

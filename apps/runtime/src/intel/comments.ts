@@ -34,14 +34,15 @@ export class CommentService {
   /** Re-cluster all of a brand's comments into themes, and refresh the comments dataset source that grounds theme facts. */
   recomputeThemes(brandId: string): CommentThemeDto[] {
     const rows = this.db.prepare('SELECT id, text_redacted, sentiment, is_question, is_objection, like_count FROM comment_records WHERE brand_id=?').all(brandId) as { id: string; text_redacted: string; sentiment: number; is_question: number; is_objection: number; like_count: number }[];
-    const themes = clusterThemes(rows.map((r) => ({ id: r.id, text: r.text_redacted })), 10, Math.max(2, Math.round(rows.length * 0.01)));
+    const brand = this.db.prepare('SELECT name FROM brands WHERE id=?').get(brandId) as { name: string } | undefined;
+    const themes = clusterThemes(rows.map((r) => ({ id: r.id, text: r.text_redacted })), 10, Math.max(2, Math.round(rows.length * 0.01)), brand ? [brand.name] : []);
     const byId = new Map(rows.map((r) => [r.id, r]));
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM comment_themes WHERE brand_id=?').run(brandId);
       this.db.prepare("UPDATE comment_records SET themes='[]' WHERE brand_id=?").run(brandId);
       for (const t of themes) {
         const m = t.members.map((id) => byId.get(id)!);
-        const examples = [...m].sort((a, b) => b.like_count - a.like_count || a.text_redacted.length - b.text_redacted.length).filter((x) => x.text_redacted.length >= 8).slice(0, 3).map((x) => x.text_redacted.slice(0, 220));
+        const examples = [...m].sort((a, b) => b.like_count - a.like_count || a.text_redacted.length - b.text_redacted.length).filter((x, i, a) => x.text_redacted.length >= 8 && a.findIndex((y) => y.text_redacted === x.text_redacted) === i).slice(0, 3).map((x) => x.text_redacted.slice(0, 220));
         this.db.prepare('INSERT INTO comment_themes (id,brand_id,theme,terms,count,sentiment,questions,objections,examples,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
           .run(newId('thm'), brandId, t.theme, JSON.stringify(t.terms), m.length, m.reduce((s, x) => s + x.sentiment, 0) / m.length, m.filter((x) => x.is_question).length, m.filter((x) => x.is_objection).length, JSON.stringify(examples), nowIso());
         const upd = this.db.prepare('UPDATE comment_records SET themes=? WHERE id=?'); for (const x of m) upd.run(JSON.stringify([t.theme]), x.id);
@@ -57,8 +58,8 @@ export class CommentService {
   summary(brandId: string) {
     const tot = this.db.prepare('SELECT COUNT(*) n, AVG(sentiment) s, SUM(is_question) q, SUM(is_objection) o, SUM(CASE WHEN sentiment>0.15 THEN 1 ELSE 0 END) pos, SUM(CASE WHEN sentiment<-0.15 THEN 1 ELSE 0 END) neg FROM comment_records WHERE brand_id=?').get(brandId) as Record<string, number>;
     const langs = this.db.prepare('SELECT lang, COUNT(*) n FROM comment_records WHERE brand_id=? GROUP BY lang ORDER BY n DESC').all(brandId) as { lang: string; n: number }[];
-    const questions = (this.db.prepare('SELECT text_redacted t FROM comment_records WHERE brand_id=? AND is_question=1 ORDER BY like_count DESC, length(text_redacted) LIMIT 12').all(brandId) as { t: string }[]).map((r) => r.t);
-    const objections = (this.db.prepare('SELECT text_redacted t FROM comment_records WHERE brand_id=? AND is_objection=1 ORDER BY like_count DESC LIMIT 12').all(brandId) as { t: string }[]).map((r) => r.t);
+    const questions = (this.db.prepare('SELECT text_redacted t, MAX(like_count) l FROM comment_records WHERE brand_id=? AND is_question=1 GROUP BY text_hash ORDER BY l DESC, length(text_redacted) LIMIT 12').all(brandId) as { t: string }[]).map((r) => r.t);
+    const objections = (this.db.prepare('SELECT text_redacted t, MAX(like_count) l FROM comment_records WHERE brand_id=? AND is_objection=1 GROUP BY text_hash ORDER BY l DESC LIMIT 12').all(brandId) as { t: string }[]).map((r) => r.t);
     return { total: tot.n ?? 0, avgSentiment: tot.s ?? 0, questions: tot.q ?? 0, objections: tot.o ?? 0, positive: tot.pos ?? 0, negative: tot.neg ?? 0, neutral: (tot.n ?? 0) - (tot.pos ?? 0) - (tot.neg ?? 0), languages: langs, sampleQuestions: questions, sampleObjections: objections, themes: this.themes(brandId), method: 'Local lexicon sentiment, stop-word language detection and term co-occurrence clustering. Approximate; aggregate only.' };
   }
   forItem(brandId: string, itemId: string, limit = 200) {

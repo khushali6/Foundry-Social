@@ -74,11 +74,15 @@ export const hashtags = (s: string) => [...new Set((s.match(/#[\p{L}\p{N}_]+/gu)
 export const hookOf = (caption: string) => { const first = caption.split(/\n|(?<=[.!?])\s/)[0]?.trim() ?? ''; return first.length > 140 ? `${first.slice(0, 137)}…` : first; };
 
 /** Deterministic theme clustering for short texts: seed themes from the most frequent informative terms/bigrams, assign each text to its best theme. */
-export function clusterThemes(docs: { id: string; text: string }[], maxThemes = 8, minCount = 2): { theme: string; terms: string[]; members: string[] }[] {
-  const toks = docs.map((d) => ({ id: d.id, t: tokens(d.text) }));
+/** Words too generic to name a theme of conversation (they would group unrelated comments). */
+const GENERIC = new Set('bar bars buy bought back coming come get getting got make made new good great nice want need know think see look looking time day days still ever always really thing things way much many lot lots people someone everyone anyone guys today tonight week year years please pls one two first last little big best better okay sure literally actually'.split(' '));
+export function clusterThemes(docs: { id: string; text: string }[], maxThemes = 8, minCount = 2, exclude: string[] = []): { theme: string; terms: string[]; members: string[] }[] {
+  const ex = new Set([...GENERIC, ...exclude.flatMap((x) => tokens(x))]);
+  const toks = docs.map((d) => ({ id: d.id, t: tokens(d.text).filter((w) => !ex.has(w)) }));
   const df = new Map<string, number>();
   for (const d of toks) { const seen = new Set<string>(); d.t.forEach((w, i) => { seen.add(w); if (i > 0) seen.add(`${d.t[i - 1]} ${w}`); }); for (const s of seen) df.set(s, (df.get(s) ?? 0) + 1); }
-  const ranked = [...df.entries()].filter(([, n]) => n >= minCount).sort((a, b) => b[1] - a[1] || (b[0].includes(' ') ? 1 : 0) - (a[0].includes(' ') ? 1 : 0) || a[0].localeCompare(b[0]));
+  const tooCommon = Math.max(minCount + 1, docs.length * 0.45);
+  const ranked = [...df.entries()].filter(([, n]) => n >= minCount && n <= tooCommon).sort((a, b) => b[1] - a[1] || (b[0].includes(' ') ? 1 : 0) - (a[0].includes(' ') ? 1 : 0) || a[0].localeCompare(b[0]));
   const seeds: string[] = [];
   for (const [term] of ranked) { if (seeds.length >= maxThemes) break; if (seeds.some((s) => s.split(' ').some((p) => term.split(' ').includes(p)))) continue; seeds.push(term); }
   const themes = seeds.map((s) => ({ theme: s, terms: new Set(s.split(' ')), members: [] as string[] }));

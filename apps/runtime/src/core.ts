@@ -111,6 +111,8 @@ export class Foundry {
     this.chat = new ChatService(this.agents, this.gateway, this.memory, this.messages, this.presence, this.workflows, this.tasks, this.engine);
     this.intel = new Intel({ db, bus: this.bus, env: this.env, brands: this.brands, approvals: this.approvals, audit: this.audit, presence: this.presence, messages: this.messages, traces: this.traces, agents: this.agents,
       gateway: this.gateway, search: this.search, workflows: this.workflows, dataDir: cfg.dataDir, allowPrivateNetworks: cfg.allowPrivateNetworks, hasModel: () => !this.setupRequired() });
+    const addendum = (id: string) => { try { return String((this.versions.active('profile', id)?.content as { instructionsAddendum?: string } | undefined)?.instructionsAddendum ?? ''); } catch { return ''; } };
+    this.intel.extractor.addendum = addendum; this.intel.campaigns.addendum = addendum; this.intel.production.addendum = addendum;
   }
 
   /** Boot: seed providers from env, prune memory, resume interrupted work. */

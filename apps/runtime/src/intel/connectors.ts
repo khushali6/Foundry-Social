@@ -68,6 +68,7 @@ export class WebConnector {
       } catch (e) { if (e instanceof FoundryError && (e.kind === 'budget' || e.kind === 'auth')) throw e; /* fall through to a direct fetch on transient errors */ }
     }
     if (!(await this.robotsAllowed(url, signal))) throw new FoundryError('permission', `robots.txt disallows fetching ${url}`);
+    this.budget.reserve('web_fetches', 1, brandId);
     const r = await safeFetch(url, { allowPrivate: this.allowPrivate, timeoutMs: 20_000, maxBytes: 3_000_000, signal, headers: { 'user-agent': 'FoundryResearch/1.0 (+local; respects robots.txt)', accept: 'text/html,application/xhtml+xml,text/plain;q=0.8' } });
     if (r.status >= 400) throw new FoundryError(r.status === 404 ? 'missing_input' : r.status >= 500 ? 'server' : 'bad_request', `HTTP ${r.status} for ${url}`);
     if (/html|xml/i.test(r.contentType) || /^\s*</.test(r.body)) { const t = htmlToText(r.body); return { url: r.url, title: t.title, description: t.description, text: t.text.slice(0, 300_000), links: extractLinks(r.body, r.url), via: 'direct', status: r.status }; }

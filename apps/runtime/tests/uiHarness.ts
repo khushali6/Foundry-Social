@@ -50,4 +50,5 @@ f.providers.mock()!.handler = (req: ChatRequest) => {
   return J({ action: 'final', result: long(`${key} finished the assigned work.`), summary: `${key} done`, memories: [{ kind: 'fact', content: `${key} verified Acme's site`, importance: 0.6 }] });
 };
 f.start();
+if (process.env.INTEL_DEMO) void import('./intelDemo.js').then((m) => m.seedIntelDemo(f, { runResearch: process.env.INTEL_DEMO !== 'setup' })).then((r) => console.log(`intel demo seeded: brand ${r.brandId}`)).catch((e) => console.error('intel demo failed', e));
 createApp(f).listen(port, '127.0.0.1', () => console.log(`ui harness on http://127.0.0.1:${port} (data ${dir})`));
