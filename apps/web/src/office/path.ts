@@ -7,11 +7,12 @@ const W = Math.ceil((FLOOR.maxX - FLOOR.minX) / CELL); const H = Math.ceil((FLOO
 /** Static obstacles (oriented boxes) the characters must walk around. */
 const boxes: { cx: number; cz: number; hx: number; hz: number; rot: number }[] = [];
 for (const d of DESK_SLOTS) { const c = deskLocal(d.slot, 0, 0); boxes.push({ cx: c.x, cz: c.z, hx: DESK_SIZE.w / 2, hz: DESK_SIZE.d / 2, rot: d.rot }); }
-boxes.push({ cx: LOUNGE_SOFA.x, cz: LOUNGE_SOFA.z, hx: LOUNGE_SOFA.depth / 2, hz: LOUNGE_SOFA.length / 2, rot: 0 }); // sofa
-boxes.push({ cx: -4.4, cz: TV_UNIT.z, hx: 0.5, hz: TV_UNIT.length / 2, rot: 0 }); // media unit
-boxes.push({ cx: -4.5, cz: -3.1, hx: 0.5, hz: 0.55, rot: 0 }); // vending machine
-boxes.push({ cx: -4.5, cz: 2.7, hx: 0.4, hz: 1.0, rot: 0 }); // bookcase
-boxes.push({ cx: MEETING_RUG.cx, cz: MEETING_RUG.cz, hx: 1.95, hz: 0.55, rot: 0 }); // meeting table
+boxes.push({ cx: LOUNGE_SOFA.x, cz: LOUNGE_SOFA.z, hx: 0.5, hz: 1.1, rot: 0 }); // sofa
+boxes.push({ cx: -2.7, cz: LOUNGE_SOFA.z, hx: 0.42, hz: 0.42, rot: 0 }); // coffee table
+boxes.push({ cx: -4.7, cz: TV_UNIT.z, hx: 0.3, hz: 1.1, rot: 0 }); // media unit
+boxes.push({ cx: -4.8, cz: 3.2, hx: 0.2, hz: 0.95, rot: 0 }); // shelving
+boxes.push({ cx: -4.8, cz: -2.2, hx: 0.2, hz: 0.95, rot: 0 }); // shelving
+boxes.push({ cx: MEETING_RUG.cx, cz: MEETING_RUG.cz, hx: 1.3, hz: 0.55, rot: 0 }); // meeting table
 
 const blockedAt = (x: number, z: number) => boxes.some((b) => {
   const dx = x - b.cx; const dz = z - b.cz; const c = Math.cos(b.rot); const s = Math.sin(b.rot);

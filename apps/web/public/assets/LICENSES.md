@@ -1,15 +1,18 @@
 # Third-party 3D assets and licences
 
-Every model below is **CC0 1.0 Universal (public domain)**. Credit is not required; we credit anyway. No paid asset, subscription or attribution-restricted licence is used. `manifest.json` lists every file with its SHA-256, pack and licence.
+Every shipped model is listed with its SHA-256 in `manifest.json`; the licence texts are in `licenses/`. All are cleared for commercial use. No paid assets, subscriptions or non-commercial licences are used.
 
-| Folder | Pack / author | Licence | Used for |
-|---|---|---|---|
-| `models/characters` | Kenney — [Mini Characters 1.0](https://kenney.nl/assets/mini-characters) | CC0 1.0 | the six employees (rigged, 30+ clips) |
-| `models/furniture` | Kenney — [Furniture Kit](https://kenney.nl/assets/furniture-kit) | CC0 1.0 | desks, chairs, screens, sofas, shelves, plants, rugs, TV |
-| `models/city` | Kenney — [City Kit (Commercial)](https://kenney.nl/assets/city-kit-commercial) | CC0 1.0 | skyline beyond the glass wall |
-| `models/nature` | Kenney — [Nature Kit](https://kenney.nl/assets/nature-kit) | CC0 1.0 | bushes / trees |
-| `models/pets` | Quaternius — animals (as published on [Poly Pizza](https://poly.pizza/u/Quaternius)) | CC0 1.0 | the office cat |
+| Folder | Source | Licence | Used for | Attribution |
+|---|---|---|---|---|
+| `models/people` | [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) — avatars Business_Female_01/02, Business_Male_05, Female_Adult_05, Male_Adult_05/08 and 19 animation clips per body type | MIT (© 2020 Microsoft) | the six employees and their animations | Keep `licenses/rocketbox-LICENSE.md` with the files |
+| `models/khronos/SheenChair.glb` | [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SheenChair) | CC0 1.0 | lounge armchairs | not required |
+| `models/khronos/GlamVelvetSofa.glb` | [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/GlamVelvetSofa) (modelled after a Wayfair product) | **CC-BY 4.0** | lounge sofa | **Required**: "Glam Velvet Sofa — Khronos glTF Sample Assets, CC BY 4.0" |
+| `models/khronos/DiffuseTransmissionPlant.glb` | [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/DiffuseTransmissionPlant) by Eric Chadwick | **CC-BY 4.0** (with CC0 parts) | potted plants | **Required**: "Diffuse Transmission Plant by Eric Chadwick — Khronos glTF Sample Assets, CC BY 4.0" |
+| `models/city` | Kenney — [City Kit (Commercial)](https://kenney.nl/assets/city-kit-commercial) | CC0 1.0 | distant skyline | not required |
 
-Files are the optimised (meshopt-compressed) copies distributed in the npm packages `@netforge/asset-library-files` (MIT packaging, CC0 art — see its NOTICE) and `cortico-world-coo-room-3d` (the Furniture Kit, with Kenney's own LICENSE). The legal text is in `licenses/`.
+The CC-BY credits above are also shown in the app (Settings → Data → Credits) and in the README.
 
-The painted dusk backdrop, textures, floor and wall materials are generated procedurally by this project's code (original work, MIT).
+Desks, chairs, monitors, keyboards, shelving, meeting/coffee tables, planters, rugs, floor and wall materials are modelled and textured procedurally in `apps/web/src/office/furniture.tsx` and `materials.ts` (original work, MIT).
+
+## Rebuilding the characters
+`scripts/assets/rocketbox-convert.cjs` downloads the pinned Rocketbox commit from GitHub, converts FBX + TGA to meshopt GLB (1024 px textures, metres), and builds the shared animation libraries (`anims_f.glb`, `anims_m.glb`, in-place walk cycles). It is a dev-only tool; the app never downloads assets at runtime.

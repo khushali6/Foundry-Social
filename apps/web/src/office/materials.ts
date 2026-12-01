@@ -27,13 +27,15 @@ export function windowTexture(): THREE.CanvasTexture {
 const rnd = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const smooth = (t: THREE.CanvasTexture, repX = 1, repY = 1) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX, repY); t.anisotropy = 8; return t; };
 /** Polished dark floor: deep navy tiles with faint violet seams and soft variation. */
+/** Warm honed stone floor: large-format slabs with soft veining and fine grout lines (colour + roughness). */
 export function floorTexture(repX = 5, repY = 5): THREE.CanvasTexture {
   const r = rnd(9);
-  return smooth(canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#7a8aa4'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const l = 52 + r() * 5; ctx.fillStyle = `hsl(218 18% ${l}%)`; ctx.fillRect(i * 64 + 1, j * 64 + 1, 62, 62); }
-    const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.7); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1.5; ctx.strokeRect(0.75, 0.75, w - 1.5, h - 1.5); ctx.strokeStyle = 'rgba(255,255,255,.1)'; ctx.lineWidth = 1; for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(k * 64, 0); ctx.lineTo(k * 64, h); ctx.moveTo(0, k * 64); ctx.lineTo(w, k * 64); ctx.stroke(); }
+  return smooth(canvasTexture(1024, 1024, (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    ctx.fillStyle = '#b9ab98'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const l = 54 + r() * 5; ctx.fillStyle = `hsl(${28 + r() * 6} ${12 + r() * 5}% ${l}%)`; ctx.fillRect(i * 512 + 2, j * 512 + 2, 508, 508); }
+    for (let k = 0; k < 26; k++) { ctx.strokeStyle = `rgba(${120 + r() * 40},${105 + r() * 30},${90 + r() * 25},${0.08 + r() * 0.12})`; ctx.lineWidth = 0.8 + r() * 2.2; ctx.beginPath(); let x = r() * w; let y = r() * h; ctx.moveTo(x, y); for (let s = 0; s < 30; s++) { x += (r() - 0.35) * 40; y += (r() - 0.5) * 26; ctx.lineTo(x, y); } ctx.stroke(); }
+    for (let i = 0; i < 9000; i++) { ctx.fillStyle = r() > 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(60,45,30,.04)'; ctx.fillRect(r() * w, r() * h, 1.5, 1.5); }
+    ctx.fillStyle = 'rgba(70,58,46,.55)'; ctx.fillRect(0, 0, w, 3); ctx.fillRect(0, 0, 3, h); ctx.fillRect(0, 511, w, 2); ctx.fillRect(511, 0, 2, h);
   }), repX, repY);
 }
 export function panelTexture(repX = 6, repY = 2): THREE.CanvasTexture {
