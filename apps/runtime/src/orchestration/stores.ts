@@ -56,7 +56,7 @@ export class TaskStore {
 
 export class WorkflowStore {
   constructor(private db: DB, private tasks: TaskStore, private bus: EventBus, private usage: UsageService, private workspaceId: string) {}
-  create(objective: string, budgetTokens: number | null, kind: 'live' | 'eval' | 'replay' = 'live', status: WorkflowStatus = 'planning', brandId: string | null = null): { id: string } {
+  create(objective: string, budgetTokens: number | null, kind: 'live' | 'eval' | 'replay' | 'intel' = 'live', status: WorkflowStatus = 'planning', brandId: string | null = null): { id: string } {
     const id = newId('wf'); const title = objective.length > 70 ? `${objective.slice(0, 67)}…` : objective;
     this.db.prepare('INSERT INTO workflows (id,workspace_id,title,objective,status,budget_tokens,created_at,kind,brand_id) VALUES (?,?,?,?,?,?,?,?,?)').run(id, this.workspaceId, title, objective, status, budgetTokens, nowIso(), kind, brandId);
     return { id };

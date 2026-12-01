@@ -15,6 +15,8 @@ const normDomain = (d: string | null | undefined) => (d ? d.trim().replace(/^htt
  * brand of the workflow they are working on (plus workspace-wide memories with no brand), so research never crosses brands.
  */
 export class BrandService {
+  /** Set by the intelligence layer: cleans derived indexes/files of a deleted brand. */
+  onRemove: ((brandId: string) => void) | null = null;
   constructor(private db: DB, private bus: EventBus, private audit: AuditLog, private workspaceId: string) {}
   private dto(r: Record<string, any>): BrandDto {
     const wf = (this.db.prepare('SELECT COUNT(*) n FROM workflows WHERE brand_id=?').get(r.id) as { n: number }).n;
@@ -54,8 +56,10 @@ export class BrandService {
   /** Delete a brand and everything scoped to it (memories). Workflows are kept for audit but detached; refuses while work is running. */
   remove(id: string) {
     const b = this.require(id);
-    const running = (this.db.prepare("SELECT COUNT(*) n FROM workflows WHERE brand_id=? AND status IN ('planning','running','paused','needs_attention')").get(id) as { n: number }).n;
+    const running = (this.db.prepare("SELECT COUNT(*) n FROM workflows WHERE brand_id=? AND kind='live' AND status IN ('planning','running','paused','needs_attention')").get(id) as { n: number }).n
+      + (this.db.prepare("SELECT COUNT(*) n FROM research_runs WHERE brand_id=? AND status IN ('queued','running')").get(id) as { n: number }).n;
     if (running) throw new FoundryError('bad_request', `"${b.name}" has ${running} active workflow(s). Stop them before deleting the brand.`);
+    this.onRemove?.(id);
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM memory_records WHERE brand_id=?').run(id);
       this.db.prepare('UPDATE workflows SET brand_id=NULL WHERE brand_id=?').run(id);

@@ -3,3 +3,4 @@ export * from './types.js';
 export * from './schemas.js';
 export * from './office-world.js';
 export * from './harness.js';
+export * from './intel.js';

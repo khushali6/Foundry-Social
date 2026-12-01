@@ -42,6 +42,7 @@ import { CredentialProxy } from './security/credentialProxy.js';
 import { VersionService } from './harness/versions.js';
 import { ProfileService, SkillService } from './harness/profiles.js';
 import { SessionService } from './harness/sessions.js';
+import { Intel } from './intel/index.js';
 
 export const VERSION = '1.0.0';
 const WORKSPACE_ID = 'ws_default';
@@ -53,7 +54,7 @@ export class Foundry {
   db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; recovery!: RecoveryService;
   improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
   gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
-  search!: SearchService; mailer!: Mailer; registry!: ToolRegistry; executor!: ToolExecutor; tasks!: TaskStore; workflows!: WorkflowStore; runner!: AgentRunner; planner!: Planner; engine!: Engine; chat!: ChatService;
+  intel!: Intel; search!: SearchService; mailer!: Mailer; registry!: ToolRegistry; executor!: ToolExecutor; tasks!: TaskStore; workflows!: WorkflowStore; runner!: AgentRunner; planner!: Planner; engine!: Engine; chat!: ChatService;
 
   constructor(public cfg: RuntimeConfig, opts: { mailer?: Mailer } = {}) {
     const db = (this.db = openDatabase(cfg.dbPath));
@@ -108,6 +109,8 @@ export class Foundry {
     this.evals = new EvalService(db, this.bus, this.traces, this.sessions, this.runner, this.tasks, this.workflows, this.agents, this.gateway, this.executor, this.security, cfg.dataDir); this.evals.seedBuiltin();
     this.improvement = new ImprovementService(db, this.bus, this.versions, this.approvals, this.evals, this.sessions, this.traces, this.agents, this.audit);
     this.chat = new ChatService(this.agents, this.gateway, this.memory, this.messages, this.presence, this.workflows, this.tasks, this.engine);
+    this.intel = new Intel({ db, bus: this.bus, env: this.env, brands: this.brands, approvals: this.approvals, audit: this.audit, presence: this.presence, messages: this.messages, traces: this.traces, agents: this.agents,
+      gateway: this.gateway, search: this.search, workflows: this.workflows, dataDir: cfg.dataDir, allowPrivateNetworks: cfg.allowPrivateNetworks, hasModel: () => !this.setupRequired() });
   }
 
   /** Boot: seed providers from env, prune memory, resume interrupted work. */
@@ -116,9 +119,10 @@ export class Foundry {
     this.memory.prune(this.settings.get().memoryRetentionDays);
     if (opts.presenceTimer !== false) this.presence.start();
     if (opts.recover !== false) { this.evals.recoverOnBoot(); this.engine.recoverOnBoot(); }
+    this.intel.start();
   }
   async stop() {
-    this.presence.stop(); this.engine.shutdown();
+    this.presence.stop(); this.engine.shutdown(); this.intel.stop();
     await new Promise((r) => setTimeout(r, 20));
     try { this.db.close(); } catch { /* already closed */ }
   }

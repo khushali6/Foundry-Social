@@ -50,7 +50,7 @@ export interface TraceSpanDto {
   id: string; traceId: string; parentId: string | null; kind: SpanKind; name: string; workflowId: string | null; taskId: string | null; sessionId: string | null; agentId: string | null;
   status: 'running' | 'ok' | 'error' | 'denied' | 'interrupted' | 'cancelled'; startedAt: string; endedAt: string | null; durationMs: number | null; input: unknown; output: unknown; meta: Record<string, unknown>;
 }
-export interface TraceSummaryDto { traceId: string; title: string; kind: 'live' | 'eval' | 'replay'; status: string; startedAt: string; spans: number; modelCalls: number; toolCalls: number; errors: number; tokens: number }
+export interface TraceSummaryDto { traceId: string; title: string; kind: 'live' | 'eval' | 'replay' | 'intel'; status: string; startedAt: string; spans: number; modelCalls: number; toolCalls: number; errors: number; tokens: number }
 
 export interface ConfigVersionDto { id: string; kind: 'profile' | 'skill' | 'agent_instructions'; refId: string; version: number; content: unknown; note: string | null; createdBy: string; createdAt: string; parentVersionId: string | null; active: boolean }
 export interface ProfileDto { id: string; name: string; description: string; builtin: boolean; activeVersion: ConfigVersionDto; agents: string[] }
