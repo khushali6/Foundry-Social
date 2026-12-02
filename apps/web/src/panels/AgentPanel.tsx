@@ -21,7 +21,7 @@ export function AgentPanel({ id, inline = false }: { id: string; inline?: boolea
   const meta = STATUS_META[presence?.status ?? 'idle'];
   const run = async (fn: () => Promise<unknown>, ok?: string) => { try { await fn(); if (ok) toast({ kind: 'success', title: ok }); reload(); } catch (e) { toast({ kind: 'error', title: 'Action failed', body: (e as Error).message }); } };
   return (
-    <aside className={`drawer${inline ? ' inline' : ''}`} style={{ ['--accent' as string]: agent.appearance.accent }} aria-label={`${agent.name} profile`}>
+    <aside className={`apanel${inline ? ' inline' : ''}`} style={{ ['--accent' as string]: agent.appearance.accent }} aria-label={`${agent.name} profile`}>
       <div className="drawer-h">
         <Portrait look={agent.appearance} size={inline ? 64 : 52} />
         <div style={{ flex: 1, minWidth: 0 }}>

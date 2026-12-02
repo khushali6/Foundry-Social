@@ -35,11 +35,11 @@ export const intel = {
   jobs: (o: { brandId?: string; status?: string } = {}) => req<JobDto[]>(`/jobs${qs(o)}`), cancelJob: (id: string) => req<JobDto>(`/jobs/${id}/cancel`, 'POST'), retryJob: (id: string) => req<JobDto>(`/jobs/${id}/retry`, 'POST'),
   status: (b: string) => req<IntelStatus>(`/${b}/status`),
   runs: (b: string) => req<ResearchRunDto[]>(`/${b}/research/runs`), run: (b: string, id: string) => req<ResearchRunDto>(`/${b}/research/runs/${id}`),
-  startRun: (b: string, o: { objective?: string; stages?: string[] } = {}) => req<ResearchRunDto>(`/${b}/research/runs`, 'POST', o),
+  startRun: (b: string, o: ResearchOptionsInput = {}) => req<ResearchRunDto>(`/${b}/research/runs`, 'POST', o),
   runAction: (b: string, id: string, a: 'pause' | 'resume' | 'cancel') => req<ResearchRunDto>(`/${b}/research/runs/${id}/${a}`, 'POST'),
   rerunStage: (b: string, id: string, key: string) => req<ResearchRunDto>(`/${b}/research/runs/${id}/stages/${key}/rerun`, 'POST'),
   sources: (b: string, runId?: string) => req<SourceDto[]>(`/${b}/sources${qs({ runId })}`), source: (b: string, id: string) => req<SourceDto & { text: string; truncated: boolean; facts: FactDto[] }>(`/${b}/sources/${id}`),
-  facts: (b: string, o: { status?: string; stage?: string; claimType?: string; q?: string; subject?: string } = {}) => req<FactDto[]>(`/${b}/facts${qs(o)}`),
+  facts: (b: string, o: { status?: string; stage?: string; claimType?: string; q?: string; subject?: string; runId?: string } = {}) => req<FactDto[]>(`/${b}/facts${qs(o)}`),
   rejectFact: (b: string, id: string, reason: string) => req<FactDto>(`/${b}/facts/${id}/reject`, 'POST', { reason }),
   graph: (b: string, o: { types?: string; minConfidence?: number; includeInactive?: boolean } = {}) => req<{ nodes: KgNodeDto[]; edges: KgEdgeDto[] }>(`/${b}/graph${qs({ types: o.types, minConfidence: o.minConfidence, includeInactive: o.includeInactive ? '1' : undefined })}`),
   graphSearch: (b: string, q: string) => req<KgNodeDto[]>(`/${b}/graph/search${qs({ q })}`), graphPath: (b: string, from: string, to: string) => req<{ nodes: KgNodeDto[]; edges: KgEdgeDto[] }>(`/${b}/graph/path${qs({ from, to })}`),
@@ -76,4 +76,5 @@ export const intel = {
   reports: (b: string) => req<ReportDto[]>(`/${b}/reports`), createReport: (b: string, kind: string, refId?: string) => req<ReportDto>(`/${b}/reports`, 'POST', { kind, refId }), deleteReport: (b: string, id: string) => req(`/${b}/reports/${id}`, 'DELETE'),
   reportHtmlUrl: (b: string, id: string) => `/api/intel/${b}/reports/${id}/html`, exportUrl: (b: string, what: string) => `/api/intel/${b}/export/${what}.csv`,
 };
+export interface ResearchOptionsInput { objective?: string; stages?: string[]; geography?: string | null; dateFrom?: string | null; dateTo?: string | null; platforms?: string[]; competitors?: string[]; depth?: 'quick' | 'standard' | 'deep'; sources?: { web?: boolean; search?: boolean; social?: boolean } }
 export interface HistoryRow { id: string; action: string; before: unknown; after: unknown; actor: string; reason: string | null; ts: string }

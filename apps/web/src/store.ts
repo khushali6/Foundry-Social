@@ -9,7 +9,7 @@ export interface Bubble { text: string; to: string; type: string; ts: number }
 export interface Toast { id: number; kind: 'info' | 'warn' | 'error' | 'success'; title: string; body?: string; ts: number }
 
 interface State {
-  intelRev: number;
+  intelRev: number; seed: { page: Tab; q: string } | null;
   brands: BrandDto[]; activeBrandId: string | null; refreshBrands(): Promise<void>; setActiveBrand(id: string | null): Promise<void>;
   killed: boolean; focusTrace: string | null; ready: boolean; connected: boolean; error: string | null; setupRequired: boolean; mode: 'live' | 'test'; health: HealthDto | null;
   agents: Record<string, AgentDto>; order: string[]; presence: Record<string, AgentPresence>; workflows: Record<string, WorkflowDto>; approvals: ApprovalDto[];
@@ -26,7 +26,7 @@ const debounce = (k: string, ms: number, fn: () => void) => { clearTimeout(timer
 const MAX_EVENTS = 500;
 
 export const useStore = create<State>((set, get) => ({
-  intelRev: 0, brands: [], activeBrandId: null,
+  intelRev: 0, seed: null, brands: [], activeBrandId: null,
   async refreshBrands() { try { const r = await api.brands(); set({ brands: r.brands, activeBrandId: r.activeBrandId }); } catch { /* connection banner covers it */ } },
   async setActiveBrand(id) { try { const r = await api.setActiveBrand(id); set({ activeBrandId: r.activeBrandId, intelRev: get().intelRev + 1 }); } catch (e) { get().toast({ kind: 'error', title: 'Could not switch brand', body: (e as Error).message }); } },
   killed: false, focusTrace: null, ready: false, connected: false, error: null, setupRequired: false, mode: 'live', health: null, agents: {}, order: [], presence: {}, workflows: {}, approvals: [], events: [], lastSeq: 0, bubbles: {}, toasts: [], messages: [],

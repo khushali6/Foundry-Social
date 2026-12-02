@@ -91,6 +91,45 @@ describe('budgets and evidence grounding', () => {
   });
 });
 
+describe('research command options', () => {
+  it('honours source toggles, competitors, depth and platform filters', async () => {
+    h.f.intel.hasModel = () => false; const brand = mkBrand();
+    const run0 = h.f.intel.research.start(brand.id, { sources: { search: false, social: false }, competitors: [`Rivalbar (localhost:${port})`, 'Cocoa King'], depth: 'quick', geography: 'Ireland', platforms: ['tiktok'], dateFrom: '2026-01-01', dateTo: '2026-06-30' });
+    expect(run0.options).toMatchObject({ depth: 'quick', geography: 'Ireland', platforms: ['tiktok'], sources: { web: true, search: false, social: false } });
+    const st0 = Object.fromEntries(run0.stages.map((x) => [x.key, x]));
+    expect(st0.market).toMatchObject({ status: 'skipped', reason: expect.stringContaining('search is turned off') }); expect(st0.social_ingestion.reason).toMatch(/Social sources are turned off/);
+    expect(h.f.intel.competitors.list(brand.id).map((c) => [c.name, c.domain, c.status])).toEqual(expect.arrayContaining([['Rivalbar', `localhost:${port}`, 'confirmed'], ['Cocoa King', null, 'confirmed']]));
+    await h.f.intel.jobs.drain(30_000);
+    const run = h.f.intel.research.get(run0.id); expect(run.status).toBe('completed');
+    expect(h.f.intel.evidence.sources(brand.id, { runId: run0.id }).filter((x) => x.kind === 'official_site').length).toBeLessThanOrEqual(4); // quick depth fetches fewer pages
+  });
+});
+
+describe('research honesty: a completed run is not a successful run', () => {
+  it('reports insufficient evidence (never full coverage) when a JavaScript-only site yields zero grounded facts', async () => {
+    h.f.intel.hasModel = () => false;
+    const spa = http.createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end('<!doctype html><html><head><title>App</title></head><body><div id="root"></div><script>window.app=1</script></body></html>'); });
+    await new Promise<void>((r) => spa.listen(0, '127.0.0.1', () => r())); const sp = (spa.address() as AddressInfo).port;
+    try {
+      const brand = h.f.brands.create({ name: 'Ghost', domain: `127.0.0.1:${sp}` } as never);
+      h.f.intel.research.start(brand.id); await h.f.intel.jobs.drain(30_000);
+      const run = h.f.intel.research.latest(brand.id)!; const c = run.coverage!;
+      // third-party pages (search fixtures) yield facts, but the brand's own site yields none → never presented as good coverage
+      expect(run.status).toBe('completed'); expect(c.verdict).toBe('partial'); expect(c.score).toBeLessThanOrEqual(0.45);
+      expect(c.warnings.join(' ')).toMatch(/brand's own website/); expect(c.warnings.join(' ')).toMatch(/JavaScript/);
+      // and with nothing at all: the workflow still "completes", the research is declared insufficient
+      h.f.search.override = { search: async () => [] };
+      const brand2 = h.f.brands.create({ name: 'Ghost Two', domain: `127.0.0.1:${sp}` } as never);
+      h.f.intel.research.start(brand2.id); await h.f.intel.jobs.drain(30_000);
+      const run2 = h.f.intel.research.latest(brand2.id)!; const c2 = run2.coverage!;
+      expect(run2.status).toBe('completed'); expect(c2.verdict).toBe('insufficient'); expect(c2.score).toBeLessThanOrEqual(0.2);
+      expect(c2.dimensions.find((d) => d.key === 'facts')).toMatchObject({ state: 'poor', value: 0 });
+      expect(c2.dimensions.find((d) => d.key === 'execution')!.value).toBeGreaterThan(0.3);
+      expect(c2.warnings.join(' ')).toMatch(/no grounded facts/i); expect(run2.summary).toMatch(/INSUFFICIENT EVIDENCE/);
+    } finally { await new Promise((r) => spa.close(r)); }
+  });
+});
+
 describe('golden research benchmark (fixture website, no model)', () => {
   it('runs all 15 stages with grounded evidence, respects robots.txt and reports what it could not analyse', async () => {
     h.f.intel.hasModel = () => false;
@@ -121,7 +160,8 @@ describe('golden research benchmark (fixture website, no model)', () => {
     const acc = h.f.intel.social.accounts(brand.id); expect(acc.map((a) => `${a.platform}/${a.handle}`).sort()).toEqual(['instagram/fivestarchoc', 'tiktok/fivestarchoc']); expect(acc.every((a) => !a.authorized)).toBe(true);
     expect(run.coverage!.notAnalyzed.some((x) => x.includes('instagram/@fivestarchoc') && x.includes('not authorized'))).toBe(true);
     expect(run.coverage!.limitations.some((x) => x.includes('No model configured'))).toBe(true);
-    expect(run.coverage!.score).toBeGreaterThan(0.5);
+    expect(run.coverage!.score).toBeGreaterThan(0.5); expect(run.coverage!.verdict).not.toBe('insufficient');
+    expect(run.coverage!.dimensions.map((d) => d.key)).toEqual(['execution', 'sources', 'facts', 'verification', 'analysis']);
     // knowledge graph
     const g = h.f.intel.graph.graph(brand.id); const labels = g.nodes.map((n) => `${n.type}:${n.label}`);
     expect(labels).toEqual(expect.arrayContaining(['brand:Fivestar', 'product:Fivestar Classic', 'competitor:Rivalbar', 'platform:instagram']));
@@ -130,7 +170,7 @@ describe('golden research benchmark (fixture website, no model)', () => {
     // office animation was driven by the real run: stage messages exist on the run's workflow, trace spans per stage
     expect(h.f.messages.list({ workflowId: run.workflowId! }).length).toBeGreaterThan(3);
     expect(h.f.traces.spans(run.workflowId!).filter((s) => s.kind === 'task')).toHaveLength(15);
-    expect(run.summary).toContain('Coverage');
+    expect(run.summary).toContain('Evidence coverage');
   });
 
   it('with a model: fabricated quotes are discarded and suggested competitors wait for confirmation', async () => {

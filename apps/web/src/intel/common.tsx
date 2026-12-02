@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ClaimType, EvidenceDto, FactDto, StageStatus } from '@foundry/shared';
 import { useStore } from '../store';
-import { Btn, Card, Empty, Tag } from '../ui';
+import { Btn, Card, Empty, PageHeader, Tag } from '../ui';
 
-export const CLAIM_COLOR: Record<ClaimType, string> = { stated: '#8db8ff', observed: '#5be3a8', interpretation: '#c9a3ff', hypothesis: '#ffc15e', prediction: '#ff9fb0' };
+export const CLAIM_COLOR: Record<ClaimType, string> = { stated: '#8fb4d6', observed: '#5fc9b8', interpretation: '#b7a4d6', hypothesis: '#e3b45f', prediction: '#e57f78' };
 export const CLAIM_HELP: Record<ClaimType, string> = { stated: 'From your brand profile', observed: 'Literally on a source, or measured in data', interpretation: 'A reading of the evidence', hypothesis: 'A testable idea built on cited facts', prediction: 'A forecast — treat with care' };
-export const STAGE_COLOR: Record<StageStatus, string> = { pending: '#94a3b8', running: '#5fd8e8', completed: '#5be3a8', blocked: '#ff9b5e', needs_input: '#ffc15e', failed: '#ff7a8c', skipped: '#a7b0bd' };
+export const STAGE_COLOR: Record<StageStatus, string> = { pending: '#8a99ab', running: '#74c7e6', completed: '#5fc9b8', blocked: '#e3b45f', needs_input: '#e3b45f', failed: '#e57f78', skipped: '#8a99ab' };
 export const STAGE_LABEL: Record<StageStatus, string> = { pending: 'Pending', running: 'Running', completed: 'Completed', blocked: 'Blocked', needs_input: 'Needs input', failed: 'Failed', skipped: 'Skipped' };
 export const AGENT_NAME: Record<string, string> = { mira: 'Mira', noah: 'Noah', bobo: 'Bobo', ava: 'Ava', nia: 'Nia', leo: 'Leo' };
 export const PLATFORMS = ['instagram', 'tiktok', 'youtube', 'twitter', 'facebook', 'linkedin', 'threads', 'pinterest'];
@@ -19,10 +19,14 @@ export const host = (u: string) => { try { return u.startsWith('foundry://') ? u
 
 /** The active brand, or a prompt to choose/create one. Every intelligence page is brand-scoped. */
 export function useBrand(): string | null { return useStore((s) => s.activeBrandId); }
-export function NeedBrand() {
+export function NeedBrand({ what = 'brand intelligence' }: { what?: string }) {
   const brands = useStore((s) => s.brands); const setTab = useStore((s) => s.setTab);
-  return <Card><Empty art="workflow" title={brands.length ? 'Choose a brand' : 'Create a brand first'} action={<Btn kind="primary" onClick={() => setTab(brands.length ? 'brands' : 'onboarding')}>{brands.length ? 'Open Brands' : 'Get started'}</Btn>}>
-    Brand intelligence is kept separately for each brand. {brands.length ? 'Pick one in the brand switcher at the top right.' : 'Create one to start researching.'}</Empty></Card>;
+  return <Card><Empty title={brands.length ? 'Choose a brand' : 'No brand yet'} action={<Btn kind="primary" onClick={() => setTab('brands')}>{brands.length ? 'Open Brands' : 'Create a brand'}</Btn>}>
+    {brands.length ? `Pick a brand in the top bar to see its ${what}.` : 'Create your first brand to begin building its intelligence profile.'}</Empty></Card>;
+}
+/** Standard page frame. */
+export function Page({ title, sub, right, eyebrow, children }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; eyebrow?: string; children: ReactNode }) {
+  return <div className="view"><div className="view-inner"><PageHeader title={title} sub={sub} right={right} eyebrow={eyebrow} />{children}</div></div>;
 }
 /** Re-run `fn` whenever intelligence events arrive (debounced in the store). */
 export function useIntelRev() { return useStore((s) => s.intelRev); }

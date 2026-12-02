@@ -17,9 +17,8 @@ const HOME = { pos: new THREE.Vector3(6.6, 9.4, 15.6), target: new THREE.Vector3
 function homePos(size: { width: number; height: number }) { const aspect = size.width / Math.max(1, size.height); const k = Math.min(1.35, Math.max(1, 1.78 / aspect)) * (size.height < 960 ? 1.08 : 1); return HOME.target.clone().add(HOME.pos.clone().sub(HOME.target).multiplyScalar(k)); }
 function CameraRig() {
   const controls = useRef<any>(null); const { camera, size } = useThree();
-  // Home overlays (hero, cards, footer) cover the lower part of the window: shift the projection so the office sits in the free area.
   const tab = useStore((s) => s.tab);
-  useEffect(() => { const cam = camera as THREE.PerspectiveCamera; if (tab === 'office' && size.height > 700) cam.setViewOffset(size.width, size.height, 0, Math.round(size.height * 0.07), size.width, size.height); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }, [camera, size.width, size.height, tab]);
+  useEffect(() => { const cam = camera as THREE.PerspectiveCamera; cam.clearViewOffset(); cam.updateProjectionMatrix(); }, [camera, size.width, size.height, tab]);
   const anim = useRef<{ t: number; fromPos: THREE.Vector3; fromTarget: THREE.Vector3; toPos: THREE.Vector3; toTarget: THREE.Vector3 } | null>(null);
   const focusReq = useStore((s) => s.focusRequest); const resetReq = useStore((s) => s.resetRequest); const zoomReq = useStore((s) => s.zoomRequest);
   const fly = (toTarget: THREE.Vector3, toPos: THREE.Vector3) => { if (!controls.current) return; anim.current = { t: 0, fromPos: camera.position.clone(), fromTarget: controls.current.target.clone(), toPos, toTarget }; };
