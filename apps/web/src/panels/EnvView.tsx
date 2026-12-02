@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ModelConfigDto, ProviderDto } from '@foundry/shared';
 import { api, type EnvEntry, type EnvOverview } from '../api';
 import { useStore } from '../store';
-import { Banner, Btn, Card, Field, Loading, Modal, Tabs, Tag } from '../ui';
+import { ask, Banner, Btn, Card, Field, Loading, Modal, Tabs, Tag } from '../ui';
 import { Page } from '../intel/common';
 
 const SRC: Record<EnvEntry['source'], { text: string; color: string }> = { ui: { text: 'Saved in Foundry', color: '#5fc9b8' }, env: { text: 'From .env', color: '#6fb0e8' }, none: { text: 'Not set', color: '#8a99ab' } };
@@ -11,6 +11,11 @@ const SRC: Record<EnvEntry['source'], { text: string; color: string }> = { ui: {
  * Env settings: every key the runtime can use, in one place. Values are sent once to the local backend, stored AES-256-GCM
  * encrypted and never returned — the UI only ever sees a masked hint and where the value comes from.
  */
+/** Documented key formats, used only to recognise a freshly copied key. Providers without a known format are not auto-detected. */
+const KEY_FORMAT: Record<string, RegExp> = {
+  OPENAI_API_KEY: /^sk-(?!ant-|or-)[A-Za-z0-9_-]{20,}$/, ANTHROPIC_API_KEY: /^sk-ant-[A-Za-z0-9_-]{20,}$/, OPENROUTER_API_KEY: /^sk-or-[A-Za-z0-9_-]{20,}$/,
+  GROQ_API_KEY: /^gsk_[A-Za-z0-9]{20,}$/, ZERNIO_API_KEY: /^sk_[0-9a-f]{64}$/, FIRECRAWL_API_KEY: /^fc-[A-Za-z0-9]{16,}$/, TAVILY_API_KEY: /^tvly-[A-Za-z0-9_-]{16,}$/, GEMINI_API_KEY: /^AIza[A-Za-z0-9_-]{30,}$/,
+};
 export function EnvView() {
   const toast = useStore((s) => s.toast); const setTab = useStore((s) => s.setTab);
   const [ov, setOv] = useState<EnvOverview | null>(null); const [err, setErr] = useState<string | null>(null);
@@ -91,6 +96,20 @@ export function EnvView() {
   };
 
   useEffect(() => { if (tab === 'social' && zacc === null && ov?.entries.some((x) => x.name === 'ZERNIO_API_KEY' && x.source !== 'none')) void runVerify('zernio'); }, [tab, ov]); // eslint-disable-line react-hooks/exhaustive-deps
+  // After "Get key ↗", watch for the user returning to this tab and offer to save a copied key that matches the provider's known format.
+  const [watching, setWatching] = useState<string | null>(null);
+  useEffect(() => {
+    if (!watching) return;
+    const stop = setTimeout(() => setWatching(null), 10 * 60_000);
+    const onFocus = async () => {
+      const spec = ov?.entries.find((x) => x.name === watching); const re = KEY_FORMAT[watching];
+      try { const v = (await navigator.clipboard.readText()).trim(); if (!spec || !re || !re.test(v)) return;
+        setWatching(null);
+        if (await ask(`Save the ${spec.label} key you just copied?`)) { const r = await api.setEnv({ [watching]: v }); setOv(r); await refreshApp(); await load(); toast({ kind: 'success', title: `${spec.label} key saved` }); } }
+      catch { /* clipboard blocked: the Paste from clipboard button still works */ }
+    };
+    window.addEventListener('focus', onFocus); return () => { window.removeEventListener('focus', onFocus); clearTimeout(stop); };
+  }, [watching, ov]); // eslint-disable-line react-hooks/exhaustive-deps
   const connectSignIn = async (e: EnvEntry) => {
     try { const r = await api.connectStart(e.name); window.open(r.url, '_blank', 'noopener'); toast({ kind: 'info', title: `Sign in to ${r.provider}`, body: 'Approve access in the new tab. Foundry receives the key itself — this page updates when you return.' });
       const t = setInterval(() => void load(), 3000); setTimeout(() => clearInterval(t), 120_000); } catch (er) { toast({ kind: 'error', title: 'Could not start sign-in', body: (er as Error).message }); }
@@ -109,7 +128,7 @@ export function EnvView() {
       </div>
       {e.secret && e.keyUrl && <div className="hstack" style={{ marginTop: 6 }}>
         {e.connect && <Btn small kind="primary" onClick={() => void connectSignIn(e)}>Connect with {e.label}</Btn>}
-        <a className="btn small" href={e.keyUrl} target="_blank" rel="noopener noreferrer">Get key ↗</a>
+        <a className="btn small" href={e.keyUrl} target="_blank" rel="noopener noreferrer" onClick={() => { if (KEY_FORMAT[e.name]) setWatching(e.name); }}>Get key ↗</a>
         <Btn small kind="ghost" title="Copy the name to give the key, so you can recognise it later" onClick={() => { void navigator.clipboard?.writeText(ov?.keyName ?? 'Cofoundary Social').then(() => toast({ kind: 'info', title: 'Key name copied', body: `Name the new key “${ov?.keyName ?? 'Cofoundary Social'}”.` })).catch(() => undefined); }}>Copy key name</Btn>
         <Btn small onClick={() => void pasteClip(e)}>Paste from clipboard</Btn>
       </div>}
