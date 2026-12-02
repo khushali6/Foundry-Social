@@ -1,4 +1,6 @@
-import { z, type ZodTypeAny } from 'zod';
+import { z } from 'zod';
+/** Zod 4's own `ZodTypeAny` infers `unknown`; tools need the output type, so keep the loose form here. */
+export type ZodTypeAny = z.ZodType<any, any>;
 import type { PermissionCategory, PermissionLevel, AgentDto } from '@foundry/shared';
 import type { WorkspaceFs } from '../services/workspaceFs.js';
 import type { DeliverableService } from '../services/deliverables.js';
@@ -44,20 +46,9 @@ export interface ToolDef<S extends ZodTypeAny = ZodTypeAny> {
   maxOutputChars: number;
 }
 
-/** Minimal zod → JSON-schema converter, enough to show models and the UI what a tool accepts. */
+/** zod → JSON schema (Zod 4 built-in) so models and the UI can see what a tool accepts. */
 export function zodToJsonSchema(t: ZodTypeAny): any {
-  const def: any = t._def;
-  switch (def.typeName) {
-    case 'ZodObject': { const shape = def.shape(); const props: Record<string, unknown> = {}; const req: string[] = []; for (const [k, v] of Object.entries<ZodTypeAny>(shape)) { props[k] = zodToJsonSchema(v); if (!v.isOptional()) req.push(k); } return { type: 'object', properties: props, ...(req.length ? { required: req } : {}) }; }
-    case 'ZodString': return { type: 'string', ...(def.description ? { description: def.description } : {}) };
-    case 'ZodNumber': return { type: 'number', ...(def.description ? { description: def.description } : {}) };
-    case 'ZodBoolean': return { type: 'boolean' };
-    case 'ZodArray': return { type: 'array', items: zodToJsonSchema(def.type) };
-    case 'ZodEnum': return { type: 'string', enum: def.values };
-    case 'ZodOptional': case 'ZodNullable': return zodToJsonSchema(def.innerType);
-    case 'ZodDefault': return { ...zodToJsonSchema(def.innerType), default: def.defaultValue() };
-    case 'ZodRecord': return { type: 'object', additionalProperties: zodToJsonSchema(def.valueType) };
-    default: return {};
-  }
+  const { $schema: _omit, ...schema } = z.toJSONSchema(t, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
+  return schema;
 }
 export type { PermissionCategory, PermissionLevel };

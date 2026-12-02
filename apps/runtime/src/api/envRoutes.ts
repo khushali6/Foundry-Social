@@ -6,7 +6,7 @@ import { ENV_CATALOG, KEY_NAME } from '../services/envService.js';
 import { OAuthConnect } from '../services/oauthConnect.js';
 
 const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => { try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out); } catch (e) { next(e); } };
-const setBody = z.object({ values: z.record(z.string().max(2000).nullable()).refine((v) => Object.keys(v).length <= 40, 'too many values') });
+const setBody = z.object({ values: z.record(z.string(), z.string().max(2000).nullable()).refine((v) => Object.keys(v).length <= 40, 'too many values') });
 const importBody = z.object({ text: z.string().max(20_000) });
 
 export function envOverview(f: Foundry) {
