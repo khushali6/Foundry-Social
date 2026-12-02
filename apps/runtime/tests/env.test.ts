@@ -75,10 +75,21 @@ describe('research & social integrations', () => {
     expect(await h.f.env.verifyFirecrawl(fake)).toMatchObject({ ok: false, error: 'Firecrawl key is not set' });
     h.f.env.set({ FIRECRAWL_API_KEY: 'fc-TESTKEY-1234567890', ZERNIO_API_KEY: 'sk_TESTZERNIO_123456' });
     expect(await h.f.env.verifyFirecrawl(fake)).toEqual({ ok: true, detail: { remainingCredits: 812 } });
-    expect(await h.f.env.verifyZernio(fake)).toEqual({ ok: true, detail: { connectedAccounts: 2 } });
+    expect(await h.f.env.verifyZernio(fake)).toMatchObject({ ok: true, detail: { connectedAccounts: 2 } });
     expect(seen).toEqual([{ url: 'https://api.firecrawl.dev/v2/team/credit-usage', auth: 'Bearer fc-TESTKEY-1234567890' }, { url: 'https://zernio.com/api/v1/accounts', auth: 'Bearer sk_TESTZERNIO_123456' }]);
     const failing = (async () => new Response(JSON.stringify({ error: 'Invalid key sk_TESTZERNIO_123456' }), { status: 401 })) as unknown as typeof fetch;
     const r = await h.f.env.verifyZernio(failing); expect(r.ok).toBe(false); expect(r.error).not.toContain('sk_TESTZERNIO_123456');
     const ov = (await request(app).get('/api/env')).body; expect(JSON.stringify(ov)).not.toContain('TESTKEY'); expect(ov.entries.find((e: any) => e.name === 'ZERNIO_API_KEY').source).toBe('ui');
+  });
+});
+
+describe('Zernio connected-accounts check', () => {
+  let h: Harness; beforeEach(async () => { h = await makeHarness(); }); afterEach(async () => { await h.cleanup(); });
+  it('lists platform, username and status without exposing the key', async () => {
+    h.f.env.set({ ZERNIO_API_KEY: 'sk_' + 'a'.repeat(64) });
+    const fake = (async () => ({ ok: true, status: 200, json: async () => ({ accounts: [{ _id: 'a1', platform: 'instagram', username: '@lumen', displayName: 'Lumen', isActive: true, profileId: { name: 'Default' } }, { _id: 'a2', platform: 'tiktok', username: '@x', isActive: false }] }) })) as unknown as typeof fetch;
+    const r = await h.f.env.verifyZernio(fake);
+    expect(r.accounts).toEqual([{ id: 'a1', platform: 'instagram', username: '@lumen', displayName: 'Lumen', profile: 'Default', connected: true }, { id: 'a2', platform: 'tiktok', username: '@x', displayName: null, profile: null, connected: false }]);
+    expect(JSON.stringify(r)).not.toContain('sk_');
   });
 });
