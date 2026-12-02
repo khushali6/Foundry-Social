@@ -23,7 +23,7 @@ export const agentConfigPatch = z.object({
   budgetTokens: z.number().int().positive().nullable().optional(), budgetCostUsd: z.number().positive().nullable().optional(),
   maxRetries: z.number().int().min(0).max(8).optional(), stepLimit: z.number().int().min(1).max(40).optional(),
   allowedTools: z.array(z.string()).nullable().optional(), profileId: z.string().nullable().optional(),
-  permissionOverrides: z.record(permissionCategorySchema, permissionLevelSchema).optional(),
+  permissionOverrides: z.partialRecord(permissionCategorySchema, permissionLevelSchema).optional(),
 });
 export const createAgentBody = z.object({
   name: z.string().trim().min(1).max(30), role: z.string().trim().min(2).max(80), title: z.string().max(80).optional(),
@@ -60,7 +60,7 @@ export const settingsPatch = z.object({
   defaultModelConfigId: z.string().nullable().optional(), fallbackModelConfigIds: z.array(z.string()).optional(),
   memoryRetentionDays: z.number().int().positive().nullable().optional(), idleToLoungeSec: z.number().int().min(5).max(3600).optional(),
   notifications: z.object({ sound: z.boolean(), desktop: z.boolean() }).optional(),
-  permissions: z.record(permissionCategorySchema, permissionLevelSchema).optional(),
+  permissions: z.partialRecord(permissionCategorySchema, permissionLevelSchema).optional(),
   searchProvider: z.enum(['duckduckgo', 'brave', 'tavily', 'searxng']).optional(), searchBaseUrl: z.string().url().nullable().optional(),
   emailFrom: z.string().email().nullable().optional(),
 });

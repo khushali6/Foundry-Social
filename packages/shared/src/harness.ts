@@ -12,22 +12,22 @@ export const harnessConfigSchema = z.object({
   loop: z.object({
     stepLimit: z.number().int().min(1).max(60).nullable().default(null), // null = use the agent's own limit
     maxRepairs: z.number().int().min(0).max(6).default(2), maxToolCalls: z.number().int().min(1).max(200).nullable().default(null), maxToolFailStreak: z.number().int().min(1).max(10).default(3),
-  }).default({}),
+  }).prefault({}),
   context: z.object({
     maxPromptTokens: z.number().int().min(2000).max(1_000_000).default(24_000), reserveOutputTokens: z.number().int().min(256).max(64_000).default(2_000),
     memoryLimit: z.number().int().min(0).max(20).default(5), includeInbox: z.boolean().default(true), includeSkills: z.boolean().default(true),
-    compaction: z.object({ enabled: z.boolean().default(true), thresholdRatio: z.number().min(0.2).max(0.95).default(0.7), keepRecentSteps: z.number().int().min(1).max(20).default(4), observationClipChars: z.number().int().min(100).max(5000).default(600) }).default({}),
-  }).default({}),
+    compaction: z.object({ enabled: z.boolean().default(true), thresholdRatio: z.number().min(0.2).max(0.95).default(0.7), keepRecentSteps: z.number().int().min(1).max(20).default(4), observationClipChars: z.number().int().min(100).max(5000).default(600) }).prefault({}),
+  }).prefault({}),
   tools: z.object({
     allow: z.array(z.string()).nullable().default(null), deny: z.array(z.string()).default([]), lazy: z.boolean().default(false),
-    network: z.object({ allowedDomains: z.array(z.string()).nullable().default(null) }).default({}),
-  }).default({}),
-  verification: z.object({ rules: z.array(finalRuleSchema).default([]) }).default({}),
+    network: z.object({ allowedDomains: z.array(z.string()).nullable().default(null) }).prefault({}),
+  }).prefault({}),
+  verification: z.object({ rules: z.array(finalRuleSchema).default([]) }).prefault({}),
   routing: z.object({
-    byTaskKind: z.record(z.enum(['work', 'review', 'deliver']), z.string()).default({}),
+    byTaskKind: z.partialRecord(z.enum(['work', 'review', 'deliver']), z.string()).prefault({}),
     escalate: z.object({ afterRepairs: z.number().int().min(1).max(6), modelConfigId: z.string() }).nullable().default(null),
-  }).default({}),
-  safety: z.object({ wrapUntrusted: z.boolean().default(true), scanInjection: z.boolean().default(true) }).default({}),
+  }).prefault({}),
+  safety: z.object({ wrapUntrusted: z.boolean().default(true), scanInjection: z.boolean().default(true) }).prefault({}),
   instructionsAddendum: z.string().max(4000).default(''),
 });
 export type HarnessConfig = z.infer<typeof harnessConfigSchema>;
@@ -70,8 +70,8 @@ export const assertionSchema = z.object({ type: z.enum(ASSERTION_TYPES), value: 
 export type Assertion = z.infer<typeof assertionSchema>;
 export const fixturesSchema = z.object({
   search: z.array(z.object({ query: z.string().optional(), results: z.array(z.object({ title: z.string(), url: z.string(), snippet: z.string() })) })).default([]),
-  pages: z.record(z.string(), z.string()).default({}),
-}).default({});
+  pages: z.record(z.string(), z.string()).prefault({}),
+}).prefault({});
 export type Fixtures = z.infer<typeof fixturesSchema>;
 export const judgeSchema = z.object({ criteria: z.array(z.object({ name: z.string(), description: z.string(), weight: z.number().min(0).max(1).default(1) })).min(1), passScore: z.number().min(0).max(1).default(0.7) });
 export const evalCaseBody = z.object({ name: z.string().min(2).max(120), agentId: z.string(), prompt: z.string().min(10).max(8000), assertions: z.array(assertionSchema).min(1), fixtures: fixturesSchema.optional(), judge: judgeSchema.nullable().optional() });

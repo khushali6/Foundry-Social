@@ -118,7 +118,7 @@ export class ToolExecutor {
       return { ok: false, denied: true, text: `PERMISSION DENIED: you are not allowed to use "${tool.name}" right now (${why}). Choose a different approach or report that this requires the owner's decision.` };
     }
     if (!parsed.success) {
-      const msg = parsed.error.issues.map((x: { path: (string | number)[]; message: string }) => `${x.path.join('.') || 'args'}: ${x.message}`).join('; ');
+      const msg = parsed.error.issues.map((x: { path: PropertyKey[]; message: string }) => `${x.path.map(String).join('.') || 'args'}: ${x.message}`).join('; ');
       this.record(execId, { status: 'error', error: `Invalid arguments: ${msg}`, ended: true });
       this.bus.emit({ type: 'tool.failed', ...ev, payload: { tool: tool.name, error: `Invalid arguments: ${msg}` } });
       return { ok: false, text: `Invalid arguments for ${tool.name}: ${msg}` };
