@@ -121,3 +121,15 @@ Not done / honest limits: the Office scene still has some character-label overla
 - **Connect with OpenRouter** (Integrations → AI providers): OAuth PKCE. Foundry starts the sign-in, the user approves on openrouter.ai, Foundry exchanges the code for a key and stores it encrypted. The key is never shown, logged or audited (only the setting name). State is random, single-use, 10 min TTL. Code: `services/oauthConnect.ts`, routes in `api/envRoutes.ts`, 3 tests.
 - **Every other key** (OpenAI, Anthropic, Gemini, Groq, Brave, Tavily, Firecrawl, Zernio) gets **Get key ↗** (opens the provider's key page) and **Paste from clipboard** (one click saves the copied key). Those providers publish no sign-in-to-key flow, so Foundry does not pretend otherwise.
 - **Not verified live:** the OpenRouter exchange was tested against a mocked endpoint only (sandbox has no internet). Check it once with a real account; if OpenRouter rejects the loopback callback URL, paste the key instead.
+
+### 8.1 Key sources verified against provider docs (via TinyFish)
+
+| Provider | Sign-in returns a key? | What Foundry does |
+|---|---|---|
+| OpenRouter | **Yes** (OAuth PKCE, localhost callback on any port, `key_label`, `state`) | **Connect with OpenRouter**; key labelled "Cofoundary Social" |
+| Zernio | No documented HTTP flow. The CLI's `auth:login` saves a key locally but the protocol is not published | **Get key** → zernio.com/dashboard/api-keys, paste; key format `sk_` + 64 hex |
+| OpenAI, Anthropic, Gemini, Groq, Brave, Tavily, Firecrawl | No third-party sign-in-to-key flow documented | **Get key** + **Copy key name** + **Paste from clipboard** |
+
+Every key should be named **Cofoundary Social** so it is recognisable and revocable in each dashboard (`KEY_NAME` in `envService.ts`). Note: Firecrawl and Tavily also work keyless at low limits; Brave needs an activated plan before it issues keys.
+
+**Zernio check** (Integrations → Research and social): *Save, test and list accounts* calls `GET /v1/accounts` (read-only) and shows each connected account's platform, @username, profile and connected / needs-reconnect status. It loads automatically when the tab opens with a saved key.

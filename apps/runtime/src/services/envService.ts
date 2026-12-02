@@ -8,6 +8,9 @@ import { nowIso } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
 
 export type EnvGroup = 'ai' | 'search' | 'email' | 'integrations';
+/** Name to give every key created for Foundry, so it is recognisable (and revocable) in each provider's dashboard. */
+export const KEY_NAME = 'Cofoundary Social';
+export interface ZernioAccountInfo { id: string; platform: string; username: string | null; displayName: string | null; profile: string | null; connected: boolean }
 export interface EnvSpec { name: string; label: string; group: EnvGroup; secret: boolean; help: string; placeholder?: string; /** where the user creates this key (opened in a new tab) */ keyUrl?: string; /** true when Foundry can obtain the key through a browser sign-in (see oauthConnect.ts) */ connect?: boolean }
 export interface EnvEntry extends EnvSpec { source: 'ui' | 'env' | 'none'; hint: string | null; /** only for non-secret entries */ value: string | null }
 
@@ -22,7 +25,7 @@ export const ENV_CATALOG: EnvSpec[] = [
   { name: 'BRAVE_API_KEY', label: 'Brave Search', group: 'search', secret: true, help: 'Optional. Reliable web search for the research agent.', keyUrl: 'https://api-dashboard.search.brave.com/app/keys' },
   { name: 'TAVILY_API_KEY', label: 'Tavily', group: 'search', secret: true, help: 'Optional. Search API built for agents.', keyUrl: 'https://app.tavily.com/home' },
   { name: 'FIRECRAWL_API_KEY', label: 'Firecrawl', group: 'integrations', secret: true, help: 'Optional. Website discovery and crawling for brand research. Free tier has a monthly credit allowance; Foundry never enables paid billing.', placeholder: 'fc-…', keyUrl: 'https://www.firecrawl.dev/app/api-keys' },
-  { name: 'ZERNIO_API_KEY', label: 'Zernio', group: 'integrations', secret: true, help: 'Optional. Authorized social accounts (posts, metrics, comments, publishing). Publishing always needs your approval.', placeholder: 'sk_…', keyUrl: 'https://zernio.com' },
+  { name: 'ZERNIO_API_KEY', label: 'Zernio', group: 'integrations', secret: true, help: 'Optional. Authorized social accounts (posts, metrics, comments, publishing). Publishing always needs your approval.', placeholder: 'sk_…', keyUrl: 'https://zernio.com/dashboard/api-keys' },
   { name: 'SMTP_HOST', label: 'SMTP host', group: 'email', secret: false, help: 'Agents can draft email without this; sending always needs your approval.', placeholder: 'smtp.example.com' },
   { name: 'SMTP_PORT', label: 'SMTP port', group: 'email', secret: false, help: '587 (STARTTLS) or 465 (implicit TLS).', placeholder: '587' },
   { name: 'SMTP_USER', label: 'SMTP user', group: 'email', secret: false, help: 'Also used as the From address unless you set one in Settings.' },
@@ -113,11 +116,13 @@ export class EnvService {
     catch (e) { return { ok: false, error: redact((e as Error).message, [key]) }; }
   }
   /** Zernio: read-only list of connected accounts (GET /api/v1/accounts — as in the official @zernio/node SDK). Publishes nothing. */
-  async verifyZernio(fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; error?: string; detail?: unknown }> {
+  async verifyZernio(fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; error?: string; detail?: unknown; accounts?: ZernioAccountInfo[] }> {
     const key = this.value('ZERNIO_API_KEY'); if (!key) return { ok: false, error: 'Zernio key is not set' };
     try { const r = await fetchImpl('https://zernio.com/api/v1/accounts', { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) }); const body = await r.json().catch(() => null) as any;
       const list = Array.isArray(body) ? body : Array.isArray(body?.accounts) ? body.accounts : Array.isArray(body?.data) ? body.data : null;
-      return r.ok ? { ok: true, detail: { connectedAccounts: list ? list.length : null } } : { ok: false, error: `Zernio HTTP ${r.status}${body?.error ? `: ${redact(String(body.error), [key])}` : ''}` }; }
+      if (!r.ok) return { ok: false, error: `Zernio HTTP ${r.status}${body?.error ? `: ${redact(String(body.error), [key])}` : ''}` };
+      const accounts: ZernioAccountInfo[] = (list ?? []).map((a: any) => ({ id: String(a._id ?? a.id ?? ''), platform: String(a.platform ?? 'unknown'), username: typeof a.username === 'string' ? a.username : null, displayName: typeof a.displayName === 'string' ? a.displayName : null, profile: typeof a.profileId === 'object' && a.profileId ? String(a.profileId.name ?? '') || null : null, connected: a.isActive !== false }));
+      return { ok: true, detail: { connectedAccounts: list ? list.length : null }, accounts }; }
     catch (e) { return { ok: false, error: redact((e as Error).message, [key]) }; }
   }
 

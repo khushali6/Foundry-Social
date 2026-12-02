@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { FoundryError } from '../errors.js';
 import { redact } from '../security/redact.js';
+import { KEY_NAME } from './envService.js';
 
 /**
  * "Connect" buttons: sign in on the provider's site and Foundry receives the API key itself, so nobody pastes a key.
@@ -28,8 +29,8 @@ export class OAuthConnect {
     const verifier = b64u(crypto.randomBytes(48)); const state = b64u(crypto.randomBytes(24));
     this.pending.set(state, { envName, verifier, expires: this.now() + TTL_MS });
     const challenge = b64u(crypto.createHash('sha256').update(verifier).digest());
-    const callback = `${callbackBase}/api/env/connect/callback?state=${state}`;
-    const u = new URL(p.authUrl); u.searchParams.set('callback_url', callback); u.searchParams.set('code_challenge', challenge); u.searchParams.set('code_challenge_method', 'S256');
+    // OpenRouter returns `state` unchanged on the callback (documented), and prefills the new key's label from `key_label`.
+    const u = new URL(p.authUrl); u.searchParams.set('callback_url', `${callbackBase}/api/env/connect/callback`); u.searchParams.set('state', state); u.searchParams.set('key_label', KEY_NAME); u.searchParams.set('code_challenge', challenge); u.searchParams.set('code_challenge_method', 'S256');
     return { url: u.toString(), provider: p.label };
   }
 

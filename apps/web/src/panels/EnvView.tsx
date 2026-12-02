@@ -18,7 +18,7 @@ export function EnvView() {
   const [providers, setProviders] = useState<ProviderDto[]>([]); const [models, setModels] = useState<ModelConfigDto[]>([]);
   const [pick, setPick] = useState<{ providerId: string; model: string; list: string[]; err: string | null; note: string | null }>({ providerId: '', model: '', list: [], err: null, note: null });
   const [searchProvider, setSearchProvider] = useState('duckduckgo'); const [searxUrl, setSearxUrl] = useState(''); const [emailFrom, setEmailFrom] = useState('');
-  const [paste, setPaste] = useState(''); const [verify, setVerify] = useState<Record<string, string>>({});
+  const [paste, setPaste] = useState(''); const [verify, setVerify] = useState<Record<string, string>>({}); const [zacc, setZacc] = useState<NonNullable<Awaited<ReturnType<typeof api.verifyEnv>>['accounts']> | null>(null);
   const [custom, setCustom] = useState({ baseUrl: '', name: 'Custom endpoint' }); const [tab, setTab2] = useState<'overview' | 'ai' | 'search' | 'email' | 'social' | 'import'>('overview'); const [rm, setRm] = useState<EnvEntry | null>(null);
 
   const load = async () => {
@@ -77,7 +77,7 @@ export function EnvView() {
   };
   const runVerify = async (t: 'smtp' | 'search' | 'firecrawl' | 'zernio') => {
     setBusy(`v-${t}`); setVerify((v) => ({ ...v, [t]: 'Checking…' }));
-    try { const r = await api.verifyEnv(t); setVerify((v) => ({ ...v, [t]: r.ok ? `✓ OK${r.results !== undefined ? ` · ${r.results} results` : ''}${r.detail ? ` · ${Object.entries(r.detail).map(([k, x]) => `${k}: ${x ?? 'n/a'}`).join(', ')}` : ''}${r.latencyMs ? ` · ${r.latencyMs}ms` : ''}` : `✕ ${r.error}` })); }
+    try { const r = await api.verifyEnv(t); if (t === 'zernio') setZacc(r.ok ? r.accounts ?? [] : null); setVerify((v) => ({ ...v, [t]: r.ok ? `✓ OK${r.results !== undefined ? ` · ${r.results} results` : ''}${r.detail ? ` · ${Object.entries(r.detail).map(([k, x]) => `${k}: ${x ?? 'n/a'}`).join(', ')}` : ''}${r.latencyMs ? ` · ${r.latencyMs}ms` : ''}` : `✕ ${r.error}` })); }
     catch (e) { setVerify((v) => ({ ...v, [t]: `✕ ${(e as Error).message}` })); } finally { setBusy(null); }
   };
   const saveAndRun = async () => {
@@ -90,6 +90,7 @@ export function EnvView() {
     setTab('office'); setTimeout(() => useStore.getState().requestCompose(), 150);
   };
 
+  useEffect(() => { if (tab === 'social' && zacc === null && ov?.entries.some((x) => x.name === 'ZERNIO_API_KEY' && x.source !== 'none')) void runVerify('zernio'); }, [tab, ov]); // eslint-disable-line react-hooks/exhaustive-deps
   const connectSignIn = async (e: EnvEntry) => {
     try { const r = await api.connectStart(e.name); window.open(r.url, '_blank', 'noopener'); toast({ kind: 'info', title: `Sign in to ${r.provider}`, body: 'Approve access in the new tab. Foundry receives the key itself — this page updates when you return.' });
       const t = setInterval(() => void load(), 3000); setTimeout(() => clearInterval(t), 120_000); } catch (er) { toast({ kind: 'error', title: 'Could not start sign-in', body: (er as Error).message }); }
@@ -109,6 +110,7 @@ export function EnvView() {
       {e.secret && e.keyUrl && <div className="hstack" style={{ marginTop: 6 }}>
         {e.connect && <Btn small kind="primary" onClick={() => void connectSignIn(e)}>Connect with {e.label}</Btn>}
         <a className="btn small" href={e.keyUrl} target="_blank" rel="noopener noreferrer">Get key ↗</a>
+        <Btn small kind="ghost" title="Copy the name to give the key, so you can recognise it later" onClick={() => { void navigator.clipboard?.writeText(ov?.keyName ?? 'Cofoundary Social').then(() => toast({ kind: 'info', title: 'Key name copied', body: `Name the new key “${ov?.keyName ?? 'Cofoundary Social'}”.` })).catch(() => undefined); }}>Copy key name</Btn>
         <Btn small onClick={() => void pasteClip(e)}>Paste from clipboard</Btn>
       </div>}
       <small className="muted">{e.help}</small>
@@ -160,7 +162,10 @@ export function EnvView() {
         <div className="envgrid">{group('integrations')}</div>
         <div className="hstack" style={{ marginTop: 16, flexWrap: 'wrap' }}>
           <Btn small onClick={async () => { await save(true); await runVerify('firecrawl'); }} disabled={busy === 'v-firecrawl'}>Save and test Firecrawl</Btn><span className="dim" style={{ fontSize: 13 }}>{verify.firecrawl}</span>
-          <Btn small onClick={async () => { await save(true); await runVerify('zernio'); }} disabled={busy === 'v-zernio'}>Save and test Zernio</Btn><span className="dim" style={{ fontSize: 13 }}>{verify.zernio}</span></div>
+          <Btn small onClick={async () => { await save(true); await runVerify('zernio'); }} disabled={busy === 'v-zernio'}>Save, test and list accounts</Btn><span className="dim" style={{ fontSize: 13 }}>{verify.zernio}</span></div>
+        {zacc && <div style={{ marginTop: 16 }}><b>Social accounts connected to Zernio</b>
+          {zacc.length === 0 ? <p className="muted" style={{ margin: '6px 0 0' }}>The key works, but no social accounts are connected yet. Connect them in your Zernio dashboard (Connections), then test again.</p>
+            : <table className="t" style={{ marginTop: 8 }}><thead><tr><th>Platform</th><th>Account</th><th>Profile</th><th>Status</th></tr></thead><tbody>{zacc.map((a) => <tr key={a.id}><td style={{ textTransform: 'capitalize' }}>{a.platform}</td><td>{a.username ?? a.displayName ?? a.id}{a.username && a.displayName ? <small className="muted"> · {a.displayName}</small> : null}</td><td className="muted">{a.profile ?? '—'}</td><td><Tag color={a.connected ? '#5fc9b8' : '#e3b45f'}>{a.connected ? 'Connected' : 'Needs reconnect'}</Tag></td></tr>)}</tbody></table>}</div>}
         <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Tests are read-only (Firecrawl credit balance, Zernio connected-account list) and use no credits. Foundry never connects social accounts or publishes without your approval.</p></Card>}
       {tab === 'import' && <Card title="Import a .env file">
         <Field label="Paste .env contents" hint="Only Foundry's own settings are imported (API keys, SMTP). Everything else is ignored. The pasted text is not stored."><textarea rows={6} spellCheck={false} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'OPENAI_API_KEY=…\nBRAVE_API_KEY=…'} /></Field>
