@@ -1,4 +1,4 @@
-import type { BrandDto, CoverageDto, ResearchRunDto, ResearchStageDto, StageStatus, SourceDto } from '@foundry/shared';
+import type { BrandDto, CoverageDimension, CoverageDto, ResearchRunDto, ResearchStageDto, StageStatus, SourceDto } from '@foundry/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { JobCtx, JobQueue } from './jobs.js';
@@ -24,6 +24,8 @@ import { hashtags, normKey, hookOf } from './text.js';
 import { parseSocialProfile } from './social.js';
 import { host } from './extract.js';
 
+export interface ResearchOptions { objective?: string; stages?: string[]; geography?: string | null; dateFrom?: string | null; dateTo?: string | null; platforms?: string[]; competitors?: string[]; depth?: 'quick' | 'standard' | 'deep'; sources?: { web?: boolean; search?: boolean; social?: boolean } }
+const DEPTH_MULT = { quick: 0.4, standard: 1, deep: 2 } as const;
 export const STAGES: { key: string; title: string; agent: string }[] = [
   { key: 'brand_profile', title: 'Brand profile & discovery', agent: 'mira' },
   { key: 'official_website', title: 'Official website', agent: 'noah' },
@@ -74,7 +76,7 @@ export class ResearchEngine {
   list(brandId: string): ResearchRunDto[] { return (this.d.db.prepare('SELECT id FROM research_runs WHERE brand_id=? ORDER BY created_at DESC LIMIT 50').all(brandId) as { id: string }[]).map((r) => this.get(r.id)); }
   latest(brandId: string): ResearchRunDto | null { const r = this.d.db.prepare('SELECT id FROM research_runs WHERE brand_id=? ORDER BY created_at DESC LIMIT 1').get(brandId) as { id: string } | undefined; return r ? this.get(r.id) : null; }
 
-  start(brandId: string, o: { objective?: string; stages?: string[] } = {}): ResearchRunDto {
+  start(brandId: string, o: ResearchOptions = {}): ResearchRunDto {
     const brand = this.d.brands.requireActive(brandId);
     const active = this.d.db.prepare("SELECT id FROM research_runs WHERE brand_id=? AND status IN ('queued','running')").get(brandId) as { id: string } | undefined;
     if (active) throw new FoundryError('bad_request', 'A research run is already in progress for this brand');
@@ -83,10 +85,17 @@ export class ResearchEngine {
     this.d.traces.start({ traceId: wf.id, kind: 'workflow', name: `Brand research · ${brand.name}`, workflowId: wf.id, agentId: 'mira', input: { brandId, objective } });
     const id = newId('run'); const now = nowIso();
     const only = o.stages?.length ? new Set(o.stages) : null;
+    const src = { web: true, search: true, social: true, ...(o.sources ?? {}) };
+    const off = (key: string): string | null => only && !only.has(key) ? 'Not selected for this run'
+      : !src.search && ['market', 'trends'].includes(key) ? 'Web search is turned off for this run'
+      : !src.social && ['social_discovery', 'social_ingestion'].includes(key) ? 'Social sources are turned off for this run'
+      : !src.web && ['official_website', 'products', 'competitor_analysis'].includes(key) ? 'Website fetching is turned off for this run' : null;
+    const stored: Record<string, unknown> = { stages: o.stages ?? null, geography: o.geography ?? null, dateFrom: o.dateFrom ?? null, dateTo: o.dateTo ?? null, platforms: o.platforms ?? [], competitors: o.competitors ?? [], depth: o.depth ?? 'standard', sources: src };
     this.d.db.transaction(() => {
-      this.d.db.prepare('INSERT INTO research_runs (id,brand_id,workflow_id,status,objective,options,created_at) VALUES (?,?,?,?,?,?,?)').run(id, brandId, wf.id, 'queued', objective, JSON.stringify({ stages: o.stages ?? null }), now);
-      STAGES.forEach((s, i) => this.d.db.prepare('INSERT INTO research_stages (id,run_id,key,idx,title,agent_id,status,reason) VALUES (?,?,?,?,?,?,?,?)').run(newId('stg'), id, s.key, i, s.title, s.agent, only && !only.has(s.key) ? 'skipped' : 'pending', only && !only.has(s.key) ? 'Not selected for this run' : null));
+      this.d.db.prepare('INSERT INTO research_runs (id,brand_id,workflow_id,status,objective,options,created_at) VALUES (?,?,?,?,?,?,?)').run(id, brandId, wf.id, 'queued', objective, JSON.stringify(stored), now);
+      STAGES.forEach((s, i) => { const why = off(s.key); this.d.db.prepare('INSERT INTO research_stages (id,run_id,key,idx,title,agent_id,status,reason) VALUES (?,?,?,?,?,?,?,?)').run(newId('stg'), id, s.key, i, s.title, s.agent, why ? 'skipped' : 'pending', why); });
     })();
+    for (const raw of o.competitors ?? []) { const m = raw.match(/^\s*(.+?)\s*(?:[(,|]\s*((?:[\w-]+\.[\w.-]*[a-z]{2,}|localhost)(?::\d+)?)\s*\)?)?\s*$/i); const name = (m?.[1] ?? raw).trim(); if (name) this.d.competitors.upsert(brandId, { name, domain: m?.[2] ?? null, status: 'confirmed', source: 'user', rationale: 'Added for this research run' }); }
     const job = this.d.jobs.enqueue({ kind: 'research.run', brandId, payload: { runId: id }, idempotencyKey: `research:${id}:start`, maxAttempts: 3, timeoutMs: 60 * 60_000 });
     this.d.db.prepare('UPDATE research_runs SET job_id=? WHERE id=?').run(job.id, id);
     this.d.crew.say(wf.id, 'mira', 'noah', 'task_assignment', `New brand research for ${brand.name}. Start with the brand profile and the official website${brand.domain ? ` (${brand.domain})` : ''}; every claim needs a quoted source.`);
@@ -179,8 +188,10 @@ export class ResearchEngine {
   }
 
   /* ── helpers ── */
+  private opts(sx: Sx): ResearchOptions { return (sx.run.options ?? {}) as ResearchOptions; }
+  private mult(sx: Sx) { return DEPTH_MULT[this.opts(sx).depth ?? 'standard'] ?? 1; }
   private async fetchPage(sx: Sx, url: string, kind: string): Promise<{ source: SourceDto; page: FetchedPage } | null> {
-    const used = this.fetches.get(sx.run.id) ?? 0; const limit = this.d.budget.settings().webFetchesPerRun;
+    const used = this.fetches.get(sx.run.id) ?? 0; const limit = Math.max(2, Math.round(this.d.budget.settings().webFetchesPerRun * this.mult(sx)));
     if (used >= limit) return null;
     this.fetches.set(sx.run.id, used + 1); sx.heartbeat();
     try {
@@ -196,7 +207,7 @@ export class ResearchEngine {
     }
   }
   private async searchWeb(sx: Sx, q: string, max = 5) {
-    const used = this.searches.get(sx.run.id) ?? 0; if (used >= this.d.budget.settings().searchQueriesPerRun) return [];
+    const used = this.searches.get(sx.run.id) ?? 0; if (used >= Math.max(1, Math.round(this.d.budget.settings().searchQueriesPerRun * this.mult(sx)))) return [];
     this.searches.set(sx.run.id, used + 1); this.d.budget.reserve('search_queries', 1, sx.brand.id);
     return this.d.search.search(q, max, sx.signal);
   }
@@ -260,7 +271,7 @@ export class ResearchEngine {
     const map = await this.d.web.map(site.url, brand.id, sx.signal, site.links ?? []);
     const slugs = brand.products.map((p) => normKey(p).replace(/ /g, '-')).filter((s) => s.length > 2);
     const cand = [...new Set(map.urls)].filter((u) => { try { const x = new URL(u); return x.origin === origin && x.pathname.length > 1 && !PAGE_SKIP.test(u); } catch { return false; } })
-      .map((u) => ({ u, s: (PAGE_HINT.test(u) ? 2 : 0) + (slugs.some((s) => u.toLowerCase().includes(s)) ? 3 : 0) - u.split('/').length * 0.1 })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 8);
+      .map((u) => ({ u, s: (PAGE_HINT.test(u) ? 2 : 0) + (slugs.some((s) => u.toLowerCase().includes(s)) ? 3 : 0) - u.split('/').length * 0.1 })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, Math.max(2, Math.round(8 * this.mult(sx))));
     const fetched: string[] = []; const failed: string[] = []; let facts = 0; let ungrounded = 0;
     for (const { u } of cand) {
       const got = await this.fetchPage(sx, u, 'official_site'); if (!got) { failed.push(u); continue; }
@@ -276,7 +287,7 @@ export class ResearchEngine {
     return { status: fetched.length || !cand.length ? 'completed' : 'failed', reason: !cand.length ? `No product pages identified among ${map.urls.length} discovered URLs` : !fetched.length ? 'All candidate product pages failed to load' : null, detail: { discovered: map.urls.length, via: map.via, fetched, failed, facts, ungrounded } };
   }
   /* 4 */ private async stMarket(sx: Sx): Promise<StageOut> {
-    const { brand, run } = sx; const cat = brand.category || brand.industry; const geo = brand.geography ?? '';
+    const { brand, run } = sx; const cat = brand.category || brand.industry; const geo = this.opts(sx).geography || brand.geography || '';
     const queries = [`${brand.name} ${cat ?? ''} brand ${geo}`.trim(), ...(cat ? [`${cat} market ${geo} consumers`.trim()] : [])];
     const used: string[] = []; let facts = 0; const errors: string[] = [];
     for (const q of queries) {
@@ -345,10 +356,11 @@ export class ResearchEngine {
   /* 8 */ private async stSocialIngestion(sx: Sx): Promise<StageOut> {
     const { brand } = sx;
     if (!this.d.zernio.configured()) { const n = (this.d.db.prepare('SELECT COUNT(*) n FROM content_items WHERE brand_id=?').get(brand.id) as { n: number }).n; return { status: 'skipped', reason: `Zernio is not connected — public profiles are never scraped. ${n ? `Using ${n} previously imported item(s).` : 'Connect Zernio or import a CSV export on the Content Library page.'}`, detail: { existingItems: n } }; }
-    const linked = this.d.social.accounts(brand.id).filter((a) => a.authorized);
-    if (!linked.length) return { status: 'skipped', reason: 'No Zernio accounts are linked to this brand (Social Accounts page)' };
+    const wanted = this.opts(sx).platforms ?? [];
+    const linked = this.d.social.accounts(brand.id).filter((a) => a.authorized && (!wanted.length || wanted.includes(a.platform)));
+    if (!linked.length) return { status: 'skipped', reason: wanted.length ? `No authorized account on ${wanted.join(', ')} is linked to this brand` : 'No Zernio accounts are linked to this brand (Social Accounts page)' };
     let mem: unknown = null;
-    const res = await this.d.social.sync({ brandId: brand.id, accountId: null }, { job: null as never, signal: sx.signal, attempt: 1, checkpoint: <T>() => mem as T, saveCheckpoint: (v) => { mem = v; }, heartbeat: sx.heartbeat });
+    const o = this.opts(sx); const res = await this.d.social.sync({ brandId: brand.id, accountId: null, platforms: o.platforms?.length ? o.platforms : undefined, from: o.dateFrom ?? undefined, to: o.dateTo ?? undefined }, { job: null as never, signal: sx.signal, attempt: 1, checkpoint: <T>() => mem as T, saveCheckpoint: (v) => { mem = v; }, heartbeat: sx.heartbeat });
     return { status: res.errors.length && !res.posts ? 'failed' : 'completed', reason: res.errors.length ? `${res.errors.length} error(s): ${res.errors[0]}` : null, detail: res };
   }
   /* 9 */ private stContent({ brand, run }: Sx): StageOut {
@@ -384,7 +396,7 @@ export class ResearchEngine {
     return { status: 'completed', reason: ins.every((i) => i.claimType === 'stated') ? 'Only the stated audience is available — no observed data yet' : null, detail: { insights: ins.length, byType: ins.reduce((m, i) => ({ ...m, [i.claimType]: ((m as Record<string, number>)[i.claimType] ?? 0) + 1 }), {}) } };
   }
   /* 12 */ private async stTrends(sx: Sx): Promise<StageOut> {
-    const { brand, run } = sx; const cat = brand.category || brand.industry || brand.name; const year = new Date().getFullYear(); const geo = brand.geography ?? '';
+    const { brand, run } = sx; const cat = brand.category || brand.industry || brand.name; const o = this.opts(sx); const year = new Date(o.dateTo || Date.now()).getFullYear(); const geo = o.geography || brand.geography || '';
     const queries = [`${cat} trends ${year} ${geo}`.trim(), `${cat} meme social media ${geo}`.trim()];
     const used: string[] = []; const errors: string[] = []; let facts = 0;
     const catNode = this.d.graph.upsertNode(brand.id, 'theme', cat, { category: true }, 0.8); this.d.graph.link(brand.id, this.brandNode(brand).id, catNode.id, 'in_category', { confidence: 0.8, method: 'user_profile' });
@@ -452,7 +464,8 @@ export class ResearchEngine {
     const facts = this.d.evidence.facts(brand.id, { status: 'grounded' });
     const pick = (pred: (f: (typeof facts)[number]) => boolean, n: number) => facts.filter(pred).slice(0, n).map((f) => `• ${f.statement} [${f.claimType}]`);
     const summary = [
-      `${brand.name} — research summary (${new Date().toISOString().slice(0, 10)}). Coverage ${Math.round(cov.score * 100)}%.`,
+      `${brand.name} — research summary (${new Date().toISOString().slice(0, 10)}). Evidence coverage ${Math.round(cov.score * 100)}% — ${cov.verdict === 'insufficient' ? 'INSUFFICIENT EVIDENCE' : cov.verdict === 'partial' ? 'partial' : 'sufficient'}.`,
+      ...cov.warnings.map((x) => `⚠ ${x}`),
       `${cov.sources.ok} sources fetched, ${cov.facts.grounded} grounded facts (${Object.entries(cov.facts.byType).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'}), ${cov.facts.ungrounded} rejected as ungrounded.`,
       ...(pick((f) => f.stage === 'official_website' || f.stage === 'products', 5).length ? ['Brand & products:', ...pick((f) => f.stage === 'official_website' || f.stage === 'products', 5)] : []),
       ...(pick((f) => f.stage === 'market', 3).length ? ['Market:', ...pick((f) => f.stage === 'market', 3)] : []),
@@ -484,9 +497,42 @@ export class ResearchEngine {
       ...(!this.d.media.transcriber && social.videosAnalyzed ? ['No local transcription engine: video speech was not transcribed.'] : []),
       'Third-party web pages are reported as what they say, not independently verified.',
     ];
-    const w: Record<string, number> = { completed: 1, needs_input: 0.5, blocked: 0.2, failed: 0, skipped: 0, pending: 0, running: 0 };
-    const stageScore = run.stages.reduce((s, x) => s + (w[x.status] ?? 0), 0) / run.stages.length;
-    const srcScore = srcs.length ? srcs.filter((s) => s.status === 'ok').length / srcs.length : 0;
-    return { stages: run.stages.map((s) => ({ key: s.key, title: s.title, status: s.status, reason: s.reason })), sources: { total: srcs.length, ok: srcs.filter((s) => s.status === 'ok').length, failed: srcs.filter((s) => s.status === 'failed').length, byKind, via }, facts, social, notAnalyzed, limitations, score: +(stageScore * 0.8 + srcScore * 0.2).toFixed(3) };
+    // ── separate dimensions (a finished run is not a successful one) ──
+    const planned = run.stages.filter((x) => !(x.status === 'skipped' && x.reason === 'Not selected for this run'));
+    const done = planned.filter((x) => x.status === 'completed').length;
+    const execution = planned.length ? done / planned.length : 0;
+    const external = srcs.filter((x) => !['user', 'computed', 'social_comments', 'social_content', 'metrics', 'media'].includes(x.kind));
+    const okExt = external.filter((x) => x.status === 'ok').length;
+    const sourceCov = external.length ? okExt / external.length : null;
+    const grounded = facts.grounded; const ungrounded = facts.ungrounded;
+    const verifiedRate = grounded + ungrounded > 0 ? grounded / (grounded + ungrounded) : null;
+    const analysisKeys = ['market', 'competitor_analysis', 'social_ingestion', 'content_analysis', 'comment_analysis', 'audience', 'trends', 'knowledge_graph', 'opportunities'];
+    const analysisStages = run.stages.filter((x) => analysisKeys.includes(x.key) && !(x.status === 'skipped' && x.reason === 'Not selected for this run'));
+    const analysis = analysisStages.length ? analysisStages.filter((x) => x.status === 'completed').length / analysisStages.length : null;
+    const evidenceFacts = grounded - (facts.byType.stated ?? 0); // facts that came from sources, not from the user's own profile
+    const brandRow = this.d.brands.get(b); const officialFacts = (this.d.db.prepare("SELECT COUNT(DISTINCT f.id) n FROM facts f JOIN evidence e ON e.fact_id=f.id JOIN sources s ON s.id=e.source_id WHERE f.brand_id=? AND f.run_id=? AND f.status='grounded' AND s.kind='official_site'").get(b, run.id) as { n: number }).n;
+    const noOwnSite = !!brandRow?.domain && officialFacts === 0;
+    const st = (v: number | null, good = 0.8, ok = 0.5): CoverageDimension['state'] => (v === null ? 'na' : v >= good ? 'good' : v >= ok ? 'partial' : 'poor');
+    const dimensions: CoverageDimension[] = [
+      { key: 'execution', label: 'Execution', value: execution, state: st(execution), detail: `${done} of ${planned.length} stages completed${planned.length - done ? `; ${planned.length - done} skipped, blocked or failed` : ''}.` },
+      { key: 'sources', label: 'Source coverage', value: sourceCov, state: st(sourceCov), detail: external.length ? `${okExt} of ${external.length} external pages were fetched.` : 'No external pages were fetched.' },
+      { key: 'facts', label: 'Fact extraction', value: evidenceFacts <= 0 ? 0 : Math.min(1, evidenceFacts / 20), state: evidenceFacts <= 0 ? 'poor' : evidenceFacts < 5 ? 'partial' : 'good', detail: evidenceFacts <= 0 ? 'No grounded facts were extracted from sources.' : `${evidenceFacts} grounded fact${evidenceFacts === 1 ? '' : 's'} extracted from sources${facts.byType.stated ? ` (plus ${facts.byType.stated} stated in the brand profile)` : ''}.` },
+      { key: 'verification', label: 'Evidence verification', value: verifiedRate, state: st(verifiedRate, 0.9, 0.6), detail: verifiedRate === null ? 'No candidate facts were checked.' : `${grounded} of ${grounded + ungrounded} candidate facts quoted their source verbatim; ${ungrounded} were discarded.` },
+      { key: 'analysis', label: 'Analysis completeness', value: analysis, state: st(analysis), detail: analysisStages.length ? `${analysisStages.filter((x) => x.status === 'completed').length} of ${analysisStages.length} analysis stages produced results.` : 'No analysis stages were planned.' },
+    ];
+    const parts = [execution, sourceCov, verifiedRate, analysis].filter((v): v is number => v !== null);
+    let score = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
+    if (evidenceFacts <= 0) score = Math.min(score, 0.2); else if (noOwnSite) score = Math.min(score, 0.45); else if (evidenceFacts < 5) score = Math.min(score, 0.6);
+    const verdict: CoverageDto['verdict'] = evidenceFacts <= 0 ? 'insufficient' : noOwnSite || score < 0.7 || dimensions.some((d) => d.state === 'poor') ? 'partial' : 'sufficient';
+    const warnings: string[] = [];
+    if (evidenceFacts <= 0) warnings.push('The run finished, but no grounded facts were extracted from any source. A completed workflow does not mean the research succeeded — treat this brand profile as empty.');
+    if (noOwnSite && evidenceFacts > 0) warnings.push(`No facts could be extracted from the brand's own website (${brandRow!.domain}). The ${evidenceFacts} fact(s) collected come from third-party pages, so this profile describes the market around the brand rather than the brand itself.`);
+    const site = srcs.find((x) => x.kind === 'official_site' && x.status === 'ok');
+    if (site && site.chars < 600 && !this.d.web.firecrawlConfigured()) warnings.push(`The official website returned very little text (${site.chars} characters). It is probably rendered with JavaScript — connect Firecrawl to read it.`);
+    if (!this.d.hasModel()) warnings.push('No AI model is connected: facts come from a deterministic sentence selector and creative stages are limited.');
+    if (!this.d.web.firecrawlConfigured() && external.length === 0) warnings.push('No external pages were fetched.');
+    const skippedForIntegration = run.stages.filter((x) => x.status === 'skipped' && /not connected|configured/i.test(x.reason ?? '')).length;
+    if (skippedForIntegration) warnings.push(`${skippedForIntegration} stage(s) were skipped because an integration is not connected.`);
+    return { stages: run.stages.map((s) => ({ key: s.key, title: s.title, status: s.status, reason: s.reason })), sources: { total: srcs.length, ok: srcs.filter((s) => s.status === 'ok').length, failed: srcs.filter((s) => s.status === 'failed').length, byKind, via }, facts, social, notAnalyzed, limitations, score: +score.toFixed(3), dimensions, verdict, warnings };
   }
 }

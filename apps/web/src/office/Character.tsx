@@ -62,7 +62,7 @@ export function LabelLayout() {
     items.sort((a, b) => b.y - a.y); const placed: { l: number; r: number; t: number; b: number }[] = [];
     // Fixed HUD panels count as occupied, so labels never slide underneath them.
     const host = document.querySelector('.scene')?.getBoundingClientRect();
-    if (host) for (const el of document.querySelectorAll('.mini-mission, .live, .cards, .camtools, .topbar, .tagline-pill')) { const r = el.getBoundingClientRect(); if (r.width) placed.push({ l: r.left - host.left, r: r.right - host.left, t: r.top - host.top, b: r.bottom - host.top }); }
+    if (host) for (const el of document.querySelectorAll('.hud')) { const r = el.getBoundingClientRect(); if (r.width) placed.push({ l: r.left - host.left, r: r.right - host.left, t: r.top - host.top, b: r.bottom - host.top }); }
     for (const it of items) {
       const cands = [[0, 0], [it.w * 0.62, 0], [-it.w * 0.62, 0], [0, -it.h - 4], [it.w * 0.62, -it.h - 4], [-it.w * 0.62, -it.h - 4], [0, -2 * it.h - 8], [it.w * 1.1, it.h * 0.4], [-it.w * 1.1, it.h * 0.4], [0, it.h * 1.6]];
       let best = cands[0];

@@ -47,7 +47,12 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
 
   // research
   app.get('/api/intel/:b/research/runs', wrap((req) => I.research.list(brand(req))));
-  app.post('/api/intel/:b/research/runs', heavy, wrap((req, res) => { const b = parse(z.object({ objective: z.string().max(2000).optional(), stages: z.array(z.string()).max(20).optional() }), req.body ?? {}); res.status(201); return I.research.start(brand(req), b); }));
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'use YYYY-MM-DD');
+  app.post('/api/intel/:b/research/runs', heavy, wrap((req, res) => {
+    const b = parse(z.object({ objective: z.string().max(2000).optional(), stages: z.array(z.string()).max(20).optional(), geography: z.string().max(120).nullish(), dateFrom: day.nullish(), dateTo: day.nullish(), platforms: z.array(platform).max(8).optional(),
+      competitors: z.array(z.string().max(160)).max(20).optional(), depth: z.enum(['quick', 'standard', 'deep']).optional(), sources: z.object({ web: z.boolean(), search: z.boolean(), social: z.boolean() }).partial().optional() }), req.body ?? {});
+    res.status(201); return I.research.start(brand(req), b);
+  }));
   app.get('/api/intel/:b/research/runs/:id', wrap((req) => I.research.get(P(req, 'id'), brand(req))));
   app.post('/api/intel/:b/research/runs/:id/pause', wrap((req) => I.research.pause(P(req, 'id'), brand(req))));
   app.post('/api/intel/:b/research/runs/:id/resume', wrap((req) => I.research.resume(P(req, 'id'), brand(req))));

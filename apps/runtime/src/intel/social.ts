@@ -84,9 +84,9 @@ export class SocialService {
   }
 
   /** Job handler: page through each authorized account's posts (checkpointed per account+page), snapshot metrics, then fetch comments. */
-  async sync(p: { brandId: string; accountId: string | null }, ctx: JobCtx) {
+  async sync(p: { brandId: string; accountId: string | null; platforms?: string[]; from?: string; to?: string }, ctx: JobCtx) {
     const s = this.budget.settings();
-    const accounts = this.accounts(p.brandId).filter((a) => a.authorized && a.zernioAccountId && (!p.accountId || a.id === p.accountId));
+    const accounts = this.accounts(p.brandId).filter((a) => a.authorized && a.zernioAccountId && (!p.accountId || a.id === p.accountId) && (!p.platforms?.length || p.platforms.includes(a.platform)));
     const cp = ctx.checkpoint<{ done: string[]; page: Record<string, number> }>() ?? { done: [], page: {} };
     let posts = 0; let commentsAdded = 0; const errors: string[] = [];
     for (const a of accounts) {
@@ -95,7 +95,7 @@ export class SocialService {
         let page = cp.page[a.id] ?? 1; let count = 0;
         for (;;) {
           ctx.signal.throwIfAborted();
-          const { posts: batch, hasMore } = await this.zernio.listPostAnalytics(a.zernioAccountId!, page, 50, p.brandId, ctx.signal);
+          const { posts: batch, hasMore } = await this.zernio.listPostAnalytics(a.zernioAccountId!, page, 50, p.brandId, ctx.signal, { from: p.from, to: p.to });
           for (const z of batch) { this.upsertItem(p.brandId, a, z); count++; }
           posts += batch.length; page++; cp.page[a.id] = page; ctx.saveCheckpoint(cp);
           if (!hasMore || !batch.length || count >= s.maxPostsPerSync) break;

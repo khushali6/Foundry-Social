@@ -128,8 +128,8 @@ export class ZernioConnector {
   }
 
   /** Posts with metrics for one account (GET /v1/analytics; includes posts published outside Zernio, source=all). */
-  async listPostAnalytics(accountId: string, page: number, limit: number, brandId: string | null, signal?: AbortSignal): Promise<{ posts: ZernioPost[]; hasMore: boolean }> {
-    const { body } = await this.req('GET', '/v1/analytics', { query: { accountId, page, limit, source: 'all', sortBy: 'date', order: 'desc' }, brandId, signal });
+  async listPostAnalytics(accountId: string, page: number, limit: number, brandId: string | null, signal?: AbortSignal, range: { from?: string; to?: string } = {}): Promise<{ posts: ZernioPost[]; hasMore: boolean }> {
+    const { body } = await this.req('GET', '/v1/analytics', { query: { accountId, page, limit, source: 'all', sortBy: 'date', order: 'desc', fromDate: range.from, toDate: range.to }, brandId, signal });
     const posts: any[] = body?.posts ?? (body?.post ? [body.post] : []);
     const pg = body?.pagination;
     return {

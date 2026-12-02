@@ -9,8 +9,15 @@ export interface CoverageDto {
   sources: { total: number; ok: number; failed: number; byKind: Record<string, number>; via: Record<string, number> };
   facts: { grounded: number; ungrounded: number; byType: Record<string, number> };
   social: { discovered: number; authorized: number; contentItems: number; comments: number; videosAnalyzed: number };
-  notAnalyzed: string[]; limitations: string[]; score: number;
+  notAnalyzed: string[]; limitations: string[];
+  /** Overall evidence coverage (0–1). Capped when few or no grounded facts exist — a finished run is not a successful one. */
+  score: number;
+  /** Separate dimensions: finishing the workflow, fetching sources, extracting facts, verifying evidence and completing the analyses are different things. */
+  dimensions: CoverageDimension[];
+  verdict: 'sufficient' | 'partial' | 'insufficient';
+  warnings: string[];
 }
+export interface CoverageDimension { key: 'execution' | 'sources' | 'facts' | 'verification' | 'analysis'; label: string; value: number | null; state: 'good' | 'partial' | 'poor' | 'na'; detail: string }
 export interface ResearchRunDto { id: string; brandId: string; workflowId: string | null; jobId: string | null; status: RunStatus; objective: string; options: Record<string, unknown>; coverage: CoverageDto | null; summary: string | null; error: string | null; createdAt: string; startedAt: string | null; endedAt: string | null; stages: ResearchStageDto[] }
 export interface SourceDto { id: string; brandId: string; runId: string | null; url: string; title: string | null; kind: string; fetchedVia: string; status: string; httpStatus: number | null; chars: number; error: string | null; fetchedAt: string; facts?: number }
 export interface EvidenceDto { id: string; sourceId: string; sourceUrl: string; sourceTitle: string | null; excerpt: string; location: number | null; grounded: boolean }
