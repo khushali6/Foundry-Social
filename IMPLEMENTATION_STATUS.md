@@ -89,17 +89,27 @@ The platform is fully usable with **no paid API**: without a model it uses a det
 - **Output safety**: report HTML is fully escaped and served with a restrictive CSP; CSV cells are protected against spreadsheet formula injection.
 - **Known limits**: no authentication (local-first, single owner — see DEPLOYMENT.md before exposing it); rate limiter is in-memory per process; uploads are not malware-scanned; sentiment/language detection are approximate lexicon methods.
 
-## 5. Database (migration 5 — `brand_intelligence`)
+## 5. Database (migrations 5–6 — `brand_intelligence`, then performance/transcript/revision additions)
 
-jobs, usage_counters, research_runs, research_stages, sources, facts (+ facts_fts), evidence, competitors, social_accounts, content_items, media_assets, video_analyses, comment_records, comment_themes, audience_insights, kg_nodes, kg_edges, kg_history (+ kg_fts), campaigns, campaign_concepts, content_drafts, publishing_jobs, performance_snapshots, learnings, brand_guidelines, reports. Upgrade test covers migrations 1–5.
+jobs, usage_counters, research_runs, research_stages, sources, facts (+ facts_fts), evidence, competitors, social_accounts, content_items, media_assets, video_analyses, comment_records, comment_themes, audience_insights, kg_nodes, kg_edges, kg_history (+ kg_fts), campaigns, campaign_concepts, content_drafts, publishing_jobs, performance_snapshots, learnings, brand_guidelines, reports. Migration 6 adds draft revision history, transcript segments and performance reporting counts. The upgrade test covers migrations 1–6.
 
 ## 6. Verification performed
 
-- `npm run typecheck` (runtime + web), `npm test` — 134 passed, 2 skipped (pre-existing integration skips).
+- `npm run typecheck` (runtime + web), `npm test` — 139 passed (18 files).
 - UI harness (`INTEL_DEMO=1 npx tsx apps/runtime/tests/uiHarness.ts`) seeds a **fictional** brand (“Slowbar”) from a local fixture website and a fake Zernio server, then drives the real services; screenshots 400–420 in `docs/screenshots/` (1440×900 and 1920×1080).
 - Docker image built and smoke-tested as described above.
 
-## 7. What remains / next steps
+## 7. Product UI redesign (all pages)
+
+One design system (`apps/web/src/styles.css` tokens; shared components in `ui.tsx`, `charts.tsx`, `icons.tsx`; navigation in `nav.ts`): Instrument Serif for editorial titles, Plus Jakarta Sans for UI, JetBrains Mono for technical text; navy/steel palette with restrained cyan/teal/amber/red; solid content panels (no backdrop blur on cards); the 3D Office is the only cinematic surface and is lazy-loaded. The shell has a collapsible grouped sidebar, a lean top bar and a ⌘K command palette that searches real facts and graph nodes.
+
+All 24 pages were redesigned or re-laid-out on that system: Office, Get Started, Brands, Brand Intelligence, Research Center (command form, 10-phase timeline, run history, truthful multi-dimension quality verdict), Knowledge Graph (Cytoscape), Competitors, Audience, Social Accounts, Content Library, Content Analysis (video + clickable transcript), Campaign Studio, Production, Calendar (month/week/day/list), Performance (measured values only, "—" when a platform did not report), Reports (library + document viewer), Agents, Harness Lab, Evaluations (run comparison), Traces (waterfall + side drawer), Improvement (proposal queue + config diff), Memory (searchable table + detail), Integrations (overview + per-service tabs) and Settings (14 categories incl. Claude API, Ollama, Firecrawl, Zernio, Budgets, Storage, Backup). Native `confirm`/`prompt` dialogs were replaced by an in-app dialog host.
+
+Verification: every page was loaded at 1920×1080, 1440×900, 1366×768, 1024×768, 768×1024 and 390×844 with a script that fails on horizontal overflow and console errors (none remaining apart from an intentionally scrollable graph filter popover); screenshots in `docs/screenshots/redesign/`.
+
+Not done / honest limits: the Office scene still has some character-label overlap when agents cluster; Agents, Skills & Teams, Missions, Approvals, Activity and Analytics keep their earlier structure with the new styling rather than a bespoke layout; no automated accessibility audit (axe) was run — focus states, labels and reduced-motion are in the stylesheet but contrast was checked by eye only; the standalone `apps/web/public/landing/index.html` (served at `/landing/`) is a separate single-file page and is not linked from the app.
+
+## 8. What remains / next steps
 
 1. Run the Firecrawl and Zernio connectors against real accounts and adjust to any response-shape differences (the code is written to the SDK types, but has not seen live traffic).
 2. Ship or document a recommended transcription setup and test it end-to-end.

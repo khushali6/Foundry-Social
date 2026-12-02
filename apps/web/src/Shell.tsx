@@ -5,7 +5,7 @@ import { intel as intelApi } from './intel/api';
 import { useStore, type Tab } from './store';
 import { ALL_NAV, NAV } from './nav';
 import { I, Logo } from './icons';
-import { Btn, Field, Menu, Modal, cx, useAsync } from './ui';
+import { Btn, Field, Menu, Modal, cx, useAsync, ask } from './ui';
 
 export function activeWorkflow(workflows: Record<string, WorkflowDto>): WorkflowDto | undefined {
   const list = Object.values(workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -58,7 +58,7 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
   const { data: env } = useAsync(() => api.env().catch(() => null), [rev, setupRequired]);
   const run = (runs ?? [])[0] && ['queued', 'running', 'needs_input', 'paused'].includes((runs ?? [])[0].status) ? (runs ?? [])[0] : null;
   const label = ALL_NAV.find((n) => n.id === tab)?.label ?? 'Foundry';
-  const toggleKill = async () => { try { if (killed) await api.release(); else if (confirm('Emergency stop\n\nStop ALL workflows now, revoke every task grant, and block new work, model calls and tool use until you release it?')) await api.kill('Engaged from the top bar'); } catch (e) { toast({ kind: 'error', title: 'Emergency stop failed', body: (e as Error).message }); } };
+  const toggleKill = async () => { try { if (killed) await api.release(); else if (await ask('Emergency stop\n\nStop ALL workflows now, revoke every task grant, and block new work, model calls and tool use until you release it?')) await api.kill('Engaged from the top bar'); } catch (e) { toast({ kind: 'error', title: 'Emergency stop failed', body: (e as Error).message }); } };
   const model = env?.defaultModel;
   return (
     <header className="topbar">

@@ -78,7 +78,11 @@ Foundry includes a brand-intelligence platform built on the same office, agents,
 - **Campaigns** — Campaign Studio with an explainable 100-point opportunity score (adjustable weights), production with Ava's QA, an approval-gated publishing calendar, and a performance/learning loop.
 - **Reports** — frozen, print-to-PDF reports with methodology, coverage, limitations and sources; CSV exports.
 
-It works with **no paid API configured** (deterministic extraction, labelled templates, direct website fetching, CSV import). Optional: a model (Claude, OpenAI, Gemini, Ollama…), Firecrawl, Zernio, ffmpeg, a local whisper engine. Monthly hard limits for metered services live under **Usage & Jobs**. See `IMPLEMENTATION_STATUS.md` for exactly what is tested and what has not been run against live services.
+It works with **no paid API configured** (deterministic extraction, labelled templates, direct website fetching, CSV import). Optional: a model (Claude, OpenAI, Gemini, Ollama…), Firecrawl, Zernio, ffmpeg, a local whisper engine. Monthly hard limits for metered services live under **Settings → Budgets**. See `IMPLEMENTATION_STATUS.md` for exactly what is tested and what has not been run against live services.
+
+## Interface
+
+A single design system covers every page (see `IMPLEMENTATION_STATUS.md` §7); screenshots are in `docs/screenshots/redesign/`. A standalone cinematic landing page lives at `apps/web/public/landing/index.html`.
 
 ## Deployment
 

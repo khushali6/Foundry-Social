@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DraftDto } from '@foundry/shared';
 import { useStore } from '../store';
-import { Banner, Btn, Empty, Field, Loading, Modal, Status, Tag, ago, fmtDate } from '../ui';
+import { Banner, Btn, Empty, Field, Loading, Modal, Status, Tag, ago, fmtDate, ask } from '../ui';
 import { intel } from './api';
 import { ClaimTag, NeedBrand, Page, PLATFORMS, useAct, useBrand, useLoad } from './common';
 
@@ -70,7 +70,7 @@ function Editor({ b, d, campaign, reload }: { b: string; d: DraftDto; campaign?:
         <section><h4 className="sh">Brand voice</h4><dl className="kv" style={{ fontSize: 13 }}><dt>Tone</dt><dd>{brand?.tone ?? <span className="dim">not set</span>}</dd><dt>Values</dt><dd>{brand?.values ?? <span className="dim">not set</span>}</dd><dt>Restrictions</dt><dd>{brand?.restrictions ?? <span className="dim">none</span>}</dd></dl>{(guides.data ?? []).length > 0 && <ul className="plain" style={{ marginTop: 8, fontSize: 13 }}>{(guides.data ?? []).map((g) => <li key={g.id}>{g.text}</li>)}</ul>}</section>
         {campaign && <section><h4 className="sh">Campaign objective</h4><p className="muted" style={{ fontSize: 13.5, margin: 0 }}><b style={{ color: '#fff' }}>{campaign.name}.</b> {campaign.objective}</p></section>}
         {concept && <section><h4 className="sh">Evidence references</h4>{concept.evidence.length ? <ul className="plain" style={{ fontSize: 13 }}>{concept.evidence.map((e) => <li key={e.id}>{e.label}</li>)}</ul> : <p className="dim" style={{ fontSize: 13 }}>This concept cites no evidence.</p>}</section>}
-        <section><h4 className="sh">Revision history</h4><ol className="revs">{(revs.data ?? []).map((r, i) => <li key={r.id}><div className="hstack" style={{ justifyContent: 'space-between' }}><span><b style={{ fontWeight: 500 }}>{r.note ?? 'Edit'}</b><div className="dim" style={{ fontSize: 12 }}>{r.author} · {ago(r.createdAt)}</div></span>{i > 0 && !locked && <button className="linkbtn" onClick={() => { if (!dirty || confirm('Discard unsaved changes and restore this version?')) void run('rs', () => intel.restoreRevision(b, d.id, r.id), 'Revision restored').then(reload); }}>Restore</button>}{i === 0 && <span className="dim" style={{ fontSize: 12 }}>current</span>}</div></li>)}</ol></section>
+        <section><h4 className="sh">Revision history</h4><ol className="revs">{(revs.data ?? []).map((r, i) => <li key={r.id}><div className="hstack" style={{ justifyContent: 'space-between' }}><span><b style={{ fontWeight: 500 }}>{r.note ?? 'Edit'}</b><div className="dim" style={{ fontSize: 12 }}>{r.author} · {ago(r.createdAt)}</div></span>{i > 0 && !locked && <button className="linkbtn" onClick={async () => { if (!dirty || await ask('Discard unsaved changes and restore this version?')) void run('rs', () => intel.restoreRevision(b, d.id, r.id), 'Revision restored').then(reload); }}>Restore</button>}{i === 0 && <span className="dim" style={{ fontSize: 12 }}>current</span>}</div></li>)}</ol></section>
       </aside>
       {sched && <ScheduleModal b={b} d={d} onClose={() => { setSched(false); reload(); }} />}
     </div>

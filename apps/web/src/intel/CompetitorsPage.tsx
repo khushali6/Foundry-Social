@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { GroupedBars, BarList, C } from '../charts';
-import { Banner, Btn, Card, DataTable, Empty, Field, Loading, Modal, Section, Tabs, Tag } from '../ui';
+import { Banner, Btn, Card, DataTable, Empty, Field, Loading, Modal, Section, Tabs, Tag, ask } from '../ui';
 import { intel } from './api';
 import { ClaimTag, NeedBrand, Page, useAct, useBrand, useLoad } from './common';
 
@@ -39,7 +39,7 @@ function Inner({ b }: { b: string }) {
             <p className="dim" style={{ fontSize: 12.5, marginTop: 16 }}>{cmp.data.note}</p></>}
         </div>}
         <Section title="All competitors"><DataTable label="Competitors" rows={comps} rowKey={(c) => c.id} pageSize={10} cols={[{ key: 'n', header: 'Name', sort: (a, c) => a.name.localeCompare(c.name), render: (c) => <b style={{ fontWeight: 600 }}>{c.name}</b> }, { key: 'd', header: 'Website', render: (c) => c.domain ? <span className="mono">{c.domain}</span> : <span className="dim">—</span> }, { key: 's', header: 'Status', render: (c) => <Tag color={c.status === 'confirmed' ? '#5fc9b8' : c.status === 'suggested' ? '#e3b45f' : '#8a99ab'}>{c.status}</Tag> }, { key: 'f', header: 'Facts', num: true, render: (c) => c.facts }, { key: 'src', header: 'Source', render: (c) => c.source },
-          { key: 'a', header: '', render: (c) => <button className="linkbtn" onClick={() => { if (confirm(`Remove ${c.name}?`)) void run(`r-${c.id}`, () => intel.deleteCompetitor(b, c.id), 'Removed'); }}>Remove</button> }]} /></Section></>}
+          { key: 'a', header: '', render: (c) => <button className="linkbtn" onClick={async () => { if (await ask(`Remove ${c.name}?`)) void run(`r-${c.id}`, () => intel.deleteCompetitor(b, c.id), 'Removed'); }}>Remove</button> }]} /></Section></>}
       {add && <Modal onClose={() => setAdd(null)} label="Add competitor"><h2>Add competitor</h2><div className="grid2"><Field label="Name"><input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field><Field label="Website" hint="e.g. rival.com. Used to read their own pages."><input value={add.domain} onChange={(e) => setAdd({ ...add, domain: e.target.value })} /></Field></div>
         <div className="modal-f"><Btn onClick={() => setAdd(null)}>Cancel</Btn><Btn kind="primary" disabled={!add.name.trim()} onClick={() => void run('add', () => intel.addCompetitor(b, add.name.trim(), add.domain.trim()), 'Competitor added').then(() => setAdd(null))}>Add</Btn></div></Modal>}
     </Page>

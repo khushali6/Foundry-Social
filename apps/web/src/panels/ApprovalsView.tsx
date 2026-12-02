@@ -27,7 +27,7 @@ function ApprovalCard({ a, agentName, workflow, onDone }: { a: ApprovalDto; agen
     setBusy(true); try { await api.decide(a.id, d, comment.trim() || undefined); useStore.setState((s) => ({ approvals: s.approvals.filter((x) => x.id !== a.id) })); toast({ kind: d === 'approve' ? 'success' : 'info', title: d === 'approve' ? 'Approved' : d === 'reject' ? 'Rejected' : 'Changes requested', body: a.title }); onDone(); } catch (e) { toast({ kind: 'error', title: 'Could not record decision', body: (e as Error).message }); } finally { setBusy(false); }
   };
   const act = a.proposedAction as { tool?: string; args?: Record<string, unknown> }; const harness = a.kind === 'harness_change'; const regress = harness && a.description.includes('REGRESSES');
-  const kind = harness ? { t: 'Harness change', c: '#4fd8e8' } : esc ? { t: 'Escalation', c: '#ffb84d' } : { t: 'Action approval', c: '#ffb36b' };
+  const kind = harness ? { t: 'Harness change', c: '#74c7e6' } : esc ? { t: 'Escalation', c: '#ffb84d' } : { t: 'Action approval', c: '#ffb36b' };
   return (
     <section className="card approval" style={{ ['--accent' as string]: agent?.appearance.accent ?? '#ffb36b' }} aria-label={`Approval: ${a.title}`}>
       <div className="hstack" style={{ gap: 14, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
