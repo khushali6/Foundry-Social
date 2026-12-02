@@ -9,6 +9,7 @@ import { FoundryError } from '../errors.js';
 import { median } from './text.js';
 
 type Metrics = Record<string, number>;
+export interface PerfFilter { from?: string; to?: string; platform?: string; campaignId?: string }
 const engagementOf = (m: Metrics) => (m.likes ?? 0) + (m.comments ?? 0) + (m.shares ?? 0) + (m.saves ?? 0) + (m.reposts ?? 0);
 const exposureOf = (m: Metrics) => m.views || m.reach || m.impressions || 0;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -59,16 +60,30 @@ export class PerformanceService {
     })();
   }
 
-  summary(brandId: string, f: { from?: string; to?: string } = {}) {
-    const rows = (this.db.prepare(`SELECT id, platform, kind, caption, url, published_at, metrics, normalized, campaign_id FROM content_items WHERE brand_id=? ${f.from ? 'AND published_at>=?' : ''} ${f.to ? 'AND published_at<=?' : ''}`).all(...[brandId, ...(f.from ? [f.from] : []), ...(f.to ? [f.to] : [])]) as Record<string, any>[])
+  private rowsFor(brandId: string, f: PerfFilter) {
+    const w = ['brand_id=?']; const a: unknown[] = [brandId];
+    if (f.from) { w.push('published_at>=?'); a.push(f.from); } if (f.to) { w.push('published_at<=?'); a.push(`${f.to}${f.to.length === 10 ? 'T23:59:59Z' : ''}`); }
+    if (f.platform) { w.push('platform=?'); a.push(f.platform); } if (f.campaignId) { w.push('campaign_id=?'); a.push(f.campaignId); }
+    return this.db.prepare(`SELECT id, platform, kind, caption, url, published_at, metrics, normalized, campaign_id FROM content_items WHERE ${w.join(' AND ')}`).all(...a) as Record<string, any>[];
+  }
+  /** Totals by publication week. Metrics are per-post cumulative values as last reported by the platform. */
+  series(brandId: string, f: PerfFilter = {}) {
+    const wk = (iso: string) => { const d = new Date(iso); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day); return d.toISOString().slice(0, 10); };
+    const buckets = new Map<string, Record<string, number>>();
+    for (const r of this.rowsFor(brandId, f)) { if (!r.published_at) continue; const k = wk(r.published_at); const b = buckets.get(k) ?? { posts: 0 }; b.posts += 1; for (const [m, v] of Object.entries(safeJson<Metrics>(r.metrics, {}))) b[m] = (b[m] ?? 0) + v; buckets.set(k, b); }
+    return [...buckets.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([week, v]) => ({ week, ...v }));
+  }
+  summary(brandId: string, f: PerfFilter = {}) {
+    const rows = this.rowsFor(brandId, f)
       .map((r) => ({ id: r.id as string, platform: r.platform as string, kind: r.kind as string, caption: r.caption as string | null, url: r.url as string | null, published_at: r.published_at as string | null, campaign_id: r.campaign_id as string | null, m: safeJson<Metrics>(r.metrics, {}), n: safeJson<Record<string, number | null>>(r.normalized, {}) }));
     const by = (key: (r: (typeof rows)[number]) => string | null) => {
       const g = new Map<string, number[]>(); for (const r of rows) { const k = key(r); const v = r.n.engagementIndex; if (k && typeof v === 'number') { if (!g.has(k)) g.set(k, []); g.get(k)!.push(v); } }
       return [...g.entries()].map(([k, v]) => ({ key: k, n: v.length, medianIndex: +median(v).toFixed(3) })).sort((a, b) => b.medianIndex - a.medianIndex);
     };
     const totals = rows.reduce((t, r) => { for (const [k, v] of Object.entries(r.m)) t[k] = (t[k] ?? 0) + v; return t; }, {} as Metrics);
+    const reported = rows.reduce((t, r) => { for (const k of Object.keys(r.m)) t[k] = (t[k] ?? 0) + 1; return t; }, {} as Record<string, number>);
     return {
-      items: rows.length, totals, byPlatform: by((r) => r.platform), byFormat: by((r) => `${r.kind} · ${r.platform}`), byWeekday: by((r) => (r.published_at ? DAYS[new Date(r.published_at).getUTCDay()] : null)),
+      items: rows.length, totals, reported, byPlatform: by((r) => r.platform), byFormat: by((r) => `${r.kind} · ${r.platform}`), byWeekday: by((r) => (r.published_at ? DAYS[new Date(r.published_at).getUTCDay()] : null)),
       byCampaign: by((r) => r.campaign_id),
       top: rows.filter((r) => typeof r.n.engagementIndex === 'number').sort((a, b) => (b.n.engagementIndex as number) - (a.n.engagementIndex as number)).slice(0, 10).map((r) => ({ id: r.id, platform: r.platform, kind: r.kind, caption: (r.caption ?? '').slice(0, 140), url: r.url, publishedAt: r.published_at, index: r.n.engagementIndex, metrics: r.m })),
       method: 'Engagement rate = (likes+comments+shares+saves)/(views or reach or impressions). Index = item rate ÷ median rate of the same account (needs ≥3 posts). Comparisons are observational, not causal.',

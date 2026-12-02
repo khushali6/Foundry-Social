@@ -340,4 +340,15 @@ CREATE TABLE brand_guidelines (id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFER
 CREATE TABLE reports (id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, kind TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL);
 `,
   },
+  {
+    id: 6, name: 'media_segments_and_draft_history',
+    sql: `
+ALTER TABLE video_analyses ADD COLUMN segments TEXT;
+CREATE TABLE draft_revisions (
+  id TEXT PRIMARY KEY, draft_id TEXT NOT NULL REFERENCES content_drafts(id) ON DELETE CASCADE, brand_id TEXT NOT NULL, caption TEXT NOT NULL, script TEXT, hashtags TEXT NOT NULL DEFAULT '[]',
+  alt_text TEXT, media_url TEXT, author TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX idx_rev_draft ON draft_revisions(draft_id, created_at);
+`,
+  },
 ];

@@ -34,17 +34,24 @@ export class ProductionService {
     const w = ['brand_id=?']; const a: unknown[] = [brandId]; if (f.campaignId) { w.push('campaign_id=?'); a.push(f.campaignId); } if (f.status) { w.push('status=?'); a.push(f.status); }
     return (this.db.prepare(`SELECT * FROM content_drafts WHERE ${w.join(' AND ')} ORDER BY created_at DESC`).all(...a) as Record<string, any>[]).map((r) => this.dto(r));
   }
+  private snap(brandId: string, d: { id: string; caption: string; script: string | null; hashtags: string[]; altText: string | null; mediaUrl: string | null }, author: string, note: string) {
+    this.db.prepare('INSERT INTO draft_revisions (id,draft_id,brand_id,caption,script,hashtags,alt_text,media_url,author,note,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(newId('rev'), d.id, brandId, d.caption, d.script, JSON.stringify(d.hashtags), d.altText, d.mediaUrl, author, note, nowIso());
+  }
+  revisions(brandId: string, id: string) { this.get(brandId, id); return (this.db.prepare('SELECT * FROM draft_revisions WHERE draft_id=? AND brand_id=? ORDER BY created_at DESC, rowid DESC').all(id, brandId) as Record<string, any>[]).map((r) => ({ id: r.id, caption: r.caption, script: r.script, hashtags: safeJson<string[]>(r.hashtags, []), altText: r.alt_text, mediaUrl: r.media_url, author: r.author, note: r.note, createdAt: r.created_at })); }
+  restore(brandId: string, id: string, revId: string) { const r = this.revisions(brandId, id).find((x) => x.id === revId); if (!r) throw new FoundryError('missing_input', 'Revision not found'); return this.update(brandId, id, { caption: r.caption, script: r.script, hashtags: r.hashtags, altText: r.altText, mediaUrl: r.mediaUrl }, `Restored revision from ${r.createdAt.slice(0, 16)}`); }
   private insert(brandId: string, d: Omit<DraftDto, 'id' | 'brandId' | 'status' | 'qa' | 'createdAt' | 'updatedAt'>): DraftDto {
     const id = newId('drf'); const tags = d.hashtags.length ? d.hashtags : hashtags(d.caption);
     this.db.prepare('INSERT INTO content_drafts (id,brand_id,campaign_id,concept_id,platform,format,caption,script,shot_list,hashtags,alt_text,media_url,variant_of,author,method,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(id, brandId, d.campaignId, d.conceptId, d.platform, d.format, d.caption, d.script, JSON.stringify(d.shotList), JSON.stringify(tags), d.altText, d.mediaUrl, d.variantOf, d.author, d.method, 'draft', nowIso(), nowIso());
+    this.snap(brandId, { id, caption: d.caption, script: d.script, hashtags: tags, altText: d.altText, mediaUrl: d.mediaUrl }, d.author, d.variantOf ? 'Alternative drafted' : 'First draft');
     this.review(brandId, id);
     return this.get(brandId, id);
   }
-  update(brandId: string, id: string, p: Partial<Pick<DraftDto, 'caption' | 'script' | 'shotList' | 'hashtags' | 'altText' | 'mediaUrl' | 'platform'>>): DraftDto {
+  update(brandId: string, id: string, p: Partial<Pick<DraftDto, 'caption' | 'script' | 'shotList' | 'hashtags' | 'altText' | 'mediaUrl' | 'platform'>>, note = 'Edited by you'): DraftDto {
     const d = this.get(brandId, id); if (['scheduled', 'published'].includes(d.status)) throw new FoundryError('bad_request', 'Scheduled or published drafts cannot be edited');
     if (p.mediaUrl && !/^https:\/\//.test(p.mediaUrl)) throw new FoundryError('bad_request', 'Media URL must be a public https URL');
     const n = { ...d, ...p }; this.db.prepare('UPDATE content_drafts SET caption=?, script=?, shot_list=?, hashtags=?, alt_text=?, media_url=?, platform=?, updated_at=? WHERE id=?').run(n.caption, n.script, JSON.stringify(n.shotList), JSON.stringify(p.hashtags ?? hashtags(n.caption)), n.altText, n.mediaUrl, n.platform, nowIso(), id);
+    this.snap(brandId, { id, caption: n.caption, script: n.script, hashtags: p.hashtags ?? hashtags(n.caption), altText: n.altText, mediaUrl: n.mediaUrl }, 'you', note);
     this.review(brandId, id); return this.get(brandId, id);
   }
   remove(brandId: string, id: string) { const d = this.get(brandId, id); if (d.status === 'scheduled') throw new FoundryError('bad_request', 'Cancel the scheduled post first'); this.db.prepare('DELETE FROM content_drafts WHERE id=?').run(id); }

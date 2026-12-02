@@ -35,6 +35,7 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   const heavy = limiter(30, 60_000);
 
   app.get('/api/intel/capabilities', wrap(() => ({ ...I.media.capabilities(), firecrawl: I.web.firecrawlConfigured(), zernio: I.zernio.configured(), model: I.hasModel(), stages: STAGES })));
+  app.get('/api/intel/overview', wrap(() => I.overview()));
   app.get('/api/intel/settings', wrap(() => I.budget.settings()));
   app.patch('/api/intel/settings', wrap((req) => I.budget.patch(parse(settingsBody, req.body) as never)));
   app.get('/api/intel/usage', wrap(() => I.budget.summary()));
@@ -79,6 +80,7 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   }));
 
   // competitors
+  app.get('/api/intel/:b/competitors/compare', wrap((req) => I.compare(brand(req), (Q(req, 'ids') ?? '').split(',').filter(Boolean))));
   app.get('/api/intel/:b/competitors', wrap((req) => I.competitors.list(brand(req))));
   app.post('/api/intel/:b/competitors', wrap((req, res) => { const b = parse(z.object({ name: z.string().min(1).max(120), domain: z.string().max(200).nullish() }), req.body); res.status(201); return I.competitors.upsert(brand(req), { ...b, status: 'confirmed', source: 'user', rationale: 'Added by you' }); }));
   app.patch('/api/intel/:b/competitors/:id', wrap((req) => { const b = parse(z.object({ status: z.enum(['confirmed', 'rejected']), domain: z.string().max(200).nullish() }), req.body); return I.competitors.decide(brand(req), P(req, 'id'), b.status, b.domain); }));
@@ -91,7 +93,7 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   app.post('/api/intel/:b/social/accounts/:id/unlink', wrap((req) => I.social.unlink(brand(req), P(req, 'id'))));
   app.delete('/api/intel/:b/social/accounts/:id', wrap((req) => { I.social.remove(brand(req), P(req, 'id')); return { ok: true }; }));
   app.post('/api/intel/:b/social/sync', heavy, wrap((req) => I.social.enqueueSync(brand(req), parse(z.object({ accountId: z.string().max(64).optional() }), req.body ?? {}).accountId)));
-  app.get('/api/intel/:b/content', wrap((req) => I.social.library(brand(req), { platform: Q(req, 'platform'), kind: Q(req, 'kind'), accountId: Q(req, 'accountId'), q: Q(req, 'q'), from: Q(req, 'from'), to: Q(req, 'to'), sort: Q(req, 'sort'), order: Q(req, 'order'), page: Number(Q(req, 'page') ?? 1), pageSize: Number(Q(req, 'pageSize') ?? 24) })));
+  app.get('/api/intel/:b/content', wrap((req) => I.social.library(brand(req), { platform: Q(req, 'platform'), kind: Q(req, 'kind'), accountId: Q(req, 'accountId'), q: Q(req, 'q'), from: Q(req, 'from'), to: Q(req, 'to'), perf: Q(req, 'perf'), campaignId: Q(req, 'campaignId'), sort: Q(req, 'sort'), order: Q(req, 'order'), page: Number(Q(req, 'page') ?? 1), pageSize: Number(Q(req, 'pageSize') ?? 24) })));
   app.get('/api/intel/:b/content/:id', wrap((req) => { const b = brand(req); const it = I.social.item(b, P(req, 'id')); return { item: it, comments: I.comments.forItem(b, it.id), timeline: I.perf.timeline(b, it.id), analysis: it.analysisId ? I.media.analysis(b, it.analysisId) : null }; }));
   app.post('/api/intel/:b/content/import', express.text({ type: ['text/csv', 'text/plain'], limit: '10mb' }), wrap((req) => I.social.importCsv(brand(req), typeof req.body === 'string' ? req.body : parse(z.object({ csv: z.string().max(10_000_000) }), req.body).csv)));
   app.post('/api/intel/:b/comments/import', wrap((req) => { const b = brand(req); const body = parse(z.object({ contentItemId: z.string().max(64).nullish(), comments: z.array(z.string().max(5000)).min(1).max(20_000) }), req.body); if (body.contentItemId) I.social.item(b, body.contentItemId); const r = I.comments.ingest(b, body.contentItemId ?? null, body.comments.map((text) => ({ text }))); I.comments.recomputeThemes(b); return r; }));
@@ -111,6 +113,12 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   app.post('/api/intel/:b/media/:id/analyze', wrap((req) => { const b = brand(req); I.media.asset(b, P(req, 'id')); return { analysisId: I.media.enqueue(b, P(req, 'id')) }; }));
   app.get('/api/intel/:b/media/analyses', wrap((req) => I.media.analyses(brand(req))));
   app.get('/api/intel/:b/media/analyses/:id', wrap((req) => I.media.analysis(brand(req), P(req, 'id'))));
+  app.get('/api/intel/:b/media/:id/file', (req, res, next) => { try { const a = I.media.asset(brand(req), P(req, 'id')); res.setHeader('content-type', a.mime); res.setHeader('cache-control', 'private, max-age=600'); res.setHeader('content-disposition', 'inline'); res.sendFile(a.path, { dotfiles: 'allow' }, (e) => { if (e && !res.headersSent) next(e); }); } catch (e) { next(e); } });
+  app.get('/api/intel/:b/media/analyses/:id/full', wrap((req) => {
+    const b = brand(req); const an = I.media.analysis(b, P(req, 'id')); const asset = I.media.asset(b, an.mediaAssetId); const { path: _p, ...pub } = asset;
+    const row = f.db.prepare('SELECT id FROM content_items WHERE brand_id=? AND media_asset_id=?').get(b, asset.id) as { id: string } | undefined; const item = row ? I.social.item(b, row.id) : null;
+    return { analysis: an, asset: pub, item, comments: item ? I.comments.forItem(b, item.id) : [], timeline: item ? I.perf.timeline(b, item.id) : [] };
+  }));
   app.get('/api/intel/:b/media/analyses/:id/keyframes/:n', (req, res, next) => { try { const p = I.media.keyframePath(brand(req), P(req, 'id'), Number(P(req, 'n'))); if (!fs.existsSync(p)) throw new FoundryError('missing_input', 'Keyframe missing'); res.setHeader('content-type', 'image/jpeg'); res.setHeader('cache-control', 'private, max-age=3600'); fs.createReadStream(p).pipe(res); } catch (e) { next(e); } });
 
   // campaigns
@@ -127,6 +135,8 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   // production + publishing
   app.get('/api/intel/:b/drafts', wrap((req) => I.production.list(brand(req), { campaignId: Q(req, 'campaignId'), status: Q(req, 'status') })));
   app.patch('/api/intel/:b/drafts/:id', wrap((req) => I.production.update(brand(req), P(req, 'id'), parse(z.object({ caption: z.string().max(70_000), script: z.string().max(20_000).nullable(), shotList: z.array(z.string().max(500)).max(40), hashtags: z.array(z.string().max(100)).max(60), altText: z.string().max(1000).nullable(), mediaUrl: z.string().max(2000).nullable(), platform }).partial(), req.body))));
+  app.get('/api/intel/:b/drafts/:id/revisions', wrap((req) => I.production.revisions(brand(req), P(req, 'id'))));
+  app.post('/api/intel/:b/drafts/:id/restore', wrap((req) => I.production.restore(brand(req), P(req, 'id'), parse(z.object({ revisionId: z.string().max(64) }), req.body).revisionId)));
   app.post('/api/intel/:b/drafts/:id/review', wrap((req) => I.production.review(brand(req), P(req, 'id'))));
   app.delete('/api/intel/:b/drafts/:id', wrap((req) => { I.production.remove(brand(req), P(req, 'id')); return { ok: true }; }));
   app.get('/api/intel/:b/publishing', wrap((req) => I.publishing.list(brand(req), { from: Q(req, 'from'), to: Q(req, 'to') })));
@@ -134,7 +144,9 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   app.post('/api/intel/:b/publishing/:id/cancel', wrap((req) => I.publishing.cancel(brand(req), P(req, 'id'))));
 
   // performance & learning
-  app.get('/api/intel/:b/performance', wrap((req) => I.perf.summary(brand(req), { from: Q(req, 'from'), to: Q(req, 'to') })));
+  const pf = (req: Request) => ({ from: Q(req, 'from'), to: Q(req, 'to'), platform: Q(req, 'platform'), campaignId: Q(req, 'campaignId') });
+  app.get('/api/intel/:b/performance', wrap((req) => I.perf.summary(brand(req), pf(req))));
+  app.get('/api/intel/:b/performance/series', wrap((req) => I.perf.series(brand(req), pf(req))));
   app.get('/api/intel/:b/performance/items/:id/timeline', wrap((req) => I.perf.timeline(brand(req), P(req, 'id'))));
   app.post('/api/intel/:b/performance/learn', wrap((req) => I.perf.learn(brand(req))));
   app.get('/api/intel/:b/learnings', wrap((req) => I.perf.learnings(brand(req))));
