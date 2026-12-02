@@ -3,11 +3,12 @@ import type { FoundryEvent } from '@foundry/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Btn, Card, Empty, Tag, ago } from '../ui';
+import { Page } from '../intel/common';
 
 type Cat = 'all' | 'messages' | 'tasks' | 'tools' | 'models' | 'problems' | 'approvals' | 'deliverables';
 const CAT_OF = (t: string): Cat => t.startsWith('security.') ? 'problems' : t.startsWith('agent.message') ? 'messages' : t.startsWith('tool.') ? 'tools' : t.startsWith('model.') ? 'models' : t.startsWith('approval.') ? 'approvals' : t.startsWith('recovery.') || t === 'agent.task_failed' || t === 'budget.exceeded' || t === 'workflow.failed' || t === 'workflow.needs_attention' ? 'problems' : t.startsWith('deliverable') ? 'deliverables' : 'tasks';
-const COLOR: Record<Cat, string> = { all: '#a78bfa', messages: '#f472b6', tasks: '#a78bfa', tools: '#60a5fa', models: '#22d3ee', problems: '#f87171', approvals: '#fbbf24', deliverables: '#34d399' };
-const SKIP = new Set(['agent.status_changed', 'agent.moved', 'task.updated', 'task.created', 'agent.updated', 'memory.changed', 'model.call_started', 'tool.started']);
+const COLOR: Record<Cat, string> = { all: '#8d9fd6', messages: '#c58fb3', tasks: '#8d9fd6', tools: '#6fb0e8', models: '#74c7e6', problems: '#e57f78', approvals: '#e3b45f', deliverables: '#5fc9b8' };
+const SKIP = new Set(['agent.status_changed', 'agent.moved', 'task.updated', 'task.created', 'agent.updated', 'memory.changed', 'model.call_started', 'tool.started', 'intel.updated', 'job.updated']);
 
 export function describe(e: FoundryEvent, nm: (id: string | null) => string): string {
   const p = e.payload as Record<string, any>; const who = nm(e.agentId);
@@ -39,10 +40,9 @@ export function ActivityView() {
   const rows = merged.filter((e) => !SKIP.has(e.type) && (cat === 'all' || CAT_OF(e.type) === cat) && (!agent || e.agentId === agent) && (!wf || e.workflowId === wf)).slice(0, 400);
   const cats: Cat[] = ['all', 'messages', 'tasks', 'tools', 'models', 'problems', 'approvals', 'deliverables'];
   return (
-    <div className="view"><div className="view-inner">
-      <div><h2>Activity</h2><div className="sub">A real-time, persisted audit trail of everything your team does: messages, tasks, tool calls, model calls, errors, retries, approvals and deliverables.</div></div>
-      <div className="hstack">
-        {cats.map((c) => <button key={c} className="btn small" style={cat === c ? { background: COLOR[c], color: '#0b0a1f', borderColor: 'transparent' } : undefined} onClick={() => setCat(c)}>{c}</button>)}
+    <Page title="Activity" sub="A real-time, persisted audit trail of everything your team does: messages, tasks, tool calls, model calls, errors, retries, approvals and deliverables.">
+      <div className="toolbar">
+        <div className="segmented" role="group" aria-label="Category">{cats.map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>
         <select style={{ width: 150 }} value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Filter by agent"><option value="">All agents</option>{Object.values(agents).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
         <select style={{ width: 220 }} value={wf} onChange={(e) => setWf(e.target.value)} aria-label="Filter by workflow"><option value="">All workflows</option>{Object.values(workflows).map((w) => <option key={w.id} value={w.id}>{w.title.slice(0, 40)}</option>)}</select>
         <Btn small onClick={async () => setMore(await api.events({ limit: 1000 }))}>Load earlier</Btn>
@@ -51,6 +51,6 @@ export function ActivityView() {
         <div key={e.seq} style={{ display: 'grid', gridTemplateColumns: '78px 100px 1fr', gap: 10, padding: '6px 4px', borderBottom: '1px solid rgba(167,139,250,.1)', alignItems: 'start' }}>
           <small title={e.ts}>{ago(e.ts)}</small><Tag color={COLOR[c]}>{c}</Tag><span style={{ fontSize: 13, lineHeight: 1.45, wordBreak: 'break-word' }}>{describe(e, nm)}</span>
         </div>); })}</div>}</Card>
-    </div></div>
+    </Page>
   );
 }

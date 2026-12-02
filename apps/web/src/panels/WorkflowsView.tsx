@@ -3,9 +3,10 @@ import type { TaskDto, WorkflowDto } from '@foundry/shared';
 import { api, type WorkflowDetail } from '../api';
 import { useStore } from '../store';
 import { Btn, Card, Empty, Progress, Tag, ago, dur, money, useAsync } from '../ui';
+import { Page } from '../intel/common';
 
-export const TASK_COLOR: Record<string, string> = { done: '#34d399', running: '#a78bfa', failed: '#f87171', waiting_approval: '#fbbf24', pending: '#64748b', queued: '#94a3b8', blocked: '#fb923c', cancelled: '#475569' };
-const WF_COLOR: Record<string, string> = { completed: '#34d399', running: '#a78bfa', planning: '#60a5fa', paused: '#94a3b8', needs_attention: '#fbbf24', failed: '#f87171', cancelled: '#64748b' };
+export const TASK_COLOR: Record<string, string> = { done: '#5fc9b8', running: '#8d9fd6', failed: '#e57f78', waiting_approval: '#e3b45f', pending: '#64748b', queued: '#8a99ab', blocked: '#e08e5c', cancelled: '#475569' };
+const WF_COLOR: Record<string, string> = { completed: '#5fc9b8', running: '#8d9fd6', planning: '#6fb0e8', paused: '#8a99ab', needs_attention: '#e3b45f', failed: '#e57f78', cancelled: '#64748b' };
 type Sub = 'graph' | 'messages' | 'recovery' | 'deliverables' | 'history';
 
 export function WorkflowsView({ onNew }: { onNew?: () => void }) {
@@ -13,8 +14,7 @@ export function WorkflowsView({ onNew }: { onNew?: () => void }) {
   const list = useMemo(() => Object.values(workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [workflows]);
   const current = sel && workflows[sel] ? sel : list[0]?.id ?? null;
   return (
-    <div className="view"><div className="view-inner">
-      <div className="hstack" style={{ justifyContent: 'space-between' }}><div><h2>Workflows</h2><div className="sub">Executable task graphs created by Mira. Every node is real work with an owner, a state and a history.</div></div><Btn kind="primary" onClick={onNew}>▶ New mission</Btn></div>
+    <Page title="Missions" sub="Executable task graphs created by Mira. Every node is real work with an owner, a state and a history." right={<Btn kind="primary" onClick={onNew}>New mission</Btn>}>
       {list.length === 0 ? <Card><Empty art="workflow" compact>No workflows yet. Start a mission and Mira will plan it here.</Empty></Card> : (
         <div className="split">
           <div className="stack" style={{ gap: 8 }}>{list.map((w) => (
@@ -24,7 +24,7 @@ export function WorkflowsView({ onNew }: { onNew?: () => void }) {
             </div>))}</div>
           {current && <Detail id={current} summary={workflows[current]} />}
         </div>)}
-    </div></div>
+    </Page>
   );
 }
 
@@ -39,7 +39,7 @@ function Detail({ id, summary }: { id: string; summary: WorkflowDto }) {
     <Card>
       <div className="hstack" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div style={{ flex: 1, minWidth: 240 }}><h2 style={{ fontSize: 17 }}>{summary.title}</h2><div className="muted" style={{ marginTop: 4, fontSize: 13 }}>{summary.objective}</div>
-          <div className="hstack" style={{ marginTop: 8 }}><Tag color={WF_COLOR[summary.status]}>{summary.status.replace('_', ' ')}</Tag><Tag>{summary.tokensUsed.toLocaleString()} tokens</Tag><Tag>{summary.costUsd ? money(summary.costUsd) : 'cost n/a'}</Tag><Tag>run #{summary.runNumber}</Tag>{summary.budgetTokens && <Tag color="#fbbf24">budget {summary.budgetTokens.toLocaleString()}</Tag>}</div>
+          <div className="hstack" style={{ marginTop: 8 }}><Tag color={WF_COLOR[summary.status]}>{summary.status.replace('_', ' ')}</Tag><Tag>{summary.tokensUsed.toLocaleString()} tokens</Tag><Tag>{summary.costUsd ? money(summary.costUsd) : 'cost n/a'}</Tag><Tag>run #{summary.runNumber}</Tag>{summary.budgetTokens && <Tag color="#e3b45f">budget {summary.budgetTokens.toLocaleString()}</Tag>}</div>
           {summary.error && <div className="banner bad" style={{ marginTop: 8 }}>{summary.error}</div>}</div>
         <div className="hstack">
           {summary.status === 'paused' ? <Btn onClick={() => act('resume')}>▶ Resume</Btn> : <Btn onClick={() => act('pause')} disabled={!live}>❚❚ Pause</Btn>}<Btn kind="danger" onClick={() => act('stop')} disabled={!live}>■ Stop</Btn>
@@ -50,7 +50,7 @@ function Detail({ id, summary }: { id: string; summary: WorkflowDto }) {
       <div className="tabs" style={{ marginTop: 14 }}>{([['graph', 'Graph & tasks'], ['messages', 'Agent messages'], ['recovery', `Recovery${d?.recovery.length ? ` (${d.recovery.length})` : ''}`], ['deliverables', `Deliverables${d?.deliverables.length ? ` (${d.deliverables.length})` : ''}`], ['history', 'Execution history']] as [Sub, string][]).map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
       {sub === 'graph' && <><Graph tasks={summary.tasks} selected={taskId} onSelect={setTaskId} />{taskId && <TaskDetail key={taskId} task={summary.tasks.find((t) => t.id === taskId)!} onChange={reload} />}</>}
       {sub === 'messages' && <WfMessages id={id} sig={sig} />}
-      {sub === 'recovery' && (d?.recovery.length ? <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Failure</th><th>Action</th><th>Result</th></tr></thead><tbody>{d.recovery.map((r) => <tr key={r.id}><td>{ago(r.createdAt)}</td><td>{r.agentId ?? '—'}</td><td><Tag color="#f87171">{r.failureKind}</Tag><div className="muted" style={{ fontSize: 12 }}>{r.error.slice(0, 140)}</div></td><td>{r.strategy.replace(/_/g, ' ')}<div className="muted" style={{ fontSize: 12 }}>{r.detail}</div></td><td><Tag color={r.status === 'succeeded' ? '#34d399' : r.status === 'failed' ? '#f87171' : r.status === 'escalated' ? '#fbbf24' : '#60a5fa'}>{r.status}</Tag></td></tr>)}</tbody></table> : <Empty art="workflow" compact>No failures or recovery actions — clean run.</Empty>)}
+      {sub === 'recovery' && (d?.recovery.length ? <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Failure</th><th>Action</th><th>Result</th></tr></thead><tbody>{d.recovery.map((r) => <tr key={r.id}><td>{ago(r.createdAt)}</td><td>{r.agentId ?? '—'}</td><td><Tag color="#e57f78">{r.failureKind}</Tag><div className="muted" style={{ fontSize: 12 }}>{r.error.slice(0, 140)}</div></td><td>{r.strategy.replace(/_/g, ' ')}<div className="muted" style={{ fontSize: 12 }}>{r.detail}</div></td><td><Tag color={r.status === 'succeeded' ? '#5fc9b8' : r.status === 'failed' ? '#e57f78' : r.status === 'escalated' ? '#e3b45f' : '#6fb0e8'}>{r.status}</Tag></td></tr>)}</tbody></table> : <Empty art="workflow" compact>No failures or recovery actions — clean run.</Empty>)}
       {sub === 'deliverables' && <Deliverables items={d?.deliverables ?? []} />}
       {sub === 'history' && (d ? <table className="t"><thead><tr><th>Run</th><th>Started</th><th>Ended</th><th>Status</th><th>Note</th></tr></thead><tbody>{d.executions.map((e) => <tr key={e.id}><td>#{e.runNumber}</td><td>{ago(e.startedAt)}</td><td>{e.endedAt ? ago(e.endedAt) : '—'}</td><td><Tag>{e.status}</Tag></td><td>{e.note}</td></tr>)}</tbody></table> : null)}
     </Card>
@@ -76,7 +76,7 @@ function Graph({ tasks, selected, onSelect }: { tasks: TaskDto[]; selected: stri
     <div style={{ overflow: 'auto', border: '1px solid var(--line)', borderRadius: 12, background: 'rgba(5,4,20,.55)' }}>
       <svg className="graph" width={layout.width} height={layout.height} role="img" aria-label="Workflow task graph">
         <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6f6d9c" /></marker></defs>
-        {tasks.flatMap((t) => t.dependsOn.map((d) => { const a = pos.get(d); const b = pos.get(t.id); if (!a || !b) return null; const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2; const mx = (x1 + x2) / 2; const src = tasks.find((x) => x.id === d); return <path key={`${d}-${t.id}`} d={`M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2 - 2} ${y2}`} fill="none" stroke={src?.status === 'done' ? '#34d399' : '#4b4a7a'} strokeWidth={1.8} markerEnd="url(#arr)" opacity={0.85} />; }))}
+        {tasks.flatMap((t) => t.dependsOn.map((d) => { const a = pos.get(d); const b = pos.get(t.id); if (!a || !b) return null; const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2; const mx = (x1 + x2) / 2; const src = tasks.find((x) => x.id === d); return <path key={`${d}-${t.id}`} d={`M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2 - 2} ${y2}`} fill="none" stroke={src?.status === 'done' ? '#5fc9b8' : '#4b4a7a'} strokeWidth={1.8} markerEnd="url(#arr)" opacity={0.85} />; }))}
         {tasks.map((t) => { const p = pos.get(t.id)!; const c = TASK_COLOR[t.status]; const ag = agents[t.agentId];
           return (
             <g key={t.id} className="node" transform={`translate(${p.x},${p.y})`} onClick={() => onSelect(selected === t.id ? null : t.id)} tabIndex={0} role="button" aria-label={`${t.title}, ${t.status}`} onKeyDown={(e) => e.key === 'Enter' && onSelect(t.id)}>
@@ -98,12 +98,12 @@ function TaskDetail({ task, onChange }: { task: TaskDto; onChange: () => void })
     <div className="stack" style={{ marginTop: 12 }}>
       <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 style={{ fontSize: 15, textTransform: 'none', letterSpacing: 0, color: 'var(--text)' }}>{task.key} · {task.title}</h3><Tag color={TASK_COLOR[task.status]}>{task.status.replace('_', ' ')}</Tag></div>
       <div className="muted">{task.description}</div>
-      <div className="hstack"><Tag>Owner: {agents[task.agentId]?.name}</Tag>{task.originalAgentId !== task.agentId && <Tag color="#fb923c">reassigned from {agents[task.originalAgentId]?.name}</Tag>}<Tag>{task.tokensUsed.toLocaleString()} tokens</Tag>{task.startedAt && task.endedAt && <Tag>{dur(Date.parse(task.endedAt) - Date.parse(task.startedAt))}</Tag>}</div>
+      <div className="hstack"><Tag>Owner: {agents[task.agentId]?.name}</Tag>{task.originalAgentId !== task.agentId && <Tag color="#e08e5c">reassigned from {agents[task.originalAgentId]?.name}</Tag>}<Tag>{task.tokensUsed.toLocaleString()} tokens</Tag>{task.startedAt && task.endedAt && <Tag>{dur(Date.parse(task.endedAt) - Date.parse(task.startedAt))}</Tag>}</div>
       {task.error && <div className="banner bad">{task.error}</div>}
       {['failed', 'blocked', 'cancelled'].includes(task.status) && <div className="hstack" style={{ flexWrap: 'nowrap' }}><input placeholder="Optional guidance for the retry…" value={guidance} onChange={(e) => setGuidance(e.target.value)} /><Btn kind="primary" onClick={async () => { try { await api.retryTask(task.id, guidance || undefined); toast({ kind: 'success', title: 'Task re-queued' }); onChange(); } catch (e) { toast({ kind: 'error', title: 'Retry failed', body: (e as Error).message }); } }}>↻ Retry</Btn></div>}
       {task.result && <><small>RESULT</small><pre className="block">{task.result}</pre></>}
-      {data && data.tools.length > 0 && <><small>TOOL CALLS</small>{data.tools.map((t) => <div key={t.id} className="msg"><div className="who"><Tag color={t.status === 'ok' ? '#34d399' : t.status === 'awaiting_approval' ? '#fbbf24' : '#f87171'}>{t.status}</Tag> {t.tool} · {t.level}</div><span className="mono">{JSON.stringify(t.args).slice(0, 220)}</span>{t.error && <div style={{ color: 'var(--bad)' }}>{t.error}</div>}</div>)}</>}
-      {data && data.recovery.length > 0 && <><small>RECOVERY</small>{data.recovery.map((r) => <div key={r.id} className="msg"><div className="who"><Tag color={r.status === 'succeeded' ? '#34d399' : '#f87171'}>{r.status}</Tag> {r.strategy.replace(/_/g, ' ')} · {r.failureKind}</div>{r.detail}</div>)}</>}
+      {data && data.tools.length > 0 && <><small>TOOL CALLS</small>{data.tools.map((t) => <div key={t.id} className="msg"><div className="who"><Tag color={t.status === 'ok' ? '#5fc9b8' : t.status === 'awaiting_approval' ? '#e3b45f' : '#e57f78'}>{t.status}</Tag> {t.tool} · {t.level}</div><span className="mono">{JSON.stringify(t.args).slice(0, 220)}</span>{t.error && <div style={{ color: 'var(--bad)' }}>{t.error}</div>}</div>)}</>}
+      {data && data.recovery.length > 0 && <><small>RECOVERY</small>{data.recovery.map((r) => <div key={r.id} className="msg"><div className="who"><Tag color={r.status === 'succeeded' ? '#5fc9b8' : '#e57f78'}>{r.status}</Tag> {r.strategy.replace(/_/g, ' ')} · {r.failureKind}</div>{r.detail}</div>)}</>}
       {data && data.checkpoints.length > 0 && <details><summary className="muted" style={{ cursor: 'pointer' }}>Checkpoints ({data.checkpoints.length}) — the persisted transcript used to resume after a restart</summary><div className="stack" style={{ gap: 6, marginTop: 8 }}>{data.checkpoints.map((c) => <div key={c.seq} className="msg"><div className="who">#{c.seq} · {c.kind}</div><span className="mono" style={{ whiteSpace: 'pre-wrap' }}>{c.text.slice(0, 900)}</span></div>)}</div></details>}
     </div>
   );
@@ -113,7 +113,7 @@ function WfMessages({ id, sig }: { id: string; sig: string }) {
   const agents = useStore((s) => s.agents); const nm = (x: string) => (x === 'user' ? 'Owner' : x === 'system' ? 'System' : agents[x]?.name ?? x);
   const { data } = useAsync(() => api.wfMessages(id), [id, sig, useStore((s) => s.messages.length)]);
   if (!data?.length) return <Empty art="workflow" compact>No messages yet.</Empty>;
-  return <div className="stack" style={{ gap: 8 }}>{data.map((m) => <div key={m.id} className={`msg${m.from === 'user' ? ' me' : ''}`}><div className="who"><b>{nm(m.from)}</b> → {nm(m.to)} <Tag>{m.type.replace(/_/g, ' ')}</Tag>{m.contextRefs.map((r) => <Tag key={r.id} color="#22d3ee">↳ {r.label}</Tag>)}<span style={{ marginLeft: 'auto' }}>{ago(m.createdAt)}</span></div>{m.content}</div>)}</div>;
+  return <div className="stack" style={{ gap: 8 }}>{data.map((m) => <div key={m.id} className={`msg${m.from === 'user' ? ' me' : ''}`}><div className="who"><b>{nm(m.from)}</b> → {nm(m.to)} <Tag>{m.type.replace(/_/g, ' ')}</Tag>{m.contextRefs.map((r) => <Tag key={r.id} color="#74c7e6">↳ {r.label}</Tag>)}<span style={{ marginLeft: 'auto' }}>{ago(m.createdAt)}</span></div>{m.content}</div>)}</div>;
 }
 function Deliverables({ items }: { items: WorkflowDetail['deliverables'] }) {
   const [open, setOpen] = useState<string | null>(null); const { data } = useAsync(async () => (open ? api.deliverable(open) : null), [open]);

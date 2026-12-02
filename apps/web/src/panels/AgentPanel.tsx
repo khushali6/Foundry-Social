@@ -9,8 +9,8 @@ import { Btn, Empty, Field, Progress, Tag, ago, dur, money, useAsync } from '../
 type Sub = 'overview' | 'tasks' | 'messages' | 'memory' | 'tools' | 'config';
 const SUBS: [Sub, string][] = [['overview', 'Overview'], ['tasks', 'Tasks'], ['messages', 'Messages'], ['memory', 'Memory'], ['tools', 'Tools'], ['config', 'Config']];
 const LEVELS: PermissionLevel[] = ['autonomous', 'notify', 'approval', 'restricted'];
-const LEVEL_COLOR: Record<string, string> = { autonomous: '#34d399', notify: '#60a5fa', approval: '#fbbf24', restricted: '#f87171' };
-const TASK_COLOR: Record<string, string> = { done: '#34d399', running: '#a78bfa', failed: '#f87171', waiting_approval: '#fbbf24', pending: '#94a3b8', queued: '#94a3b8', blocked: '#fb923c', cancelled: '#64748b' };
+const LEVEL_COLOR: Record<string, string> = { autonomous: '#5fc9b8', notify: '#6fb0e8', approval: '#e3b45f', restricted: '#e57f78' };
+const TASK_COLOR: Record<string, string> = { done: '#5fc9b8', running: '#8d9fd6', failed: '#e57f78', waiting_approval: '#e3b45f', pending: '#8a99ab', queued: '#8a99ab', blocked: '#e08e5c', cancelled: '#64748b' };
 
 export function AgentPanel({ id, inline = false }: { id: string; inline?: boolean }) {
   const agent = useStore((s) => s.agents[id]); const presence = useStore((s) => s.presence[id]); const [sub, setSub] = useState<Sub>('overview');
@@ -65,7 +65,7 @@ function Overview({ p }: { p: AgentProfile }) {
       <div><small>ERRORS & RECOVERY</small>
         {p.errors.failedTasks.length + p.errors.recovery.length === 0 ? <div className="muted" style={{ marginTop: 3 }}>No errors recorded</div> : <div className="stack" style={{ marginTop: 6, gap: 6 }}>
           {p.errors.failedTasks.map((f) => <div key={f.id} className="msg" style={{ borderColor: 'rgba(248,113,113,.5)' }}><div className="who">FAILED · {f.title}</div>{f.error}</div>)}
-          {p.errors.recovery.slice(0, 6).map((r) => <div key={r.id} className="msg"><div className="who"><Tag color={r.status === 'succeeded' ? '#34d399' : r.status === 'failed' ? '#f87171' : r.status === 'escalated' ? '#fbbf24' : '#60a5fa'}>{r.status}</Tag> {r.strategy.replace(/_/g, ' ')} · {r.failureKind} · {ago(r.createdAt)}</div>{r.detail ?? r.error}</div>)}
+          {p.errors.recovery.slice(0, 6).map((r) => <div key={r.id} className="msg"><div className="who"><Tag color={r.status === 'succeeded' ? '#5fc9b8' : r.status === 'failed' ? '#e57f78' : r.status === 'escalated' ? '#e3b45f' : '#6fb0e8'}>{r.status}</Tag> {r.strategy.replace(/_/g, ' ')} · {r.failureKind} · {ago(r.createdAt)}</div>{r.detail ?? r.error}</div>)}
         </div>}
       </div>
     </div>
@@ -105,7 +105,7 @@ function ToolsTab({ p, onSave }: { p: AgentProfile; onSave: (o: Partial<Record<P
       <small>TOOLS CURRENTLY AVAILABLE</small>
       <div className="hstack">{p.tools.map((t) => <Tag key={t.name} color={LEVEL_COLOR[t.level]}>{t.name} · {t.level}</Tag>)}</div>
       <small>RECENT TOOL CALLS</small>
-      {p.toolExecutions.length === 0 ? <div className="muted">None yet</div> : p.toolExecutions.slice(0, 10).map((t) => <div key={t.id} className="msg"><div className="who"><Tag color={t.status === 'ok' ? '#34d399' : t.status === 'error' || t.status === 'denied' ? '#f87171' : '#fbbf24'}>{t.status}</Tag> {t.tool} · {t.level} · {ago(t.startedAt)}</div><span className="mono">{JSON.stringify(t.args).slice(0, 160)}</span>{t.error && <div style={{ color: 'var(--bad)' }}>{t.error}</div>}</div>)}
+      {p.toolExecutions.length === 0 ? <div className="muted">None yet</div> : p.toolExecutions.slice(0, 10).map((t) => <div key={t.id} className="msg"><div className="who"><Tag color={t.status === 'ok' ? '#5fc9b8' : t.status === 'error' || t.status === 'denied' ? '#e57f78' : '#e3b45f'}>{t.status}</Tag> {t.tool} · {t.level} · {ago(t.startedAt)}</div><span className="mono">{JSON.stringify(t.args).slice(0, 160)}</span>{t.error && <div style={{ color: 'var(--bad)' }}>{t.error}</div>}</div>)}
     </div>
   );
 }
@@ -139,7 +139,7 @@ function ChatBox({ agentId, name, onSent }: { agentId: string; name: string; onS
   const send = async () => { if (!text.trim()) return; setBusy(true); try { const r = await api.chat(agentId, text.trim()); setReply(r); setText(''); onSent(); } catch (e) { toast({ kind: 'error', title: `${name} could not respond`, body: (e as Error).message }); } finally { setBusy(false); } };
   return (
     <div style={{ borderTop: '1px solid var(--line)', padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {reply && <div className="msg"><div className="who">{name} replied</div>{reply.reply}{reply.actions.length > 0 && <div style={{ marginTop: 4 }}>{reply.actions.map((a, i) => <Tag key={i} color={a.ok ? '#34d399' : '#f87171'}>{a.type}: {a.detail}</Tag>)}</div>}</div>}
+      {reply && <div className="msg"><div className="who">{name} replied</div>{reply.reply}{reply.actions.length > 0 && <div style={{ marginTop: 4 }}>{reply.actions.map((a, i) => <Tag key={i} color={a.ok ? '#5fc9b8' : '#e57f78'}>{a.type}: {a.detail}</Tag>)}</div>}</div>}
       <div className="hstack" style={{ flexWrap: 'nowrap' }}><input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && send()} placeholder={`Tell ${name} something… (e.g. “help Noah with the research”)`} disabled={busy} /><Btn kind="primary" onClick={send} disabled={busy || !text.trim()}>{busy ? '…' : 'Send'}</Btn></div>
     </div>
   );
