@@ -10,6 +10,15 @@ import { newId, nowIso, safeJson } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
 import { sha256 } from './text.js';
 
+/** Parse SubRip text into timestamped segments. */
+export function parseSrt(srt: string): { start: number; end: number; text: string }[] {
+  const toS = (h: string, m: string, sec: string, ms: string) => Number(h) * 3600 + Number(m) * 60 + Number(sec) + Number(ms) / 1000; const out: { start: number; end: number; text: string }[] = [];
+  for (const block of srt.replace(/\r/g, '').split(/\n\n+/)) {
+    const m = block.match(/(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)\s*\n([\s\S]+)/); if (!m) continue;
+    const text = m[9].replace(/\n+/g, ' ').replace(/<[^>]+>/g, '').trim(); if (text) out.push({ start: +toS(m[1], m[2], m[3], m[4]).toFixed(2), end: +toS(m[5], m[6], m[7], m[8]).toFixed(2), text });
+  }
+  return out;
+}
 const run = (bin: string, args: string[], signal: AbortSignal, timeoutMs = 300_000) => new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
   execFile(bin, args, { signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stderr })) : resolve({ stdout, stderr })));
 });
@@ -59,7 +68,7 @@ export class MediaService {
   }
   remove(brandId: string, id: string) { const a = this.asset(brandId, id); try { fs.rmSync(a.path, { force: true }); fs.rmSync(path.join(this.dir, brandId, `${id}_frames`), { recursive: true, force: true }); } catch { /* ignore */ } this.db.prepare('DELETE FROM media_assets WHERE id=?').run(id); this.db.prepare('UPDATE content_items SET media_asset_id=NULL WHERE media_asset_id=?').run(id); }
 
-  private vdto(r: Record<string, any>): VideoAnalysisDto { return { id: r.id, brandId: r.brand_id, mediaAssetId: r.media_asset_id, status: r.status, metadata: safeJson(r.metadata, null), scenes: safeJson(r.scenes, []), keyframes: safeJson(r.keyframes, []), audio: safeJson(r.audio, null), transcript: r.transcript, transcriptStatus: r.transcript_status, transcriptReason: r.transcript_reason, observations: safeJson(r.observations, []), error: r.error, createdAt: r.created_at, endedAt: r.ended_at }; }
+  private vdto(r: Record<string, any>): VideoAnalysisDto { return { id: r.id, brandId: r.brand_id, mediaAssetId: r.media_asset_id, status: r.status, metadata: safeJson(r.metadata, null), scenes: safeJson(r.scenes, []), keyframes: safeJson(r.keyframes, []), audio: safeJson(r.audio, null), transcript: r.transcript, segments: safeJson(r.segments, []), transcriptStatus: r.transcript_status, transcriptReason: r.transcript_reason, observations: safeJson(r.observations, []), error: r.error, createdAt: r.created_at, endedAt: r.ended_at }; }
   analysis(brandId: string, id: string): VideoAnalysisDto { const r = this.db.prepare('SELECT * FROM video_analyses WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Analysis not found'); return this.vdto(r); }
   analyses(brandId: string): (VideoAnalysisDto & { filename: string; consentCloud: boolean })[] { return (this.db.prepare('SELECT v.*, m.filename, m.consent_cloud FROM video_analyses v JOIN media_assets m ON m.id=v.media_asset_id WHERE v.brand_id=? ORDER BY v.created_at DESC').all(brandId) as Record<string, any>[]).map((r) => ({ ...this.vdto(r), filename: r.filename, consentCloud: !!r.consent_cloud })); }
   keyframePath(brandId: string, analysisId: string, n: number): string {
@@ -109,7 +118,7 @@ export class MediaService {
         set({ audio });
       }
 
-      let transcript: string | null = null; let tStatus: 'completed' | 'skipped' | 'failed' = 'skipped'; let tReason: string | null = null;
+      let transcript: string | null = null; let segments: { start: number; end: number; text: string }[] = []; let tStatus: 'completed' | 'skipped' | 'failed' = 'skipped'; let tReason: string | null = null;
       if (!au) tReason = 'No audio track';
       else if (this.budget.settings().transcription === 'off') tReason = 'Transcription is turned off in settings';
       else if (!this.transcriber) tReason = 'No local speech-to-text engine installed. ' + this.capabilities().transcriptionHelp;
@@ -117,8 +126,10 @@ export class MediaService {
         try {
           const wav = path.join(this.dir, p.brandId, `${row.media_asset_id}.wav`);
           await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', row.path, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav], ctx.signal);
-          if (this.transcriber.kind === 'whisper.cpp') { const r = await run('whisper-cli', ['-m', process.env.WHISPER_MODEL!, '-f', wav, '-nt', '-l', 'auto'], ctx.signal, 30 * 60_000); transcript = r.stdout.trim(); }
-          else { const od = path.join(this.dir, p.brandId, `${row.media_asset_id}_tx`); await run('whisper', [wav, '--output_format', 'txt', '--output_dir', od, '--fp16', 'False'], ctx.signal, 30 * 60_000); const f = fs.readdirSync(od).find((x) => x.endsWith('.txt')); transcript = f ? fs.readFileSync(path.join(od, f), 'utf8').trim() : null; }
+          const base = path.join(this.dir, p.brandId, `${row.media_asset_id}_tx`); fs.mkdirSync(path.dirname(base), { recursive: true });
+          if (this.transcriber.kind === 'whisper.cpp') { await run('whisper-cli', ['-m', process.env.WHISPER_MODEL!, '-f', wav, '-osrt', '-of', base, '-l', 'auto'], ctx.signal, 30 * 60_000); }
+          else { await run('whisper', [wav, '--output_format', 'srt', '--output_dir', path.dirname(base), '--fp16', 'False'], ctx.signal, 30 * 60_000); fs.renameSync(path.join(path.dirname(base), `${row.media_asset_id}.srt`), `${base}.srt`); }
+          const srt = fs.existsSync(`${base}.srt`) ? fs.readFileSync(`${base}.srt`, 'utf8') : ''; segments = parseSrt(srt); transcript = segments.map((x) => x.text).join(' ').trim() || null; fs.rmSync(`${base}.srt`, { force: true });
           tStatus = transcript ? 'completed' : 'failed'; if (!transcript) tReason = 'Engine produced no text';
           fs.rmSync(wav, { force: true });
         } catch (e) { tStatus = 'failed'; tReason = `Transcription failed: ${(e as Error).message.slice(0, 300)}`; }
@@ -130,7 +141,7 @@ export class MediaService {
       if (v && duration) { const cpm = scenes.length / (duration / 60); obs.push({ kind: 'pacing', text: `${scenes.length} detected scene changes (${cpm.toFixed(1)} per minute).`, claimType: 'observed' }); if (scenes.length) obs.push({ kind: 'hook', text: `First scene change at ${scenes[0].t.toFixed(1)} s.`, claimType: 'observed' }); if (cpm >= 20) obs.push({ kind: 'pacing', text: 'Fast cutting — typical of trend-led short-form edits.', claimType: 'interpretation' }); }
       if (audio) { if (typeof audio.silenceRatio === 'number') obs.push({ kind: 'audio', text: `${Math.round((audio.silenceRatio as number) * 100)}% of the runtime is below −35 dB (silence).`, claimType: 'observed' }); if (typeof audio.meanVolumeDb === 'number') obs.push({ kind: 'audio', text: `Mean loudness ${audio.meanVolumeDb} dB, peak ${audio.maxVolumeDb} dB.`, claimType: 'observed' }); }
       if (transcript) obs.push({ kind: 'hook', text: `Opening words: “${transcript.split(/(?<=[.!?])\s/)[0].slice(0, 140)}”`, claimType: 'observed' });
-      set({ transcript, transcript_status: tStatus, transcript_reason: tReason, observations: obs, status: 'completed', ended_at: nowIso() });
+      set({ transcript, segments, transcript_status: tStatus, transcript_reason: tReason, observations: obs, status: 'completed', ended_at: nowIso() });
       return { analysisId: p.analysisId, scenes: scenes.length, keyframes: keyframes.length, transcript: tStatus };
     } catch (e) {
       if (ctx.signal.aborted) throw e;

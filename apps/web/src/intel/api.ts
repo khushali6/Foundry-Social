@@ -22,13 +22,19 @@ export interface IntelStatus {
 export interface UsageRow { resource: string; period: string; used: number; limit: number | null }
 export interface IntelSettings { firecrawlMonthlyCredits: number; zernioMonthlyRequests: number; webFetchesPerRun: number; searchQueriesPerRun: number; maxPostsPerSync: number; maxCommentsPerPost: number; allowCloudModelsForPrivateContent: boolean; transcription: 'auto' | 'off'; weights: Record<string, number> }
 export interface JobDto { id: string; kind: string; brandId: string | null; status: string; attempts: number; maxAttempts: number; error: string | null; createdAt: string; updatedAt: string; startedAt: string | null; endedAt: string | null; payload: Record<string, unknown>; heartbeatAt: string | null }
-export interface CommentSummary { total: number; avgSentiment: number; questions: number; objections: number; positive: number; negative: number; neutral: number; languages: { lang: string; n: number }[]; sampleQuestions: string[]; sampleObjections: string[]; themes: CommentThemeDto[]; method: string }
-export interface PerfSummary { items: number; totals: Record<string, number>; byPlatform: Grp[]; byFormat: Grp[]; byWeekday: Grp[]; byCampaign: Grp[]; top: { id: string; platform: string; kind: string; caption: string; url: string | null; publishedAt: string | null; index: number; metrics: Record<string, number> }[]; method: string }
+export interface CommentSummary { range: { from: string | null; to: string | null; basis: string }; sampleDesires: string[]; total: number; avgSentiment: number; questions: number; objections: number; positive: number; negative: number; neutral: number; languages: { lang: string; n: number }[]; sampleQuestions: string[]; sampleObjections: string[]; themes: CommentThemeDto[]; method: string }
+export interface PerfSummary { items: number; totals: Record<string, number>; reported: Record<string, number>; byPlatform: Grp[]; byFormat: Grp[]; byWeekday: Grp[]; byCampaign: Grp[]; top: { id: string; platform: string; kind: string; caption: string; url: string | null; publishedAt: string | null; index: number; metrics: Record<string, number> }[]; method: string }
+export type PerfFilters = { from?: string; to?: string; platform?: string; campaignId?: string };
+export interface PerfWeek { week: string; posts: number; [metric: string]: number | string }
+export interface Revision { id: string; caption: string; script: string | null; hashtags: string[]; altText: string | null; mediaUrl: string | null; author: string; note: string | null; createdAt: string }
+export interface Comparison { entities: { id: string; kind: 'brand' | 'competitor'; name: string; domain: string | null; factCount: number; products: string[]; positioning: { id: string; statement: string; claimType: string }[]; terms: { term: string; count: number }[] }[]; gaps: { theme: string; comments: number; sentiment: number; mentions: Record<string, number>; uncovered: boolean }[]; note: string }
+export interface AnalysisFull { analysis: VideoAnalysisDto; asset: MediaAssetDto; item: ContentItemDto | null; comments: { text: string; lang: string; sentiment: number; question: boolean; objection: boolean; themes: string[]; likes: number; createdTime: string | null }[]; timeline: { at: string; metrics: Record<string, number> }[] }
 export interface Grp { key: string; n: number; medianIndex: number }
 export interface ZAccount { id: string; platform: string; username: string | null; displayName: string | null; followers: number | null; profileUrl: string | null; active: boolean; linkedBrandId: string | null; linkedAccountId: string | null }
 export interface Capabilities { ffmpeg: boolean; ffprobe: boolean; transcription: string | null; transcriptionHelp: string | null; firecrawl: boolean; zernio: boolean; model: boolean; stages: { key: string; title: string; agent: string }[] }
 
 export const intel = {
+  overview: () => req<{ brandId: string; accounts: number; discovered: number; campaigns: number; facts: number; run: { id: string; status: string; verdict: 'sufficient' | 'partial' | 'insufficient' | null; score: number | null; at: string } | null }[]>('/overview'),
   caps: () => req<Capabilities>('/capabilities'),
   settings: () => req<IntelSettings>('/settings'), patchSettings: (p: Partial<IntelSettings>) => req<IntelSettings>('/settings', 'PATCH', p),
   usage: () => req<UsageRow[]>('/usage'),
@@ -70,7 +76,10 @@ export const intel = {
   reviewDraft: (b: string, id: string) => req<DraftDto>(`/${b}/drafts/${id}/review`, 'POST'), deleteDraft: (b: string, id: string) => req(`/${b}/drafts/${id}`, 'DELETE'),
   publishing: (b: string, from?: string, to?: string) => req<PublishJobDto[]>(`/${b}/publishing${qs({ from, to })}`),
   schedule: (b: string, p: { draftId: string; accountId: string; scheduledFor: string }) => req<PublishJobDto>(`/${b}/publishing`, 'POST', p), cancelPost: (b: string, id: string) => req<PublishJobDto>(`/${b}/publishing/${id}/cancel`, 'POST'),
-  performance: (b: string) => req<PerfSummary>(`/${b}/performance`), learn: (b: string) => req<LearningDto[]>(`/${b}/performance/learn`, 'POST'), learnings: (b: string) => req<LearningDto[]>(`/${b}/learnings`),
+  performance: (b: string, f: PerfFilters = {}) => req<PerfSummary>(`/${b}/performance${qs(f)}`), perfSeries: (b: string, f: PerfFilters = {}) => req<PerfWeek[]>(`/${b}/performance/series${qs(f)}`),
+  compare: (b: string, ids: string[]) => req<Comparison>(`/${b}/competitors/compare${qs({ ids: ids.join(',') })}`),
+  revisions: (b: string, id: string) => req<Revision[]>(`/${b}/drafts/${id}/revisions`), restoreRevision: (b: string, id: string, revisionId: string) => req<DraftDto>(`/${b}/drafts/${id}/restore`, 'POST', { revisionId }),
+  analysisFull: (b: string, id: string) => req<AnalysisFull>(`/${b}/media/analyses/${id}/full`), mediaUrl: (b: string, id: string) => `/api/intel/${b}/media/${id}/file`, learn: (b: string) => req<LearningDto[]>(`/${b}/performance/learn`, 'POST'), learnings: (b: string) => req<LearningDto[]>(`/${b}/learnings`),
   proposeGuideline: (b: string, id: string) => req<LearningDto>(`/${b}/learnings/${id}/propose`, 'POST'),
   guidelines: (b: string) => req<{ id: string; text: string; origin: string; createdAt: string }[]>(`/${b}/guidelines`), addGuideline: (b: string, text: string) => req(`/${b}/guidelines`, 'POST', { text }), removeGuideline: (b: string, id: string) => req(`/${b}/guidelines/${id}`, 'DELETE'),
   reports: (b: string) => req<ReportDto[]>(`/${b}/reports`), createReport: (b: string, kind: string, refId?: string) => req<ReportDto>(`/${b}/reports`, 'POST', { kind, refId }), deleteReport: (b: string, id: string) => req(`/${b}/reports/${id}`, 'DELETE'),

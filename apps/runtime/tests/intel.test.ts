@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, type Harness } from './helpers.js';
 import { groundExcerpt, norm } from '../src/intel/text.js';
+import { parseSrt } from '../src/intel/media.js';
 import { createApp } from '../src/api/server.js';
 
 /* ── Fixture website: brand site on 127.0.0.1, competitor site on localhost (same server, by Host header) ── */
@@ -348,6 +349,37 @@ describe('HTTP API (intel)', () => {
       const csv = await api(`/api/intel/${a.id}/export/content.csv`); expect(csv.body).toContain('Hello, world');
       expect((await api('/api/intel/settings', { method: 'PATCH', json: { weights: { brandFit: 1, audienceResonance: 1, evidenceStrength: 1, culturalRelevance: 1, distinctiveness: 1, feasibility: 1, brandSafety: 1 } } })).status).toBe(400);
       expect((await api(`/api/intel/${a.id}/publishing`, { method: 'POST', json: { draftId: 'x', accountId: 'y', scheduledFor: 'z' } })).status).toBe(404);
+    } finally { server.closeAllConnections(); await new Promise((r) => server.close(r)); }
+  });
+});
+
+describe('workspace data for the redesigned pages', () => {
+  it('parses SRT transcripts into timestamped segments', () => {
+    expect(parseSrt('1\n00:00:00,000 --> 00:00:02,500\nHello there\n\n2\n00:00:02,500 --> 00:01:05,120\nSecond <i>line</i>\nwraps\n')).toEqual([{ start: 0, end: 2.5, text: 'Hello there' }, { start: 2.5, end: 65.12, text: 'Second line wraps' }]);
+  });
+  it('keeps draft revision history, restores it, and builds filtered performance series', async () => {
+    h.f.intel.hasModel = () => false; const brand = mkBrand(); const camp = h.f.intel.campaigns.create(brand.id, { name: 'C', objective: 'Do a thing for people', brief: { platforms: ['instagram'] } });
+    const k = h.f.intel.campaigns.addConcept(brand.id, camp.id, { title: 'Slow tea', idea: 'A calm moment with a Fivestar bar', format: 'image', platforms: ['instagram'] }); h.f.intel.campaigns.decide(brand.id, k.id, 'approved');
+    const [d] = await h.f.intel.production.produce(brand.id, k.id); const d2 = h.f.intel.production.update(brand.id, d.id, { caption: 'Version two #fivestar' }); h.f.intel.production.update(brand.id, d.id, { caption: 'Version three #fivestar' });
+    const revs = h.f.intel.production.revisions(brand.id, d.id); expect(revs.map((r) => r.note)).toEqual(['Edited by you', 'Edited by you', 'First draft']); expect(d2.caption).toBe('Version two #fivestar');
+    expect(h.f.intel.production.restore(brand.id, d.id, revs[2].id).caption).toBe(revs[2].caption); expect(h.f.intel.production.revisions(brand.id, d.id)).toHaveLength(4);
+    h.f.intel.social.importCsv(brand.id, 'platform,url,caption,views,likes,published_at\ninstagram,https://i/1,a,100,10,2026-10-05\ninstagram,https://i/2,b,300,30,2026-10-06\ntiktok,https://t/1,c,900,90,2026-10-20\ninstagram,https://i/3,d,50,5,2026-11-30');
+    const ser = h.f.intel.perf.series(brand.id, {}); expect(ser.map((x) => [x.week, x.posts, x.views])).toEqual([['2026-10-05', 2, 400], ['2026-10-19', 1, 900], ['2026-11-30', 1, 50]]);
+    expect(h.f.intel.perf.series(brand.id, { platform: 'instagram', to: '2026-10-31' }).map((x) => x.views)).toEqual([400]);
+    expect(h.f.intel.perf.summary(brand.id, { platform: 'tiktok' }).reported).toMatchObject({ views: 1, likes: 1 }); expect(h.f.intel.social.library(brand.id, { perf: 'above' }).total).toBeGreaterThanOrEqual(0);
+  });
+  it('compares the brand with chosen competitors from grounded facts, and serves media with range support', async () => {
+    h.f.intel.hasModel = () => false; const brand = mkBrand(); h.f.intel.competitors.upsert(brand.id, { name: 'Rivalbar', domain: `localhost:${port}`, status: 'confirmed', source: 'user' });
+    h.f.intel.research.start(brand.id); await h.f.intel.jobs.drain(30_000);
+    const id = h.f.intel.competitors.list(brand.id)[0].id; const cmp = h.f.intel.compare(brand.id, [id]);
+    expect(cmp.entities.map((e) => e.name)).toEqual(['Fivestar', 'Rivalbar']); expect(cmp.entities[1].factCount).toBeGreaterThan(0); expect(cmp.entities[0].products).toEqual(expect.arrayContaining(['Fivestar Classic']));
+    expect(h.f.intel.compare(brand.id, ['nope']).entities).toHaveLength(1);
+    const server = createApp(h.f).listen(0, '127.0.0.1'); await new Promise((r) => server.once('listening', r)); const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const other = mkBrand('Other'); const up = h.f.intel.media.upload(brand.id, { filename: 'a.wav', mime: 'audio/wav', data: Buffer.from('RIFF0123456789abcdef') });
+      const full = await fetch(`${base}/api/intel/${brand.id}/media/${up.asset.id}/file`); expect(full.status).toBe(200); expect(full.headers.get('content-type')).toContain('audio/wav'); expect((await full.arrayBuffer()).byteLength).toBe(20);
+      const part = await fetch(`${base}/api/intel/${brand.id}/media/${up.asset.id}/file`, { headers: { range: 'bytes=4-9' } }); expect(part.status).toBe(206); expect(await part.text()).toBe('012345');
+      expect((await fetch(`${base}/api/intel/${other.id}/media/${up.asset.id}/file`)).status).toBe(404);
     } finally { server.closeAllConnections(); await new Promise((r) => server.close(r)); }
   });
 });

@@ -59,14 +59,17 @@ export async function seedIntelDemo(f: Foundry, opts: { port?: number; runResear
   f.intel.social.addDiscovered(brand.id, { platform: 'tiktok', handle: 'slowbarchoc', url: 'https://www.tiktok.com/@slowbarchoc' }, 'website');
   f.intel.social.enqueueSync(brand.id);
   try {
-    const clip = path.join(f.cfg.dataDir, 'demo-reel.mp4');
+    const clip = path.join(f.cfg.dataDir, 'demo-reel.webm');
     execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=d=2:s=540x960:r=25', '-f', 'lavfi', '-i', 'color=c=0x7a4a2a:s=540x960:d=2:r=25', '-f', 'lavfi', '-i', 'smptebars=d=2:s=540x960:r=25', '-f', 'lavfi', '-i', 'sine=f=330:d=6',
-      '-filter_complex', '[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]', '-map', '[v]', '-map', '3:a', '-c:v', 'mpeg4', '-q:v', '4', '-c:a', 'aac', '-shortest', clip]);
-    f.intel.media.upload(brand.id, { filename: 'slowbar-reel-draft.mp4', mime: 'video/mp4', data: fs.readFileSync(clip) });
+      '-filter_complex', '[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]', '-map', '[v]', '-map', '3:a', '-c:v', 'libvpx', '-b:v', '600k', '-c:a', 'libopus', '-shortest', clip]);
+    f.intel.media.upload(brand.id, { filename: 'slowbar-reel-draft.webm', mime: 'video/webm', data: fs.readFileSync(clip) });
   } catch { /* no ffmpeg: analysis page shows its banner */ }
   if (opts.runResearch !== false) {
     const wait = async () => { for (let i = 0; i < 600; i++) { const busy = f.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status IN ('queued','running')").get() as { n: number }; if (!busy.n) return; await new Promise((r) => setTimeout(r, 200)); } };
     await wait();
+    if (process.env.INTEL_DEMO_TRANSCRIPT) { // fixture only: the sandbox has no speech engine, so seed timestamped segments to exercise click-to-seek
+      f.db.prepare("UPDATE video_analyses SET segments=?, transcript=?, transcript_status='completed', transcript_reason=NULL WHERE brand_id=?").run(JSON.stringify([{ start: 0.2, end: 1.9, text: 'Fixture line one: take a slow moment.' }, { start: 2.0, end: 3.9, text: 'Fixture line two: unwrap, breathe, enjoy.' }, { start: 4.0, end: 5.8, text: 'Fixture line three: nothing planned today.' }]), 'Fixture transcript (seeded for UI verification)', brand.id);
+    }
     f.intel.research.start(brand.id); await wait();
     const camp = f.intel.campaigns.create(brand.id, { name: 'National Do Nothing Day', objective: 'Grow engagement with busy young adults by owning the idea of guilt-free rest around Do Nothing Day.', brief: { platforms: ['instagram'] } });
     const concepts = await f.intel.campaigns.generate(brand.id, camp.id);

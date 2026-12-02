@@ -154,12 +154,14 @@ export class SocialService {
   }
 
   private idto(r: Record<string, any>): ContentItemDto { return { id: r.id, brandId: r.brand_id, accountId: r.account_id, platform: r.platform, externalId: r.external_id, url: r.url, kind: r.kind, caption: r.caption, publishedAt: r.published_at, metrics: safeJson(r.metrics, {}), normalized: safeJson(r.normalized, {}), thumbnail: r.thumbnail, mediaAssetId: r.media_asset_id, source: r.source, campaignId: r.campaign_id, comments: r.ncomments ?? 0, analysisId: r.analysis_id ?? null }; }
-  library(brandId: string, f: { platform?: string; kind?: string; accountId?: string; q?: string; from?: string; to?: string; sort?: string; order?: string; page?: number; pageSize?: number } = {}): { items: ContentItemDto[]; total: number; page: number; pageSize: number } {
+  library(brandId: string, f: { platform?: string; kind?: string; accountId?: string; q?: string; from?: string; to?: string; perf?: string; campaignId?: string; sort?: string; order?: string; page?: number; pageSize?: number } = {}): { items: ContentItemDto[]; total: number; page: number; pageSize: number } {
     const w = ['c.brand_id=?']; const a: unknown[] = [brandId];
     if (f.platform) { w.push('c.platform=?'); a.push(f.platform); }
     if (f.kind) { w.push('c.kind=?'); a.push(f.kind); }
     if (f.accountId) { w.push('c.account_id=?'); a.push(f.accountId); }
     if (f.q) { w.push('c.caption LIKE ?'); a.push(`%${f.q.replace(/[%_]/g, '')}%`); }
+    if (f.perf === 'above') w.push("json_extract(c.normalized,'$.engagementIndex')>=1.2"); else if (f.perf === 'below') w.push("json_extract(c.normalized,'$.engagementIndex')<=0.8");
+    if (f.campaignId) { w.push('c.campaign_id=?'); a.push(f.campaignId); }
     if (f.from) { w.push('c.published_at>=?'); a.push(f.from); }
     if (f.to) { w.push('c.published_at<=?'); a.push(f.to); }
     const sortCol = ({ date: 'c.published_at', views: "COALESCE(json_extract(c.metrics,'$.views'),0)", likes: "COALESCE(json_extract(c.metrics,'$.likes'),0)", comments: "COALESCE(json_extract(c.metrics,'$.comments'),0)", index: "COALESCE(json_extract(c.normalized,'$.engagementIndex'),-1)" } as Record<string, string>)[f.sort ?? 'date'] ?? 'c.published_at';

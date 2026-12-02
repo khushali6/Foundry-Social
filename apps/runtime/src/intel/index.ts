@@ -29,6 +29,7 @@ import { ProductionService } from './production.js';
 import { PublishingService } from './publishing.js';
 import { ReportService } from './reports.js';
 import { Crew } from './crew.js';
+import { normKey, tokens } from './text.js';
 
 export interface IntelDeps {
   db: DB; bus: EventBus; env: EnvService; brands: BrandService; approvals: ApprovalService; audit: AuditLog; presence: PresenceService; messages: MessageService; traces: TraceService;
@@ -89,6 +90,33 @@ export class Intel {
     this.graph.purge(brandId);
     this.d.db.prepare('DELETE FROM usage_counters WHERE brand_id=?').run(brandId);
     for (const a of this.media.assets(brandId)) try { this.media.remove(brandId, a.id); } catch { /* ignore */ }
+  }
+  /** Side-by-side comparison of the brand with chosen competitors, built only from grounded facts and the knowledge graph. */
+  compare(brandId: string, ids: string[]) {
+    const brand = this.brands.require(brandId); const comps = this.competitors.list(brandId, 'confirmed').filter((c) => ids.includes(c.id)).slice(0, 4);
+    const g = this.graph.graph(brandId); const byId = new Map(g.nodes.map((n) => [n.id, n]));
+    const productsOf = (type: string, name: string) => { const node = g.nodes.find((n) => n.type === type && normKey(n.label) === normKey(name)); return node ? [...new Set(g.edges.filter((e) => e.src === node.id && e.relation === 'offers').map((e) => byId.get(e.dst)?.label).filter((x): x is string => !!x))] : []; };
+    const ents = [{ id: 'brand', kind: 'brand' as const, name: brand.name, domain: brand.domain }, ...comps.map((c) => ({ id: c.id, kind: 'competitor' as const, name: c.name, domain: c.domain }))];
+    const rows = ents.map((e) => {
+      const facts = this.evidence.facts(brandId, { status: 'grounded', subject: e.name, limit: 400 }); const termFacts = facts.filter((f) => !['brand_profile', 'content_analysis', 'audience_insights', 'performance', 'opportunities'].includes(f.stage ?? '')); const own = new Set(tokens(e.name)); const freq = new Map<string, number>();
+      for (const f of termFacts) for (const t of new Set(tokens(f.statement))) if (!own.has(t) && t.length > 3 && !/[.]/.test(t) && !/^\d/.test(t) && !['https', 'http', 'www'].includes(t)) freq.set(t, (freq.get(t) ?? 0) + 1);
+      return { ...e, factCount: facts.length, products: productsOf(e.kind === 'brand' ? 'brand' : 'competitor', e.name).length ? productsOf(e.kind === 'brand' ? 'brand' : 'competitor', e.name) : e.kind === 'brand' ? brand.products : [],
+        positioning: facts.filter((f) => ['describes', 'positioning', 'values', 'marketing'].includes(f.predicate)).slice(0, 4).map((f) => ({ id: f.id, statement: f.statement, claimType: f.claimType })),
+        terms: [...freq.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([term, count]) => ({ term, count })), texts: facts.map((f) => f.statement) };
+    });
+    const themes = this.comments.themes(brandId);
+    const gaps = themes.slice(0, 10).map((t) => { const mentions: Record<string, number> = {}; for (const r of rows) mentions[r.id] = r.texts.filter((x) => { const tk = new Set(tokens(x)); return t.terms.some((term) => tk.has(term)); }).length; return { theme: t.theme, comments: t.count, sentiment: t.sentiment, mentions, uncovered: Object.values(mentions).every((n) => n === 0) }; });
+    return { entities: rows.map(({ texts: _t, ...r }) => r), gaps, note: 'Built from facts extracted from each brand’s own website and pages. Competitor social content is not collected unless you provide it.' };
+  }
+  /** One row per brand for the Brands table (avoids N+1 calls from the UI). */
+  overview() {
+    const rows = this.d.db.prepare(`SELECT b.id,
+      (SELECT COUNT(*) FROM social_accounts a WHERE a.brand_id=b.id AND a.authorized=1) accounts,
+      (SELECT COUNT(*) FROM social_accounts a WHERE a.brand_id=b.id AND a.authorized=0) discovered,
+      (SELECT COUNT(*) FROM campaigns c WHERE c.brand_id=b.id AND c.status NOT IN ('archived','completed')) campaigns,
+      (SELECT COUNT(*) FROM facts f WHERE f.brand_id=b.id AND f.status='grounded') facts,
+      (SELECT id FROM research_runs r WHERE r.brand_id=b.id ORDER BY r.created_at DESC LIMIT 1) run_id FROM brands b`).all() as { id: string; accounts: number; discovered: number; campaigns: number; facts: number; run_id: string | null }[];
+    return rows.map((r) => { const run = r.run_id ? this.research.get(r.run_id) : null; return { brandId: r.id, accounts: r.accounts, discovered: r.discovered, campaigns: r.campaigns, facts: r.facts, run: run ? { id: run.id, status: run.status, verdict: run.coverage?.verdict ?? null, score: run.coverage?.score ?? null, at: run.endedAt ?? run.createdAt } : null }; });
   }
   status(brandId: string) {
     const q = (sql: string) => (this.d.db.prepare(sql).get(brandId) as { n: number }).n;
