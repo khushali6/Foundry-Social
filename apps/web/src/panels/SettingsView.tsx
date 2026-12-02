@@ -2,22 +2,108 @@ import { useEffect, useState } from 'react';
 import { DESK_SLOTS, PERMISSION_CATEGORIES, PERMISSION_LABELS, DEFAULT_PERMISSIONS, type ModelConfigDto, type PermissionLevel, type ProviderDto, type SettingsDto } from '@foundry/shared';
 import { api } from '../api';
 import { useStore } from '../store';
-import { Btn, Card, Empty, Field, Tag, ago, money, useAsync } from '../ui';
+import { Banner, Btn, Card, Empty, Field, Loading, Tag, ago, fmtDate, money, useAsync } from '../ui';
+import { Page, useBrand } from '../intel/common';
+import { intel } from '../intel/api';
+import { JobsPanel, LimitsPanel, UsagePanel } from '../intel/OpsView';
 
-type Sub = 'models' | 'agents' | 'permissions' | 'execution' | 'tools' | 'appearance' | 'data';
-const SUBS: [Sub, string][] = [['models', 'AI models'], ['agents', 'Agents'], ['permissions', 'Permissions'], ['execution', 'Execution & budgets'], ['tools', 'Tools'], ['appearance', 'Notifications & appearance'], ['data', 'Data']];
-const LEVELS: PermissionLevel[] = ['autonomous', 'notify', 'approval', 'restricted'];
+type Sub = 'workspace' | 'brand' | 'models' | 'claude' | 'ollama' | 'firecrawl' | 'zernio' | 'agents' | 'permissions' | 'tools' | 'budgets' | 'storage' | 'backup' | 'appearance';
+const GROUPS: { label: string; items: [Sub, string][] }[] = [
+  { label: 'General', items: [['workspace', 'Workspace'], ['brand', 'Brand'], ['appearance', 'Appearance']] },
+  { label: 'Models and connections', items: [['models', 'AI models'], ['claude', 'Claude API'], ['ollama', 'Ollama'], ['firecrawl', 'Firecrawl'], ['zernio', 'Zernio']] },
+  { label: 'Agents', items: [['agents', 'Agents'], ['permissions', 'Permissions'], ['tools', 'Tools']] },
+  { label: 'Limits and data', items: [['budgets', 'Budgets'], ['storage', 'Storage'], ['backup', 'Backup']] },
+];
 
 export function SettingsView({ onSetup }: { onSetup?: () => void }) {
-  const [sub, setSub] = useState<Sub>('models');
+  const [sub, setSub] = useState<Sub>(() => { try { return (localStorage.getItem('foundry.settings') as Sub) || 'workspace'; } catch { return 'workspace'; } });
+  const pick = (k: Sub) => { setSub(k); try { localStorage.setItem('foundry.settings', k); } catch { /* ignore */ } };
+  const title = GROUPS.flatMap((g) => g.items).find(([k]) => k === sub)?.[1] ?? 'Settings';
   return (
-    <div className="view"><div className="view-inner">
-      <div><h2>Settings</h2><div className="sub">Everything is stored locally. API keys never leave the backend.</div></div>
-      <div className="tabs">{SUBS.map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-      {sub === 'models' && <Models onSetup={onSetup} />}{sub === 'agents' && <Agents />}{sub === 'permissions' && <Permissions />}{sub === 'execution' && <Execution />}{sub === 'tools' && <Tools />}{sub === 'appearance' && <Appearance />}{sub === 'data' && <Data />}
-    </div></div>
+    <Page title="Settings" sub="Everything is stored locally. API keys never leave the backend and are never shown again after saving.">
+      <div className="setlayout">
+        <nav className="setnav" aria-label="Settings categories">{GROUPS.map((g) => <div key={g.label}><h5>{g.label}</h5>{g.items.map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} aria-current={sub === k ? 'page' : undefined} onClick={() => pick(k)}>{l}</button>)}</div>)}</nav>
+        <section className="setbody" aria-label={title}>
+          {sub === 'workspace' && <Workspace />}{sub === 'brand' && <BrandSettings />}{sub === 'models' && <Models onSetup={onSetup} />}
+          {sub === 'claude' && <Connector kind="anthropic" />}{sub === 'ollama' && <Connector kind="ollama" />}{sub === 'firecrawl' && <Connector kind="firecrawl" />}{sub === 'zernio' && <Connector kind="zernio" />}
+          {sub === 'agents' && <Agents />}{sub === 'permissions' && <Permissions />}{sub === 'tools' && <Tools />}
+          {sub === 'budgets' && <Budgets />}{sub === 'storage' && <Storage />}{sub === 'backup' && <Backup />}{sub === 'appearance' && <Appearance />}
+        </section>
+      </div>
+    </Page>
   );
 }
+
+function Workspace() {
+  const brands = useStore((s) => s.brands); const order = useStore((s) => s.order); const setTab = useStore((s) => s.setTab); const { s } = useSettings(); const env = useAsync(() => api.env(), []);
+  return (
+    <div className="stack lg">
+      <Card title="Workspace">
+        <dl className="kv"><dt>Mode</dt><dd>Local first. Data lives on this machine in the SQLite database and data folder.</dd><dt>Brands</dt><dd>{brands.length}</dd><dt>Agents</dt><dd>{order.length}</dd><dt>Default model</dt><dd>{env.data?.defaultModel ? `${env.data.defaultModel.model}${env.data.defaultModel.provider ? ` via ${env.data.defaultModel.provider}` : ''}` : 'None set'}</dd>
+          <dt>Web search</dt><dd>{s?.searchProvider ?? '…'}</dd><dt>Email sending</dt><dd>{s ? (s.smtpConfigured ? 'SMTP configured, each send needs your approval' : 'Not configured, drafts only') : '…'}</dd></dl>
+      </Card>
+      <Card title="Readiness">{!env.data ? <Loading /> : <ul className="checks">{env.data.checks.map((c) => <li key={c.id} className={c.ok ? 'ok' : c.required ? 'bad' : 'opt'}><span aria-hidden>{c.ok ? '✓' : c.required ? '✕' : '○'}</span><span><b>{c.label}</b>{!c.ok && <small className="muted"> — {c.hint}</small>}</span></li>)}</ul>}
+        <div style={{ marginTop: 16 }}><Btn onClick={() => setTab('env')}>Open Integrations</Btn></div></Card>
+    </div>
+  );
+}
+
+function BrandSettings() {
+  const b = useBrand(); const brands = useStore((s) => s.brands); const setTab = useStore((s) => s.setTab); const cur = brands.find((x) => x.id === b); const st = useAsync(() => (b ? intel.status(b) : Promise.resolve(null)), [b]);
+  if (!cur) return <Card><Empty compact title="No brand selected" action={<Btn kind="primary" onClick={() => setTab('brands')}>Open Brands</Btn>}>Choose or create a brand to manage its settings.</Empty></Card>;
+  return (
+    <div className="stack lg">
+      <Card title={cur.name} right={<Btn small onClick={() => setTab('brands')}>All brands</Btn>}>
+        <dl className="kv"><dt>Website</dt><dd>{(cur as { website?: string | null }).website ?? '—'}</dd>{st.data && <><dt>Research</dt><dd>{st.data.latestRun ? `${st.data.latestRun.status}${st.data.latestRun.endedAt ? `, ${fmtDate(st.data.latestRun.endedAt)}` : ''}` : 'No run yet'}</dd></>}</dl>
+        <div className="hstack" style={{ marginTop: 16 }}><Btn onClick={() => setTab('intel')}>Brand profile</Btn><Btn onClick={() => setTab('research')}>Research Center</Btn><Btn onClick={() => setTab('social')}>Social accounts</Btn></div>
+      </Card>
+      <LimitsPanel />
+    </div>
+  );
+}
+
+type CKind = 'anthropic' | 'ollama' | 'firecrawl' | 'zernio';
+const CONN: Record<CKind, { name: string; blurb: string; caps: string[]; env?: string[] }> = {
+  anthropic: { name: 'Claude API', blurb: 'Anthropic models for planning, writing and reasoning. Billed by Anthropic to your own key; Foundry never activates paid services on its own.', caps: ['Agent reasoning and drafting', 'Brand research synthesis', 'Optional model judge for evaluations'], env: ['ANTHROPIC_API_KEY'] },
+  ollama: { name: 'Ollama', blurb: 'Run models locally. No key and no data leaves your machine, so it is the right choice for private content.', caps: ['Local models', 'No per-token cost', 'Keeps private content on this machine'] },
+  firecrawl: { name: 'Firecrawl', blurb: 'Reads JavaScript-rendered websites into clean text so research has real sources. Metered monthly against a hard limit.', caps: ['Scrape rendered pages', 'Map site structure', 'Credit balance check'], env: ['FIRECRAWL_API_KEY'] },
+  zernio: { name: 'Zernio', blurb: 'Reads your authorised social accounts and publishes approved posts. Foundry never publishes without your approval and never scrapes behind a login.', caps: ['Connected account list', 'Collect your own posts and comments', 'Publish approved posts'], env: ['ZERNIO_API_KEY'] },
+};
+function Connector({ kind }: { kind: CKind }) {
+  const c = CONN[kind]; const toast = useStore((s) => s.toast); const setTab = useStore((s) => s.setTab);
+  const env = useAsync(() => api.env(), []); const prov = useAsync(() => api.providers(), []); const usage = useAsync(() => intel.usage(), []); const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null); const [busy, setBusy] = useState(false);
+  const provider = (prov.data?.providers ?? []).find((p) => p.kind === kind); const entries = (env.data?.entries ?? []).filter((e) => c.env?.includes(e.name));
+  const saved = kind === 'ollama' ? !!provider : entries.some((e) => e.source !== 'none') || (kind === 'anthropic' && !!provider?.hasCredential);
+  const use = (kind === 'firecrawl' ? usage.data?.find((u) => u.resource === 'firecrawl_credits') : kind === 'zernio' ? usage.data?.find((u) => u.resource === 'zernio_requests') : null) ?? null;
+  const test = async () => {
+    setBusy(true); setRes(null);
+    try {
+      if (kind === 'firecrawl' || kind === 'zernio') { const r = await api.verifyEnv(kind); setRes({ ok: r.ok, text: r.ok ? `Connected${r.latencyMs ? ` in ${r.latencyMs}ms` : ''}${r.detail ? `. ${Object.entries(r.detail).map(([k, x]) => `${k}: ${x ?? 'n/a'}`).join(', ')}` : ''}` : r.error ?? 'Failed' }); }
+      else if (provider) { const r = await api.testProvider(provider.id); setRes({ ok: r.ok, text: r.ok ? `Connected in ${r.latencyMs}ms${r.models ? `, ${r.models.length} models available` : ''}` : r.error ?? 'Failed' }); }
+      else setRes({ ok: false, text: 'Not set up yet.' });
+    } catch (e) { setRes({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }
+  };
+  const remove = async () => { const e = entries.find((x) => x.source === 'ui'); if (!e) return; try { await api.deleteEnv(e.name); await env.reload(); toast({ kind: 'info', title: `${c.name} key removed` }); } catch (er) { toast({ kind: 'error', title: 'Could not remove', body: (er as Error).message }); } };
+  return (
+    <div className="stack lg">
+      <Card title={c.name} right={<Tag color={saved ? '#5fc9b8' : '#8a99ab'}>{saved ? 'configured' : 'not configured'}</Tag>}>
+        <p style={{ marginTop: 0, color: 'var(--text-2)', lineHeight: 1.6 }}>{c.blurb}</p>
+        <dl className="kv">
+          <dt>Credential</dt><dd>{kind === 'ollama' ? 'None needed' : entries.map((e) => <div key={e.name}>{e.source === 'ui' ? `Saved encrypted${e.hint ? ` (${e.hint})` : ''}` : e.source === 'env' ? 'Read from .env' : 'Not set'}</div>)}</dd>
+          {provider && <><dt>Endpoint</dt><dd className="mono">{provider.baseUrl ?? 'default'}</dd></>}
+          {(prov.data?.models ?? []).filter((m) => m.providerId === provider?.id).length > 0 && <><dt>Models</dt><dd>{(prov.data?.models ?? []).filter((m) => m.providerId === provider?.id).map((m) => m.model).join(', ')}</dd></>}
+          {use && <><dt>Usage</dt><dd>{use.used.toLocaleString()}{use.limit !== null ? ` of ${use.limit.toLocaleString()}` : ''} this month</dd></>}
+          <dt>Capabilities</dt><dd><ul className="plain" style={{ margin: 0 }}>{c.caps.map((x) => <li key={x}>{x}</li>)}</ul></dd></dl>
+        {res && <div style={{ marginTop: 16 }}><Banner kind={res.ok ? 'ok' : 'bad'}>{res.text}</Banner></div>}
+        <div className="hstack" style={{ marginTop: 16 }}><Btn onClick={() => void test()} disabled={busy || !saved}>{busy ? 'Testing…' : 'Test connection'}</Btn><Btn kind="primary" onClick={() => setTab('env')}>{saved ? 'Manage in Integrations' : 'Set up in Integrations'}</Btn>{entries.some((e) => e.source === 'ui') && <Btn kind="danger" onClick={() => void remove()}>Remove key</Btn>}</div>
+      </Card>
+    </div>
+  );
+}
+
+function Budgets() { return <div className="stack lg"><UsagePanel /><Execution /></div>; }
+
+const LEVELS: PermissionLevel[] = ['autonomous', 'notify', 'approval', 'restricted'];
 
 function useSettings() {
   const { data, reload } = useAsync(() => api.settings(), []); const toast = useStore((s) => s.toast);
@@ -30,7 +116,7 @@ function Models({ onSetup }: { onSetup?: () => void }) {
   const run = async (fn: () => Promise<unknown>, ok?: string) => { try { await fn(); if (ok) toast({ kind: 'success', title: ok }); reload(); useStore.getState().refreshSnapshot(); } catch (e) { toast({ kind: 'error', title: 'Failed', body: (e as Error).message }); } };
   const [test, setTest] = useState<Record<string, string>>({});
   const doTest = async (id: string, model?: string) => { setTest((t) => ({ ...t, [id + (model ?? '')]: 'testing…' })); const r = await api.testProvider(id, model); setTest((t) => ({ ...t, [id + (model ?? '')]: r.ok ? `✓ ${r.latencyMs}ms${r.sample ? ` · “${r.sample}”` : ''}${r.models ? ` · ${r.models.length} models` : ''}` : `✕ ${r.error}` })); };
-  if (!data) return <Empty art="search" compact>Loading…</Empty>;
+  if (!data) return <Loading />;
   const { providers, models, settings } = data;
   return (
     <div className="stack">
@@ -48,7 +134,7 @@ function ProviderCard({ p, models, defaultId, fallbacks, testMsg, onTest, run, s
   useEffect(() => { if (p.hasCredential || p.kind === 'ollama' || p.kind === 'openai_compatible') api.providerModels(p.id).then((r) => setAvail(r.models), () => setAvail([])); }, [p.id, p.hasCredential, p.baseUrl]);
   return (
     <Card title={<span>{p.name} <Tag>{p.kind}</Tag></span>} right={<span className="hstack"><Btn small onClick={() => onTest(p.id)}>Test connection</Btn><Btn small onClick={() => setEdit(!edit)}>Edit</Btn><Btn small kind="danger" onClick={() => confirm(`Remove ${p.name} and its models and key?`) && run(() => api.deleteProvider(p.id), 'Provider removed')}>Remove</Btn></span>}>
-      <div className="hstack"><small className="mono">{p.baseUrl}</small>{p.hasCredential ? <Tag color="#34d399">key {p.keyHint} ({p.keySource})</Tag> : <Tag color="#fbbf24">no key</Tag>}{testMsg[p.id] && <span style={{ fontSize: 12.5, color: testMsg[p.id].startsWith('✓') ? 'var(--good)' : 'var(--muted)' }}>{testMsg[p.id]}</span>}</div>
+      <div className="hstack"><small className="mono">{p.baseUrl}</small>{p.hasCredential ? <Tag color="#5fc9b8">key {p.keyHint} ({p.keySource})</Tag> : <Tag color="#e3b45f">no key</Tag>}{testMsg[p.id] && <span style={{ fontSize: 12.5, color: testMsg[p.id].startsWith('✓') ? 'var(--good)' : 'var(--muted)' }}>{testMsg[p.id]}</span>}</div>
       {edit && <div className="stack" style={{ marginTop: 10 }}><div className="row2"><Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field><Field label="Endpoint"><input value={url} onChange={(e) => setUrl(e.target.value)} /></Field></div><Field label="Replace API key" hint="Write-only. The current key is never shown."><input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="paste a new key" /></Field>
         <div className="hstack"><Btn kind="primary" onClick={() => { run(() => api.updateProvider(p.id, { name, baseUrl: url, apiKey: key || undefined }), 'Provider updated'); setKey(''); setEdit(false); }}>Save</Btn>{p.keySource === 'stored' && <Btn kind="danger" onClick={() => confirm('Delete the stored API key?') && run(() => api.removeCredential(p.id), 'Key deleted')}>Delete stored key</Btn>}</div></div>}
       <table className="t" style={{ marginTop: 10 }}><thead><tr><th>Model</th><th>Role</th><th>$/M in</th><th>$/M out</th><th>Temp</th><th>Max tok</th><th /></tr></thead><tbody>
@@ -62,7 +148,7 @@ function ModelRow({ m, isDefault, isFallback, msg, onTest, onDefault, onFallback
   const [v, setV] = useState({ i: m.inputPricePerM ?? '', o: m.outputPricePerM ?? '', t: m.temperature ?? '', k: m.maxTokens ?? '' }); const n = (x: string | number) => (x === '' ? null : Number(x));
   const dirty = n(v.i) !== m.inputPricePerM || n(v.o) !== m.outputPricePerM || n(v.t) !== m.temperature || n(v.k) !== m.maxTokens;
   return (
-    <tr><td><div className="mono">{m.model}</div>{msg && <small>{msg}</small>}</td><td>{isDefault ? <Tag color="#a78bfa">default</Tag> : isFallback ? <Tag color="#22d3ee">fallback</Tag> : <span className="muted">—</span>}</td>
+    <tr><td><div className="mono">{m.model}</div>{msg && <small>{msg}</small>}</td><td>{isDefault ? <Tag color="#8d9fd6">default</Tag> : isFallback ? <Tag color="#74c7e6">fallback</Tag> : <span className="muted">—</span>}</td>
       <td><input style={{ width: 70 }} type="number" step="0.01" value={v.i} onChange={(e) => setV({ ...v, i: e.target.value })} placeholder="—" /></td><td><input style={{ width: 70 }} type="number" step="0.01" value={v.o} onChange={(e) => setV({ ...v, o: e.target.value })} placeholder="—" /></td>
       <td><input style={{ width: 58 }} type="number" step="0.1" value={v.t} onChange={(e) => setV({ ...v, t: e.target.value })} placeholder="auto" /></td><td><input style={{ width: 76 }} type="number" value={v.k} onChange={(e) => setV({ ...v, k: e.target.value })} placeholder="auto" /></td>
       <td><div className="hstack" style={{ flexWrap: 'nowrap' }}>{dirty && <Btn small kind="primary" onClick={() => onSave({ inputPricePerM: n(v.i), outputPricePerM: n(v.o), temperature: n(v.t), maxTokens: n(v.k) })}>Save</Btn>}<Btn small onClick={onTest}>Test</Btn><Btn small disabled={isDefault} onClick={onDefault}>Default</Btn><Btn small disabled={isDefault} onClick={onFallback}>{isFallback ? 'Unfallback' : 'Fallback'}</Btn><Btn small kind="danger" onClick={onDelete}>✕</Btn></div></td></tr>
@@ -78,7 +164,7 @@ function Agents() {
     <div className="stack">
       <Card title="Team">
         <table className="t"><thead><tr><th>Agent</th><th>Role</th><th>Model</th><th>Enabled</th><th /></tr></thead><tbody>{order.map((id) => { const a = agents[id]; if (!a) return null; return (
-          <tr key={id}><td><b style={{ color: a.appearance.accent }}>{a.name}</b> {a.builtin && <Tag>built-in</Tag>} {a.canPlan && <Tag color="#fbbf24">coordinator</Tag>}</td><td>{a.role}</td>
+          <tr key={id}><td><b style={{ color: a.appearance.accent }}>{a.name}</b> {a.builtin && <Tag>built-in</Tag>} {a.canPlan && <Tag color="#e3b45f">coordinator</Tag>}</td><td>{a.role}</td>
             <td><select style={{ width: 230 }} value={a.config.modelConfigId ?? ''} onChange={(e) => assign(a.id, e.target.value)}><option value="">Workspace default</option>{data?.models.map((m) => <option key={m.id} value={m.id}>{m.label} · {data.providers.find((p) => p.id === m.providerId)?.name}</option>)}</select></td>
             <td><input type="checkbox" style={{ width: 'auto' }} checked={a.enabled} onChange={async (e) => { await api.updateAgent(a.id, { enabled: e.target.checked }); useStore.getState().refreshAgents(); }} aria-label={`Enable ${a.name}`} /></td><td><Btn small onClick={() => { useStore.getState().setTab('office'); useStore.getState().selectAgent(a.id, true); }}>Open</Btn></td></tr>); })}</tbody></table>
       </Card>
@@ -93,7 +179,7 @@ function Agents() {
 
 function Permissions() {
   const { s, save } = useSettings(); const [p, setP] = useState<Record<string, PermissionLevel>>({}); useEffect(() => { if (s) setP(s.permissions as Record<string, PermissionLevel>); }, [s]);
-  if (!s) return <Empty art="search" compact>Loading…</Empty>;
+  if (!s) return <Loading />;
   return (
     <Card title="Workspace permission defaults" right={<Btn kind="primary" small onClick={() => save({ permissions: p })}>Save</Btn>}>
       <div className="muted" style={{ marginBottom: 10, fontSize: 12.5 }}><b>Autonomous</b>: runs without asking · <b>Notify</b>: runs and tells you · <b>Approval</b>: waits for your decision · <b>Restricted</b>: blocked. Individual agents can override these in their profile.</div>
@@ -104,7 +190,7 @@ function Permissions() {
 
 function Execution() {
   const { s, save } = useSettings(); const [f, setF] = useState<Record<string, string>>({}); useEffect(() => { if (s) setF({ maxParallelTasks: String(s.maxParallelTasks), maxRetries: String(s.maxRetries), maxHelpRequestsPerTask: String(s.maxHelpRequestsPerTask), maxMessagesPerWorkflow: String(s.maxMessagesPerWorkflow), maxTasksPerPlan: String(s.maxTasksPerPlan), maxRevisions: String(s.maxRevisions), taskTimeoutMs: String(s.taskTimeoutMs / 1000), workflowBudgetTokens: s.workflowBudgetTokens?.toString() ?? '', taskBudgetTokens: s.taskBudgetTokens?.toString() ?? '', idleToLoungeSec: String(s.idleToLoungeSec), memoryRetentionDays: s.memoryRetentionDays?.toString() ?? '' }); }, [s]);
-  if (!s) return <Empty art="search" compact>Loading…</Empty>;
+  if (!s) return <Loading />;
   const F = ({ k, label, hint }: { k: string; label: string; hint?: string }) => <Field label={label} hint={hint}><input type="number" value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>;
   const n = (k: string) => (f[k] === '' ? null : Number(f[k]));
   return (
@@ -126,7 +212,7 @@ function Tools() {
         <div className="row2"><Field label="Search provider" hint="DuckDuckGo needs no key but may rate-limit. Brave/Tavily keys go in the runtime .env (BRAVE_API_KEY / TAVILY_API_KEY)."><select value={prov} onChange={(e) => setProv(e.target.value as never)}><option value="duckduckgo">DuckDuckGo (no key)</option><option value="brave">Brave Search API</option><option value="tavily">Tavily</option><option value="searxng">SearXNG (self-hosted)</option></select></Field>{prov === 'searxng' && <Field label="SearXNG base URL"><input value={base} onChange={(e) => setBase(e.target.value)} placeholder="http://127.0.0.1:8080" /></Field>}</div>
         <div style={{ marginTop: 10 }}><Field label="Email sender address" hint={s?.smtpConfigured ? 'SMTP is configured — approved emails will really be sent.' : 'SMTP is not configured (set SMTP_* in .env). Approved emails will fail with a clear message; drafts still work.'}><input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="you@example.com" /></Field></div>
       </Card>
-      <Card title="Registered tools">{!tools.data ? <Empty art="search" compact>Loading…</Empty> : <table className="t"><thead><tr><th>Tool</th><th>Category</th><th>Default level</th><th>Description</th></tr></thead><tbody>{tools.data.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{PERMISSION_LABELS[t.category]}</td><td><Tag color={{ autonomous: '#34d399', notify: '#60a5fa', approval: '#fbbf24', restricted: '#f87171' }[t.defaultLevel]}>{t.defaultLevel}</Tag></td><td className="muted">{t.description}</td></tr>)}</tbody></table>}</Card>
+      <Card title="Registered tools">{!tools.data ? <Loading /> : <table className="t"><thead><tr><th>Tool</th><th>Category</th><th>Default level</th><th>Description</th></tr></thead><tbody>{tools.data.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{PERMISSION_LABELS[t.category]}</td><td><Tag color={{ autonomous: '#5fc9b8', notify: '#6fb0e8', approval: '#e3b45f', restricted: '#e57f78' }[t.defaultLevel]}>{t.defaultLevel}</Tag></td><td className="muted">{t.description}</td></tr>)}</tbody></table>}</Card>
     </div>
   );
 }
@@ -149,24 +235,32 @@ function Appearance() {
   );
 }
 
-function Data() {
-  const { data, reload } = useAsync(() => api.backups(), []); const toast = useStore((s) => s.toast); const [days, setDays] = useState('30');
+function Storage() {
+  const toast = useStore((s) => s.toast); const [days, setDays] = useState('30');
   return (
-    <div className="stack">
-      <Card title="Credits — 3D assets">
+    <div className="stack lg">
+      <Card title="Housekeeping"><div className="hstack" style={{ alignItems: 'flex-end' }}><Field label="Delete event log entries older than (days)"><input style={{ width: 140 }} type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} /></Field><Btn onClick={async () => { const r = await api.pruneEvents(Number(days)); toast({ kind: 'info', title: `Removed ${r.removed} old events` }); }}>Prune</Btn></div></Card>
+      <JobsPanel />
+      <Card title="Credits: 3D assets">
         <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7, fontSize: 13 }}>
           <li>Characters and animations: Microsoft Rocketbox Avatar Library, © 2020 Microsoft, MIT License.</li>
-          <li>“Glam Velvet Sofa” — Khronos glTF Sample Assets, licensed CC BY 4.0.</li>
-          <li>“Diffuse Transmission Plant” by Eric Chadwick — Khronos glTF Sample Assets, licensed CC BY 4.0.</li>
-          <li>“Sheen Chair” — Khronos glTF Sample Assets, CC0. City buildings — Kenney City Kit, CC0.</li>
+          <li>“Glam Velvet Sofa” and “Diffuse Transmission Plant”, Khronos glTF Sample Assets, CC BY 4.0.</li>
+          <li>“Sheen Chair”, Khronos glTF Sample Assets, CC0. City buildings: Kenney City Kit, CC0.</li>
           <li>Full list with file hashes: <code>apps/web/public/assets/LICENSES.md</code>.</li>
         </ul>
       </Card>
+    </div>
+  );
+}
+
+function Backup() {
+  const { data, reload } = useAsync(() => api.backups(), []); const toast = useStore((s) => s.toast); const [days, setDays] = useState('30');
+  return (
+    <div className="stack">
       <Card title="Backups" right={<Btn kind="primary" small onClick={async () => { const r = await api.backup(); toast({ kind: 'success', title: 'Backup created', body: r.file }); reload(); }}>Back up now</Btn>}>
         {!data?.length ? <Empty art="search" compact>No backups yet.</Empty> : <table className="t"><tbody>{data.map((b) => <tr key={b.name}><td className="mono">{b.name}</td><td>{(b.bytes / 1024).toFixed(0)} KB</td></tr>)}</tbody></table>}
         <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>Backups are consistent SQLite snapshots in <span className="mono">data/backups/</span>. Restore with <span className="mono">npm run restore -- &lt;file&gt;</span> while Foundry is stopped (see README). API keys are encrypted with <span className="mono">data/master.key</span> — back that up too.</div>
       </Card>
-      <Card title="Housekeeping"><div className="hstack"><Field label="Delete event log entries older than (days)"><input style={{ width: 120 }} type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} /></Field><Btn onClick={async () => { const r = await api.pruneEvents(Number(days)); toast({ kind: 'info', title: `Removed ${r.removed} old events` }); }}>Prune events</Btn><Btn onClick={async () => { const r = await api.pruneMemory(); toast({ kind: 'info', title: `Removed ${r.removed} memories` }); }}>Apply memory retention</Btn></div></Card>
     </div>
   );
 }

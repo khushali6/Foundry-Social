@@ -3,20 +3,20 @@ import type { ApprovalDto } from '@foundry/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Btn, Card, Empty, Tag, ago, useAsync } from '../ui';
+import { Page } from '../intel/common';
 import { Portrait } from '../art';
 
-const ST: Record<string, string> = { approved: '#34d399', rejected: '#f87171', changes_requested: '#fbbf24', pending: '#a78bfa' };
+const ST: Record<string, string> = { approved: '#5fc9b8', rejected: '#e57f78', changes_requested: '#e3b45f', pending: '#8d9fd6' };
 
 export function ApprovalsView() {
   const pending = useStore((s) => s.approvals); const agents = useStore((s) => s.agents); const workflows = useStore((s) => s.workflows);
   const { data: all, reload } = useAsync(() => api.approvals('all'), [pending.length]);
   const history = (all ?? []).filter((a) => a.status !== 'pending');
   return (
-    <div className="view"><div className="view-inner">
-      <div><h2>Approval inbox</h2><div className="sub">Agents stop and wait here before doing anything you've marked as “Approval required”. The backend will not execute the action until you decide.</div></div>
+    <Page title="Approvals" sub="Agents stop and wait here before doing anything you have marked as “Approval required”. The backend will not execute the action until you decide.">
       {pending.length === 0 ? <Card><Empty art="approval" title="All clear">Nothing is waiting for your decision. Agents will stop here before any action you have marked “Approval required”.</Empty></Card> : pending.map((a) => <ApprovalCard key={a.id} a={a} agentName={agents[a.agentId]?.name ?? a.agentId} workflow={a.workflowId ? workflows[a.workflowId]?.title : undefined} onDone={reload} />)}
       <Card title="Decision history">{history.length === 0 ? <Empty art="approval" compact>No decisions yet.</Empty> : <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Request</th><th>Decision</th><th>Comment</th></tr></thead><tbody>{history.map((a) => <tr key={a.id}><td>{ago(a.resolvedAt)}</td><td>{agents[a.agentId]?.name ?? a.agentId}</td><td>{a.title}</td><td><Tag color={ST[a.status]}>{a.status.replace('_', ' ')}</Tag></td><td className="muted">{a.decisionComment ?? ''}</td></tr>)}</tbody></table>}</Card>
-    </div></div>
+    </Page>
   );
 }
 
