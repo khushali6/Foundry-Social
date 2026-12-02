@@ -8,7 +8,7 @@ import { backdropUrl } from '../office/materials';
 import { STATUS_META } from '../office/status';
 import { AgentPanel } from '../panels/AgentPanel';
 import { I } from '../icons';
-import { Btn, Progress, dur, money, useAsync, useTick } from '../ui';
+import { Btn, Progress, dur, money, useAsync, useTick, ask } from '../ui';
 
 const OfficeScene = lazy(() => import('../office/OfficeScene').then((m) => ({ default: m.OfficeScene })));
 let backdropCache = '';
@@ -75,7 +75,7 @@ export function OfficePage() {
 
       <div className="hud hud-controls" role="toolbar" aria-label="Office controls">
         {running ? <Btn small kind="ghost" icon="pause" disabled={busy} onClick={() => void act('pause')}>Pause</Btn> : paused ? <Btn small kind="primary" icon="play" disabled={busy} onClick={() => void act('resume')}>Resume</Btn> : <Btn small kind="primary" icon="play" onClick={() => useStore.getState().requestCompose()}>Run</Btn>}
-        <Btn small kind="ghost" icon="stop" disabled={busy || !wf} onClick={() => { if (confirm('Stop this mission? Work in progress is cancelled.')) void act('stop'); }}>Stop</Btn>
+        <Btn small kind="ghost" icon="stop" disabled={busy || !wf} onClick={async () => { if (await ask('Stop this mission? Work in progress is cancelled.')) void act('stop'); }}>Stop</Btn>
         <span className="sep" />
         <select aria-label="Focus an agent" value="" onChange={(e) => e.target.value && useStore.getState().selectAgent(e.target.value, true)}><option value="">Focus agent…</option>{order.map((id) => <option key={id} value={id}>{agents[id]?.name} · {STATUS_META[useStore.getState().presence[id]?.status ?? 'idle'].label}</option>)}</select>
         <Btn small kind="ghost" icon="reset" title="Reset camera" onClick={() => useStore.getState().resetCamera()} />

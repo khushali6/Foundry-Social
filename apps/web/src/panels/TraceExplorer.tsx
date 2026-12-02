@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ContextSource, SessionDto, SpanKind, TraceSpanDto } from '@foundry/shared';
 import { api, type ReplayResult } from '../api';
 import { useStore } from '../store';
-import { Banner, Btn, Card, Drawer, Empty, Loading, Modal, Tag, ago, dur, fmtDate, useAsync } from '../ui';
+import { Banner, Btn, Card, Drawer, Empty, Loading, Modal, Tag, ago, dur, fmtDate, useAsync, ask } from '../ui';
 import { Page } from '../intel/common';
 
 const KIND: Record<SpanKind, { color: string; label: string }> = {
@@ -67,7 +67,7 @@ function TraceView({ id }: { id: string }) {
 
 function SessionCard({ s, onOpenTrace }: { s: SessionDto; onOpenTrace: (id: string) => void }) {
   const agents = useStore((st) => st.agents); const { data } = useAsync(() => api.session(s.id), [s.id]); const [res, setRes] = useState<ReplayResult | null>(null); const [busy, setBusy] = useState(false); const toast = useStore((st) => st.toast);
-  const replay = async (mode: 'recorded' | 'live_model') => { if (mode === 'live_model' && !confirm('Re-asks a real model against the recorded observations and spends your API credits. Tools are NOT re-run. Continue?')) return; setBusy(true); try { setRes(await api.replay(s.id, mode)); } catch (e) { toast({ kind: 'error', title: 'Replay failed', body: (e as Error).message }); } finally { setBusy(false); } };
+  const replay = async (mode: 'recorded' | 'live_model') => { if (mode === 'live_model' && !await ask('Re-asks a real model against the recorded observations and spends your API credits. Tools are NOT re-run. Continue?')) return; setBusy(true); try { setRes(await api.replay(s.id, mode)); } catch (e) { toast({ kind: 'error', title: 'Replay failed', body: (e as Error).message }); } finally { setBusy(false); } };
   return (
     <div className="evid">
       <div className="hstack" style={{ marginBottom: 8 }}><b>{agents[s.agentId]?.name ?? s.agentId}</b><Tag color={s.mode === 'live' ? '#8d9fd6' : '#e3b45f'}>{s.mode}</Tag><Tag color={s.status === 'completed' ? '#5fc9b8' : s.status === 'running' ? '#6fb0e8' : '#e57f78'}>{s.status}</Tag>{s.resumedCount > 0 && <Tag color="#e3b45f">resumed {s.resumedCount}× after restart</Tag>}<span className="dim" style={{ marginLeft: 'auto', fontSize: 12.5 }}>{ago(s.startedAt)}</span></div>

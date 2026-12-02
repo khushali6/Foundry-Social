@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useStore, type Tab } from './store';
-import { Loading, cx } from './ui';
+import { Loading, cx, DialogHost } from './ui';
 import { CommandPalette, Composer, Sidebar, Toasts, TopBar } from './Shell';
 
 const lz = <T extends Record<string, unknown>>(f: () => Promise<T>, k: keyof T) => lazy(() => f().then((m) => ({ default: m[k] as React.ComponentType<any> })));
@@ -72,7 +72,7 @@ export function App() {
           <Suspense fallback={<div className="page"><Loading /></div>}>{ready ? <Page key={tab} /> : <div className="page"><Loading label="Connecting to Foundry…" /></div>}</Suspense>
         </main>
       </div>
-      <Toasts />
+      <Toasts /><DialogHost />
       {palette && <CommandPalette onClose={() => setPalette(false)} onNewMission={() => setComposer(true)} />}
       {composer && <Composer onClose={() => setComposer(false)} />}
     </div>

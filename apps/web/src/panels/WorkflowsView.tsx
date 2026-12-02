@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { TaskDto, WorkflowDto } from '@foundry/shared';
 import { api, type WorkflowDetail } from '../api';
 import { useStore } from '../store';
-import { Btn, Card, Empty, Progress, Tag, ago, dur, money, useAsync } from '../ui';
+import { Btn, Card, Empty, Progress, Tag, ago, dur, money, useAsync, ask } from '../ui';
 import { Page } from '../intel/common';
 
 export const TASK_COLOR: Record<string, string> = { done: '#5fc9b8', running: '#8d9fd6', failed: '#e57f78', waiting_approval: '#e3b45f', pending: '#64748b', queued: '#8a99ab', blocked: '#e08e5c', cancelled: '#475569' };
@@ -33,7 +33,7 @@ function Detail({ id, summary }: { id: string; summary: WorkflowDto }) {
   const sig = summary.status + summary.tasks.map((t) => t.status + t.attempt + t.revisionCount).join(',');
   const { data: d, reload } = useAsync<WorkflowDetail>(() => api.workflow(id), [id, sig]);
   useEffect(() => { setTaskId(null); }, [id]);
-  const act = async (a: 'pause' | 'resume' | 'stop') => { try { if (a === 'stop' && !confirm('Stop this workflow?')) return; await api.wfAction(id, a); useStore.getState().refreshWorkflows(); reload(); } catch (e) { toast({ kind: 'error', title: `Could not ${a}`, body: (e as Error).message }); } };
+  const act = async (a: 'pause' | 'resume' | 'stop') => { try { if (a === 'stop' && !await ask('Stop this workflow?')) return; await api.wfAction(id, a); useStore.getState().refreshWorkflows(); reload(); } catch (e) { toast({ kind: 'error', title: `Could not ${a}`, body: (e as Error).message }); } };
   const live = ['planning', 'running', 'paused', 'needs_attention'].includes(summary.status);
   return (
     <Card>
@@ -43,7 +43,7 @@ function Detail({ id, summary }: { id: string; summary: WorkflowDto }) {
           {summary.error && <div className="banner bad" style={{ marginTop: 8 }}>{summary.error}</div>}</div>
         <div className="hstack">
           {summary.status === 'paused' ? <Btn onClick={() => act('resume')}>▶ Resume</Btn> : <Btn onClick={() => act('pause')} disabled={!live}>❚❚ Pause</Btn>}<Btn kind="danger" onClick={() => act('stop')} disabled={!live}>■ Stop</Btn>
-          {!live && <Btn kind="ghost" onClick={async () => { if (confirm('Delete this workflow and its history?')) { await api.deleteWorkflow(id); useStore.getState().selectWorkflow(null); useStore.getState().refreshWorkflows(); } }}>Delete</Btn>}
+          {!live && <Btn kind="ghost" onClick={async () => { if (await ask('Delete this workflow and its history?')) { await api.deleteWorkflow(id); useStore.getState().selectWorkflow(null); useStore.getState().refreshWorkflows(); } }}>Delete</Btn>}
         </div>
       </div>
       {summary.summary && summary.status === 'completed' && <div className="banner" style={{ marginTop: 10, background: 'rgba(52,211,153,.1)', borderColor: 'rgba(52,211,153,.45)', color: '#a7f3d0' }}>✓ {summary.summary}</div>}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DESK_SLOTS, PERMISSION_CATEGORIES, PERMISSION_LABELS, DEFAULT_PERMISSIONS, type ModelConfigDto, type PermissionLevel, type ProviderDto, type SettingsDto } from '@foundry/shared';
 import { api } from '../api';
 import { useStore } from '../store';
-import { Banner, Btn, Card, Empty, Field, Loading, Tag, ago, fmtDate, money, useAsync } from '../ui';
+import { Banner, Btn, Card, Empty, Field, Loading, Tag, ago, fmtDate, money, useAsync, ask } from '../ui';
 import { Page, useBrand } from '../intel/common';
 import { intel } from '../intel/api';
 import { JobsPanel, LimitsPanel, UsagePanel } from '../intel/OpsView';
@@ -133,10 +133,10 @@ function ProviderCard({ p, models, defaultId, fallbacks, testMsg, onTest, run, s
   const [avail, setAvail] = useState<string[]>([]); const [newModel, setNewModel] = useState('');
   useEffect(() => { if (p.hasCredential || p.kind === 'ollama' || p.kind === 'openai_compatible') api.providerModels(p.id).then((r) => setAvail(r.models), () => setAvail([])); }, [p.id, p.hasCredential, p.baseUrl]);
   return (
-    <Card title={<span>{p.name} <Tag>{p.kind}</Tag></span>} right={<span className="hstack"><Btn small onClick={() => onTest(p.id)}>Test connection</Btn><Btn small onClick={() => setEdit(!edit)}>Edit</Btn><Btn small kind="danger" onClick={() => confirm(`Remove ${p.name} and its models and key?`) && run(() => api.deleteProvider(p.id), 'Provider removed')}>Remove</Btn></span>}>
+    <Card title={<span>{p.name} <Tag>{p.kind}</Tag></span>} right={<span className="hstack"><Btn small onClick={() => onTest(p.id)}>Test connection</Btn><Btn small onClick={() => setEdit(!edit)}>Edit</Btn><Btn small kind="danger" onClick={async () => await ask(`Remove ${p.name} and its models and key?`) && run(() => api.deleteProvider(p.id), 'Provider removed')}>Remove</Btn></span>}>
       <div className="hstack"><small className="mono">{p.baseUrl}</small>{p.hasCredential ? <Tag color="#5fc9b8">key {p.keyHint} ({p.keySource})</Tag> : <Tag color="#e3b45f">no key</Tag>}{testMsg[p.id] && <span style={{ fontSize: 12.5, color: testMsg[p.id].startsWith('✓') ? 'var(--good)' : 'var(--muted)' }}>{testMsg[p.id]}</span>}</div>
       {edit && <div className="stack" style={{ marginTop: 10 }}><div className="row2"><Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field><Field label="Endpoint"><input value={url} onChange={(e) => setUrl(e.target.value)} /></Field></div><Field label="Replace API key" hint="Write-only. The current key is never shown."><input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="paste a new key" /></Field>
-        <div className="hstack"><Btn kind="primary" onClick={() => { run(() => api.updateProvider(p.id, { name, baseUrl: url, apiKey: key || undefined }), 'Provider updated'); setKey(''); setEdit(false); }}>Save</Btn>{p.keySource === 'stored' && <Btn kind="danger" onClick={() => confirm('Delete the stored API key?') && run(() => api.removeCredential(p.id), 'Key deleted')}>Delete stored key</Btn>}</div></div>}
+        <div className="hstack"><Btn kind="primary" onClick={() => { run(() => api.updateProvider(p.id, { name, baseUrl: url, apiKey: key || undefined }), 'Provider updated'); setKey(''); setEdit(false); }}>Save</Btn>{p.keySource === 'stored' && <Btn kind="danger" onClick={async () => await ask('Delete the stored API key?') && run(() => api.removeCredential(p.id), 'Key deleted')}>Delete stored key</Btn>}</div></div>}
       <table className="t" style={{ marginTop: 10 }}><thead><tr><th>Model</th><th>Role</th><th>$/M in</th><th>$/M out</th><th>Temp</th><th>Max tok</th><th /></tr></thead><tbody>
         {models.map((m) => <ModelRow key={m.id} m={m} isDefault={defaultId === m.id} isFallback={fallbacks.includes(m.id)} msg={testMsg[p.id + m.model]} onTest={() => onTest(p.id, m.model)} onDefault={() => setDefaults(m.id, fallbacks.filter((x) => x !== m.id))} onFallback={() => setDefaults(defaultId, fallbacks.includes(m.id) ? fallbacks.filter((x) => x !== m.id) : [...fallbacks, m.id])} onSave={(b) => run(() => api.updateModel(m.id, b), 'Model updated')} onDelete={() => run(() => api.deleteModel(m.id), 'Model removed')} />)}
         {models.length === 0 && <tr><td colSpan={7} className="muted">No models added yet.</td></tr>}</tbody></table>

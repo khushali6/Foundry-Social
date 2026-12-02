@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import { Banner, Btn, DataTable, Empty, Field, Loading, Modal, Section, Status, Tag, ago } from '../ui';
+import { Banner, Btn, DataTable, Empty, Field, Loading, Modal, Section, Status, Tag, ago, ask } from '../ui';
 import { intel } from './api';
 import { NeedBrand, Page, PLATFORMS, num, useAct, useBrand, useLoad } from './common';
 
@@ -31,7 +31,7 @@ function Inner({ b }: { b: string }) {
           { key: 'sync', header: 'Last sync', sort: (a, c) => (a.lastSyncedAt ?? '').localeCompare(c.lastSyncedAt ?? ''), render: (a) => a.lastSyncedAt ? ago(a.lastSyncedAt) : <span className="dim">Never</span> },
           { key: 'ins', header: 'Collected', render: (a) => <span className="muted">{a.contentItems} posts</span> },
           { key: 'err', header: 'Status', render: (a) => a.syncError ? <span style={{ color: 'var(--red)', fontSize: 13 }} title={a.syncError}>{a.syncError.slice(0, 60)}</span> : <span className="dim">OK</span> },
-          { key: 'act', header: '', render: (a) => <span className="hstack nowrap"><Btn small disabled={!!busy} onClick={() => void run(`s-${a.id}`, () => intel.sync(b, a.id), `Syncing @${a.handle}`)}>Sync</Btn><Btn small kind="ghost" disabled={!!busy} onClick={() => { if (confirm(`Disconnect @${a.handle} from ${brand?.name}? Collected posts are kept.`)) void run(`u-${a.id}`, () => intel.unlink(b, a.id), 'Disconnected').then(acc.reload); }}>Disconnect</Btn></span> }]} />}
+          { key: 'act', header: '', render: (a) => <span className="hstack nowrap"><Btn small disabled={!!busy} onClick={() => void run(`s-${a.id}`, () => intel.sync(b, a.id), `Syncing @${a.handle}`)}>Sync</Btn><Btn small kind="ghost" disabled={!!busy} onClick={async () => { if (await ask(`Disconnect @${a.handle} from ${brand?.name}? Collected posts are kept.`)) void run(`u-${a.id}`, () => intel.unlink(b, a.id), 'Disconnected').then(acc.reload); }}>Disconnect</Btn></span> }]} />}
       </Section>
 
       {caps.data?.zernio && <Section title="Available in Zernio" sub="Accounts in your Zernio workspace that are not assigned to a brand. Each account can belong to one brand only.">

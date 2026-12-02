@@ -4,7 +4,7 @@ import { api, type AgentProfile } from '../api';
 import { useStore } from '../store';
 import { STATUS_META } from '../office/status';
 import { Portrait } from '../art';
-import { Btn, Empty, Field, Progress, Tag, ago, dur, money, useAsync } from '../ui';
+import { Btn, Empty, Field, Progress, Tag, ago, dur, money, useAsync, ask } from '../ui';
 
 type Sub = 'overview' | 'tasks' | 'messages' | 'memory' | 'tools' | 'config';
 const SUBS: [Sub, string][] = [['overview', 'Overview'], ['tasks', 'Tasks'], ['messages', 'Messages'], ['memory', 'Memory'], ['tools', 'Tools'], ['config', 'Config']];
@@ -130,7 +130,7 @@ function Config({ p, onSave, onDelete }: { p: AgentProfile; onSave: (b: unknown)
       <div className="row3"><Field label="Token budget / workflow"><input type="number" value={f.budgetTokens} onChange={(e) => set('budgetTokens', e.target.value)} placeholder="none" /></Field><Field label="Cost budget / workflow ($)"><input type="number" step="0.01" value={f.budgetCostUsd} onChange={(e) => set('budgetCostUsd', e.target.value)} placeholder="none" /></Field><Field label="Max steps / task"><input type="number" min={1} max={40} value={f.stepLimit} onChange={(e) => set('stepLimit', Number(e.target.value))} /></Field></div>
       <label className="hstack"><input type="checkbox" style={{ width: 'auto' }} checked={f.enabled} onChange={(e) => set('enabled', e.target.checked)} /> Enabled (appears in the office and can receive work)</label>
       <div className="hstack"><Btn kind="primary" onClick={() => onSave({ role: f.role, title: f.title, personality: f.personality, instructions: f.instructions, enabled: f.enabled, config: { modelConfigId: f.modelConfigId || null, fallbackModelConfigIds: f.fallback ? [f.fallback] : [], temperature: num(f.temperature), maxTokens: num(f.maxTokens), budgetTokens: num(f.budgetTokens), budgetCostUsd: num(f.budgetCostUsd), maxRetries: f.maxRetries, stepLimit: f.stepLimit, profileId: f.profileId === 'default' ? null : f.profileId } })}>Save changes</Btn>
-        {!a.builtin && <Btn kind="danger" onClick={() => confirm(`Delete ${a.name}?`) && onDelete()}>Delete agent</Btn>}</div>
+        {!a.builtin && <Btn kind="danger" onClick={async () => await ask(`Delete ${a.name}?`) && onDelete()}>Delete agent</Btn>}</div>
     </div>
   );
 }

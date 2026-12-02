@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { CampaignDto, ConceptDto } from '@foundry/shared';
 import { useStore } from '../store';
-import { Banner, Btn, Card, Empty, Field, Loading, Modal, Tag, ago } from '../ui';
+import { Banner, Btn, Card, Empty, Field, Loading, Modal, Tag, ago, ask } from '../ui';
 import { intel } from './api';
 import { ClaimTag, Conf, NeedBrand, Page, PLATFORMS, useAct, useBrand, useLoad } from './common';
 
@@ -62,7 +62,7 @@ function Campaign({ b, c, brandName, reload }: { b: string; c: CampaignDto; bran
   return (
     <div className="stcol">
       <header className="stbrief">
-        <div className="hstack" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}><h2>{c.name}</h2><span className="hstack"><Btn small icon="reset" onClick={() => setW({ ...c.weights })}>Score weights</Btn><Btn small kind="ghost" onClick={() => { if (confirm(`Delete campaign “${c.name}” and its concepts and drafts?`)) void run('d', () => intel.deleteCampaign(b, c.id), 'Campaign deleted').then(reload); }}>Delete</Btn></span></div>
+        <div className="hstack" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}><h2>{c.name}</h2><span className="hstack"><Btn small icon="reset" onClick={() => setW({ ...c.weights })}>Score weights</Btn><Btn small kind="ghost" onClick={async () => { if (await ask(`Delete campaign “${c.name}” and its concepts and drafts?`)) void run('d', () => intel.deleteCampaign(b, c.id), 'Campaign deleted').then(reload); }}>Delete</Btn></span></div>
         <dl className="meta"><div><dt>Brand</dt><dd>{brandName}</dd></div><div><dt>Status</dt><dd><Tag color={STATUS_COLOR[c.status]}>{c.status.replace(/_/g, ' ')}</Tag></dd></div><div><dt>Research source</dt><dd>{run0 ? <>{ago(run0.endedAt ?? run0.createdAt)} · <Tag color={run0.coverage?.verdict === 'sufficient' ? '#5fc9b8' : run0.coverage?.verdict === 'partial' ? '#e3b45f' : '#e57f78'}>{run0.coverage?.verdict ?? run0.status}</Tag></> : <span className="dim">No research</span>}</dd></div><div><dt>Approval</dt><dd>{approved.length ? `${approved.length} concept${approved.length === 1 ? '' : 's'} approved` : <span style={{ color: 'var(--amber)' }}>Awaiting your approval</span>}</dd></div></dl>
         {run0?.coverage?.verdict === 'insufficient' && <Banner kind="warn">The latest research found no usable evidence, so scores below rest on very little. Treat them as placeholders.</Banner>}
       </header>

@@ -3,7 +3,7 @@ import type { ConfigVersionDto, FinalRule, HarnessConfig, PolicyDecisionDto, Ski
 import { FINAL_RULE_TYPES } from '@foundry/shared';
 import { api } from '../api';
 import { useStore } from '../store';
-import { Btn, Card, Empty, Field, Loading, Modal, Tabs, Tag, ago, useAsync } from '../ui';
+import { Btn, Card, Empty, Field, Loading, Modal, Tabs, Tag, ago, useAsync, ask, askText } from '../ui';
 import { Page } from '../intel/common';
 import { DiffView } from './ImprovementLab';
 
@@ -38,7 +38,7 @@ function Profiles() {
     <div className="split" style={{ gridTemplateColumns: '260px 1fr' }}>
       <div className="stack" style={{ gap: 8 }}>
         {profiles.data.map((p) => <div key={p.id} className={`list-item${p.id === profile.id ? ' sel' : ''}`} onClick={() => setSel(p.id)}><b style={{ fontSize: 13 }}>{p.name} {p.builtin && <Tag>built-in</Tag>}</b><small>{p.description}</small><small>v{p.activeVersion.version} · {p.agents.length ? p.agents.map((a) => agents[a]?.name ?? a).join(', ') : 'no agents'}</small></div>)}
-        <Btn onClick={async () => { const name = prompt('New profile name'); if (name) { try { await api.createProfile({ name, description: '', config: cfg }); profiles.reload(); } catch (e) { toast({ kind: 'error', title: 'Could not create', body: (e as Error).message }); } } }}>＋ New profile (copy of this)</Btn>
+        <Btn onClick={async () => { const name = await askText('New profile name'); if (name) { try { await api.createProfile({ name, description: '', config: cfg }); profiles.reload(); } catch (e) { toast({ kind: 'error', title: 'Could not create', body: (e as Error).message }); } } }}>＋ New profile (copy of this)</Btn>
       </div>
       <div className="stack">
         <Card title={`${profile.name} — active v${profile.activeVersion.version}`} right={<span className="hstack">{dirty && <Tag color="#e3b45f">unsaved changes</Tag>}<Btn small onClick={() => setJson(json === null ? JSON.stringify(cfg, null, 2) : null)}>{json === null ? '{ } Advanced JSON' : 'Form view'}</Btn></span>}>
@@ -103,7 +103,7 @@ function Skills() {
   const skill = skills.data?.find((s) => s.id === sel) ?? skills.data?.[0];
   const [c, setC] = useState<SkillContent | null>(null); const [note, setNote] = useState('');
   useEffect(() => { if (skill) setC(structuredClone(skill.activeVersion.content as SkillContent)); }, [skill?.activeVersion.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const create = async () => { const name = prompt('Skill name'); if (!name) return; try { const s = await api.createSkill({ name, description: '', content: { instructions: 'Describe how the agent should perform this skill, step by step.' } }); setSel(s.id); skills.reload(); } catch (e) { toast({ kind: 'error', title: 'Could not create', body: (e as Error).message }); } };
+  const create = async () => { const name = await askText('Skill name'); if (!name) return; try { const s = await api.createSkill({ name, description: '', content: { instructions: 'Describe how the agent should perform this skill, step by step.' } }); setSel(s.id); skills.reload(); } catch (e) { toast({ kind: 'error', title: 'Could not create', body: (e as Error).message }); } };
   if (!skills.data) return <Loading />;
   return (
     <div className="split" style={{ gridTemplateColumns: '260px 1fr' }}>
@@ -114,7 +114,7 @@ function Skills() {
             <Field label="Instructions (loaded into the system prompt of attached agents)"><textarea rows={7} value={c.instructions} onChange={(e) => setC({ ...c, instructions: e.target.value })} /></Field>
             <div className="row2"><Field label="Input contract"><input value={c.inputContract} onChange={(e) => setC({ ...c, inputContract: e.target.value })} /></Field><Field label="Output contract"><input value={c.outputContract} onChange={(e) => setC({ ...c, outputContract: e.target.value })} /></Field></div>
             <Field label="Required tools (comma-separated)"><input value={c.requiredTools.join(', ')} onChange={(e) => setC({ ...c, requiredTools: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
-            <div className="hstack" style={{ flexWrap: 'nowrap' }}><input placeholder="Change note" value={note} onChange={(e) => setNote(e.target.value)} /><Btn kind="primary" onClick={async () => { try { await api.saveSkill(skill.id, c, note || 'Edited'); toast({ kind: 'success', title: 'Skill version saved' }); skills.reload(); } catch (e) { toast({ kind: 'error', title: 'Invalid skill', body: (e as Error).message }); } }}>Save as new version</Btn>{!skill.builtin && <Btn kind="danger" onClick={async () => { if (confirm('Delete skill?')) { await api.deleteSkill(skill.id); setSel(null); skills.reload(); } }}>Delete</Btn>}</div>
+            <div className="hstack" style={{ flexWrap: 'nowrap' }}><input placeholder="Change note" value={note} onChange={(e) => setNote(e.target.value)} /><Btn kind="primary" onClick={async () => { try { await api.saveSkill(skill.id, c, note || 'Edited'); toast({ kind: 'success', title: 'Skill version saved' }); skills.reload(); } catch (e) { toast({ kind: 'error', title: 'Invalid skill', body: (e as Error).message }); } }}>Save as new version</Btn>{!skill.builtin && <Btn kind="danger" onClick={async () => { if (await ask('Delete skill?')) { await api.deleteSkill(skill.id); setSel(null); skills.reload(); } }}>Delete</Btn>}</div>
           </div>
         </Card>
         <Card title="Attached to"><div className="hstack">{Object.values(agents).map((a) => <label key={a.id} className="hstack"><input type="checkbox" style={{ width: 'auto' }} checked={skill.agents.includes(a.id)} onChange={async (e) => { const next = e.target.checked ? [...skill.agents, a.id] : skill.agents.filter((x) => x !== a.id); await api.setSkillAgents(skill.id, next); skills.reload(); }} />{a.name}</label>)}</div><div className="muted" style={{ marginTop: 6, fontSize: 12 }}>Applies to the agent's next task; each session records the exact skill versions it used.</div></Card>
@@ -150,7 +150,7 @@ function Security() {
     <div className="stack">
       <Card title="Global kill switch" right={<Tag color={killed ? '#e57f78' : '#5fc9b8'}>{killed ? 'ENGAGED' : 'armed'}</Tag>}>
         <div className="muted" style={{ marginBottom: 10 }}>Immediately cancels every workflow, revokes all task grants, and blocks new work, model calls, tool calls and credential use until you release it. History is kept. The state survives restarts.</div>
-        {killed ? <div className="hstack"><Btn kind="primary" onClick={async () => { await api.release(); toast({ kind: 'success', title: 'Released' }); }}>Release kill switch</Btn><span className="muted">{status.data?.reason}{status.data?.at ? ` · ${ago(status.data.at)}` : ''}</span></div> : <Btn kind="danger" onClick={async () => { if (confirm('Stop ALL work and block everything until released?')) { const r = await api.kill('Engaged from Harness Lab'); toast({ kind: 'error', title: 'Kill switch engaged', body: `${r.workflows} workflow(s) cancelled, ${r.grantsRevoked} grant(s) revoked` }); } }}>⏻ Engage kill switch</Btn>}
+        {killed ? <div className="hstack"><Btn kind="primary" onClick={async () => { await api.release(); toast({ kind: 'success', title: 'Released' }); }}>Release kill switch</Btn><span className="muted">{status.data?.reason}{status.data?.at ? ` · ${ago(status.data.at)}` : ''}</span></div> : <Btn kind="danger" onClick={async () => { if (await ask('Stop ALL work and block everything until released?')) { const r = await api.kill('Engaged from Harness Lab'); toast({ kind: 'error', title: 'Kill switch engaged', body: `${r.workflows} workflow(s) cancelled, ${r.grantsRevoked} grant(s) revoked` }); } }}>⏻ Engage kill switch</Btn>}
       </Card>
       <Card title="Security event timeline" right={<select style={{ width: 150 }} value={sev} onChange={(e) => setSev(e.target.value)}><option value="">All severities</option><option value="high">High</option><option value="warn">Warning</option><option value="info">Info</option></select>}>
         {!events.data?.length ? <Empty art="lab" compact>No security events.</Empty> : <table className="t"><thead><tr><th>When</th><th>Event</th><th>Agent</th><th>Detail</th></tr></thead><tbody>{events.data.slice(0, 60).map((e) => <tr key={e.id}><td>{ago(e.ts)}</td><td><Tag color={e.severity === 'high' ? '#e57f78' : e.severity === 'warn' ? '#e3b45f' : '#8a99ab'}>{e.kind.replace(/_/g, ' ')}</Tag></td><td>{e.agentId ?? '—'}</td><td className="muted mono" style={{ fontSize: 11.5 }}>{JSON.stringify(e.detail).slice(0, 220)}</td></tr>)}</tbody></table>}

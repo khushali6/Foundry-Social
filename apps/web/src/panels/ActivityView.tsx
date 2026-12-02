@@ -48,7 +48,7 @@ export function ActivityView() {
         <Btn small onClick={async () => setMore(await api.events({ limit: 1000 }))}>Load earlier</Btn>
       </div>
       <Card>{rows.length === 0 ? <Empty art="activity" compact>No activity yet.</Empty> : <div className="stack" style={{ gap: 4 }}>{rows.map((e) => { const c = CAT_OF(e.type); return (
-        <div key={e.seq} style={{ display: 'grid', gridTemplateColumns: '78px 100px 1fr', gap: 10, padding: '6px 4px', borderBottom: '1px solid rgba(167,139,250,.1)', alignItems: 'start' }}>
+        <div key={e.seq} style={{ display: 'grid', gridTemplateColumns: '78px 100px minmax(0, 1fr)', gap: 10, padding: '6px 4px', borderBottom: '1px solid rgba(167,139,250,.1)', alignItems: 'start' }}>
           <small title={e.ts}>{ago(e.ts)}</small><Tag color={COLOR[c]}>{c}</Tag><span style={{ fontSize: 13, lineHeight: 1.45, wordBreak: 'break-word' }}>{describe(e, nm)}</span>
         </div>); })}</div>}</Card>
     </Page>

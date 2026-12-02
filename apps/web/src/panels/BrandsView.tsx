@@ -3,7 +3,7 @@ import type { BrandDto } from '@foundry/shared';
 import { api } from '../api';
 import { intel } from '../intel/api';
 import { useStore } from '../store';
-import { Btn, DataTable, Empty, Field, Menu, Modal, PageHeader, Status, Tag, ago, useAsync } from '../ui';
+import { Btn, DataTable, Empty, Field, Menu, Modal, PageHeader, Status, Tag, ago, useAsync, ask } from '../ui';
 import { I } from '../icons';
 
 type Draft = { name: string; domain: string; industry: string; category: string; geography: string; languages: string; description: string; positioning: string; audience: string; tone: string; values: string; restrictions: string; products: string; competitors: string };
@@ -39,7 +39,7 @@ export function BrandsView() {
           {b.status === 'active' && b.id !== activeId && <button onClick={() => { void useStore.getState().setActiveBrand(b.id); close(); }}>Make active</button>}
           <button onClick={() => { setEdit({ id: b.id, d: toDraft(b) }); close(); }}>Edit profile</button>
           <button onClick={() => { void act(() => api.updateBrand(b.id, { status: b.status === 'active' ? 'archived' : 'active' }), b.status === 'active' ? 'Brand archived' : 'Brand restored'); close(); }}>{b.status === 'active' ? 'Archive' : 'Restore'}</button><hr />
-          <button className="danger" onClick={() => { if (confirm(`Delete “${b.name}” and all of its research, memories and media? Missions are kept but detached. This cannot be undone.`)) void act(() => api.deleteBrand(b.id), 'Brand deleted'); close(); }}>Delete…</button></>}</Menu></div> }]} />
+          <button className="danger" onClick={async () => { if (await ask(`Delete “${b.name}” and all of its research, memories and media? Missions are kept but detached. This cannot be undone.`)) void act(() => api.deleteBrand(b.id), 'Brand deleted'); close(); }}>Delete…</button></>}</Menu></div> }]} />
       {edit && <Modal wide onClose={() => setEdit(null)} label={edit.id ? 'Edit brand' : 'Add brand'}>
         <h2>{edit.id ? 'Edit brand' : 'Add brand'}</h2>
         <div className="fgrid">{F('name', 'Name *', { span: 6 })}{F('domain', 'Official website', { span: 6, ph: 'brand.com', hint: 'Used by research to read the brand’s own site.' })}{F('category', 'Category', { span: 4, ph: 'e.g. chocolate confectionery' })}{F('industry', 'Industry', { span: 4 })}{F('geography', 'Region', { span: 4, ph: 'e.g. United Kingdom' })}
