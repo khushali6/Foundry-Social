@@ -133,3 +133,5 @@ Not done / honest limits: the Office scene still has some character-label overla
 Every key should be named **Cofoundary Social** so it is recognisable and revocable in each dashboard (`KEY_NAME` in `envService.ts`). Note: Firecrawl and Tavily also work keyless at low limits; Brave needs an activated plan before it issues keys.
 
 **Zernio check** (Integrations → Research and social): *Save, test and list accounts* calls `GET /v1/accounts` (read-only) and shows each connected account's platform, @username, profile and connected / needs-reconnect status. It loads automatically when the tab opens with a saved key.
+
+**Copy-and-return detection:** after *Get key ↗*, when the user comes back to the Foundry tab, a copied key that matches the provider's known format (OpenAI, Anthropic, OpenRouter, Groq, Zernio, Firecrawl, Tavily, Gemini) triggers a "Save the … key you just copied?" prompt. Brave has no documented format, so it uses the *Paste from clipboard* button. Needs the browser's clipboard permission; if blocked, the button still works.
