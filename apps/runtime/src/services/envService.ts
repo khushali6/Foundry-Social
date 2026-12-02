@@ -8,21 +8,21 @@ import { nowIso } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
 
 export type EnvGroup = 'ai' | 'search' | 'email' | 'integrations';
-export interface EnvSpec { name: string; label: string; group: EnvGroup; secret: boolean; help: string; placeholder?: string }
+export interface EnvSpec { name: string; label: string; group: EnvGroup; secret: boolean; help: string; placeholder?: string; /** where the user creates this key (opened in a new tab) */ keyUrl?: string; /** true when Foundry can obtain the key through a browser sign-in (see oauthConnect.ts) */ connect?: boolean }
 export interface EnvEntry extends EnvSpec { source: 'ui' | 'env' | 'none'; hint: string | null; /** only for non-secret entries */ value: string | null }
 
 /** The only names the Env tab may read or write. Anything else is rejected. */
 export const ENV_CATALOG: EnvSpec[] = [
-  { name: 'OPENAI_API_KEY', label: 'OpenAI', group: 'ai', secret: true, help: 'Paid. platform.openai.com → API keys.', placeholder: 'sk-…' },
-  { name: 'ANTHROPIC_API_KEY', label: 'Anthropic', group: 'ai', secret: true, help: 'Paid. console.anthropic.com → API keys.', placeholder: 'sk-ant-…' },
-  { name: 'GEMINI_API_KEY', label: 'Google Gemini', group: 'ai', secret: true, help: 'Google AI Studio key. Free-tier limits change — check Google’s terms.', placeholder: 'AIza…' },
-  { name: 'GROQ_API_KEY', label: 'Groq', group: 'ai', secret: true, help: 'OpenAI-compatible. Free tier availability changes.', placeholder: 'gsk_…' },
-  { name: 'OPENROUTER_API_KEY', label: 'OpenRouter', group: 'ai', secret: true, help: 'One key, many models (some free-tier).', placeholder: 'sk-or-…' },
+  { name: 'OPENAI_API_KEY', label: 'OpenAI', group: 'ai', secret: true, help: 'Paid. platform.openai.com → API keys.', placeholder: 'sk-…', keyUrl: 'https://platform.openai.com/api-keys' },
+  { name: 'ANTHROPIC_API_KEY', label: 'Anthropic', group: 'ai', secret: true, help: 'Paid. console.anthropic.com → API keys.', placeholder: 'sk-ant-…', keyUrl: 'https://console.anthropic.com/settings/keys' },
+  { name: 'GEMINI_API_KEY', label: 'Google Gemini', group: 'ai', secret: true, help: 'Google AI Studio key. Free-tier limits change — check Google’s terms.', placeholder: 'AIza…', keyUrl: 'https://aistudio.google.com/apikey' },
+  { name: 'GROQ_API_KEY', label: 'Groq', group: 'ai', secret: true, help: 'OpenAI-compatible. Free tier availability changes.', placeholder: 'gsk_…', keyUrl: 'https://console.groq.com/keys' },
+  { name: 'OPENROUTER_API_KEY', label: 'OpenRouter', group: 'ai', secret: true, help: 'One key, many models (some free-tier).', placeholder: 'sk-or-…', keyUrl: 'https://openrouter.ai/settings/keys', connect: true },
   { name: 'OPENAI_COMPATIBLE_API_KEY', label: 'Custom OpenAI-compatible', group: 'ai', secret: true, help: 'LM Studio, vLLM, Together, Mistral… Set the base URL on the Models panel.' },
-  { name: 'BRAVE_API_KEY', label: 'Brave Search', group: 'search', secret: true, help: 'Optional. Reliable web search for the research agent.' },
-  { name: 'TAVILY_API_KEY', label: 'Tavily', group: 'search', secret: true, help: 'Optional. Search API built for agents.' },
-  { name: 'FIRECRAWL_API_KEY', label: 'Firecrawl', group: 'integrations', secret: true, help: 'Optional. Website discovery and crawling for brand research. Free tier has a monthly credit allowance; Foundry never enables paid billing.', placeholder: 'fc-…' },
-  { name: 'ZERNIO_API_KEY', label: 'Zernio', group: 'integrations', secret: true, help: 'Optional. Authorized social accounts (posts, metrics, comments, publishing). Publishing always needs your approval.', placeholder: 'sk_…' },
+  { name: 'BRAVE_API_KEY', label: 'Brave Search', group: 'search', secret: true, help: 'Optional. Reliable web search for the research agent.', keyUrl: 'https://api-dashboard.search.brave.com/app/keys' },
+  { name: 'TAVILY_API_KEY', label: 'Tavily', group: 'search', secret: true, help: 'Optional. Search API built for agents.', keyUrl: 'https://app.tavily.com/home' },
+  { name: 'FIRECRAWL_API_KEY', label: 'Firecrawl', group: 'integrations', secret: true, help: 'Optional. Website discovery and crawling for brand research. Free tier has a monthly credit allowance; Foundry never enables paid billing.', placeholder: 'fc-…', keyUrl: 'https://www.firecrawl.dev/app/api-keys' },
+  { name: 'ZERNIO_API_KEY', label: 'Zernio', group: 'integrations', secret: true, help: 'Optional. Authorized social accounts (posts, metrics, comments, publishing). Publishing always needs your approval.', placeholder: 'sk_…', keyUrl: 'https://zernio.com' },
   { name: 'SMTP_HOST', label: 'SMTP host', group: 'email', secret: false, help: 'Agents can draft email without this; sending always needs your approval.', placeholder: 'smtp.example.com' },
   { name: 'SMTP_PORT', label: 'SMTP port', group: 'email', secret: false, help: '587 (STARTTLS) or 465 (implicit TLS).', placeholder: '587' },
   { name: 'SMTP_USER', label: 'SMTP user', group: 'email', secret: false, help: 'Also used as the From address unless you set one in Settings.' },

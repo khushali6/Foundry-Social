@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Foundry } from '../core.js';
 import { FoundryError } from '../errors.js';
 import { ENV_CATALOG } from '../services/envService.js';
+import { OAuthConnect } from '../services/oauthConnect.js';
 
 const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => { try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out); } catch (e) { next(e); } };
 const setBody = z.object({ values: z.record(z.string().max(2000).nullable()).refine((v) => Object.keys(v).length <= 40, 'too many values') });
@@ -27,7 +28,16 @@ export function envOverview(f: Foundry) {
   return { entries: f.env.list(), groups: [{ id: 'ai', label: 'AI providers' }, { id: 'search', label: 'Web search' }, { id: 'email', label: 'Email (SMTP)' }, { id: 'integrations', label: 'Research & social integrations' }], checks, ready: checks.filter((c) => c.required).every((c) => c.ok), defaultModel: def ? { id: def.id, model: def.model, provider: defProvider?.name ?? null } : null, search: { provider: s.searchProvider, baseUrl: s.searchBaseUrl }, mode: f.cfg.enableMockProvider ? 'test' : 'live' };
 }
 
-export function registerEnvRoutes(app: Express, f: Foundry) {
+const page = (ok: boolean, msg: string) => `<!doctype html><meta charset="utf-8"><title>Foundry</title><body style="font:16px system-ui;background:#0f1115;color:#e8eaf0;display:grid;place-items:center;height:100vh;margin:0"><div style="max-width:420px;text-align:center"><h2>${ok ? 'Connected' : 'Could not connect'}</h2><p style="color:#9aa3b2">${msg.replace(/[<>&]/g, '')}</p><a style="color:#7cc4ff" href="/">Back to Foundry</a></div><script>${ok ? "setTimeout(function(){location.replace('/')},1500)" : ''}</script>`;
+
+export function registerEnvRoutes(app: Express, f: Foundry, fetchImpl: typeof fetch = fetch) {
+  const connect = new OAuthConnect((name, key) => { f.env.set({ [name]: key }); f.providers.seedFromEnv(); f.audit.log('user', 'env.connect', null, { name }); }, fetchImpl);
+  app.post('/api/env/connect/:name/start', wrap((req) => connect.start(String(req.params.name), `http://127.0.0.1:${f.cfg.port}`)));
+  app.get('/api/env/connect/callback', async (req, res) => {
+    res.set('cache-control', 'no-store').set('referrer-policy', 'no-referrer').type('html');
+    try { const name = await connect.finish(String(req.query.state ?? ''), String(req.query.code ?? '')); res.send(page(true, `${ENV_CATALOG.find((e) => e.name === name)?.label ?? name} is connected. Returning to Foundry…`)); }
+    catch (e) { res.status(400).send(page(false, e instanceof FoundryError ? e.message : 'Something went wrong.')); }
+  });
   app.get('/api/env', wrap(() => envOverview(f)));
   app.put('/api/env', wrap((req) => {
     const b = setBody.parse(req.body);

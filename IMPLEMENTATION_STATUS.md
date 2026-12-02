@@ -115,3 +115,9 @@ Not done / honest limits: the Office scene still has some character-label overla
 2. Ship or document a recommended transcription setup and test it end-to-end.
 3. Live model evaluation of extraction quality (precision/recall on the golden benchmark with Claude and an Ollama model).
 4. Optional: graph database backend behind `KnowledgeGraph`, multi-user auth if hosted use becomes a goal.
+
+## 8. One-click key connection
+
+- **Connect with OpenRouter** (Integrations → AI providers): OAuth PKCE. Foundry starts the sign-in, the user approves on openrouter.ai, Foundry exchanges the code for a key and stores it encrypted. The key is never shown, logged or audited (only the setting name). State is random, single-use, 10 min TTL. Code: `services/oauthConnect.ts`, routes in `api/envRoutes.ts`, 3 tests.
+- **Every other key** (OpenAI, Anthropic, Gemini, Groq, Brave, Tavily, Firecrawl, Zernio) gets **Get key ↗** (opens the provider's key page) and **Paste from clipboard** (one click saves the copied key). Those providers publish no sign-in-to-key flow, so Foundry does not pretend otherwise.
+- **Not verified live:** the OpenRouter exchange was tested against a mocked endpoint only (sandbox has no internet). Check it once with a real account; if OpenRouter rejects the loopback callback URL, paste the key instead.

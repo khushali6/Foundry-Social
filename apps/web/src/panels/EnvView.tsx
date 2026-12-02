@@ -90,6 +90,15 @@ export function EnvView() {
     setTab('office'); setTimeout(() => useStore.getState().requestCompose(), 150);
   };
 
+  const connectSignIn = async (e: EnvEntry) => {
+    try { const r = await api.connectStart(e.name); window.open(r.url, '_blank', 'noopener'); toast({ kind: 'info', title: `Sign in to ${r.provider}`, body: 'Approve access in the new tab. Foundry receives the key itself — this page updates when you return.' });
+      const t = setInterval(() => void load(), 3000); setTimeout(() => clearInterval(t), 120_000); } catch (er) { toast({ kind: 'error', title: 'Could not start sign-in', body: (er as Error).message }); }
+  };
+  const pasteClip = async (e: EnvEntry) => {
+    try { const v = (await navigator.clipboard.readText()).trim(); if (!v || /\s/.test(v)) { toast({ kind: 'warn', title: 'Clipboard has no key', body: 'Copy the key from the provider page first.' }); return; }
+      const r = await api.setEnv({ [e.name]: v }); setOv(r); await refreshApp(); await load(); toast({ kind: 'success', title: `${e.label} key saved` }); }
+    catch { toast({ kind: 'warn', title: 'Clipboard not available', body: 'Paste the key into the field instead.' }); }
+  };
   const field = (e: EnvEntry) => (
     <div key={e.name} className="envrow">
       <div className="envhead"><b>{e.label}</b><Tag color={SRC[e.source].color}>{SRC[e.source].text}{e.hint ? ` · ${e.hint}` : ''}{!e.secret && e.value ? ` · ${e.value}` : ''}</Tag></div>
@@ -97,6 +106,11 @@ export function EnvView() {
         <input type={e.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false} name={e.name} aria-label={`${e.label} ${e.secret ? 'key' : 'value'}`} placeholder={e.source === 'ui' && e.secret ? 'Saved — type to replace' : e.placeholder ?? (e.secret ? 'Paste key…' : '')} value={draft[e.name] ?? ''} onChange={(ev) => setDraft((d) => ({ ...d, [e.name]: ev.target.value }))} />
         {e.source === 'ui' && <Btn small kind="ghost" onClick={() => setRm(e)} title="Delete the saved value">Remove</Btn>}
       </div>
+      {e.secret && e.keyUrl && <div className="hstack" style={{ marginTop: 6 }}>
+        {e.connect && <Btn small kind="primary" onClick={() => void connectSignIn(e)}>Connect with {e.label}</Btn>}
+        <a className="btn small" href={e.keyUrl} target="_blank" rel="noopener noreferrer">Get key ↗</a>
+        <Btn small onClick={() => void pasteClip(e)}>Paste from clipboard</Btn>
+      </div>}
       <small className="muted">{e.help}</small>
     </div>
   );
