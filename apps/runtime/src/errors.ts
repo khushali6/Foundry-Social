@@ -1,13 +1,19 @@
 export type FailureKind =
   | 'rate_limit' | 'timeout' | 'network' | 'server' | 'auth' | 'bad_request' | 'context_overflow' | 'invalid_json' | 'invalid_response'
   | 'budget' | 'tool_failure' | 'missing_input' | 'dependency_failed' | 'invalid_deliverable' | 'agent_crash' | 'cancelled' | 'permission'
-  | 'no_model' | 'loop_exhausted' | 'unknown';
+  | 'no_model' | 'loop_exhausted' | 'unknown'
+  /** Account is out of credits / quota: retrying cannot succeed until a human tops up. */
+  | 'quota'
+  /** The model declined to answer (safety filter / refusal stop reason). */
+  | 'refusal'
+  /** The provider's circuit breaker is open after repeated auth/quota/outage failures; the call was not sent. */
+  | 'circuit_open';
 
 /** Failures worth retrying on the same model after a backoff. */
 export const RETRYABLE: ReadonlySet<FailureKind> = new Set(['rate_limit', 'timeout', 'network', 'server']);
 
 export class FoundryError extends Error {
-  constructor(public kind: FailureKind, message: string, public opts: { status?: number; retryAfterMs?: number; cause?: unknown; detail?: string } = {}) {
+  constructor(public kind: FailureKind, message: string, public opts: { status?: number; retryAfterMs?: number; cause?: unknown; detail?: string; requestId?: string } = {}) {
     super(message);
     this.name = 'FoundryError';
   }

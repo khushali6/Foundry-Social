@@ -31,6 +31,7 @@ export class OpenAICompatAdapter implements ProviderAdapter {
     }
     const choice = r.json?.choices?.[0];
     const text = choice?.message?.content;
+    if (choice?.message?.refusal || (choice?.finish_reason === 'content_filter' && !text)) throw new FoundryError('refusal', `Model declined: ${String(choice?.message?.refusal ?? 'content filter').slice(0, 200)}`);
     if (typeof text !== 'string' || text.length === 0) {
       throw new FoundryError('invalid_response', `Provider returned no message content${choice?.finish_reason ? ` (finish_reason=${choice.finish_reason})` : ''}`);
     }

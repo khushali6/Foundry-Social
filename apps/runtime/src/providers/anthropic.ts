@@ -13,6 +13,7 @@ export class AnthropicAdapter implements ProviderAdapter {
     if (req.temperature != null) body.temperature = Math.min(1, req.temperature);
     const r = await httpJson(`${conn.baseUrl.replace(/\/+$/, '')}/v1/messages`, { method: 'POST', headers: this.headers(conn), body: JSON.stringify(body), signal: req.signal, timeoutMs: req.timeoutMs, secrets: conn.apiKey ? [conn.apiKey] : [] });
     const text = ((r.json?.content ?? []) as { type: string; text?: string }[]).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+    if (r.json?.stop_reason === 'refusal') throw new FoundryError('refusal', 'Model declined to answer (stop_reason=refusal)');
     if (!text) throw new FoundryError('invalid_response', `Anthropic returned no text (stop_reason=${r.json?.stop_reason})`);
     const u = r.json?.usage;
     return { text, model: r.json?.model ?? req.model, finishReason: r.json?.stop_reason, usage: u ? { inputTokens: u.input_tokens ?? 0, outputTokens: u.output_tokens ?? 0 } : null };

@@ -52,6 +52,11 @@ export const memoryBody = z.object({
 });
 export const memoryPatch = z.object({ trust: z.enum(['trusted', 'unverified']).optional(), content: z.string().trim().min(1).max(4000).optional(), importance: z.number().min(0).max(1).optional(), kind: memoryBody.shape.kind.optional(), retentionDays: z.number().int().positive().nullable().optional() });
 
+/** Job types that can carry their own default model / media provider (Settings → Providers). */
+export const JOB_KINDS = ['research', 'ideation', 'scripting', 'critique', 'strategy', 'chat', 'image', 'video', 'audio'] as const;
+export const jobKindSchema = z.enum(JOB_KINDS);
+export type JobKind = z.infer<typeof jobKindSchema>;
+
 export const settingsPatch = z.object({
   maxParallelTasks: z.number().int().min(1).max(12).optional(), maxRetries: z.number().int().min(0).max(8).optional(),
   maxHelpRequestsPerTask: z.number().int().min(0).max(6).optional(), maxMessagesPerWorkflow: z.number().int().min(10).max(500).optional(),
@@ -63,6 +68,9 @@ export const settingsPatch = z.object({
   permissions: z.partialRecord(permissionCategorySchema, permissionLevelSchema).optional(),
   searchProvider: z.enum(['duckduckgo', 'brave', 'tavily', 'searxng']).optional(), searchBaseUrl: z.string().url().nullable().optional(),
   emailFrom: z.string().email().nullable().optional(),
+  providerConcurrency: z.number().int().min(1).max(32).optional(), modelConcurrency: z.number().int().min(1).max(32).optional(),
+  retryBudgetPerMinute: z.number().int().min(0).max(500).optional(),
+  jobModelDefaults: z.partialRecord(jobKindSchema, z.string().nullable()).optional(),
 });
 export type CreateWorkflowBody = z.infer<typeof createWorkflowBody>;
 export type CreateAgentBody = z.infer<typeof createAgentBody>;

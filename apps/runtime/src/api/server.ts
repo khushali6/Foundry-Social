@@ -136,6 +136,9 @@ export function createApp(f: Foundry) {
   app.patch('/api/settings', wrap((req) => { const body = settingsPatch.parse(req.body); const s = f.settings.patch(body as never); f.audit.log('user', 'settings.update', null, req.body); if (body.permissions) f.security.record('policy_changed', 'info', { scope: 'workspace', permissions: body.permissions }); return s; }));
   app.get('/api/tools', wrap(() => f.registry.list()));
   app.get('/api/tool-executions', wrap((req) => f.executor.list({ agentId: q(req, 'agentId'), workflowId: q(req, 'workflowId'), taskId: q(req, 'taskId'), limit: 200 })));
+  app.get('/api/gateway/status', wrap(() => ({ providers: f.gateway.status(), counters: f.gateway.counters })));
+  app.post('/api/gateway/providers/:id/reset', wrap((req) => { f.gateway.resetBreaker(String(req.params.id)); return { ok: true }; }));
+  app.get('/api/gateway/calls', wrap((req) => f.db.prepare(`SELECT u.request_id requestId, u.ts, u.agent_id agentId, p.name provider, u.model, u.purpose, u.attempt, u.status, u.error_kind errorKind, u.latency_ms latencyMs, u.input_tokens inputTokens, u.output_tokens outputTokens, u.tokens_reported tokensReported, u.est_cost_usd costUsd FROM usage_records u LEFT JOIN providers p ON p.id=u.provider_id ORDER BY u.ts DESC LIMIT ?`).all(Math.min(500, Number(q(req, 'limit') ?? 100)))));
   app.get('/api/usage', wrap((req) => f.usage.summary({ workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId') })));
   app.get('/api/analytics', wrap(() => f.usage.analytics()));
   app.get('/api/recovery', wrap((req) => f.recovery.list({ workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId'), limit: 200 })));

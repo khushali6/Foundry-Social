@@ -9,13 +9,14 @@ import type { SettingsService } from './settings.js';
 export interface UsageInput {
   agentId: string | null; taskId?: string | null; workflowId?: string | null; providerId: string; modelConfigId: string; model: string;
   inputTokens: number; outputTokens: number; tokensReported: boolean; costUsd: number; latencyMs: number; status: 'ok' | 'error'; errorKind?: string | null; rateLimited?: boolean;
+  requestId?: string | null; purpose?: string | null; attempt?: number | null;
 }
 
 export class UsageService {
   constructor(private db: DB, private bus: EventBus, private agents: AgentStore, private settings: SettingsService) {}
   record(u: UsageInput) {
-    this.db.prepare('INSERT INTO usage_records (id,ts,agent_id,task_id,workflow_id,provider_id,model_config_id,model,input_tokens,output_tokens,tokens_reported,est_cost_usd,latency_ms,status,error_kind,rate_limited) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(newId('use'), nowIso(), u.agentId, u.taskId ?? null, u.workflowId ?? null, u.providerId, u.modelConfigId, u.model, u.inputTokens, u.outputTokens, u.tokensReported ? 1 : 0, u.costUsd, u.latencyMs, u.status, u.errorKind ?? null, u.rateLimited ? 1 : 0);
+    this.db.prepare('INSERT INTO usage_records (id,ts,agent_id,task_id,workflow_id,provider_id,model_config_id,model,input_tokens,output_tokens,tokens_reported,est_cost_usd,latency_ms,status,error_kind,rate_limited,request_id,purpose,attempt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(newId('use'), nowIso(), u.agentId, u.taskId ?? null, u.workflowId ?? null, u.providerId, u.modelConfigId, u.model, u.inputTokens, u.outputTokens, u.tokensReported ? 1 : 0, u.costUsd, u.latencyMs, u.status, u.errorKind ?? null, u.rateLimited ? 1 : 0, u.requestId ?? null, u.purpose ?? null, u.attempt ?? null);
     if (u.taskId && u.status === 'ok') this.db.prepare('UPDATE tasks SET tokens_used = tokens_used + ? WHERE id=?').run(u.inputTokens + u.outputTokens, u.taskId);
   }
   private sum(where: string, args: unknown[]) {

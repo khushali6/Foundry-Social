@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS: SettingsDto = {
   taskTimeoutMs: 600_000, workflowBudgetTokens: null, taskBudgetTokens: null, defaultModelConfigId: null, fallbackModelConfigIds: [],
   memoryRetentionDays: null, idleToLoungeSec: 45, notifications: { sound: false, desktop: false }, permissions: {},
   searchProvider: 'duckduckgo', searchBaseUrl: null, emailFrom: null, smtpConfigured: false,
+  providerConcurrency: 4, modelConcurrency: 2, retryBudgetPerMinute: 30, jobModelDefaults: {},
 };
 
 export class SettingsService {
