@@ -4,6 +4,32 @@ Legend: ✅ implemented and covered by automated tests · 🟢 implemented, veri
 
 “Tested” means the automated suite (`npm test`: 134 passing, 2 skipped; mock model, fake external servers, a local fixture website). **Nothing in this repository has been run against a real Claude, Firecrawl, Zernio or Ollama account** — those hosts are unreachable from the environment it was built in. Integration code follows the official SDKs' request/response shapes (see “Integrations”).
 
+## 0. Studio transformation (branch `studio-transformation`)
+
+Automated suite after this phase: **190 tests passing** (`npm test`), typecheck clean for shared, runtime and web. The mock model and local fake HTTP servers are used throughout. **No real model, media API, social API or SMTP server was called.**
+
+| Area | Status | What exists / how it was verified |
+|---|---|---|
+| Model gateway: request dedup, per-provider + per-model concurrency, circuit breakers (provider scope for auth/quota, model scope otherwise), retry budget, error taxonomy (quota, refusal, circuit_open …), request IDs | ✅ | `tests/gateway.test.ts` (16). Breaker state is in memory. |
+| Per-job default models | ✅ | Gateway maps each call's purpose to a job. The job default is tried first; agent and workspace models stay as fallbacks. Edited on Settings → Providers. |
+| Gateway observability | ✅ / 🟢 | `/api/gateway/status`, `/api/gateway/calls`, breaker reset. Fixed a 500 caused by a wrong table name in the calls query (now tested). |
+| Knowledge graph: canonical node IDs + aliases, typed directed relations, edge kinds (stated / fact / hypothesis), provenance (run, stage, first/last seen), stale-edge retirement, human corrections never overwritten, gap queries | ✅ | `tests/graph.test.ts`. Trends and audience nodes are created only from evidence. |
+| Creative studio: brief → evidence pack → concepts (novelty, restricted topics, archetype diversity, transparent score) → selection → timed script → critique ≤ 3 iterations with reasons → approval (plan with providers, costs, missing keys) → production → QA → report | ✅ / 🟢 | `tests/studio.test.ts` (9), including double-click approve, duplicate produce job, cross-brand isolation, missing key, unusable model. Driven end to end in the UI against a local fake model (screenshots). |
+| Media adapters: OpenAI gpt-image-1, Google Imagen 4, Google Veo 3 (long-running, polled), OpenAI TTS, ElevenLabs TTS; capability-based selection; ffmpeg crop to exact placement; ffprobe QA | ✅ (shape) / ⛔ (live) | `tests/media.test.ts` checks request shape against local fake servers only. **The live APIs were not called.** Higgsfield is interface-only and disabled. |
+| Platform presets (IG 1080×1350 / 1080×1080 / 1080×1920, LinkedIn 1200×627 / 1200×1200 / 1080×1350, TikTok, YT Shorts) | ✅ | Exact dimensions tested, including the crop. |
+| Studio UI (Projects page, New-project dialog, approval card, assets with QA, report), Providers page, simplified navigation (Studio / Content / Research / Brand + pinned Settings, legacy pages under Advanced) | 🟢 | Typechecked. Playwright sweep of every page at 1440×900 and 390×844 checked for console errors and horizontal overflow. |
+| Team: Mira, Noah, Bobo, Ava, Nia, Leo + Pip (intern, read-only tools) with casual personalities; legacy role upgrade without re-adding deleted agents | ✅ | `tests/studio.test.ts`, `tests/orchestration.test.ts`. |
+| Startup office: six named zones, bean bags, ping-pong + foosball, casual Rocketbox avatars, idle agents pairing up at tables | ✅ / 🟢 | `tests/office.test.ts` (layout overlap, pairing). Visual check by screenshot. |
+| Emotions from real events (failed call → frustrated, recovery → relieved, approval → happy / disappointed / focused, delivery → proud, feedback → focused), each with its cause, fading, throttled | ✅ | `tests/office.test.ts`. Reactions are deferred until the current fan-out finishes, so SSE ordering holds (caught by the existing SSE replay test). |
+| Small talk: template lines between idle colleagues, rate-limited globally and per pair, never stored as work messages, silent during emergency stop, citing only real state | ✅ | `tests/office.test.ts`. |
+| Migrations 7–10 (usage request ids, graph provenance, creative studio tables, evidence pack) | ✅ | `tests/upgrade.test.ts`. |
+
+**Known gaps from this phase**
+- A media slot interrupted *while* a provider call is in flight is retried on resume. If the provider had already billed, that slot can be paid twice. Finished slots are never regenerated.
+- Video longer than one provider clip is not concatenated.
+- Banter templates are English-only.
+- Zone labels are floor lettering and are partly hidden behind desks at some camera angles.
+
 ## 1. Architecture
 
 ```

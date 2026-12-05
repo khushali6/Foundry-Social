@@ -463,3 +463,6 @@ pre.block { background: var(--bg); border: 1px solid var(--line); border-radius:
 /* office life: small talk is visually distinct from work messages; mood glyph next to the name */
 .bubble.banter { background: #fff6e8; font-weight: 500; font-style: italic; } .bubble.banter::after { border-top-color: #fff6e8; }
 .chip-name .mood { margin-left: 6px; font-size: 13px; font-style: normal; }
+.projgrid { display: grid; gap: var(--s4); grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); align-items: start; }
+@media (max-width: 900px) { .projgrid { grid-template-columns: minmax(0, 1fr); } }
+.beats th { white-space: nowrap; } .beats.wide { min-width: 560px; } .plist button { width: 100%; }
