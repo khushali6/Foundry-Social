@@ -25,7 +25,10 @@ export interface AgentConfigDto {
 export interface AgentPresence {
   agentId: string; status: AgentStatus; caption: string; taskId: string | null; workflowId: string | null;
   location: string; pace: 'walk' | 'run' | 'none'; since: string; speech: string | null; paused: boolean;
+  /** Short-lived emotion caused by a real event (a failed call, an approval, a delivery). `moodReason` names that event. */
+  mood: AgentMood | null; moodReason: string | null;
 }
+export type AgentMood = 'happy' | 'proud' | 'relieved' | 'focused' | 'frustrated' | 'disappointed';
 
 /* ───────── Workflow / tasks ───────── */
 export type WorkflowStatus = 'planning' | 'running' | 'paused' | 'needs_attention' | 'completed' | 'failed' | 'cancelled';
@@ -112,7 +115,7 @@ export interface AnalyticsDto {
 /* ───────── Events ───────── */
 export const EVENT_TYPES = [
   'agent.status_changed', 'agent.message_created', 'agent.task_started', 'agent.task_completed', 'agent.task_failed',
-  'agent.moved', 'agent.updated',
+  'agent.moved', 'agent.updated', 'agent.mood_changed', 'agent.banter',
   'workflow.created', 'workflow.started', 'workflow.paused', 'workflow.resumed', 'workflow.completed', 'workflow.failed', 'workflow.cancelled', 'workflow.plan_created', 'workflow.needs_attention',
   'task.created', 'task.updated', 'task.revision_requested',
   'approval.requested', 'approval.resolved',

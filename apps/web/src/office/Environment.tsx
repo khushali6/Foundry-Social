@@ -7,6 +7,7 @@ import { useStore } from '../store';
 import { canvasTexture, floorTexture, neonTexture, panelTexture, redraw, redrawNeon, wrapText } from './materials';
 import { KHR, asset } from './models';
 import { MeetingTable, OfficeChair, Planter, RoundTable, Shelving } from './furniture';
+import { StudioZones } from './StudioZones';
 import { useGLTF } from '@react-three/drei';
 
 const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
@@ -176,7 +177,7 @@ function Plant({ p, s = 1, rotY = 0 }: { p: V3; s?: number; rotY?: number }) { r
 /** Lounge, meeting area, shelving and plants: real-scale furniture (see furniture.tsx) plus CC0/CC-BY Khronos models. */
 function Furniture() {
   const sofaZ = LOUNGE_SOFA.z; const rug = MEETING_RUG;
-  const plants: [number, number, number, number][] = [[-4.5, -3.4, 1.4, 0], [-4.5, 7.6, 1.6, 1], [1.0, -3.5, 1.3, 2], [9.4, -3.4, 1.5, 3], [9.4, 2.6, 1.3, 4], [9.4, 8.3, 1.6, 5], [6.6, 8.4, 1.3, 1], [2.8, 8.4, 1.4, 2], [-2.6, 2.6, 1.1, 3], [5.9, -3.5, 1.2, 4]];
+  const plants: [number, number, number, number][] = [[-4.5, -3.4, 1.4, 0], [-4.5, 7.6, 1.6, 1], [1.0, -3.5, 1.3, 2], [9.4, -3.4, 1.5, 3], [9.4, 2.6, 1.3, 4], [9.4, 8.3, 1.6, 5], [2.1, 8.6, 1.2, 2], [-2.6, 2.6, 1.1, 3], [5.9, -3.5, 1.2, 4]];
   return (
     <>
       {/* media wall: shelving either side of the presentation display */}
@@ -213,6 +214,7 @@ export function Lights({ quality }: { quality: 'high' | 'low' }) {
       <pointLight position={[3.4, 2.6, -2.3]} intensity={8} distance={7} color="#ffd3a0" />
       <pointLight position={[2.0, 2.8, 2.8]} intensity={8} distance={8} color="#ffd9b0" />
       <pointLight position={[7.2, 2.8, 2.8]} intensity={8} distance={8} color="#ffd9b0" />
+      <pointLight position={[5.6, 2.6, 7.8]} intensity={6} distance={7} color="#ffd2a0" />
     </>
   );
 }
@@ -238,6 +240,7 @@ export function Environment3D({ quality = 'high' }: { quality?: 'high' | 'low' }
       <EnvLight />
       <Floor reflective={quality === 'high'} /><Perimeter /><LeftWall /><MissionTV /><TaskBoard /><CorkBoard /><NeonSign />
       <Suspense fallback={null}><Furniture /></Suspense>
+      <StudioZones />
       <Suspense fallback={null}>{cityReady && <Skyline />}</Suspense>
     </>
   );

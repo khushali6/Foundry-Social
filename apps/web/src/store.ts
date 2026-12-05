@@ -51,6 +51,8 @@ export const useStore = create<State>((set, get) => ({
     const p = e.payload as Record<string, any>;
     switch (e.type) {
       case 'agent.status_changed': if (e.agentId && s.presence[e.agentId]) patch.presence = { ...s.presence, [e.agentId]: { ...s.presence[e.agentId], status: p.status, caption: p.caption, taskId: e.taskId, workflowId: e.workflowId, location: p.location ?? s.presence[e.agentId].location, since: e.ts } }; break;
+      case 'agent.mood_changed': if (e.agentId && s.presence[e.agentId]) patch.presence = { ...s.presence, [e.agentId]: { ...s.presence[e.agentId], mood: p.mood ?? null, moodReason: p.reason ?? null } }; break;
+      case 'agent.banter': if (s.agents[p.from]) patch.bubbles = { ...s.bubbles, [p.from]: { text: String(p.text), to: String(p.to), type: 'banter', ts: Date.now() } }; break;
       case 'agent.moved': if (e.agentId && s.presence[e.agentId]) patch.presence = { ...s.presence, [e.agentId]: { ...s.presence[e.agentId], location: p.to, pace: p.pace } }; break;
       case 'agent.updated': if (e.agentId && typeof p.paused === 'boolean' && s.presence[e.agentId]) patch.presence = { ...s.presence, [e.agentId]: { ...s.presence[e.agentId], paused: p.paused } }; else debounce('agents', 200, () => get().refreshAgents()); break;
       case 'agent.message_created': {

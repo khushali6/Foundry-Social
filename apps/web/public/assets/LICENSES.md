@@ -4,7 +4,7 @@ Every shipped model is listed with its SHA-256 in `manifest.json`; the licence t
 
 | Folder | Source | Licence | Used for | Attribution |
 |---|---|---|---|---|
-| `models/people` | [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) — avatars Business_Female_01/02, Business_Male_05, Female_Adult_05, Male_Adult_05/08 and 19 animation clips per body type | MIT (© 2020 Microsoft) | the six employees and their animations | Keep `licenses/rocketbox-LICENSE.md` with the files |
+| `models/people` | [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) — avatars Female_Adult_01/03/05, Male_Adult_02/05/08/11 (casual clothes) and 19 animation clips per body type | MIT (© 2020 Microsoft) | the seven team members and their animations | Keep `licenses/rocketbox-LICENSE.md` with the files |
 | `models/khronos/SheenChair.glb` | [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SheenChair) | CC0 1.0 | lounge armchairs | not required |
 | `models/khronos/GlamVelvetSofa.glb` | [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/GlamVelvetSofa) (modelled after a Wayfair product) | **CC-BY 4.0** | lounge sofa | **Required**: "Glam Velvet Sofa — Khronos glTF Sample Assets, CC BY 4.0" |
 | `models/khronos/DiffuseTransmissionPlant.glb` | [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/DiffuseTransmissionPlant) by Eric Chadwick | **CC-BY 4.0** (with CC0 parts) | potted plants | **Required**: "Diffuse Transmission Plant by Eric Chadwick — Khronos glTF Sample Assets, CC BY 4.0" |

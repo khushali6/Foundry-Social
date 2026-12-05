@@ -43,6 +43,8 @@ import { VersionService } from './harness/versions.js';
 import { ProfileService, SkillService } from './harness/profiles.js';
 import { SessionService } from './harness/sessions.js';
 import { Intel } from './intel/index.js';
+import { MoodEngine } from './services/mood.js';
+import { BanterService } from './services/banter.js';
 
 export const VERSION = '1.0.0';
 const WORKSPACE_ID = 'ws_default';
@@ -54,6 +56,7 @@ export class Foundry {
   db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; recovery!: RecoveryService;
   improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
   gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
+  mood!: MoodEngine; banter!: BanterService;
   intel!: Intel; search!: SearchService; mailer!: Mailer; registry!: ToolRegistry; executor!: ToolExecutor; tasks!: TaskStore; workflows!: WorkflowStore; runner!: AgentRunner; planner!: Planner; engine!: Engine; chat!: ChatService;
 
   constructor(public cfg: RuntimeConfig, opts: { mailer?: Mailer } = {}) {
@@ -113,18 +116,26 @@ export class Foundry {
       gateway: this.gateway, search: this.search, workflows: this.workflows, settings: this.settings, dataDir: cfg.dataDir, allowPrivateNetworks: cfg.allowPrivateNetworks, hasModel: () => !this.setupRequired() });
     const addendum = (id: string) => { try { return String((this.versions.active('profile', id)?.content as { instructionsAddendum?: string } | undefined)?.instructionsAddendum ?? ''); } catch { return ''; } };
     this.intel.extractor.addendum = addendum; this.intel.campaigns.addendum = addendum; this.intel.production.addendum = addendum;
+    // Office life: moods react to real events; small talk is rate-limited templates over real state (no model calls).
+    this.mood = new MoodEngine(this.bus, this.presence, (id) => this.agents.get(id)?.name ?? id); this.mood.start();
+    this.banter = new BanterService(this.bus, this.presence, this.agents, () => {
+      const today = new Date().toISOString().slice(0, 10);
+      const last = db.prepare("SELECT title FROM creative_projects WHERE status='completed' ORDER BY completed_at DESC LIMIT 1").get() as { title: string } | undefined;
+      const n = (db.prepare("SELECT COUNT(*) n FROM creative_projects WHERE status='completed' AND completed_at >= ?").get(today) as { n: number }).n;
+      return { pendingApprovals: this.approvals.pendingCount(), lastDelivered: last?.title ?? null, recoveredProvider: this.mood.recoveredProvider(), projectsToday: n };
+    }, () => this.security.isKilled());
   }
 
   /** Boot: seed providers from env, prune memory, resume interrupted work. */
   start(opts: { recover?: boolean; presenceTimer?: boolean } = {}) {
     this.providers.seedFromEnv();
     this.memory.prune(this.settings.get().memoryRetentionDays);
-    if (opts.presenceTimer !== false) this.presence.start();
+    if (opts.presenceTimer !== false) { this.presence.start(); this.banter.start(); }
     if (opts.recover !== false) { this.evals.recoverOnBoot(); this.engine.recoverOnBoot(); }
     this.intel.start();
   }
   async stop() {
-    this.presence.stop(); this.engine.shutdown(); this.intel.stop();
+    this.presence.stop(); this.banter.stop(); this.mood.stop(); this.engine.shutdown(); this.intel.stop();
     await new Promise((r) => setTimeout(r, 20));
     try { this.db.close(); } catch { /* already closed */ }
   }
