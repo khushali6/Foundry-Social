@@ -6,7 +6,8 @@ import type { SettingsService } from '../services/settings.js';
 import type { UsageService } from '../services/usage.js';
 import type { RecoveryService } from '../services/recovery.js';
 import { FoundryError, classifyUnknown, type FailureKind } from '../errors.js';
-import { approxTokens, sleep } from '../util/ids.js';
+import { approxTokens, newId, sleep } from '../util/ids.js';
+import { CircuitBreaker, Limiter, RetryBudget, fingerprint, keyFingerprint, type BreakerSnapshot } from './limits.js';
 import { redact } from '../security/redact.js';
 import type { TraceService } from '../services/trace.js';
 
@@ -19,20 +20,17 @@ export interface CallOptions {
   /** Called before each backoff sleep so the UI can show the agent as blocked on a retry. */
   onRetry?: (info: { attempt: number; kind: FailureKind; delayMs: number; model: string }) => void;
   onFallback?: (info: { from: string; to: string; kind: FailureKind }) => void;
+  /** Identical concurrent calls (same model chain, messages, agent, workflow, purpose) share one provider request unless this is false. */
+  dedupe?: boolean;
 }
-export interface CallResult { text: string; model: string; modelConfigId: string; attempts: number; usage: { inputTokens: number; outputTokens: number }; reported: boolean }
+export interface CallResult {
+  text: string; model: string; modelConfigId: string; attempts: number; usage: { inputTokens: number; outputTokens: number }; reported: boolean;
+  /** Correlates events, usage records, traces and errors for this logical call. */ requestId: string;
+  /** True when this caller joined an identical in-flight call instead of sending its own. */ deduped?: boolean;
+}
+export interface GatewayProviderStatus { providerId: string; breaker: BreakerSnapshot; models: (BreakerSnapshot & { model: string })[]; active: number; queued: number; max: number; retriesLastMinute: number }
 
-class Limiter {
-  active = 0; cooldownUntil = 0; private waiters: (() => void)[] = [];
-  constructor(public max: number) {}
-  async acquire(signal?: AbortSignal) {
-    while (this.active >= this.max) await new Promise<void>((r) => this.waiters.push(r));
-    this.active++;
-    const wait = this.cooldownUntil - Date.now();
-    if (wait > 0) { try { await sleep(Math.min(wait, 60_000), signal); } catch (e) { this.release(); throw e; } }
-  }
-  release() { this.active--; this.waiters.shift()?.(); }
-}
+interface Inflight { promise: Promise<CallResult>; subscribers: number; controller: AbortController }
 
 export function backoffDelay(attempt: number, p: RetryPolicy, retryAfterMs?: number): number {
   const exp = Math.min(p.maxDelayMs, p.baseDelayMs * 2 ** (attempt - 1));
@@ -58,6 +56,12 @@ export function shrinkMessages(messages: ChatMessage[]): ChatMessage[] | null {
 
 export class ModelGateway {
   private limiters = new Map<string, Limiter>();
+  private modelLimiters = new Map<string, Limiter>();
+  private breakers = new Map<string, CircuitBreaker>();
+  private retryBudget = new RetryBudget();
+  private inflight = new Map<string, Inflight>();
+  /** Calls actually sent to providers and calls answered by joining an in-flight duplicate (observability + tests). */
+  readonly counters = { sent: 0, deduped: 0, circuitRejected: 0, retryBudgetExhausted: 0 };
   /** Injected by the core: true while the global kill switch is engaged. */
   isKilled: () => boolean = () => false;
   constructor(
@@ -73,15 +77,59 @@ export class ModelGateway {
     return [...new Set(ids)].filter((id) => this.providers.getModelConfig(id));
   }
   private limiter(providerId: string, kind: string) {
+    const max = kind === 'ollama' ? 1 : this.settings.get().providerConcurrency;
     let l = this.limiters.get(providerId);
-    if (!l) { l = new Limiter(kind === 'ollama' ? 1 : 4); this.limiters.set(providerId, l); }
+    if (!l) { l = new Limiter(max); this.limiters.set(providerId, l); } else if (l.max !== max) l.setMax(max);
     return l;
+  }
+  private modelLimiter(providerId: string, model: string) {
+    const key = `${providerId}::${model}`; const max = this.settings.get().modelConcurrency;
+    let l = this.modelLimiters.get(key);
+    if (!l) { l = new Limiter(max); this.modelLimiters.set(key, l); } else if (l.max !== max) l.setMax(max);
+    return l;
+  }
+  /** Breakers exist at two scopes: the provider (bad key 401, out of credits) and the model (model-specific 403s, upstream outages of one model). */
+  private breaker(key: string) { let b = this.breakers.get(key); if (!b) { b = new CircuitBreaker(); this.breakers.set(key, b); } return b; }
+  /** Manual reset (Settings → Providers → "Resume"), e.g. after topping up credits without changing the key. Clears the provider's model breakers too. */
+  resetBreaker(providerId: string) { for (const [k, b] of this.breakers) if (k === providerId || k.startsWith(`${providerId}::`)) b.reset(); }
+  modelBreakers(providerId: string) { return [...this.breakers].filter(([k]) => k.startsWith(`${providerId}::`)).map(([k, b]) => ({ model: k.slice(providerId.length + 2), ...b.snapshot() })).filter((m) => m.state !== 'closed'); }
+  status(): GatewayProviderStatus[] {
+    const ids = new Set([...this.limiters.keys(), ...[...this.breakers.keys()].map((k) => k.split('::')[0])]);
+    return [...ids].map((providerId) => { const l = this.limiters.get(providerId); return { providerId, breaker: this.breaker(providerId).snapshot(), models: this.modelBreakers(providerId), active: l?.active ?? 0, queued: l?.queued ?? 0, max: l?.max ?? this.settings.get().providerConcurrency, retriesLastMinute: this.retryBudget.used(providerId) }; });
   }
 
   async call(o: CallOptions): Promise<CallResult> {
     if (this.isKilled()) throw new FoundryError('permission', 'Model calls are blocked: the global kill switch is engaged');
     const chain = this.chainFor(o.agentId, o.modelChain);
     if (!chain.length) throw new FoundryError('no_model', 'No AI model is configured. Add a provider and model in Settings → Models.');
+    if (o.dedupe === false) return this.run(o, chain, newId('req'));
+    const key = fingerprint({ chain, m: o.messages, json: !!o.json, a: o.agentId, w: o.workflowId ?? null, p: o.purpose });
+    const existing = this.inflight.get(key);
+    if (existing) {
+      existing.subscribers++; this.counters.deduped++;
+      this.bus.emit({ type: 'model.call_deduped', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { purpose: o.purpose } });
+      return this.join(existing, o.signal).then((r) => ({ ...r, deduped: true }));
+    }
+    const controller = new AbortController();
+    const entry: Inflight = { subscribers: 1, controller, promise: undefined as unknown as Promise<CallResult> };
+    entry.promise = this.run({ ...o, signal: controller.signal }, chain, newId('req')).finally(() => { if (this.inflight.get(key) === entry) this.inflight.delete(key); });
+    entry.promise.catch(() => undefined); // each joiner observes the rejection through join()
+    this.inflight.set(key, entry);
+    return this.join(entry, o.signal);
+  }
+  /** Wait for a shared call; the underlying request is aborted only when every subscriber has gone away. */
+  private join(entry: Inflight, signal?: AbortSignal): Promise<CallResult> {
+    if (!signal) return entry.promise;
+    if (signal.aborted) { this.leave(entry); return Promise.reject(new FoundryError('cancelled', 'Cancelled')); }
+    return new Promise<CallResult>((resolve, reject) => {
+      const onAbort = () => { this.leave(entry); reject(new FoundryError('cancelled', 'Cancelled')); };
+      signal.addEventListener('abort', onAbort, { once: true });
+      entry.promise.then((r) => { signal.removeEventListener('abort', onAbort); resolve(r); }, (e) => { signal.removeEventListener('abort', onAbort); reject(e); });
+    });
+  }
+  private leave(entry: Inflight) { entry.subscribers--; if (entry.subscribers <= 0) entry.controller.abort(); }
+
+  private async run(o: CallOptions, chain: string[], requestId: string): Promise<CallResult> {
     this.usage.assertWithinBudget(o);
     const agentCfg = o.agentId ? this.agents.get(o.agentId)?.config : null;
     const maxAttempts = (agentCfg?.maxRetries ?? this.settings.get().maxRetries) + 1;
@@ -98,18 +146,24 @@ export class ModelGateway {
         totalAttempts++;
         try {
           this.usage.assertWithinBudget(o);
-          const res = await this.attempt(mc, messages, o);
+          const res = await this.attempt(mc, messages, o, requestId, attempt);
           settle('succeeded', `Succeeded on ${mc.model} (attempt ${attempt})`);
-          return { ...res, modelConfigId: mc.id, attempts: totalAttempts };
+          return { ...res, modelConfigId: mc.id, attempts: totalAttempts, requestId };
         } catch (e) {
-          const fe = classifyUnknown(e);
+          const fe = classifyUnknown(e); fe.opts.requestId = requestId;
           if (fe.kind === 'cancelled' || fe.kind === 'budget') { settle('failed', fe.message); throw fe; }
+          if (fe.kind === 'circuit_open') { lastErr = fe; totalAttempts--; break; } // nothing was sent: go straight to the next model
           lastErr = fe;
           settle('failed', `Still failing: ${fe.kind}`);
           const ctx = { workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, failureKind: fe.kind, error: fe.message };
           if (fe.kind === 'context_overflow' && shrinks < 2) {
             const smaller = shrinkMessages(messages);
             if (smaller) { shrinks++; messages = smaller; pending = this.recovery.begin({ ...ctx, strategy: 'reduce_context', detail: `Prompt reduced (pass ${shrinks}) and retried on ${mc.model}` }); continue; }
+          }
+          if (fe.retryable && attempt < maxAttempts && !this.retryBudget.take(mc.providerId, this.settings.get().retryBudgetPerMinute)) {
+            this.counters.retryBudgetExhausted++;
+            this.bus.emit({ type: 'model.retry_budget_exhausted', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { requestId, provider: mc.providerName, model: mc.model, kind: fe.kind } });
+            break; // the provider is already being retried heavily: fall back instead of adding to the storm
           }
           if (fe.retryable && attempt < maxAttempts) {
             const delay = backoffDelay(attempt, this.retry, fe.retryAfterMs);
@@ -136,17 +190,28 @@ export class ModelGateway {
     throw lastErr ?? new FoundryError('unknown', 'Model call failed');
   }
 
-  private async attempt(mc: NonNullable<ReturnType<ProviderService['getModelConfig']>>, messages: ChatMessage[], o: CallOptions) {
+  private async attempt(mc: NonNullable<ReturnType<ProviderService['getModelConfig']>>, messages: ChatMessage[], o: CallOptions, requestId: string, attemptNo: number) {
+    const breaker = this.breaker(mc.providerId); const mBreaker = this.breaker(`${mc.providerId}::${mc.model}`);
+    const conn = this.providers.connection(mc.providerId);
+    const keyFp = keyFingerprint(conn.apiKey);
+    try { breaker.check(keyFp); mBreaker.check(keyFp); } catch (e) {
+      this.counters.circuitRejected++;
+      this.bus.emit({ type: 'model.call_skipped', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { requestId, model: mc.model, provider: mc.providerName, kind: 'circuit_open', reason: (e as Error).message } });
+      throw e;
+    }
     const limiter = this.limiter(mc.providerId, mc.kind);
+    const mLimiter = this.modelLimiter(mc.providerId, mc.model);
     const t0 = Date.now();
     const agentCfg = o.agentId ? this.agents.get(o.agentId)?.config : null;
     const temperature = agentCfg?.temperature ?? mc.temperature ?? null;
     const maxTokens = agentCfg?.maxTokens ?? mc.maxTokens ?? null;
-    this.bus.emit({ type: 'model.call_started', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { model: mc.model, provider: mc.providerName, purpose: o.purpose } });
-    const span = this.traces?.start({ traceId: o.workflowId ?? 'adhoc', parentId: this.traces.parentFor(o.workflowId, o.taskId), kind: 'model_call', name: `${o.purpose} · ${mc.model}`, workflowId: o.workflowId, taskId: o.taskId, sessionId: o.sessionId, agentId: o.agentId, input: { messages, temperature, maxTokens }, meta: { model: mc.model, provider: mc.providerName, purpose: o.purpose, step: o.step, contextRecordId: o.contextRecordId } });
-    try { await limiter.acquire(o.signal); } catch (e) { if (span) this.traces!.end(span, { status: 'cancelled' }); throw e; }
+    this.bus.emit({ type: 'model.call_started', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { requestId, attempt: attemptNo, model: mc.model, provider: mc.providerName, purpose: o.purpose } });
+    const span = this.traces?.start({ traceId: o.workflowId ?? 'adhoc', parentId: this.traces.parentFor(o.workflowId, o.taskId), kind: 'model_call', name: `${o.purpose} · ${mc.model}`, workflowId: o.workflowId, taskId: o.taskId, sessionId: o.sessionId, agentId: o.agentId, input: { messages, temperature, maxTokens }, meta: { requestId, attempt: attemptNo, model: mc.model, provider: mc.providerName, purpose: o.purpose, step: o.step, contextRecordId: o.contextRecordId } });
+    // Order is always model → provider, so two calls can never hold each other's slot.
+    try { await mLimiter.acquire(o.signal); } catch (e) { if (span) this.traces!.end(span, { status: 'cancelled' }); throw e; }
+    try { await limiter.acquire(o.signal); } catch (e) { mLimiter.release(); if (span) this.traces!.end(span, { status: 'cancelled' }); throw e; }
+    this.counters.sent++;
     try {
-      const conn = this.providers.connection(mc.providerId);
       const adapter = this.providers.adapterFor(conn.kind);
       const timeoutMs = this.settings.get().taskTimeoutMs;
       const r = await adapter.chat({ model: mc.model, messages, temperature, maxTokens, json: o.json, signal: o.signal, timeoutMs: Math.min(timeoutMs, 180_000) }, conn);
@@ -154,8 +219,9 @@ export class ModelGateway {
       const inTok = r.usage?.inputTokens ?? approxTokens(messages.map((m) => m.content).join('\n'));
       const outTok = r.usage?.outputTokens ?? approxTokens(r.text);
       const cost = ((mc.inputPricePerM ?? 0) * inTok + (mc.outputPricePerM ?? 0) * outTok) / 1_000_000;
-      this.usage.record({ agentId: o.agentId, taskId: o.taskId, workflowId: o.workflowId, providerId: mc.providerId, modelConfigId: mc.id, model: mc.model, inputTokens: inTok, outputTokens: outTok, tokensReported: reported, costUsd: cost, latencyMs: Date.now() - t0, status: 'ok' });
-      this.bus.emit({ type: 'model.call_completed', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { model: mc.model, purpose: o.purpose, inputTokens: inTok, outputTokens: outTok, tokensReported: reported, latencyMs: Date.now() - t0, costUsd: cost } });
+      breaker.success(); mBreaker.success();
+      this.usage.record({ agentId: o.agentId, taskId: o.taskId, workflowId: o.workflowId, providerId: mc.providerId, modelConfigId: mc.id, model: mc.model, inputTokens: inTok, outputTokens: outTok, tokensReported: reported, costUsd: cost, latencyMs: Date.now() - t0, status: 'ok', requestId, purpose: o.purpose, attempt: attemptNo });
+      this.bus.emit({ type: 'model.call_completed', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { requestId, attempt: attemptNo, provider: mc.providerName, model: mc.model, purpose: o.purpose, inputTokens: inTok, outputTokens: outTok, tokensReported: reported, latencyMs: Date.now() - t0, costUsd: cost } });
       if (span) this.traces!.end(span, { output: r.text, meta: { inputTokens: inTok, outputTokens: outTok, tokensReported: reported, latencyMs: Date.now() - t0, costUsd: cost, finishReason: r.finishReason } });
       return { text: r.text, model: mc.model, usage: { inputTokens: inTok, outputTokens: outTok }, reported };
     } catch (e) {
@@ -163,10 +229,12 @@ export class ModelGateway {
       if (span) this.traces!.end(span, { status: fe.kind === 'cancelled' ? 'cancelled' : 'error', output: { error: redact(fe.message).slice(0, 600), kind: fe.kind }, meta: { latencyMs: Date.now() - t0 } });
       if (fe.kind === 'rate_limit') limiter.cooldownUntil = Date.now() + Math.min(fe.retryAfterMs ?? 0, 60_000);
       if (fe.kind !== 'cancelled') {
-        this.usage.record({ agentId: o.agentId, taskId: o.taskId, workflowId: o.workflowId, providerId: mc.providerId, modelConfigId: mc.id, model: mc.model, inputTokens: 0, outputTokens: 0, tokensReported: false, costUsd: 0, latencyMs: Date.now() - t0, status: 'error', errorKind: fe.kind, rateLimited: fe.kind === 'rate_limit' });
-        this.bus.emit({ type: 'model.call_failed', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { model: mc.model, kind: fe.kind, error: redact(fe.message).slice(0, 500) } });
+        const providerWide = fe.kind === 'quota' || (fe.kind === 'auth' && fe.status === 401);
+        (providerWide ? breaker : mBreaker).failure(fe.kind, redact(fe.message, conn.apiKey ? [conn.apiKey] : []), keyFp);
+        this.usage.record({ agentId: o.agentId, taskId: o.taskId, workflowId: o.workflowId, providerId: mc.providerId, modelConfigId: mc.id, model: mc.model, inputTokens: 0, outputTokens: 0, tokensReported: false, costUsd: 0, latencyMs: Date.now() - t0, status: 'error', errorKind: fe.kind, rateLimited: fe.kind === 'rate_limit', requestId, purpose: o.purpose, attempt: attemptNo });
+        this.bus.emit({ type: 'model.call_failed', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { requestId, attempt: attemptNo, provider: mc.providerName, model: mc.model, purpose: o.purpose, kind: fe.kind, error: redact(fe.message).slice(0, 500), latencyMs: Date.now() - t0 } });
       }
       throw fe;
-    } finally { limiter.release(); }
+    } finally { limiter.release(); mLimiter.release(); }
   }
 }

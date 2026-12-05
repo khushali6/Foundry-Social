@@ -19,6 +19,7 @@ export class GeminiAdapter implements ProviderAdapter {
     const r = await httpJson(url, { method: 'POST', headers: this.headers(conn), body: JSON.stringify(body), signal: req.signal, timeoutMs: req.timeoutMs, secrets: conn.apiKey ? [conn.apiKey] : [] });
     const cand = r.json?.candidates?.[0];
     const text = (cand?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
+    if (!text && (r.json?.promptFeedback?.blockReason || ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'].includes(cand?.finishReason))) throw new FoundryError('refusal', `Gemini declined (${cand?.finishReason ?? r.json?.promptFeedback?.blockReason})`);
     if (!text) throw new FoundryError('invalid_response', `Gemini returned no text${cand?.finishReason ? ` (finishReason=${cand.finishReason})` : r.json?.promptFeedback ? ' (blocked by prompt feedback)' : ''}`);
     const u = r.json?.usageMetadata;
     return { text, model, finishReason: cand?.finishReason, usage: u ? { inputTokens: u.promptTokenCount ?? 0, outputTokens: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) } : null };

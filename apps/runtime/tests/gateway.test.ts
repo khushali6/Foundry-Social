@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { makeHarness, hang, type Harness } from './helpers.js';
+import { CircuitBreaker, Limiter, RetryBudget } from '../src/providers/limits.js';
+import { classifyHttp } from '../src/providers/http.js';
+import { FoundryError } from '../src/errors.js';
+
+const msgs = (s = 'hi') => [{ role: 'user' as const, content: s }];
+
+describe('error taxonomy', () => {
+  it('separates quota exhaustion from rate limits so it is never retried', () => {
+    expect(classifyHttp(402, '{"error":"Payment Required"}')).toBe('quota');
+    expect(classifyHttp(429, '{"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}')).toBe('quota');
+    expect(classifyHttp(400, '{"error":{"message":"Your credit balance is too low to access the API"}}')).toBe('quota');
+    expect(classifyHttp(429, '{"error":"Too many requests"}')).toBe('rate_limit');
+    expect(new FoundryError('quota', 'x').retryable).toBe(false);
+    expect(new FoundryError('refusal', 'x').retryable).toBe(false);
+  });
+});
+
+describe('Limiter', () => {
+  it('never exceeds max and drops aborted waiters without consuming a slot', async () => {
+    const l = new Limiter(2); let peak = 0;
+    const run = async (signal?: AbortSignal) => { await l.acquire(signal); peak = Math.max(peak, l.active); await new Promise((r) => setTimeout(r, 5)); l.release(); };
+    const ac = new AbortController();
+    const jobs = [run(), run(), run(ac.signal).catch((e) => e.kind), run(), run()];
+    ac.abort(); // the third caller is still queued
+    const res = await Promise.all(jobs);
+    expect(res[2]).toBe('cancelled'); expect(peak).toBe(2); expect(l.active).toBe(0); expect(l.queued).toBe(0);
+  });
+});
+
+describe('CircuitBreaker', () => {
+  it('opens on quota, fails fast, and closes when the key changes', () => {
+    let t = 0; const b = new CircuitBreaker(() => t);
+    b.failure('quota', 'credit balance too low', 'key1');
+    expect(() => b.check('key1')).toThrow(expect.objectContaining({ kind: 'circuit_open' }));
+    expect(() => b.check('key2')).not.toThrow(); // a new key resets an auth/quota trip
+    expect(b.state).toBe('closed');
+  });
+  it('opens after repeated outages, lets exactly one half-open probe through, and backs off on probe failure', () => {
+    let t = 0; const b = new CircuitBreaker(() => t);
+    for (let i = 0; i < 4; i++) b.failure('server', '503', null);
+    expect(() => b.check(null)).not.toThrow();
+    b.failure('server', '503', null);
+    expect(() => b.check(null)).toThrow();
+    t += 31_000;
+    expect(() => b.check(null)).not.toThrow(); // probe
+    expect(() => b.check(null)).toThrow(); // second caller blocked while probing
+    b.failure('server', '503', null);
+    t += 31_000; expect(() => b.check(null)).toThrow(); // backoff doubled to 60 s
+    t += 30_000; expect(() => b.check(null)).not.toThrow();
+    b.success(); expect(b.state).toBe('closed');
+  });
+  it('ignores rate limits (the limiter cooldown handles them)', () => {
+    const b = new CircuitBreaker(); for (let i = 0; i < 10; i++) b.failure('rate_limit', '429', null);
+    expect(b.state).toBe('closed');
+  });
+});
+
+describe('RetryBudget', () => {
+  it('caps retries per provider per minute', () => {
+    let t = 0; const rb = new RetryBudget(() => t);
+    expect([1, 2, 3].map(() => rb.take('p', 2))).toEqual([true, true, false]);
+    t += 61_000; expect(rb.take('p', 2)).toBe(true);
+  });
+});
+
+describe('ModelGateway hardening', () => {
+  let h: Harness;
+  beforeEach(async () => { h = await makeHarness(); });
+  afterEach(async () => { await h.cleanup(); });
+
+  it('collapses identical concurrent calls into one provider request and tags every result with a request id', async () => {
+    let sent = 0; h.mock.handler = async () => { sent++; await new Promise((r) => setTimeout(r, 20)); return 'shared answer'; };
+    const call = () => h.f.gateway.call({ agentId: 'noah', workflowId: null, purpose: 'research', messages: msgs('same prompt') });
+    const rs = await Promise.all([call(), call(), call()]);
+    expect(sent).toBe(1); expect(rs.map((r) => r.text)).toEqual(['shared answer', 'shared answer', 'shared answer']);
+    expect(rs.filter((r) => r.deduped).length).toBe(2);
+    expect(new Set(rs.map((r) => r.requestId)).size).toBe(1);
+    const row = h.f.db.prepare('SELECT request_id, purpose, attempt FROM usage_records ORDER BY ts DESC LIMIT 1').get() as Record<string, unknown>;
+    expect(row).toMatchObject({ request_id: rs[0].requestId, purpose: 'research', attempt: 1 });
+    // different prompts are not merged; an explicit opt-out is respected
+    await Promise.all([h.f.gateway.call({ agentId: 'noah', purpose: 'r', messages: msgs('a') }), h.f.gateway.call({ agentId: 'noah', purpose: 'r', messages: msgs('b') })]);
+    expect(sent).toBe(3);
+    await Promise.all([1, 2].map(() => h.f.gateway.call({ agentId: 'noah', purpose: 'r', messages: msgs('c'), dedupe: false })));
+    expect(sent).toBe(5);
+  });
+
+  it('keeps a shared request alive while any subscriber remains, and aborts it when all leave', async () => {
+    let aborted = 0; h.mock.handler = (req) => { req.signal?.addEventListener('abort', () => aborted++); return hang(req); };
+    const a = new AbortController(); const b = new AbortController();
+    const p1 = h.f.gateway.call({ agentId: 'noah', purpose: 'x', messages: msgs(), signal: a.signal }).catch((e) => e.kind);
+    const p2 = h.f.gateway.call({ agentId: 'noah', purpose: 'x', messages: msgs(), signal: b.signal }).catch((e) => e.kind);
+    await new Promise((r) => setTimeout(r, 10));
+    a.abort(); expect(await p1).toBe('cancelled');
+    await new Promise((r) => setTimeout(r, 10)); expect(aborted).toBe(0);
+    b.abort(); expect(await p2).toBe('cancelled');
+    await new Promise((r) => setTimeout(r, 10)); expect(aborted).toBe(1);
+  });
+
+  it('does not retry quota exhaustion and opens the breaker so later calls fail fast without being sent', async () => {
+    let sent = 0; h.mock.handler = async () => { sent++; throw new FoundryError('quota', 'HTTP 402: insufficient credits'); };
+    await expect(h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('1') })).rejects.toMatchObject({ kind: 'quota' });
+    expect(sent).toBe(1); // no retry storm
+    await expect(h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('2') })).rejects.toMatchObject({ kind: 'circuit_open' });
+    expect(sent).toBe(1);
+    expect(h.f.gateway.status().find((s) => s.providerId === h.providerId)?.breaker.state).toBe('open'); // quota is account-wide
+    expect(h.events.some((e) => e.type === 'model.call_skipped')).toBe(true);
+    h.f.gateway.resetBreaker(h.providerId); h.mock.handler = async () => 'back';
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('3') })).text).toBe('back');
+  });
+
+  it('falls back to another provider when the first one is tripped', async () => {
+    const p2 = h.f.providers.create({ kind: 'mock', name: 'Mock 2' });
+    const m2 = h.f.providers.createModelConfig({ providerId: p2.id, model: 'mock-b' });
+    h.f.settings.patch({ fallbackModelConfigIds: [m2.id] });
+    h.mock.handler = async (req) => { if (req.model === 'mock-model') throw new FoundryError('auth', 'HTTP 401'); return `from ${req.model}`; };
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('1') })).text).toBe('from mock-b');
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('2') })).text).toBe('from mock-b');
+    expect(h.f.gateway.counters.circuitRejected).toBe(1); // second call skipped the dead provider without sending
+  });
+
+  it('respects per-model concurrency under a burst of distinct calls', async () => {
+    h.f.settings.patch({ modelConcurrency: 2, providerConcurrency: 8 });
+    let active = 0; let peak = 0;
+    h.mock.handler = async () => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 15)); active--; return 'ok'; };
+    await Promise.all(Array.from({ length: 10 }, (_, i) => h.f.gateway.call({ agentId: 'noah', purpose: 'p', messages: msgs(`m${i}`) })));
+    expect(peak).toBe(2);
+  });
+
+  it('stops retrying a provider once the per-minute retry budget is spent', async () => {
+    h.f.settings.patch({ retryBudgetPerMinute: 2, maxRetries: 5 });
+    let sent = 0; h.mock.handler = async () => { sent++; throw new FoundryError('server', 'HTTP 503'); };
+    await expect(h.f.gateway.call({ agentId: 'noah', purpose: 'p', messages: msgs('z') })).rejects.toMatchObject({ kind: 'server' });
+    expect(sent).toBe(3); // first try + 2 budgeted retries, not 6
+    expect(h.f.gateway.counters.retryBudgetExhausted).toBe(1);
+  });
+});
+
+describe('refusal detection', () => {
+  it('maps provider refusal signals onto the refusal kind', async () => {
+    const { startServer, json } = await import('./fakeProvider.js');
+    const { OpenAICompatAdapter } = await import('../src/providers/openaiCompat.js');
+    const { AnthropicAdapter } = await import('../src/providers/anthropic.js');
+    let n = 0; const srv = await startServer((_r, res) => (n++ === 0 ? json(res, 200, { choices: [{ message: { content: null, refusal: 'I can’t help with that.' }, finish_reason: 'stop' }] }) : json(res, 200, { content: [], stop_reason: 'refusal' })));
+    await expect(new OpenAICompatAdapter('openai').chat({ model: 'm', messages: msgs() }, { baseUrl: srv.url, apiKey: 'k', kind: 'openai' })).rejects.toMatchObject({ kind: 'refusal' });
+    await expect(new AnthropicAdapter().chat({ model: 'm', messages: msgs() }, { baseUrl: srv.url, apiKey: 'k', kind: 'anthropic' })).rejects.toMatchObject({ kind: 'refusal' });
+    await srv.close();
+  });
+});

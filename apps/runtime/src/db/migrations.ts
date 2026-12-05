@@ -351,4 +351,13 @@ CREATE TABLE draft_revisions (
 CREATE INDEX idx_rev_draft ON draft_revisions(draft_id, created_at);
 `,
   },
+  {
+    id: 7, name: 'gateway_observability_graph_provenance',
+    sql: `
+ALTER TABLE usage_records ADD COLUMN request_id TEXT;
+ALTER TABLE usage_records ADD COLUMN purpose TEXT;
+ALTER TABLE usage_records ADD COLUMN attempt INTEGER;
+CREATE INDEX idx_usage_request ON usage_records(request_id);
+`,
+  },
 ];

@@ -11,6 +11,9 @@ export function parseRetryAfter(h: string | null): number | undefined {
 
 export function classifyHttp(status: number, body: string): FailureKind {
   const b = body.toLowerCase();
+  // Quota/credit exhaustion is not a rate limit: backing off and retrying cannot succeed (and multiplies cost across agents).
+  const quota = /insufficient_quota|quota exceeded|exceeded your current quota|credit balance|insufficient (?:credits|balance|funds)|out of credits|billing|payment required|requires more credits/.test(b);
+  if (status === 402 || (quota && (status === 429 || status === 400 || status === 403))) return 'quota';
   if (status === 429) return 'rate_limit';
   if (status === 401 || status === 403) return 'auth';
   if (status === 408 || status === 504) return 'timeout';

@@ -117,7 +117,7 @@ export const EVENT_TYPES = [
   'task.created', 'task.updated', 'task.revision_requested',
   'approval.requested', 'approval.resolved',
   'tool.started', 'tool.completed', 'tool.failed', 'tool.denied',
-  'model.call_started', 'model.call_completed', 'model.call_failed',
+  'model.call_started', 'model.call_completed', 'model.call_failed', 'model.call_deduped', 'model.call_skipped', 'model.retry_budget_exhausted',
   'recovery.started', 'recovery.completed',
   'deliverable.created', 'memory.changed', 'budget.exceeded', 'system.notice',
   'security.blocked', 'security.injection_suspected', 'security.kill_switch', 'harness.version_changed', 'eval.run_updated', 'improvement.updated', 'replay.completed',
@@ -142,6 +142,10 @@ export interface SettingsDto {
   memoryRetentionDays: number | null; idleToLoungeSec: number; notifications: { sound: boolean; desktop: boolean };
   permissions: Partial<Record<PermissionCategory, PermissionLevel>>; searchProvider: 'duckduckgo' | 'brave' | 'tavily' | 'searxng';
   searchBaseUrl: string | null; emailFrom: string | null; smtpConfigured: boolean;
+  /** Gateway limits: concurrent calls per provider and per model, and retries allowed per provider per minute. */
+  providerConcurrency: number; modelConcurrency: number; retryBudgetPerMinute: number;
+  /** Default model config id (text jobs) or media provider id (image/video/audio) per job type. */
+  jobModelDefaults: Partial<Record<'research' | 'ideation' | 'scripting' | 'critique' | 'strategy' | 'chat' | 'image' | 'video' | 'audio', string | null>>;
 }
 
 /* ───────── Brand workspaces ───────── */

@@ -35,6 +35,8 @@ describe('API failures, retry & backoff', () => {
   it('switches to a configured fallback model when the primary keeps failing', async () => {
     const fb = h.f.providers.createModelConfig({ providerId: h.providerId, model: 'mock-fallback' });
     h.f.agents.updateConfig('noah', { modelConfigId: h.modelId, fallbackModelConfigIds: [fb.id], maxRetries: 1 });
+    // Leo shares the primary model: once Noah's 401 trips that model's breaker, Leo goes straight to the fallback without re-sending to the dead model.
+    h.f.agents.updateConfig('leo', { modelConfigId: h.modelId, fallbackModelConfigIds: [fb.id] });
     const used: string[] = [];
     h.mock.handler = async (req) => {
       const sys = req.messages[0].content;
@@ -46,6 +48,7 @@ describe('API failures, retry & backoff', () => {
     expect((await waitWorkflow(h, wf.id, ['completed', 'failed'])).status).toBe('completed');
     expect(used).toEqual(['mock-model', 'mock-fallback']);
     expect(strategies(wf.id)).toContain('model_fallback:succeeded');
+    expect(h.f.gateway.counters.circuitRejected).toBeGreaterThanOrEqual(1);
     expect(h.f.usage.summary().byModel.map((m) => m.model)).toEqual(expect.arrayContaining(['mock-model', 'mock-fallback']));
   });
 
