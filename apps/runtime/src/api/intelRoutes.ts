@@ -68,6 +68,7 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
 
   // knowledge graph
   app.get('/api/intel/:b/graph', wrap((req) => I.graph.graph(brand(req), { types: Q(req, 'types')?.split(','), minConfidence: Number(Q(req, 'minConfidence') ?? 0), includeInactive: Q(req, 'includeInactive') === '1' })));
+  app.get('/api/intel/:b/graph/gaps', wrap((req) => I.graph.gaps(brand(req))));
   app.get('/api/intel/:b/graph/search', wrap((req) => I.graph.search(brand(req), Q(req, 'q') ?? '')));
   app.get('/api/intel/:b/graph/path', wrap((req) => I.graph.path(brand(req), Q(req, 'from') ?? '', Q(req, 'to') ?? '') ?? { nodes: [], edges: [] }));
   app.get('/api/intel/:b/graph/nodes/:id', wrap((req) => { const b = brand(req); const n = I.graph.nodeOf(b, P(req, 'id')); if (!n) throw new FoundryError('missing_input', 'Node not found'); return { node: n, ...I.graph.neighbors(b, n.id, Number(Q(req, 'depth') ?? 1)), history: I.graph.history(n.id) }; }));

@@ -163,6 +163,10 @@ export class ResearchEngine {
         const fe = e instanceof FoundryError ? e : null;
         out = { status: fe?.kind === 'budget' || fe?.kind === 'auth' || fe?.kind === 'permission' ? 'blocked' : 'failed', reason: (e as Error).message.slice(0, 500) };
       }
+      if (out.status === 'completed') {
+        const retired = this.d.graph.retireStale(brand.id, p.runId, [st.key]);
+        if (retired) out = { ...out, detail: { ...(out.detail ?? {}), graphEdgesRetired: retired } };
+      }
       this.setStage(p.runId, st.key, { status: out.status, reason: out.reason ?? null, detail: out.detail ?? {}, ended_at: nowIso() });
       this.d.traces.end(span, { status: out.status === 'failed' ? 'error' : 'ok', output: { status: out.status, reason: out.reason, detail: out.detail } });
       cp.done.push(st.key); ctx.saveCheckpoint(cp); ctx.heartbeat();
@@ -212,6 +216,8 @@ export class ResearchEngine {
     return this.d.search.search(q, max, sx.signal);
   }
   private stageDetail(runId: string, key: string): Record<string, any> { return safeJson((this.d.db.prepare('SELECT detail FROM research_stages WHERE run_id=? AND key=?').get(runId, key) as { detail: string } | undefined)?.detail, {}); }
+  /** Provenance for graph writes: which run and stage asserted an edge, so later runs can retire what they no longer support. */
+  private prov(sx: Sx, stage: string) { return { runId: sx.run.id, stage }; }
   private brandNode(brand: BrandDto) { return this.d.graph.upsertNode(brand.id, 'brand', brand.name, { domain: brand.domain, category: brand.category, industry: brand.industry }, 1); }
 
   private async runStage(key: string, sx: Sx): Promise<StageOut> {
@@ -280,9 +286,9 @@ export class ResearchEngine {
       facts += ex.facts.length; ungrounded += ex.ungrounded;
     }
     const bn = this.brandNode(brand);
-    for (const p of brand.products) { const pn = this.d.graph.upsertNode(brand.id, 'product', p, { stated: true }, 0.9); const f = this.d.evidence.facts(brand.id, { subject: brand.name }).filter((x) => x.predicate === 'offers_product' && normKey(x.object) === normKey(p)).map((x) => x.id); this.d.graph.link(brand.id, bn.id, pn.id, 'offers', { confidence: 0.9, method: 'user_profile', evidence: f }); }
+    for (const p of brand.products) { const pn = this.d.graph.upsertNode(brand.id, 'product', p, { stated: true }, 0.9); const f = this.d.evidence.facts(brand.id, { subject: brand.name }).filter((x) => x.predicate === 'offers_product' && normKey(x.object) === normKey(p)).map((x) => x.id); this.d.graph.link(brand.id, bn.id, pn.id, 'offers', { ...this.prov(sx, 'products'), confidence: 0.9, method: 'user_profile', evidence: f }); }
     for (const f of this.d.evidence.facts(brand.id, { stage: 'products', status: 'grounded' }).concat(this.d.evidence.facts(brand.id, { stage: 'official_website', status: 'grounded' })).filter((x) => x.predicate === 'offers_product' && x.method.startsWith('model:') && x.object.length <= 60)) {
-      const pn = this.d.graph.upsertNode(brand.id, 'product', f.object, {}, f.confidence); this.d.graph.link(brand.id, bn.id, pn.id, 'offers', { confidence: f.confidence, method: 'extracted', evidence: [f.id] });
+      const pn = this.d.graph.upsertNode(brand.id, 'product', f.object, {}, f.confidence); this.d.graph.link(brand.id, bn.id, pn.id, 'offers', { ...this.prov(sx, 'products'), confidence: f.confidence, method: 'extracted', evidence: [f.id] });
     }
     return { status: fetched.length || !cand.length ? 'completed' : 'failed', reason: !cand.length ? `No product pages identified among ${map.urls.length} discovered URLs` : !fetched.length ? 'All candidate product pages failed to load' : null, detail: { discovered: map.urls.length, via: map.via, fetched, failed, facts, ungrounded } };
   }
@@ -334,12 +340,12 @@ export class ResearchEngine {
     for (const c of confirmed) {
       const cn = this.d.graph.upsertNode(brand.id, 'competitor', c.name, { domain: c.domain }, 0.9);
       const stated = this.d.evidence.facts(brand.id, { subject: brand.name }).filter((f) => f.predicate === 'competitor' && normKey(f.object) === normKey(c.name)).map((f) => f.id);
-      this.d.graph.link(brand.id, bn.id, cn.id, 'competes_with', { confidence: 0.85, method: c.source === 'user' ? 'user_profile' : 'research_confirmed', evidence: stated });
+      this.d.graph.link(brand.id, bn.id, cn.id, 'competes_with', { ...this.prov(sx, 'competitor_analysis'), confidence: 0.85, method: c.source === 'user' ? 'user_profile' : 'research_confirmed', evidence: stated });
       if (!c.domain) { noDomain.push(c.name); continue; }
       const got = await this.fetchPage(sx, `${this.scheme}://${c.domain}/`, 'competitor_site'); if (!got) continue;
       const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'competitor_analysis', subject: c.name, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [c.name, 'product', 'range', 'new', 'campaign'], agentId: 'noah', workflowId: sx.wf, signal: sx.signal, max: 8 });
       facts += ex.facts.length; done.push(c.name);
-      for (const f of ex.facts.filter((x) => x.predicate === 'offers_product' && x.method.startsWith('model:') && x.object.length <= 60)) { const pn = this.d.graph.upsertNode(brand.id, 'product', f.object, { owner: c.name }, f.confidence); this.d.graph.link(brand.id, cn.id, pn.id, 'offers', { confidence: f.confidence, method: 'extracted', evidence: [f.id] }); }
+      for (const f of ex.facts.filter((x) => x.predicate === 'offers_product' && x.method.startsWith('model:') && x.object.length <= 60)) { const label = normKey(f.object).includes(normKey(c.name)) ? f.object : `${c.name} ${f.object}`; const pn = this.d.graph.upsertNode(brand.id, 'product', label, { owner: c.name }, f.confidence); this.d.graph.link(brand.id, cn.id, pn.id, 'offers', { ...this.prov(sx, 'competitor_analysis'), confidence: f.confidence, method: 'extracted', evidence: [f.id] }); }
     }
     return { status: done.length || noDomain.length === confirmed.length ? 'completed' : 'failed', reason: noDomain.length ? `No website on file for: ${noDomain.join(', ')}` : null, detail: { analysed: done, noDomain, facts } };
   }
@@ -398,8 +404,8 @@ export class ResearchEngine {
   /* 12 */ private async stTrends(sx: Sx): Promise<StageOut> {
     const { brand, run } = sx; const cat = brand.category || brand.industry || brand.name; const o = this.opts(sx); const year = new Date(o.dateTo || Date.now()).getFullYear(); const geo = o.geography || brand.geography || '';
     const queries = [`${cat} trends ${year} ${geo}`.trim(), `${cat} meme social media ${geo}`.trim()];
-    const used: string[] = []; const errors: string[] = []; let facts = 0;
-    const catNode = this.d.graph.upsertNode(brand.id, 'theme', cat, { category: true }, 0.8); this.d.graph.link(brand.id, this.brandNode(brand).id, catNode.id, 'in_category', { confidence: 0.8, method: 'user_profile' });
+    const used: string[] = []; const errors: string[] = []; let facts = 0; let trends = 0;
+    const catNode = this.d.graph.upsertNode(brand.id, 'theme', cat, { category: true }, 0.8); this.d.graph.link(brand.id, this.brandNode(brand).id, catNode.id, 'in_category', { ...this.prov(sx, 'trends'), confidence: 0.8, method: 'user_profile' });
     for (const q of queries) {
       let res: { title: string; url: string }[] = [];
       try { res = await this.searchWeb(sx, q, 6); } catch (e) { if (isAbort(e)) throw e; errors.push((e as Error).message); continue; }
@@ -407,28 +413,40 @@ export class ResearchEngine {
         const got = await this.fetchPage(sx, r.url, 'trend'); if (!got) continue; used.push(r.url);
         const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'trends', subject: cat, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [cat, 'trend', 'viral', 'meme', 'gen z', 'creator', String(year)], agentId: 'bobo', workflowId: sx.wf, signal: sx.signal, max: 5 });
         facts += ex.facts.length;
-        if (ex.facts.length) { const tn = this.d.graph.upsertNode(brand.id, 'trend', got.source.title ?? host(r.url), { url: r.url }, 0.45); this.d.graph.link(brand.id, catNode.id, tn.id, 'related_trend', { confidence: 0.4, method: 'web_search_interpretation', evidence: ex.facts.map((f) => f.id) }); }
+        // A trend node exists only when a source explicitly names a trend (predicate "trend", short name, grounded quote) — never a page title.
+        for (const f of ex.facts.filter((x) => x.predicate === 'trend' && x.status === 'grounded' && x.object.trim().length >= 3 && x.object.length <= 60 && x.object.split(/\s+/).length <= 8)) {
+          const tn = this.d.graph.upsertNode(brand.id, 'trend', f.object.trim(), { sources: [r.url] }, Math.min(0.7, f.confidence));
+          this.d.graph.link(brand.id, catNode.id, tn.id, 'related_trend', { ...this.prov(sx, 'trends'), confidence: Math.min(0.7, f.confidence), method: 'trend_extraction', evidence: [f.id] }); trends++;
+        }
       }
     }
     if (!used.length) return { status: errors.length ? 'failed' : 'skipped', reason: errors[0] ?? 'Search returned no usable trend pages', detail: { queries } };
-    return { status: 'completed', detail: { queries, sources: used, facts, note: 'Trend relevance is an interpretation of third-party pages, labelled with low confidence.' } };
+    return { status: 'completed', reason: trends ? null : this.d.hasModel() ? 'Sources were read but none explicitly named a trend' : 'Naming trends needs a configured model; the trend sentences are kept as evidence only', detail: { queries, sources: used, facts, trends, note: 'Trend nodes come only from sources that explicitly describe a trend, with a verbatim quote.' } };
   }
-  /* 13 */ private stGraph({ brand }: Sx): StageOut {
+  /* 13 */ private stGraph(sx: Sx): StageOut {
+    const { brand } = sx; const P = this.prov(sx, 'knowledge_graph');
     const bn = this.brandNode(brand);
-    if (brand.values) for (const v of brand.values.split(/[,;\n]/).map((x) => x.trim()).filter((x) => x.length > 1).slice(0, 8)) { const vn = this.d.graph.upsertNode(brand.id, 'value', v, {}, 0.9); this.d.graph.link(brand.id, bn.id, vn.id, 'stands_for', { confidence: 0.9, method: 'user_profile' }); }
+    if (brand.values) for (const v of brand.values.split(/[,;\n]/).map((x) => x.trim()).filter((x) => x.length > 1).slice(0, 8)) { const vn = this.d.graph.upsertNode(brand.id, 'value', v, {}, 0.9); this.d.graph.link(brand.id, bn.id, vn.id, 'stands_for', { ...P, confidence: 0.9, method: 'user_profile' }); }
     for (const a of this.d.social.accounts(brand.id)) {
       const pn = this.d.graph.upsertNode(brand.id, 'platform', a.platform, {}, 1); const an = this.d.graph.upsertNode(brand.id, 'account', `${a.platform}/@${a.handle}`, { authorized: a.authorized, followers: a.followers }, a.authorized ? 0.95 : 0.6);
-      this.d.graph.link(brand.id, bn.id, an.id, a.authorized ? 'owns_account' : 'links_to_account', { confidence: a.authorized ? 0.95 : 0.6, method: a.authorized ? 'zernio_authorized' : 'website_link' }); this.d.graph.link(brand.id, an.id, pn.id, 'on_platform', { confidence: 1, method: 'structural' });
+      this.d.graph.link(brand.id, bn.id, an.id, a.authorized ? 'owns_account' : 'links_to_account', { ...P, confidence: a.authorized ? 0.95 : 0.6, method: a.authorized ? 'zernio_authorized' : 'website_link' }); this.d.graph.link(brand.id, an.id, pn.id, 'on_platform', { ...P, confidence: 1, method: 'structural' });
     }
-    const aud = this.d.graph.upsertNode(brand.id, 'audience', `${brand.name} audience`, {}, 0.7); this.d.graph.link(brand.id, bn.id, aud.id, 'serves', { confidence: 0.7, method: 'structural' });
-    for (const t of this.d.comments.themes(brand.id).slice(0, 10)) {
+    // Audience nodes only from data: the owner's stated audience, and/or the people who actually comment. No synthetic placeholder.
+    const stated = brand.audience?.trim() ? this.d.graph.upsertNode(brand.id, 'audience', brand.audience.trim().split(/[.;\n]/)[0].slice(0, 90), { stated: true, full: brand.audience.trim().slice(0, 600) }, 0.9) : null;
+    if (stated) this.d.graph.link(brand.id, bn.id, stated.id, 'serves', { ...P, confidence: 0.9, method: 'user_profile' });
+    const themes = this.d.comments.themes(brand.id).slice(0, 10);
+    const commentFacts = this.d.evidence.facts(brand.id, { stage: 'audience_insights' });
+    const commenters = themes.length ? this.d.graph.upsertNode(brand.id, 'audience', `People commenting on ${brand.name}'s posts`, { observed: true, themes: themes.length }, 0.8) : null;
+    if (commenters) this.d.graph.link(brand.id, bn.id, commenters.id, 'engages', { ...P, confidence: 0.8, method: 'comment_clustering', evidence: commentFacts.slice(0, 20).map((f) => f.id) });
+    const aud = commenters ?? stated;
+    for (const t of aud && commenters ? themes : []) {
       const tn = this.d.graph.upsertNode(brand.id, 'theme', t.theme, { comments: t.count, sentiment: +t.sentiment.toFixed(2) }, 0.7);
       const fids = this.d.evidence.facts(brand.id, { stage: 'audience_insights' }).filter((f) => f.object === t.theme).map((f) => f.id);
-      this.d.graph.link(brand.id, aud.id, tn.id, t.sentiment < -0.15 ? 'objects_to' : 'discusses', { confidence: Math.min(0.9, 0.3 + t.count / 50), method: 'comment_clustering', evidence: fids });
+      this.d.graph.link(brand.id, aud!.id, tn.id, t.sentiment < -0.15 ? 'objects_to' : 'discusses', { ...P, confidence: Math.min(0.9, 0.3 + t.count / 50), method: 'comment_clustering', evidence: fids });
     }
-    for (const i of this.d.audience.list(brand.id).filter((x) => x.claimType !== 'stated').slice(0, 10)) { const n = this.d.graph.upsertNode(brand.id, 'insight', i.statement.slice(0, 120), { kind: i.kind, claimType: i.claimType, sample: i.sampleSize }, i.confidence); this.d.graph.link(brand.id, aud.id, n.id, 'insight', { confidence: i.confidence, method: 'audience_analysis', evidence: i.evidence.map((e) => e.id) }); }
-    for (const f of this.d.perf.summary(brand.id).byFormat.filter((x) => x.n >= 3).slice(0, 8)) { const fn = this.d.graph.upsertNode(brand.id, 'format', f.key, { medianIndex: f.medianIndex, n: f.n }, 0.7); this.d.graph.link(brand.id, bn.id, fn.id, 'uses_format', { confidence: 0.8, method: 'content_ingestion' }); }
-    for (const f of this.d.evidence.facts(brand.id, { status: 'grounded' }).filter((x) => ['values', 'positioning', 'describes'].includes(x.predicate) && x.subject === brand.name).slice(0, 12)) { const cn = this.d.graph.upsertNode(brand.id, 'claim', f.object.slice(0, 120), { claimType: f.claimType }, f.confidence); this.d.graph.link(brand.id, bn.id, cn.id, 'claims', { confidence: f.confidence, method: f.method, evidence: [f.id] }); }
+    for (const i of this.d.audience.list(brand.id).filter((x) => x.claimType !== 'stated').slice(0, 10)) { const n = this.d.graph.upsertNode(brand.id, 'insight', i.statement.slice(0, 120), { kind: i.kind, claimType: i.claimType, sample: i.sampleSize }, i.confidence); this.d.graph.link(brand.id, aud?.id ?? bn.id, n.id, 'insight', { ...P, confidence: i.confidence, method: 'audience_analysis', kind: i.claimType === 'hypothesis' ? 'hypothesis' : undefined, evidence: i.evidence.map((e) => e.id) }); }
+    for (const f of this.d.perf.summary(brand.id).byFormat.filter((x) => x.n >= 3).slice(0, 8)) { const fn = this.d.graph.upsertNode(brand.id, 'format', f.key, { medianIndex: f.medianIndex, n: f.n }, 0.7); this.d.graph.link(brand.id, bn.id, fn.id, 'uses_format', { ...P, confidence: 0.8, method: 'content_ingestion' }); }
+    for (const f of this.d.evidence.facts(brand.id, { status: 'grounded' }).filter((x) => ['values', 'positioning', 'describes'].includes(x.predicate) && x.subject === brand.name).slice(0, 12)) { const cn = this.d.graph.upsertNode(brand.id, 'claim', f.object.slice(0, 120), { claimType: f.claimType }, f.confidence); this.d.graph.link(brand.id, bn.id, cn.id, 'claims', { ...P, confidence: f.confidence, method: f.method, evidence: [f.id] }); }
     return { status: 'completed', detail: this.d.graph.stats(brand.id) };
   }
   /* 14 */ private async stOpportunities(sx: Sx): Promise<StageOut> {
@@ -437,7 +455,7 @@ export class ResearchEngine {
     const add = (statement: string, evidenceFacts: string[], confidence: number) => {
       const ev = evidenceFacts.flatMap((id) => this.d.evidence.fact(id)?.evidence.filter((e) => e.grounded).slice(0, 1).map((e) => ({ sourceId: e.sourceId, excerpt: e.excerpt })) ?? []);
       const f = this.d.evidence.addFact({ brandId: brand.id, runId: run.id, stage: 'opportunities', subject: brand.name, predicate: 'opportunity', object: statement.slice(0, 300), statement, claimType: 'hypothesis', confidence, method: this.d.hasModel() ? 'model+rules' : 'rules', evidence: ev });
-      if (f.status === 'grounded') { made.push(f.id); const n = this.d.graph.upsertNode(brand.id, 'insight', statement.slice(0, 120), { claimType: 'hypothesis' }, confidence); this.d.graph.link(brand.id, this.brandNode(brand).id, n.id, 'opportunity', { confidence, method: 'opportunity_analysis', evidence: [f.id, ...evidenceFacts] }); }
+      if (f.status === 'grounded') { made.push(f.id); const n = this.d.graph.upsertNode(brand.id, 'insight', statement.slice(0, 120), { claimType: 'hypothesis' }, confidence); this.d.graph.link(brand.id, this.brandNode(brand).id, n.id, 'opportunity', { ...this.prov(sx, 'opportunities'), confidence, method: 'opportunity_analysis', kind: 'hypothesis', evidence: [f.id, ...evidenceFacts] }); }
     };
     for (const i of this.d.audience.list(brand.id)) {
       if (i.kind === 'question') add(`Answer the audience's recurring questions: ${i.statement}`, i.evidence.map((e) => e.id), Math.min(0.6, i.confidence));
