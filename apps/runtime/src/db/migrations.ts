@@ -411,4 +411,8 @@ CREATE TABLE creative_assets (
 );
 `,
   },
+  {
+    id: 10, name: 'creative_evidence_pack',
+    sql: `ALTER TABLE creative_projects ADD COLUMN evidence_pack TEXT;`,
+  },
 ];

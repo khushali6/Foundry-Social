@@ -3,21 +3,27 @@ export interface NavItem { id: Tab; label: string; icon: string; keywords?: stri
 export interface NavGroup { group: string; items: NavItem[] }
 /** Single source of truth for navigation: sidebar, command palette and breadcrumbs. */
 export const NAV: NavGroup[] = [
-  { group: 'Workspace', items: [
-    { id: 'office', label: 'Home', icon: 'home', keywords: 'office 3d agents' }, { id: 'onboarding', label: 'Get Started', icon: 'flag', keywords: 'setup onboarding' },
-    { id: 'workflows', label: 'Missions', icon: 'missions', keywords: 'workflows tasks' }, { id: 'approvals', label: 'Approvals', icon: 'check', keywords: 'review pending' }] },
-  { group: 'Brand Intelligence', items: [
-    { id: 'brands', label: 'Brands', icon: 'brand' }, { id: 'intel', label: 'Brand Intelligence', icon: 'intel', keywords: 'facts evidence profile' }, { id: 'research', label: 'Research Center', icon: 'search', keywords: 'run research' },
-    { id: 'graph', label: 'Knowledge Graph', icon: 'graph' }, { id: 'competitors', label: 'Competitors', icon: 'target' }, { id: 'audience', label: 'Audience', icon: 'audience' }] },
-  { group: 'Social', items: [
-    { id: 'social', label: 'Social Accounts', icon: 'at', keywords: 'zernio connect' }, { id: 'library', label: 'Content Library', icon: 'grid', keywords: 'posts media' }, { id: 'analysis', label: 'Content Analysis', icon: 'film', keywords: 'video reel transcript' }] },
-  { group: 'Campaigns', items: [
-    { id: 'studio', label: 'Campaign Studio', icon: 'bulb', keywords: 'concepts score' }, { id: 'production', label: 'Production', icon: 'pen', keywords: 'drafts editor' }, { id: 'calendar', label: 'Calendar', icon: 'cal', keywords: 'schedule publish' },
+  { group: 'Studio', items: [
+    { id: 'office', label: 'Office', icon: 'home', keywords: 'home office 3d team agents' }, { id: 'create', label: 'Projects', icon: 'bulb', keywords: 'studio new project brief concepts script create' },
+    { id: 'approvals', label: 'Approvals', icon: 'check', keywords: 'review pending approve' }] },
+  { group: 'Content', items: [
+    { id: 'library', label: 'Library', icon: 'grid', keywords: 'posts media content' }, { id: 'production', label: 'Drafts', icon: 'pen', keywords: 'drafts editor production' }, { id: 'calendar', label: 'Calendar', icon: 'cal', keywords: 'schedule publish' },
     { id: 'performance', label: 'Performance', icon: 'trend', keywords: 'analytics metrics' }, { id: 'reports', label: 'Reports', icon: 'doc' }] },
-  { group: 'AI Operations', items: [
-    { id: 'profiles', label: 'Agents', icon: 'agents', keywords: 'employees' }, { id: 'skills', label: 'Skills & Teams', icon: 'skill' }, { id: 'harness', label: 'Harness Lab', icon: 'lab' }, { id: 'evals', label: 'Evaluations', icon: 'eval', keywords: 'benchmark' },
-    { id: 'traces', label: 'Traces', icon: 'trace', keywords: 'observability' }, { id: 'improve', label: 'Improvement', icon: 'up' }, { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'activity', label: 'Activity', icon: 'pulse', keywords: 'events log' }] },
-  { group: 'System', items: [
-    { id: 'env', label: 'Integrations', icon: 'plug', keywords: 'keys claude ollama firecrawl zernio providers' }, { id: 'settings', label: 'Settings', icon: 'gear', keywords: 'budgets backup permissions' }] },
+  { group: 'Research', items: [
+    { id: 'research', label: 'Research', icon: 'search', keywords: 'run research center' }, { id: 'graph', label: 'Knowledge Graph', icon: 'graph' }, { id: 'competitors', label: 'Competitors', icon: 'target' },
+    { id: 'audience', label: 'Audience', icon: 'audience' }, { id: 'analysis', label: 'Video Analysis', icon: 'film', keywords: 'video reel transcript content analysis' }] },
+  { group: 'Brand', items: [
+    { id: 'brands', label: 'Brands', icon: 'brand' }, { id: 'intel', label: 'Brand Profile', icon: 'intel', keywords: 'facts evidence profile intelligence' }, { id: 'social', label: 'Social Accounts', icon: 'at', keywords: 'zernio connect' },
+    { id: 'onboarding', label: 'Get Started', icon: 'flag', keywords: 'setup onboarding' }] },
+  { group: 'Advanced', items: [
+    { id: 'profiles', label: 'Team', icon: 'agents', keywords: 'agents employees personalities' }, { id: 'workflows', label: 'Missions (legacy)', icon: 'missions', keywords: 'workflows tasks missions' },
+    { id: 'studio', label: 'Campaign scoring', icon: 'bulb', keywords: 'campaign concepts score legacy' }, { id: 'skills', label: 'Skills & Teams', icon: 'skill' }, { id: 'harness', label: 'Harness Lab', icon: 'lab' },
+    { id: 'evals', label: 'Evaluations', icon: 'eval', keywords: 'benchmark' }, { id: 'traces', label: 'Traces', icon: 'trace', keywords: 'observability' }, { id: 'improve', label: 'Improvement', icon: 'up' },
+    { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'activity', label: 'Activity', icon: 'pulse', keywords: 'events log' }] },
+  { group: 'Settings', items: [
+    { id: 'providers', label: 'Providers', icon: 'lab', keywords: 'models image video audio defaults gateway circuit' }, { id: 'env', label: 'Integrations', icon: 'plug', keywords: 'keys claude ollama firecrawl zernio' },
+    { id: 'settings', label: 'Settings', icon: 'gear', keywords: 'budgets backup permissions' }] },
 ];
+/** Groups collapsed until the owner opens them (power-user tools). */
+export const DEFAULT_SHUT = ['Advanced'];
 export const ALL_NAV = NAV.flatMap((g) => g.items.map((i) => ({ ...i, group: g.group })));

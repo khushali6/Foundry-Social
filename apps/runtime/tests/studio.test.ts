@@ -61,8 +61,13 @@ describe('creative studio', () => {
     const msgs = h.f.messages.list({ workflowId: p.workflowId! }).map((m) => `${m.from}>${m.to}`);
     expect(msgs).toEqual(expect.arrayContaining(['pip>noah', 'noah>bobo', 'nia>mira', 'ava>mira']));
 
+    // the evidence pack the plan used is persisted on the project (shown before any report exists)
+    expect(p.evidencePack!.evidence.map((e) => e.kind)).toContain('fact');
+    expect(h.f.presence.get('mira')?.status).toBe('waiting_approval');
+
     // approve → production → QA → report
     h.f.intel.studio.decide(b.id, p.id, 'approve');
+    expect(h.f.presence.get('mira')?.status).not.toBe('waiting_approval'); // she is not left waiting once the owner answers
     await run();
     const done = h.f.intel.studio.get(b.id, p.id);
     expect(done.status).toBe('completed'); expect(generated).toHaveLength(1);

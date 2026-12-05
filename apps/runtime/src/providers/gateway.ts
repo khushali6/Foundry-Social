@@ -69,11 +69,13 @@ export class ModelGateway {
     private recovery: RecoveryService, private bus: EventBus, public retry: RetryPolicy = DEFAULT_RETRY, private traces: TraceService | null = null,
   ) {}
 
-  chainFor(agentId: string | null, override?: string[]): string[] {
+  chainFor(agentId: string | null, override?: string[], purpose?: string | null): string[] {
     if (override?.length) return [...new Set(override)].filter((id) => this.providers.getModelConfig(id));
     const s = this.settings.get();
     const cfg = agentId ? this.agents.get(agentId)?.config : null;
-    const ids = [cfg?.modelConfigId, ...(cfg?.fallbackModelConfigIds ?? []), s.defaultModelConfigId, ...s.fallbackModelConfigIds].filter((x): x is string => !!x);
+    // The owner's per-job default (Providers page) leads; the agent's own chain and the workspace default stay as fallbacks.
+    const job = jobKindFor(purpose); const jobDefault = job ? s.jobModelDefaults?.[job] ?? null : null;
+    const ids = [jobDefault, cfg?.modelConfigId, ...(cfg?.fallbackModelConfigIds ?? []), s.defaultModelConfigId, ...s.fallbackModelConfigIds].filter((x): x is string => !!x);
     return [...new Set(ids)].filter((id) => this.providers.getModelConfig(id));
   }
   private limiter(providerId: string, kind: string) {
@@ -100,7 +102,7 @@ export class ModelGateway {
 
   async call(o: CallOptions): Promise<CallResult> {
     if (this.isKilled()) throw new FoundryError('permission', 'Model calls are blocked: the global kill switch is engaged');
-    const chain = this.chainFor(o.agentId, o.modelChain);
+    const chain = this.chainFor(o.agentId, o.modelChain, o.purpose);
     if (!chain.length) throw new FoundryError('no_model', 'No AI model is configured. Add a provider and model in Settings → Models.');
     if (o.dedupe === false) return this.run(o, chain, newId('req'));
     const key = fingerprint({ chain, m: o.messages, json: !!o.json, a: o.agentId, w: o.workflowId ?? null, p: o.purpose });
@@ -237,4 +239,16 @@ export class ModelGateway {
       throw fe;
     } finally { limiter.release(); mLimiter.release(); }
   }
+}
+
+/** Which owner-configurable job a call belongs to, from its purpose tag. Unknown purposes use the agent/workspace chain. */
+export function jobKindFor(purpose: string | null | undefined): 'research' | 'ideation' | 'scripting' | 'critique' | 'strategy' | 'chat' | null {
+  if (!purpose) return null;
+  if (/^studio\.ideation|^campaign\.concepts/.test(purpose)) return 'ideation';
+  if (/^studio\.scripting|^production\.draft/.test(purpose)) return 'scripting';
+  if (/^studio\.critique/.test(purpose)) return 'critique';
+  if (/^studio\.strategy|^research\.opportunities|^plan$|^diagnose$/.test(purpose)) return 'strategy';
+  if (/^research\./.test(purpose)) return 'research';
+  if (purpose === 'chat') return 'chat';
+  return null;
 }

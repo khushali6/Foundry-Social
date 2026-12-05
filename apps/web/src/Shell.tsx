@@ -3,7 +3,8 @@ import type { WorkflowDto } from '@foundry/shared';
 import { api } from './api';
 import { intel as intelApi } from './intel/api';
 import { useStore, type Tab } from './store';
-import { ALL_NAV, NAV } from './nav';
+import { ALL_NAV, DEFAULT_SHUT, NAV } from './nav';
+import { BriefForm } from './studio/BriefForm';
 import { I, Logo } from './icons';
 import { Btn, Field, Menu, Modal, cx, useAsync, ask } from './ui';
 
@@ -15,13 +16,14 @@ export function activeWorkflow(workflows: Record<string, WorkflowDto>): Workflow
 /* ───────── sidebar ───────── */
 export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolean; onToggle: () => void; onNavigate: () => void }) {
   const tab = useStore((s) => s.tab); const setTab = useStore((s) => s.setTab); const pending = useStore((s) => s.approvals.length);
-  const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return { 'AI Operations': true, ...JSON.parse(localStorage.getItem('foundry.navGroups') ?? '{}') }; } catch { return { 'AI Operations': true }; } });
-  const flip = (g: string) => setShut((o) => { const n = { ...o, [g]: !o[g] }; try { localStorage.setItem('foundry.navGroups', JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  const initial = Object.fromEntries(DEFAULT_SHUT.map((g) => [g, true]));
+  const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return { ...initial, ...JSON.parse(localStorage.getItem('foundry.navGroups2') ?? '{}') }; } catch { return initial; } });
+  const flip = (g: string) => setShut((o) => { const n = { ...o, [g]: !o[g] }; try { localStorage.setItem('foundry.navGroups2', JSON.stringify(n)); } catch { /* ignore */ } return n; });
   const item = (n: (typeof NAV)[number]['items'][number]) => (
     <button key={n.id} className={cx('sb-item', tab === n.id && 'on')} data-tip={n.label} aria-current={tab === n.id ? 'page' : undefined} onClick={() => { setTab(n.id as Tab); onNavigate(); }}>
       <I n={n.icon} /><span className="t">{n.label}</span>{n.id === 'approvals' && pending > 0 && <span className="count" aria-label={`${pending} pending`}>{pending}</span>}
     </button>);
-  const main = NAV.filter((g) => g.group !== 'System'); const sys = NAV.find((g) => g.group === 'System')!;
+  const main = NAV.filter((g) => g.group !== 'Settings'); const sys = NAV.find((g) => g.group === 'Settings')!;
   return (
     <aside className="sidebar" aria-label="Primary">
       <div className="sb-head">
@@ -97,7 +99,7 @@ export function CommandPalette({ onClose, onNewMission }: { onClose: () => void;
   const go = (t: Tab, seed?: { page: Tab; q: string }) => { if (seed) useStore.setState({ seed }); setTab(t); onClose(); };
   const base: Item[] = useMemo(() => [
     ...ALL_NAV.map((n): Item => ({ id: `nav:${n.id}`, group: 'Go to', label: n.label, hint: n.group, run: () => go(n.id as Tab) })),
-    { id: 'act:mission', group: 'Actions', label: 'Start a new mission', run: () => { onClose(); onNewMission(); } },
+    { id: 'act:project', group: 'Actions', label: 'Start a new creative project', run: () => { onClose(); onNewMission(); } },
     { id: 'act:research', group: 'Actions', label: 'Run brand research', hint: brandId ? undefined : 'choose a brand first', run: () => go('research') },
     ...brands.filter((b) => b.status === 'active').map((b): Item => ({ id: `brand:${b.id}`, group: 'Switch brand', label: b.name, hint: b.domain ?? undefined, run: () => { void useStore.getState().setActiveBrand(b.id); onClose(); } })),
     ...order.map((id): Item => ({ id: `agent:${id}`, group: 'Agents', label: agents[id]?.name ?? id, hint: agents[id]?.role, run: () => { useStore.getState().selectAgent(id, true); onClose(); } })),
@@ -143,28 +145,14 @@ export function Toasts() {
     <div style={{ flex: 1 }}><b>{t.title}</b>{t.body && <span>{t.body}</span>}</div><button className="iconbtn" style={{ width: 24, height: 24 }} aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); dismiss(t.id); }}><I n="x" size={14} /></button></div>)}</div>;
 }
 
-/* ───────── new mission dialog ───────── */
-const EXAMPLES = [
-  'Research 50 AI startups, identify their founders, analyse their products, prepare personalized outreach emails, and organize the results into a report. Ask me before sending any email.',
-  'Plan and draft a launch campaign for our new product, including three creative concepts and social posts.',
-];
+/* ───────── new project dialog ───────── */
 export function Composer({ onClose }: { onClose: () => void }) {
-  const [text, setText] = useState(useStore.getState().composeDraft ?? ''); const [budget, setBudget] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<{ kind?: string; msg: string } | null>(null);
-  const setupRequired = useStore((s) => s.setupRequired); const activeBrand = useStore((s) => s.brands.find((b) => b.id === s.activeBrandId)); const setTab = useStore((s) => s.setTab);
-  const go = async () => {
-    setBusy(true); setErr(null);
-    try { const w = await api.createWorkflow(text.trim(), budget ? Number(budget) : null); useStore.setState((s) => ({ workflows: { ...s.workflows, [w.id]: w } })); setTab('office'); onClose(); }
-    catch (e) { setErr({ kind: (e as { kind?: string }).kind, msg: (e as Error).message }); } finally { setBusy(false); }
-  };
+  const activeBrand = useStore((s) => s.brands.find((b) => b.id === s.activeBrandId)); const setTab = useStore((s) => s.setTab); const openProject = useStore((s) => s.openProject);
   return (
-    <Modal onClose={onClose} label="New mission">
-      <div><h2>New mission</h2><p className="muted" style={{ marginTop: 4 }}>{activeBrand ? <>For <b style={{ color: '#fff' }}>{activeBrand.name}</b>. Research and memories stay inside this brand.</> : <>Workspace-wide: no brand selected.</>} Mira plans it and the team executes; anything external waits for your approval.</p></div>
-      <Field label="Objective"><textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder="Describe the outcome you want, and any constraints." /></Field>
-      <div className="hstack">{EXAMPLES.map((x, i) => <Btn key={i} small kind="ghost" onClick={() => setText(x)}>Example {i + 1}</Btn>)}</div>
-      <Field label="Token budget (optional)" hint="The mission stops and asks you when the limit is reached."><input type="number" min={1000} step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No limit" /></Field>
-      {setupRequired && <div className="banner warn"><span className="grow">No AI model is configured — agents cannot think without one.</span><Btn small kind="primary" onClick={() => { onClose(); setTab('env'); }}>Add a model</Btn></div>}
-      {err && <div className="banner bad"><span className="grow">{err.msg}</span>{err.kind === 'no_model' && <Btn small onClick={() => { onClose(); setTab('env'); }}>Set up models</Btn>}</div>}
-      <div className="modal-f"><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" onClick={go} disabled={busy || text.trim().length < 8}>{busy ? 'Starting…' : 'Start mission'}</Btn></div>
+    <Modal onClose={onClose} label="New creative project">
+      <div><h2>New creative project</h2><p className="muted" style={{ marginTop: 4 }}>{activeBrand ? <>For <b style={{ color: '#fff' }}>{activeBrand.name}</b>. Noah gathers evidence, Bobo pitches original concepts, Mira scripts, Ava critiques (max 3 rounds), and you approve before anything paid is generated.</> : <>Choose or create a brand first — projects use its research and voice.</>}</p></div>
+      {activeBrand ? <BriefForm compact brandId={activeBrand.id} onCancel={onClose} onCreated={(p) => { openProject(p.id); onClose(); }} />
+        : <div className="modal-f"><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" onClick={() => { onClose(); setTab('brands'); }}>Open Brands</Btn></div>}
     </Modal>
   );
 }

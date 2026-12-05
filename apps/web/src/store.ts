@@ -4,7 +4,7 @@ import { api } from './api';
 import { sfx } from './sound';
 
 export type Tab = 'office' | 'brands' | 'workflows' | 'approvals' | 'activity' | 'analytics' | 'memory' | 'harness' | 'traces' | 'evals' | 'improve' | 'env' | 'settings' | 'profiles' | 'skills'
-  | 'onboarding' | 'intel' | 'research' | 'graph' | 'competitors' | 'audience' | 'social' | 'library' | 'analysis' | 'studio' | 'production' | 'calendar' | 'performance' | 'reports' | 'ops';
+  | 'onboarding' | 'intel' | 'research' | 'graph' | 'competitors' | 'audience' | 'social' | 'library' | 'analysis' | 'studio' | 'production' | 'calendar' | 'performance' | 'reports' | 'ops' | 'create' | 'providers';
 export interface Bubble { text: string; to: string; type: string; ts: number }
 export interface Toast { id: number; kind: 'info' | 'warn' | 'error' | 'success'; title: string; body?: string; ts: number }
 
@@ -14,7 +14,7 @@ interface State {
   killed: boolean; focusTrace: string | null; ready: boolean; connected: boolean; error: string | null; setupRequired: boolean; mode: 'live' | 'test'; health: HealthDto | null;
   agents: Record<string, AgentDto>; order: string[]; presence: Record<string, AgentPresence>; workflows: Record<string, WorkflowDto>; approvals: ApprovalDto[];
   events: FoundryEvent[]; lastSeq: number; bubbles: Record<string, Bubble>; toasts: Toast[]; messages: MessageDto[];
-  tab: Tab; selectedAgent: string | null; focusRequest: { agentId: string; n: number } | null; resetRequest: number; composeRequest: number; composeDraft: string | null; selectedWorkflow: string | null;
+  tab: Tab; selectedAgent: string | null; focusRequest: { agentId: string; n: number } | null; resetRequest: number; composeRequest: number; composeDraft: string | null; selectedWorkflow: string | null; selectedProject: string | null; openProject(id: string | null): void;
   quality: 'high' | 'low'; muted: boolean; showLabels: boolean;
   init(): Promise<void>; applyEvent(e: FoundryEvent): void; refreshWorkflows(): Promise<void>; refreshAgents(): Promise<void>; refreshSnapshot(): Promise<void>;
   setTab(t: Tab): void; selectAgent(id: string | null, focus?: boolean): void; focus(id: string): void; resetCamera(): void; requestCompose(draft?: string): void; setQuality(q: 'high' | 'low'): void; zoomBy(f: number): void; zoomRequest: { f: number; n: number } | null; setMuted(m: boolean): void; selectWorkflow(id: string | null): void; openTrace(id: string): void;
@@ -30,7 +30,8 @@ export const useStore = create<State>((set, get) => ({
   async refreshBrands() { try { const r = await api.brands(); set({ brands: r.brands, activeBrandId: r.activeBrandId }); } catch { /* connection banner covers it */ } },
   async setActiveBrand(id) { try { const r = await api.setActiveBrand(id); set({ activeBrandId: r.activeBrandId, intelRev: get().intelRev + 1 }); } catch (e) { get().toast({ kind: 'error', title: 'Could not switch brand', body: (e as Error).message }); } },
   killed: false, focusTrace: null, ready: false, connected: false, error: null, setupRequired: false, mode: 'live', health: null, agents: {}, order: [], presence: {}, workflows: {}, approvals: [], events: [], lastSeq: 0, bubbles: {}, toasts: [], messages: [],
-  tab: 'office', selectedAgent: null, focusRequest: null, resetRequest: 0, composeRequest: 0, composeDraft: null, selectedWorkflow: null,
+  tab: 'office', selectedAgent: null, focusRequest: null, resetRequest: 0, composeRequest: 0, composeDraft: null, selectedWorkflow: null, selectedProject: null,
+  openProject: (id) => set({ selectedProject: id, ...(id ? { tab: 'create' as Tab } : {}) }),
   quality: (ls.get('foundry.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), muted: ls.get('foundry.muted') !== '0', showLabels: true,
 
   async init() {
@@ -78,7 +79,7 @@ export const useStore = create<State>((set, get) => ({
       case 'security.kill_switch': patch.killed = !!p.killed; get().toast({ kind: p.killed ? 'error' : 'success', title: p.killed ? 'KILL SWITCH ENGAGED' : 'Kill switch released', body: p.killed ? 'All work stopped; nothing can start until released.' : 'Work can start again.' }); break;
       case 'security.injection_suspected': get().toast({ kind: 'warn', title: 'Suspicious content flagged', body: `${s.agents[e.agentId ?? '']?.name ?? 'Agent'} read content containing instruction-like text — treated as data.` }); break;
       case 'security.blocked': if (p.severity === 'warn' || p.severity === 'high') get().toast({ kind: 'warn', title: 'Security block', body: `${p.kind}: ${String(p.tool ?? p.capability ?? '')}` }); break;
-      case 'research.updated': case 'intel.updated': case 'job.updated': debounce('intel', 350, () => set({ intelRev: get().intelRev + 1 }));
+      case 'research.updated': case 'intel.updated': case 'job.updated': case 'studio.updated': debounce('intel', 350, () => set({ intelRev: get().intelRev + 1 }));
         if (e.type === 'research.updated' && (p.status === 'completed' || p.status === 'needs_input')) get().toast({ kind: p.status === 'completed' ? 'success' : 'warn', title: p.status === 'completed' ? 'Research run complete' : 'Research needs your input', body: p.status === 'needs_input' ? 'Confirm the suggested competitors to continue.' : undefined });
         if (e.type === 'job.updated' && p.status === 'dead') get().toast({ kind: 'error', title: 'Background job failed', body: `${p.kind}: ${String(p.error ?? '').slice(0, 120)}` });
         break;
