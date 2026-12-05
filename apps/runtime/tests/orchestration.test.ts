@@ -139,11 +139,12 @@ describe('talking to the coordinator', () => {
 describe('agent management', () => {
   it('creates, configures, assigns and deletes custom agents; enforces unique names and desk capacity', async () => {
     const zed = h.f.agents.create({ name: 'Zed', role: 'Data Analyst', personality: 'Precise', instructions: 'Analyse data.', config: { temperature: 0.2, maxRetries: 2 } });
-    expect(zed.deskSlot).toBe(6); expect(zed.builtin).toBe(false); expect(zed.config.temperature).toBe(0.2);
+    expect(zed.deskSlot).toBe(7); expect(zed.builtin).toBe(false); expect(zed.config.temperature).toBe(0.2);
     expect(() => h.f.agents.create({ name: 'zed', role: 'x y' })).toThrow(/already exists/);
-    const eli = h.f.agents.create({ name: 'Eli', role: 'Support' }); expect(eli.deskSlot).toBe(7);
+    const eli = h.f.agents.create({ name: 'Eli', role: 'Support' }); expect(eli.deskSlot).toBe(8);
+    h.f.agents.create({ name: 'Ola', role: 'Ops' });
     expect(() => h.f.agents.create({ name: 'Third', role: 'Overflow' })).toThrow(/workstations/);
-    h.f.presence.init(); expect(h.f.presence.get('zed').location).toBe('desk:6');
+    h.f.presence.init(); expect(h.f.presence.get('zed').location).toBe('desk:7');
     h.script.on('plan', plan([{ key: 'a', title: 'Analyse the data', description: 'Analyse the dataset and report the trends.', agent: 'Zed', dependsOn: [] }, { key: 'd', title: 'Deliver', description: 'Deliver the final results for owner.', agent: 'Leo', dependsOn: ['a'], kind: 'deliver' }]))
       .on('zed', final(LONG('Trend analysis complete'), 'analysed')).on('leo', final(LONG('delivered'), 'z'));
     const wf = h.f.engine.createWorkflow('Analyse the dataset with the new analyst');
@@ -153,9 +154,10 @@ describe('agent management', () => {
     h.f.agents.update('bobo', { enabled: false });
     expect(validatePlan({ tasks: [{ key: 'a', title: 'T', description: 'A sufficiently detailed description.', agent: 'Bobo' }] }, h.f.agents.list(), 5, h.f.agents.get('mira')!).errors.join()).toMatch(/unknown agent/);
   });
-  it('the six built-in agents exist with distinct roles and desks', () => {
-    const a = h.f.agents.list(); expect(a.map((x) => x.name)).toEqual(['Mira', 'Noah', 'Bobo', 'Ava', 'Nia', 'Leo']);
-    expect(new Set(a.map((x) => x.deskSlot)).size).toBe(6); expect(a.filter((x) => x.canPlan).map((x) => x.name)).toEqual(['Mira']);
+  it('the seven built-in agents exist with distinct roles and desks', () => {
+    const a = h.f.agents.list(); expect(a.map((x) => x.name)).toEqual(['Mira', 'Noah', 'Bobo', 'Ava', 'Nia', 'Leo', 'Pip']);
+    expect(new Set(a.map((x) => x.deskSlot)).size).toBe(7);
+    expect(h.f.agents.get('pip')!.config.allowedTools).toEqual(['web_search', 'fetch_url', 'read_file', 'list_files']); expect(a.filter((x) => x.canPlan).map((x) => x.name)).toEqual(['Mira']);
     expect(h.f.presence.all().every((p) => p.status === 'idle')).toBe(true);
   });
   it('different agents can use different models', async () => {

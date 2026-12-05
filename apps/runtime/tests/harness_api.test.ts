@@ -44,7 +44,7 @@ describe('harness HTTP API', () => {
   });
   it('policy simulation, security status/timeline and the kill switch work over HTTP', async () => {
     const sim = (await api('/api/policy/simulate?agentId=nia')).body; expect(sim.find((d: any) => d.tool === 'send_email')).toMatchObject({ decision: 'approval', sideEffect: 'external_effect' }); expect((await api('/api/policy/simulate?agentId=nia&mode=eval')).body.find((d: any) => d.tool === 'send_email').decision).toBe('deny');
-    const matrix = (await api('/api/policy/matrix')).body; expect(matrix).toHaveLength(6); expect(matrix.find((m: any) => m.agentId === 'noah').profileId).toBe('research');
+    const matrix = (await api('/api/policy/matrix')).body; expect(matrix).toHaveLength(7); expect(matrix.find((m: any) => m.agentId === 'noah').profileId).toBe('research');
     expect((await api('/api/security/status')).body.killed).toBe(false); const k = (await api('/api/security/kill', 'POST', { reason: 'api test' })).body; expect(k).toMatchObject({ workflows: 0 });
     expect((await api('/api/snapshot')).body.killed).toBe(true); expect((await api('/api/workflows', 'POST', { objective: 'Try to start work while the switch is engaged' })).status).toBe(403);
     expect((await api('/api/security/events')).body.map((e: any) => e.kind)).toContain('kill_switch_engaged'); expect((await api('/api/security/release', 'POST')).body.killed).toBe(false); expect((await api('/api/security/credential-use')).status).toBe(200);

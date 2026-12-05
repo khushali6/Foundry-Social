@@ -384,4 +384,31 @@ DELETE FROM kg_fts WHERE node_id NOT IN (SELECT id FROM kg_nodes);
 CREATE INDEX idx_kge_stage ON kg_edges(brand_id, stage, status);
 `,
   },
+  {
+    id: 9, name: 'creative_studio',
+    sql: `
+CREATE TABLE creative_projects (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, title TEXT NOT NULL, request TEXT NOT NULL, status TEXT NOT NULL, stage TEXT, error TEXT,
+  workflow_id TEXT, job_id TEXT, approval_id TEXT, selected_concept_id TEXT, current_script_id TEXT, iterations TEXT NOT NULL DEFAULT '[]', report TEXT, idempotency_key TEXT UNIQUE,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT
+);
+CREATE INDEX idx_cp_brand ON creative_projects(brand_id, created_at);
+CREATE TABLE creative_concepts (
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES creative_projects(id) ON DELETE CASCADE, brand_id TEXT NOT NULL, title TEXT NOT NULL, angle TEXT NOT NULL, hook TEXT NOT NULL,
+  archetype TEXT NOT NULL, tone TEXT NOT NULL, visual TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT '[]', score TEXT NOT NULL, novelty TEXT NOT NULL, fingerprint TEXT NOT NULL,
+  status TEXT NOT NULL, reject_reason TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX idx_cc_brand ON creative_concepts(brand_id, created_at);
+CREATE TABLE creative_scripts (
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES creative_projects(id) ON DELETE CASCADE, concept_id TEXT NOT NULL, iteration INTEGER NOT NULL, duration_sec INTEGER,
+  beats TEXT NOT NULL, caption TEXT NOT NULL, hashtags TEXT NOT NULL DEFAULT '[]', cta TEXT NOT NULL DEFAULT '', image_prompt TEXT NOT NULL DEFAULT '', word_count INTEGER NOT NULL, est_speech_sec REAL NOT NULL, created_at TEXT NOT NULL,
+  UNIQUE(project_id, iteration)
+);
+CREATE TABLE creative_assets (
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES creative_projects(id) ON DELETE CASCADE, brand_id TEXT NOT NULL, kind TEXT NOT NULL, slot TEXT NOT NULL, status TEXT NOT NULL,
+  provider TEXT, model TEXT, prompt TEXT, path TEXT, mime TEXT, width INTEGER, height INTEGER, duration_sec REAL, bytes INTEGER, error TEXT, qa TEXT, meta TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(project_id, slot)
+);
+`,
+  },
 ];
