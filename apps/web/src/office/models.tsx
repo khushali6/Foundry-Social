@@ -31,10 +31,11 @@ export function Prop({ file, pos = [0, 0, 0], rot = 0, s = SC, mirror = false, c
 }
 export function sizeOf(file: string, s = SC): THREE.Vector3 { const { scene } = useGLTF(file) as unknown as { scene: THREE.Group }; return prepare(scene).size.clone().multiplyScalar(s); }
 
-/** The six employees (Microsoft Rocketbox avatars, MIT). Extra agents reuse the pool by desk slot. */
+/** The studio team in casual clothes (Microsoft Rocketbox "Adults" avatars, MIT). Extra agents reuse the pool by desk slot. */
 const PEOPLE: Record<string, { file: string; gender: 'f' | 'm' }> = {
-  mira: { file: 'Business_Female_02', gender: 'f' }, noah: { file: 'Male_Adult_08', gender: 'm' }, bobo: { file: 'Male_Adult_05', gender: 'm' },
-  ava: { file: 'Business_Female_01', gender: 'f' }, nia: { file: 'Female_Adult_05', gender: 'f' }, leo: { file: 'Business_Male_05', gender: 'm' },
+  mira: { file: 'Female_Adult_01', gender: 'f' }, noah: { file: 'Male_Adult_08', gender: 'm' }, bobo: { file: 'Male_Adult_05', gender: 'm' },
+  ava: { file: 'Female_Adult_03', gender: 'f' }, nia: { file: 'Female_Adult_05', gender: 'f' }, leo: { file: 'Male_Adult_02', gender: 'm' },
+  pip: { file: 'Male_Adult_11', gender: 'm' },
 };
 const POOL = Object.values(PEOPLE);
 export const personFor = (agentId: string, slot: number) => { const p = PEOPLE[agentId] ?? POOL[slot % POOL.length]; return { url: asset(`people/${p.file}.glb`), gender: p.gender }; };

@@ -3,7 +3,7 @@ import { Html, useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { AgentDto, AgentStatus } from '@foundry/shared';
+import type { AgentDto, AgentPresence, AgentStatus } from '@foundry/shared';
 import { nearSpot, resolveLocation } from '@foundry/shared';
 import { useStore } from '../store';
 import { findPath } from './path';
@@ -44,6 +44,17 @@ function planFor(status: AgentStatus, moving: boolean, run: boolean, sit: boolea
     case 'paused': return { clip: 'idle_neutral_01', ts: 0.5, layer: 'none' };
     default: return { clip: 'idle_neutral_01', ts: 1, layer: 'none' };
   }
+}
+/**
+ * Mood only colours an *idle* agent (work states always win): a frustrated colleague fidgets, a pleased one relaxes.
+ * At the ping-pong / foosball table, players stay on their feet and look around the game.
+ */
+function moodPlan(base: Plan, status: AgentStatus, mood: AgentPresence['mood'], moving: boolean, sit: boolean, location: string): Plan {
+  if (moving || status !== 'idle') return base;
+  if (mood === 'frustrated' || mood === 'disappointed') return sit ? { clip: 'sit_table_idle_scratch_head', ts: 0.9, layer: 'none' } : { clip: 'idle_nervous_01', ts: 1, layer: 'none' };
+  if ((mood === 'happy' || mood === 'relieved' || mood === 'proud') && sit) return { clip: 'sit_chair_idle_relaxed_01', ts: 1, layer: 'none' };
+  if (location.startsWith('play:')) return { clip: 'gestic_listen_neutral_01', ts: 1.2, layer: 'none' };
+  return base;
 }
 /** Presenting and celebrating are done standing, even at a desk. */
 const STANDS_UP = new Set<AgentStatus>(['presenting', 'celebrating']);
@@ -101,7 +112,7 @@ function CharacterBody({ agent }: { agent: AgentDto }) {
     } else { let diff = c.spot.facing - c.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); c.yaw += diff * Math.min(1, dtMove * 5); }
     const sit = !moving && c.spot.sit && !P.location.startsWith('near:') && !STANDS_UP.has(P.status);
     const t = state.clock.elapsedTime + c.t0;
-    const plan = planFor(P.status, moving, c.run, sit, P.paused);
+    const plan = moodPlan(planFor(P.status, moving, c.run, sit, P.paused), P.status, P.mood, moving, sit, P.location);
     const want = actions.has(plan.clip) ? plan.clip : sit ? 'sit_table_idle_neutral_01' : 'idle_neutral_01'; const next = actions.get(want);
     if (next && c.clip !== want) { const prev = actions.get(c.clip); next.reset().setEffectiveTimeScale(plan.ts).setEffectiveWeight(1).fadeIn(prev ? 0.4 : 0).play(); if (prev && prev !== next) prev.fadeOut(0.4); c.clip = want; }
     else if (next) next.setEffectiveTimeScale(plan.ts);
@@ -145,16 +156,17 @@ function Label({ agent, elRef, anchor }: { agent: AgentDto; elRef: React.Mutable
   return (
     <group ref={htmlRef}><Html center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
       <div ref={elRef} className={`agent-label${selected ? ' selected' : ''}`} style={{ ['--accent' as string]: b.color, ['--status' as string]: meta.color }}>
-        {fresh && <div className="bubble" key={fresh.ts}><span className="bubble-to">→ {toName}</span>{fresh.text.length > 64 ? `${fresh.text.slice(0, 62)}…` : fresh.text}</div>}
-        <button ref={chipRef} className="label-card" style={{ pointerEvents: 'auto' }} aria-label={`Open ${agent.name}'s profile`} title={`${meta.label} — ${p.caption}`}>
+        {fresh && <div className={`bubble${fresh.type === 'banter' ? ' banter' : ''}`} key={fresh.ts} title={fresh.type === 'banter' ? 'Small talk (template, not work)' : undefined}><span className="bubble-to">{fresh.type === 'banter' ? `💬 ${toName}` : `→ ${toName}`}</span>{fresh.text.length > 64 ? `${fresh.text.slice(0, 62)}…` : fresh.text}</div>}
+        <button ref={chipRef} className="label-card" style={{ pointerEvents: 'auto' }} aria-label={`Open ${agent.name}'s profile`} title={`${meta.label} — ${p.caption}${p.mood ? `\nFeeling ${p.mood}: ${p.moodReason ?? ''}` : ''}`}>
           <span className="lbadge" style={{ ['--c' as string]: b.color }}><B /></span>
-          <span className="chip-text"><span className="chip-name">{agent.name}</span><span className="chip-role">{p.status === 'idle' ? (agent.title || 'Idle') : p.caption}</span></span>
+          <span className="chip-text"><span className="chip-name">{agent.name}{p.mood && <span className="mood" title={p.moodReason ?? p.mood} aria-label={`Feeling ${p.mood}${p.moodReason ? `: ${p.moodReason}` : ''}`}>{MOOD_GLYPH[p.mood]}</span>}</span><span className="chip-role">{p.status === 'idle' ? (agent.title || 'Idle') : p.caption}</span></span>
           {approvals > 0 && <span className="chip-badge">!</span>}
         </button>
       </div>
     </Html></group>
   );
 }
+const MOOD_GLYPH: Record<NonNullable<AgentPresence['mood']>, string> = { happy: '😊', proud: '🎉', relieved: '😮‍💨', focused: '🧐', frustrated: '😤', disappointed: '😕' };
 function useNow(interval: number) {
   const ref = useRef(Date.now()); const [, force] = useReducerTick();
   useEffect(() => { if (!interval) return; const id = setInterval(() => { ref.current = Date.now(); force(); }, interval); return () => clearInterval(id); }, [interval, force]);

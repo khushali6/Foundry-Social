@@ -460,3 +460,6 @@ pre.block { background: var(--bg); border: 1px solid var(--line); border-radius:
 .plist { display: flex; flex-direction: column; } .plist button { text-align: left; padding: 12px 14px; border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: 4px; background: none; border: 1px solid transparent; color: inherit; cursor: pointer; }
 .plist button:hover { background: var(--surface-2); } .plist button.on { background: var(--surface-2); border-color: var(--line-2); }
 .plist small { color: var(--dim); }
+/* office life: small talk is visually distinct from work messages; mood glyph next to the name */
+.bubble.banter { background: #fff6e8; font-weight: 500; font-style: italic; } .bubble.banter::after { border-top-color: #fff6e8; }
+.chip-name .mood { margin-left: 6px; font-size: 13px; font-style: normal; }

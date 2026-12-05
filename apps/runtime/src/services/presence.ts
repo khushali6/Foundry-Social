@@ -1,11 +1,11 @@
-import type { AgentPresence, AgentStatus } from '@foundry/shared';
+import { LOUNGE_SPOT_COUNT, PLAY_SPOT_COUNT, type AgentPresence, type AgentStatus } from '@foundry/shared';
 import type { EventBus } from '../events/eventBus.js';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { SettingsService } from './settings.js';
 import { nowIso } from '../util/ids.js';
 
 export interface PresencePatch { status?: AgentStatus; caption?: string; taskId?: string | null; workflowId?: string | null }
-type Internal = AgentPresence & { version: number };
+type Internal = AgentPresence & { version: number; moodVersion?: number };
 
 /**
  * Live "what is each agent doing" state. Every transition is emitted as an event; captions are generated from real task / tool data only.
@@ -15,11 +15,20 @@ export class PresenceService {
   private states = new Map<string, Internal>();
   private idleSince = new Map<string, number>();
   private loungeCount = 0;
-  /** A lounge spot nobody else is standing or sitting in (round-robin start, so agents spread out). */
+  /**
+   * Where an idle agent drifts to. If a colleague is already waiting alone at the ping-pong or foosball table, join them
+   * as the opponent; otherwise every third idle walk starts a game, and the rest take a free lounge seat (sofa, bean bags,
+   * the shelves). Never a spot someone else is using.
+   */
   freeLoungeSpot(): string {
     const used = new Set([...this.states.values()].map((x) => x.location));
-    for (let k = 0; k < 6; k++) { const spot = `lounge:${(this.loungeCount + k) % 6}`; if (!used.has(spot)) { this.loungeCount += k + 1; return spot; } }
-    return `lounge:${this.loungeCount++ % 6}`;
+    for (let pair = 0; pair < PLAY_SPOT_COUNT; pair += 2) {
+      const a = `play:${pair}`, b = `play:${pair + 1}`;
+      if (used.has(a) !== used.has(b)) return used.has(a) ? b : a;
+    }
+    if (this.loungeCount++ % 3 === 2) for (let pair = 0; pair < PLAY_SPOT_COUNT; pair += 2) if (!used.has(`play:${pair}`) && !used.has(`play:${pair + 1}`)) return `play:${pair}`;
+    for (let k = 0; k < LOUNGE_SPOT_COUNT; k++) { const spot = `lounge:${(this.loungeCount + k) % LOUNGE_SPOT_COUNT}`; if (!used.has(spot)) { this.loungeCount += k; return spot; } }
+    return `lounge:${this.loungeCount % LOUNGE_SPOT_COUNT}`;
   }
   private timer: NodeJS.Timeout | null = null;
   constructor(private bus: EventBus, private agents: AgentStore, private settings: SettingsService, public dwellMs = 3500, public celebrateMs = 3000) {}
@@ -33,12 +42,12 @@ export class PresenceService {
     let s = this.states.get(agentId);
     if (!s) {
       const a = this.agents.get(agentId);
-      s = { agentId, status: 'idle', caption: 'Idle', taskId: null, workflowId: null, location: `desk:${a?.deskSlot ?? 0}`, pace: 'none', since: nowIso(), speech: null, paused: false, version: 0 };
+      s = { agentId, status: 'idle', caption: 'Idle', taskId: null, workflowId: null, location: `desk:${a?.deskSlot ?? 0}`, pace: 'none', since: nowIso(), speech: null, paused: false, mood: null, moodReason: null, version: 0 };
       this.states.set(agentId, s); this.idleSince.set(agentId, Date.now());
     }
     return s;
   }
-  get(agentId: string): AgentPresence { const { version: _v, ...p } = this.ensure(agentId); return p; }
+  get(agentId: string): AgentPresence { const { version: _v, moodVersion: _m, ...p } = this.ensure(agentId); return p; }
   all(): AgentPresence[] { return this.agents.list().map((a) => this.get(a.id)); }
   version(agentId: string) { return this.ensure(agentId).version; }
   deskOf(agentId: string) { return `desk:${this.agents.get(agentId)?.deskSlot ?? 0}`; }
@@ -65,7 +74,7 @@ export class PresenceService {
   goToDesk(agentId: string, reason = 'task') {
     const s = this.ensure(agentId);
     const desk = this.deskOf(agentId);
-    if (s.location !== desk) this.move(agentId, desk, s.location.startsWith('lounge') || s.location.startsWith('meeting') ? 'run' : 'walk', reason);
+    if (s.location !== desk) this.move(agentId, desk, /^(lounge|meeting|play)/.test(s.location) ? 'run' : 'walk', reason);
   }
   setPaused(agentId: string, paused: boolean) {
     const s = this.ensure(agentId); s.paused = paused;
@@ -87,6 +96,13 @@ export class PresenceService {
       if (s.version === v) this.set(agentId, { status: before.status, caption: before.caption });
     }, ms);
     t.unref();
+  }
+  /** Show an emotion for `ms`, caused by `reason` (a real event). It fades on its own unless a newer mood replaced it. */
+  setMood(agentId: string, mood: AgentPresence['mood'], reason: string | null, ms = 25_000) {
+    if (!this.agents.get(agentId)) return;
+    const s = this.ensure(agentId); s.mood = mood; s.moodReason = mood ? reason : null; const v = (s.moodVersion = (s.moodVersion ?? 0) + 1);
+    this.bus.emit({ type: 'agent.mood_changed', agentId, payload: { mood, reason: s.moodReason } });
+    if (mood) { const t = setTimeout(() => { if (s.moodVersion === v) this.setMood(agentId, null, null); }, ms); t.unref(); }
   }
   celebrate(agentId: string, caption: string) {
     this.set(agentId, { status: 'celebrating', caption });
