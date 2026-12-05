@@ -1,11 +1,12 @@
 # ◆ Foundry — Autonomous work. Human control.
 
-Foundry is a **local-first virtual AI office**. You create AI employees, give them an objective, and watch them plan, research, review, revise and deliver — in a living 3D office. You stay the owner: anything externally visible (like sending an email) stops and waits for your approval, enforced by the backend.
+Foundry is a **local-first AI marketing studio**. You write a short creative brief; a small team of AI colleagues gathers evidence about your brand, pitches original concepts, writes a script timed to your duration, critiques it (at most three rounds, each with a stated reason), and asks for your approval before anything paid is generated. Then it produces images, video and voice-over at the exact platform size, checks them, and hands you a report with real file links. You watch it happen in a casual 3D startup office. Anything externally visible or paid waits for your approval, enforced by the backend.
 
 * **Real execution, not a demo.** Every caption, animation, speech bubble and screen in the office is derived from backend events. If an agent is idle, it looks idle.
 * **Bring your own key.** OpenAI, Gemini, Groq, OpenRouter, Anthropic, local Ollama, or any OpenAI-compatible endpoint. No Foundry account, no paid infrastructure; keys stay on your machine, encrypted.
 * **An agent harness you can inspect and improve.** Every run has a trace (prompt, context sources, tool I/O), a pinned versioned configuration, deterministic output checks, replay without side effects, an evaluation lab and a human-gated improvement loop — see [`docs/HARNESS.md`](docs/HARNESS.md).
-* **Six built-in employees** — Mira (coordinator), Noah (research), Bobo (creative), Ava (quality/review), Nia (content), Leo (delivery) — all configurable, plus your own (up to 8 desks).
+* **A seven-person studio team.** Mira (Creative Director), Noah (Research Lead), Bobo (Ideation), Ava (Critic & QA), Nia (Strategist), Leo (Production) and Pip (intern: read-only research tools, no publishing or dangerous permissions). All are configurable, and you can add your own.
+* **Honest by construction.** Concept scores are a transparent weighted rubric, not a prediction of reach or virality. Evidence is cited or the gap is shown. A missing key is reported by name, never faked.
 
 ## Quick start
 
@@ -42,6 +43,17 @@ Optional configuration lives in `.env` (see [`.env.example`](.env.example)); not
 | **Evals** | Repeatable benchmarks in an isolated eval mode; deterministic assertions plus an optional labelled model judge; compare models or harness versions per case. |
 | **Improve** | Failure clusters → bounded proposals → regression suite → baseline-vs-candidate evaluation → your approval → deploy → monitor → rollback. |
 | **Settings** | Providers/keys/models/fallbacks/per-agent models, agents, permission matrix, budgets & limits, tools/search/email, notifications & appearance, backups. |
+
+## Creative studio (Studio → Projects)
+
+1. **Brief.** Choose a platform and placement (Instagram 1080×1350 / 1080×1080 / 1080×1920, LinkedIn 1200×627 / 1200×1200 / 1080×1350, TikTok, YouTube Shorts), the deliverables (image, carousel, video, voice-over) and, for timed work, a duration.
+2. **Evidence.** Pip and Noah assemble grounded facts, evidence-backed trends, comment themes and competitors from the brand's research. No model call is made here, and gaps are listed.
+3. **Ideas.** Bobo pitches original concepts in one model call. Near-duplicates of earlier ideas, restricted topics and overused archetypes are rejected with the reason. Nia picks the strongest by the visible rubric (evidence 30%, novelty 20%, brand fit 25%, format fit 15%, safety 10%).
+4. **Script and critique.** Mira writes beats timed to the duration (±10% at a natural speaking pace), and Ava reviews. Deterministic rule checks cover timing, the hook within 3 s, caption limits, restricted terms, risky claims and unsupported numbers. There are at most 3 iterations, each recording why it ran.
+5. **Your approval.** You see the production plan: provider, estimated cost or "skipped: missing KEY" per deliverable, plus unresolved issues. You can approve, request changes, switch concept or reject.
+6. **Production and QA.** Each paid slot is generated once (idempotent across retries) and cropped to the exact placement size with ffmpeg. QA checks the stored file's dimensions and duration. The report lists assets, iterations, model calls and cost.
+
+Per-job default models (research, ideation, scripting, critique, strategy, chat) and preferred media providers are set on **Settings → Providers**, along with gateway health (circuit breakers, queues, retry budget) and recent calls with request IDs.
 
 ## How it works
 
@@ -119,7 +131,7 @@ SQLite (WAL, foreign keys, indexes) with append-only migrations (`apps/runtime/s
 ## Testing
 
 ```bash
-npm test                 # 111 tests, mock model — no API credits used
+npm test                 # 190 tests, mock model and local fake servers: no API credits used
 npm run typecheck        # shared + runtime + web
 npm run test:integration # real-provider tests (skipped unless you opt in, spends YOUR credits):
 FOUNDRY_IT_PROVIDER=groq FOUNDRY_IT_MODEL=<model-id> FOUNDRY_IT_API_KEY=<your key> npm run test:integration
@@ -152,7 +164,12 @@ Also back up `data/master.key` (or remember `FOUNDRY_MASTER_KEY`), otherwise sto
 
 ## Known limitations
 
-See [`docs/AUDIT.md`](docs/AUDIT.md#known-limitations-and-what-was-not-verified) — notably: real providers, live web search and SMTP were not exercised in the build environment (they're covered by adapter/fixture tests and an opt-in integration test), characters are procedural low-poly rather than rigged GLB models, and there is one known advisory in `zod` 3 (migration to 4 pending).
+See [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) and [`docs/AUDIT.md`](docs/AUDIT.md#known-limitations-and-what-was-not-verified). Notably:
+
+* Real model providers, the live OpenAI / Imagen / Veo / TTS / ElevenLabs media APIs, live web search and SMTP were not exercised in the build environment. They are covered by request-shape tests against local fake servers and an opt-in integration test.
+* The Higgsfield adapter is interface-only and disabled.
+* Circuit-breaker state is in memory and resets on restart.
+* Videos longer than one provider clip (~8 s for Veo) are not stitched together automatically.
 
 ## License
 

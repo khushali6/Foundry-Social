@@ -133,6 +133,36 @@ describe('creative studio', () => {
     await run();
   });
 
+  it('concurrency: a double-clicked approve produces once, and a duplicate produce job never pays twice for a finished slot', async () => {
+    const b = mkBrand();
+    h.script.on('bobo', concepts(['A', 'B', 'C'])).on('mira', script(0, 0)).on('ava', approve);
+    const p0 = start(b); await run();
+    const results = await Promise.allSettled([Promise.resolve().then(() => h.f.intel.studio.decide(b.id, p0.id, 'approve')), Promise.resolve().then(() => h.f.intel.studio.decide(b.id, p0.id, 'approve'))]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1); // the second click is refused, not queued
+    await run();
+    // a stray re-run of the production job (e.g. a crash after the asset was stored) must not regenerate it
+    h.f.db.prepare("UPDATE creative_projects SET status='producing' WHERE id=?").run(p0.id);
+    h.f.intel.jobs.enqueue({ kind: 'studio.produce', brandId: b.id, payload: { projectId: p0.id }, idempotencyKey: `test-rerun-${p0.id}`, maxAttempts: 1, timeoutMs: 60_000 });
+    await run();
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(generated).toHaveLength(1); expect(p.assets).toHaveLength(1); expect(p.status).toBe('completed');
+  });
+
+  it('concurrency: projects for different brands run side by side and keep their evidence separate', async () => {
+    const b1 = mkBrand();
+    const b2 = h.f.brands.create({ name: 'Northwind Coffee', domain: 'northwind.test', category: 'coffee', products: ['Cold Brew'] } as never);
+    const src = h.f.intel.evidence.addSource({ brandId: b2.id, url: 'https://northwind.test/cold-brew', title: 'Cold Brew', kind: 'official_site', fetchedVia: 'direct', status: 'ok', httpStatus: 200, text: 'Our Cold Brew steeps for 18 hours.' });
+    h.f.intel.evidence.addFact({ brandId: b2.id, stage: 'official_website', subject: 'Northwind Coffee', predicate: 'offers_product', object: 'Cold Brew', statement: 'Northwind sells a Cold Brew steeped for 18 hours', claimType: 'observed', confidence: 0.8, method: 'heuristic', evidence: [{ sourceId: src.id, excerpt: 'Cold Brew steeps for 18 hours' }] });
+    h.script.persist('bobo', concepts(['A', 'B', 'C'])).persist('mira', script(0, 0)).persist('ava', approve);
+    const p1 = start(b1); const p2 = h.f.intel.studio.create(b2.id, { ...req(), brief: 'Introduce the Cold Brew to commuters who want something calm.' });
+    await run();
+    const a = h.f.intel.studio.get(b1.id, p1.id); const c = h.f.intel.studio.get(b2.id, p2.id);
+    expect(a.status).toBe('awaiting_approval'); expect(c.status).toBe('awaiting_approval');
+    expect(a.evidencePack!.evidence.map((e) => e.label).join(' ')).not.toMatch(/Cold Brew/);
+    expect(c.evidencePack!.evidence.map((e) => e.label).join(' ')).not.toMatch(/Glow Serum/);
+    expect(() => h.f.intel.studio.get(b1.id, p2.id)).toThrow(/not found/); // a project is only reachable through its own brand
+  });
+
   it('reports a missing media key by name instead of faking the asset', async () => {
     const b = mkBrand();
     (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = () => null;

@@ -35,7 +35,7 @@ function Inner({ b }: { b: string }) {
     <Page title="Projects" sub="Each project goes brief → evidence → original concepts → a timed script → up to 3 critique rounds → your approval → production → QA → report. Nothing paid is generated before you approve."
       right={<Btn kind="primary" onClick={() => { setCreating(true); open(null); }}>New project</Btn>}>
       {list.error && !list.data && <Banner kind="bad">{list.error}</Banner>}
-      <div className="grid2 g-wide" style={{ gridTemplateColumns: 'minmax(220px, 300px) minmax(0, 1fr)' }}>
+      <div className="projgrid">
         <Card title="Projects" flush>
           {list.loading && !list.data ? <Loading /> : !rows.length ? <div style={{ padding: 16 }}><Empty compact title="No projects yet">Start one with a short brief.</Empty></div> :
             <div className="plist" role="list">{rows.map((p) => (
@@ -123,7 +123,7 @@ function Script({ p }: { p: CreativeProjectDto }) {
   const off = target ? Math.abs(s.estSpeechSec - target) / target : 0;
   return (
     <Card title={`Script · iteration ${s.iteration}`} right={target ? <Tag color={off <= 0.1 ? '#5fc9b8' : '#e3b45f'}>{s.estSpeechSec.toFixed(1)}s spoken / {target}s target</Tag> : undefined}>
-      <div style={{ overflowX: 'auto' }}><table className="beats"><thead><tr><th>Time</th><th>Visual</th><th>Voiceover</th><th>On screen</th></tr></thead>
+      <div style={{ overflowX: 'auto' }}><table className="beats wide"><thead><tr><th>Time</th><th>Visual</th><th>Voiceover</th><th>On screen</th></tr></thead>
         <tbody>{s.beats.map((x, i) => <tr key={i}><td className="t">{x.t0}–{x.t1}s</td><td>{x.visual}</td><td>{x.voiceover || <span className="dim">—</span>}</td><td>{x.onScreen || <span className="dim">—</span>}</td></tr>)}</tbody></table></div>
       <div className="stack" style={{ gap: 6, marginTop: 12 }}>
         <div><b style={{ fontWeight: 600 }}>Caption</b><p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{s.caption}</p></div>
