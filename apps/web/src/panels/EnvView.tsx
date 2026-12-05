@@ -24,7 +24,7 @@ export function EnvView() {
   const [pick, setPick] = useState<{ providerId: string; model: string; list: string[]; err: string | null; note: string | null }>({ providerId: '', model: '', list: [], err: null, note: null });
   const [searchProvider, setSearchProvider] = useState('duckduckgo'); const [searxUrl, setSearxUrl] = useState(''); const [emailFrom, setEmailFrom] = useState('');
   const [paste, setPaste] = useState(''); const [verify, setVerify] = useState<Record<string, string>>({}); const [zacc, setZacc] = useState<NonNullable<Awaited<ReturnType<typeof api.verifyEnv>>['accounts']> | null>(null);
-  const [custom, setCustom] = useState({ baseUrl: '', name: 'Custom endpoint' }); const [tab, setTab2] = useState<'overview' | 'ai' | 'search' | 'email' | 'social' | 'import'>('overview'); const [rm, setRm] = useState<EnvEntry | null>(null);
+  const [custom, setCustom] = useState({ baseUrl: '', name: 'Custom endpoint' }); const [tab, setTab2] = useState<'overview' | 'ai' | 'search' | 'email' | 'social' | 'media' | 'import'>('overview'); const [rm, setRm] = useState<EnvEntry | null>(null);
 
   const load = async () => {
     try {
@@ -143,13 +143,14 @@ export function EnvView() {
     { id: 'ai', name: 'AI models', what: 'Claude, OpenAI, Gemini, Groq, Ollama or any compatible endpoint', ok: !!ov.defaultModel, note: ov.defaultModel ? `${ov.defaultModel.model}${ov.defaultModel.provider ? ` via ${ov.defaultModel.provider}` : ''}` : 'No default model' },
     { id: 'search', name: 'Web search', what: 'Used by research when it looks beyond your own website', ok: true, note: `${searchProvider}${status(['search']).set ? ' · key saved' : ''}` },
     { id: 'email', name: 'Email (SMTP)', what: 'Sending always needs your approval', ok: status(['email']).set > 0, note: status(['email']).set ? 'Configured' : 'Not configured' },
-    { id: 'social', name: 'Research & social', what: 'Firecrawl for web extraction, Zernio for your authorised social accounts', ok: status(['integrations']).set > 0, note: status(['integrations']).set ? `${status(['integrations']).set} of ${status(['integrations']).total} set` : 'Not configured' }];
+    { id: 'social', name: 'Research & social', what: 'Firecrawl for web extraction, Zernio for your authorised social accounts', ok: status(['integrations']).set > 0, note: status(['integrations']).set ? `${status(['integrations']).set} of ${status(['integrations']).total} set` : 'Not configured' },
+    { id: 'media', name: 'Media generation', what: 'Images and video use your OpenAI / Gemini keys; voice-over can also use ElevenLabs. Only runs after you approve a project.', ok: entries.some((e) => ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ELEVENLABS_API_KEY'].includes(e.name) && e.source !== 'none'), note: entries.filter((e) => ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ELEVENLABS_API_KEY'].includes(e.name) && e.source !== 'none').map((e) => e.label).join(', ') || 'No media key' }];
   return (
     <Page title="Integrations" sub="Connect the services Foundry uses. Values go to the local backend once, are stored AES-256-GCM encrypted and are never sent back to the browser. A value saved here overrides your .env file."
       right={<><Btn onClick={() => save()} disabled={!dirty.length || busy === 'save'}>{busy === 'save' ? 'Saving…' : `Save${dirty.length ? ` (${dirty.length})` : ''}`}</Btn><Btn kind="primary" onClick={saveAndRun} disabled={!!busy} title="Save everything, verify the model, then open the office">Save and run</Btn></>}>
       {ov.mode === 'test' && <Banner kind="warn">Test mode: a scripted mock model is active, so real keys are not used.</Banner>}
       <div style={{ height: 'var(--s4)' }} />
-      <Tabs label="Integration sections" value={tab} onChange={setTab2} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'ai', label: 'AI models' }, { id: 'search', label: 'Web search' }, { id: 'email', label: 'Email' }, { id: 'social', label: 'Research and social' }, { id: 'import', label: 'Import .env' }]} />
+      <Tabs label="Integration sections" value={tab} onChange={setTab2} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'ai', label: 'AI models' }, { id: 'search', label: 'Web search' }, { id: 'email', label: 'Email' }, { id: 'social', label: 'Research and social' }, { id: 'media', label: 'Media' }, { id: 'import', label: 'Import .env' }]} />
       {tab === 'overview' && <div className="stack lg">
         <Card title="Readiness" right={<Tag color={ov.ready ? '#5fc9b8' : '#e3b45f'}>{ov.ready ? 'Ready to run' : 'Not ready'}</Tag>}>
           <ul className="checks">{ov.checks.map((c) => <li key={c.id} className={c.ok ? 'ok' : c.required ? 'bad' : 'opt'}><span aria-hidden>{c.ok ? '✓' : c.required ? '✕' : '○'}</span><span><b>{c.label}</b>{!c.ok && <small className="muted"> — {c.hint}</small>}{c.required ? '' : <small className="muted"> (optional)</small>}</span></li>)}</ul></Card>
@@ -177,6 +178,9 @@ export function EnvView() {
         <div className="envgrid">{group('email')}</div>
         <div className="row2" style={{ marginTop: 16 }}><Field label="From address" hint="Defaults to the SMTP user."><input value={emailFrom} onChange={(e) => setEmailFrom(e.target.value)} placeholder="you@example.com" /></Field></div>
         <div className="hstack" style={{ marginTop: 16 }}><Btn small onClick={async () => { await saveSettings(); await save(true); await runVerify('smtp'); }} disabled={busy === 'v-smtp'}>Save and verify SMTP</Btn><span className="dim" style={{ fontSize: 13 }}>{verify.smtp}</span></div></Card>}
+      {tab === 'media' && <Card title="Media generation" right={<span className="dim" style={{ fontSize: 13 }}>Paid per asset · only after your approval</span>}>
+        <p className="muted" style={{ marginTop: 0, fontSize: 13.5 }}>Images (OpenAI gpt-image-1, Google Imagen), video (Google Veo) and voice-over (OpenAI TTS) reuse the keys on the AI models tab. ElevenLabs is an optional voice provider. Choose which provider each job prefers on <a href="#" onClick={(e) => { e.preventDefault(); useStore.getState().setTab('providers'); }}>Providers</a>.</p>
+        <div className="envgrid">{group('media')}</div></Card>}
       {tab === 'social' && <Card title="Research and social" right={<span className="dim" style={{ fontSize: 13 }}>Optional. Free tiers first, never auto-billed.</span>}>
         <div className="envgrid">{group('integrations')}</div>
         <div className="hstack" style={{ marginTop: 16, flexWrap: 'wrap' }}>

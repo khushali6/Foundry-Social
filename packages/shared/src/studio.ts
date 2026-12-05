@@ -40,5 +40,5 @@ export interface ProjectReport {
 }
 export interface CreativeProjectDto {
   id: string; brandId: string; title: string; request: CreativeRequest; status: ProjectStatus; stage: string | null; error: string | null; approvalId: string | null; jobId: string | null; workflowId: string | null;
-  iterations: IterationDto[]; concepts: ConceptDto2[]; script: ScriptDto | null; scripts: ScriptDto[]; assets: AssetDto[]; report: ProjectReport | null; createdAt: string; updatedAt: string;
+  iterations: IterationDto[]; concepts: ConceptDto2[]; script: ScriptDto | null; scripts: ScriptDto[]; assets: AssetDto[]; report: ProjectReport | null; evidencePack: { evidence: EvidenceRef[]; gaps: { key: string; label: string; detail: string }[] } | null; createdAt: string; updatedAt: string;
 }

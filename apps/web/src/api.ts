@@ -23,7 +23,7 @@ export interface AgentProfile {
 }
 export type WorkflowDetail = WorkflowDto & { executions: WorkflowExecutionDto[]; recovery: RecoveryDto[]; deliverables: (Omit<DeliverableDto, 'content'> & { size: number })[] };
 
-export interface EnvEntry { name: string; label: string; group: 'ai' | 'search' | 'email' | 'integrations'; secret: boolean; help: string; placeholder?: string; keyUrl?: string; connect?: boolean; source: 'ui' | 'env' | 'none'; hint: string | null; value: string | null }
+export interface EnvEntry { name: string; label: string; group: 'ai' | 'search' | 'email' | 'integrations' | 'media'; secret: boolean; help: string; placeholder?: string; keyUrl?: string; connect?: boolean; source: 'ui' | 'env' | 'none'; hint: string | null; value: string | null }
 export interface EnvOverview {
   keyName?: string; entries: EnvEntry[]; groups: { id: string; label: string }[]; checks: { id: string; label: string; ok: boolean; required: boolean; hint: string }[]; ready: boolean;
   defaultModel: { id: string; model: string; provider: string | null } | null; search: { provider: string; baseUrl: string | null }; mode: 'live' | 'test';

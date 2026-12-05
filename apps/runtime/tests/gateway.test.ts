@@ -3,6 +3,7 @@ import { makeHarness, hang, type Harness } from './helpers.js';
 import { CircuitBreaker, Limiter, RetryBudget } from '../src/providers/limits.js';
 import { classifyHttp } from '../src/providers/http.js';
 import { FoundryError } from '../src/errors.js';
+import { createApp } from '../src/api/server.js';
 
 const msgs = (s = 'hi') => [{ role: 'user' as const, content: s }];
 
@@ -146,5 +147,41 @@ describe('refusal detection', () => {
     await expect(new OpenAICompatAdapter('openai').chat({ model: 'm', messages: msgs() }, { baseUrl: srv.url, apiKey: 'k', kind: 'openai' })).rejects.toMatchObject({ kind: 'refusal' });
     await expect(new AnthropicAdapter().chat({ model: 'm', messages: msgs() }, { baseUrl: srv.url, apiKey: 'k', kind: 'anthropic' })).rejects.toMatchObject({ kind: 'refusal' });
     await srv.close();
+  });
+});
+
+describe('per-job default models', () => {
+  let h: Harness;
+  beforeEach(async () => { h = await makeHarness(); });
+  afterEach(async () => { await h.cleanup(); });
+  it('maps call purposes to owner-configurable jobs', async () => {
+    const { jobKindFor } = await import('../src/providers/gateway.js');
+    expect(jobKindFor('studio.ideation')).toBe('ideation'); expect(jobKindFor('studio.scripting.repair')).toBe('scripting'); expect(jobKindFor('studio.critique')).toBe('critique');
+    expect(jobKindFor('research.products')).toBe('research'); expect(jobKindFor('research.opportunities')).toBe('strategy'); expect(jobKindFor('chat')).toBe('chat');
+    expect(jobKindFor('tool_loop')).toBeNull(); expect(jobKindFor(null)).toBeNull();
+  });
+  it('tries the job default first and keeps the agent and workspace chain as fallbacks', () => {
+    const strong = h.f.providers.createModelConfig({ providerId: h.providerId, model: 'strong-model' });
+    h.f.settings.patch({ jobModelDefaults: { critique: strong.id } } as never);
+    expect(h.f.gateway.chainFor('ava', undefined, 'studio.critique')).toEqual([strong.id, h.modelId]);
+    expect(h.f.gateway.chainFor('ava', undefined, 'studio.ideation')).toEqual([h.modelId]); // unset job → normal chain
+    expect(h.f.gateway.chainFor('ava', [h.modelId], 'studio.critique')).toEqual([h.modelId]); // an explicit override still wins
+  });
+});
+
+describe('gateway observability API', () => {
+  let h: Harness;
+  beforeEach(async () => { h = await makeHarness(); });
+  afterEach(async () => { await h.cleanup(); });
+  it('lists recent calls with request id, provider name and purpose, and reports status/counters', async () => {
+    h.script.persist('unknown', 'reply');
+    await h.f.gateway.call({ agentId: null, messages: msgs('observe me'), purpose: 'chat' });
+    const srv = createApp(h.f).listen(0); const port = (srv.address() as { port: number }).port;
+    try {
+      const calls = await (await fetch(`http://127.0.0.1:${port}/api/gateway/calls?limit=5`)).json() as { requestId: string; provider: string; purpose: string; status: string }[];
+      expect(calls[0]).toMatchObject({ purpose: 'chat', status: 'ok', provider: expect.any(String) }); expect(calls[0].requestId).toBeTruthy();
+      const st = await (await fetch(`http://127.0.0.1:${port}/api/gateway/status`)).json() as { counters: { sent: number }; providers: unknown[] };
+      expect(st.counters.sent).toBeGreaterThan(0); expect(st.providers.length).toBeGreaterThan(0);
+    } finally { srv.close(); }
   });
 });

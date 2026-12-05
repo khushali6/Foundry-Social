@@ -75,7 +75,7 @@ export class CreativeStudio {
     const scripts = (this.d.db.prepare('SELECT * FROM creative_scripts WHERE project_id=? ORDER BY iteration').all(id) as Record<string, any>[]).map((x) => this.sdto(x));
     const assets = (this.d.db.prepare('SELECT * FROM creative_assets WHERE project_id=? ORDER BY created_at, slot').all(id) as Record<string, any>[]).map((x) => this.adto(x));
     return { id: r.id, brandId: r.brand_id, title: r.title, request: safeJson(r.request, {} as CreativeRequest), status: r.status, stage: r.stage, error: r.error, approvalId: r.approval_id, jobId: r.job_id, workflowId: r.workflow_id,
-      iterations: safeJson(r.iterations, []), concepts, scripts, script: scripts.find((s) => s.id === r.current_script_id) ?? scripts.at(-1) ?? null, assets, report: safeJson(r.report, null), createdAt: r.created_at, updatedAt: r.updated_at };
+      iterations: safeJson(r.iterations, []), concepts, scripts, script: scripts.find((s) => s.id === r.current_script_id) ?? scripts.at(-1) ?? null, assets, report: safeJson(r.report, null), evidencePack: safeJson(r.evidence_pack, null), createdAt: r.created_at, updatedAt: r.updated_at };
   }
   list(brandId: string, limit = 50): CreativeProjectDto[] { return (this.d.db.prepare('SELECT id FROM creative_projects WHERE brand_id=? ORDER BY created_at DESC LIMIT ?').all(brandId, limit) as { id: string }[]).map((r) => this.get(brandId, r.id)); }
 
@@ -89,7 +89,7 @@ export class CreativeStudio {
     if ((req.deliverables.includes('video') || req.deliverables.includes('voiceover')) && !req.durationSec) throw new FoundryError('missing_input', 'Video and voice-over need a duration in seconds');
     if (req.idempotencyKey) { const ex = this.d.db.prepare('SELECT id FROM creative_projects WHERE idempotency_key=? AND brand_id=?').get(`${brandId}:${req.idempotencyKey}`, brandId) as { id: string } | undefined; if (ex) return this.get(brandId, ex.id); }
     if (!this.d.hasModel()) throw new FoundryError('no_model', 'The studio needs an AI model for ideas, scripts and critique. Add one in Settings → Providers.');
-    const id = newId('proj'); const title = req.brief.split(/[.\n]/)[0].slice(0, 80);
+    const id = newId('proj'); const title = shortTitle(req.brief);
     const wf = this.d.workflows.create(`Studio: ${title}`, null, 'intel', 'running', brandId);
     this.d.db.prepare('INSERT INTO creative_projects (id,brand_id,title,request,status,stage,workflow_id,idempotency_key,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .run(id, brandId, title, JSON.stringify(req), 'queued', 'brief', wf.id, req.idempotencyKey ? `${brandId}:${req.idempotencyKey}` : null, nowIso(), nowIso());
@@ -124,6 +124,7 @@ export class CreativeStudio {
   private onApproval(a: ApprovalDto) {
     const pa = a.proposedAction as { studioProjectId?: string }; if (!pa?.studioProjectId) return;
     const r = this.row(pa.studioProjectId); if (!r || r.approval_id !== a.id || r.status !== 'awaiting_approval') return;
+    this.d.crew.idle('mira'); // the owner answered: Mira is no longer waiting, whatever the decision
     if (a.status === 'approved') {
       const job = this.d.jobs.enqueue({ kind: 'studio.produce', brandId: r.brand_id, payload: { projectId: r.id }, idempotencyKey: `studio:${r.id}:produce:${a.id}`, maxAttempts: 2, timeoutMs: 45 * 60_000 });
       this.set(r.id, { status: 'producing', stage: 'production', job_id: job.id });
@@ -145,13 +146,12 @@ export class CreativeStudio {
   }
 
   /* ───────── model routing ───────── */
-  private chain(kind: 'ideation' | 'scripting' | 'critique'): string[] | undefined { const id = this.d.settings.get().jobModelDefaults?.[kind]; return id ? [id] : undefined; }
   private async ask<T>(agentId: string, kind: 'ideation' | 'scripting' | 'critique', wf: string, system: string, user: string, signal: AbortSignal): Promise<T> {
-    const res = await this.d.gateway.call({ agentId, workflowId: wf, purpose: `studio.${kind}`, json: true, signal, modelChain: this.chain(kind), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
+    const res = await this.d.gateway.call({ agentId, workflowId: wf, purpose: `studio.${kind}`, json: true, signal, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
     try { return parseJson<T>(res.text); }
     catch {
       // one repair attempt on malformed output, then give up loudly
-      const again = await this.d.gateway.call({ agentId, workflowId: wf, purpose: `studio.${kind}.repair`, json: true, signal, modelChain: this.chain(kind), dedupe: false, messages: [{ role: 'system', content: system }, { role: 'user', content: user }, { role: 'assistant', content: res.text.slice(0, 4000) }, { role: 'user', content: 'That was not valid JSON. Reply with ONLY the JSON object, no prose.' }] });
+      const again = await this.d.gateway.call({ agentId, workflowId: wf, purpose: `studio.${kind}.repair`, json: true, signal, dedupe: false, messages: [{ role: 'system', content: system }, { role: 'user', content: user }, { role: 'assistant', content: res.text.slice(0, 4000) }, { role: 'user', content: 'That was not valid JSON. Reply with ONLY the JSON object, no prose.' }] });
       return parseJson<T>(again.text);
     }
   }
@@ -168,7 +168,7 @@ export class CreativeStudio {
         this.set(p.projectId, { status: 'gathering', stage: 'evidence' });
         this.d.crew.work('pip', wf, 'reading', `Collecting references · ${brand.name}`);
         this.d.crew.work('noah', wf, 'reading', `Checking evidence for “${r0.title}”`);
-        cp.pack = this.gather(brand, req); ctx.saveCheckpoint(cp);
+        cp.pack = this.gather(brand, req); ctx.saveCheckpoint(cp); this.set(p.projectId, { evidence_pack: { evidence: cp.pack.evidence, gaps: cp.pack.gaps } });
         this.d.crew.say(wf, 'pip', 'noah', 'info', `Pulled ${cp.pack.evidence.length} references for this brief (facts, trends, comment themes, competitors).`);
         this.d.crew.say(wf, 'noah', 'bobo', 'task_completed', cp.pack.evidence.length ? `Evidence pack ready: ${cp.pack.evidence.length} items.${cp.pack.gaps.length ? ` Gaps: ${cp.pack.gaps.map((g) => g.label).join('; ')}.` : ''}` : `We have no research evidence for ${brand.name} yet — ideas will rest on the brand profile only, and I'll say so in the report.`);
         this.d.crew.idle('pip'); this.d.crew.idle('noah');
@@ -476,7 +476,7 @@ Return JSON {"verdict":"approve|revise","issues":[{"severity":"blocker|major|min
     const usage = this.d.db.prepare("SELECT COUNT(*) n, COALESCE(SUM(est_cost_usd),0) cost FROM usage_records WHERE workflow_id=? AND status='ok'").get(p.workflowId) as { n: number; cost: number };
     const missing = [...new Set(p.assets.flatMap((a) => (a.meta.missing as string[] | undefined) ?? []))];
     const ready = p.assets.filter((a) => a.status === 'ready');
-    const pack = this.gather(this.d.brands.require(r.brand_id), p.request);
+    const pack = p.evidencePack ?? this.gather(this.d.brands.require(r.brand_id), p.request); // the evidence the plan actually used
     return {
       summary: `${ready.length} of ${p.assets.length} asset(s) produced for “${p.title}” on ${p.request.platform}${preset ? ` at ${preset.width}×${preset.height}` : ''}. ${p.iterations.length} script iteration(s).${missing.length ? ` Missing keys: ${missing.join(', ')}.` : ''}`,
       brief: p.request.brief, preset: preset ? { key: p.request.preset, label: preset.label, width: preset.width, height: preset.height } : null, selectedConcept: sel?.title ?? null,
@@ -502,3 +502,11 @@ Return JSON {"verdict":"approve|revise","issues":[{"severity":"blocker|major|min
 }
 
 export const statusIsTerminal = (s: ProjectStatus) => ['completed', 'failed', 'cancelled', 'rejected'].includes(s);
+
+/** First sentence of the brief, cut at a word boundary (never mid-word) so lists and reports stay readable. */
+export function shortTitle(brief: string, max = 72): string {
+  const first = brief.trim().split(/(?<=[.!?])\s|\n/)[0].replace(/[.!?]+$/, '').trim();
+  if (first.length <= max) return first;
+  const cut = first.slice(0, max + 1); const at = cut.lastIndexOf(' ');
+  return `${(at > max * 0.5 ? cut.slice(0, at) : first.slice(0, max)).replace(/[,;:–—-]+$/, '')}…`;
+}

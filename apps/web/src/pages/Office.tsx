@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import type { FoundryEvent } from '@foundry/shared';
 import { api } from '../api';
 import { intel as intelApi } from '../intel/api';
+import { studio } from '../studio/api';
 import { useStore } from '../store';
 import { activeWorkflow } from '../Shell';
 import { backdropUrl } from '../office/materials';
@@ -37,6 +38,10 @@ function liveLine(e: FoundryEvent, nm: (id: string | null) => string): string | 
 }
 const rel = (iso: string) => { const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000); return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`; };
 
+const ACTIVE_PROJECT = ['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'awaiting_approval', 'producing', 'qa'];
+const PROJECT_STEPS = ['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'awaiting_approval', 'producing', 'qa', 'completed'];
+const PROJECT_LABEL: Record<string, string> = { queued: 'Queued', gathering: 'Noah · gathering evidence', ideating: 'Bobo · pitching concepts', scripting: 'Mira · writing the script', critiquing: 'Ava · reviewing', awaiting_approval: 'Waiting for your approval', producing: 'Leo · producing', qa: 'Ava · quality check' };
+
 /** Home: the cinematic Office is the product. Panels are compact, solid and stay out of the characters' way. */
 export function OfficePage() {
   useTick(5000);
@@ -48,6 +53,8 @@ export function OfficePage() {
   const { data: an, reload } = useAsync(() => api.analytics().catch(() => null), [rev]);
   const { data: runs } = useAsync(() => (brandId ? intelApi.runs(brandId).catch(() => []) : Promise.resolve([])), [brandId, rev]);
   const run = (runs ?? [])[0] && ['queued', 'running', 'needs_input', 'paused'].includes((runs ?? [])[0].status) ? (runs ?? [])[0] : null;
+  const { data: projects } = useAsync(() => (brandId ? studio.projects(brandId).catch(() => []) : Promise.resolve([])), [brandId, rev]);
+  const proj = (projects ?? []).find((p) => ACTIVE_PROJECT.includes(p.status)) ?? null;
   const nm = (id: string | null) => (id ? agents[id]?.name ?? id : 'Foundry');
   const live = useMemo(() => { const out: { e: FoundryEvent; line: string }[] = []; for (let i = events.length - 1; i >= 0 && out.length < 12; i--) { const e = events[i]; if (!LIVE_TYPES.has(e.type)) continue; const line = liveLine(e, nm); if (line) out.push({ e, line }); } return out; }, [events, agents]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (a: 'pause' | 'resume' | 'stop') => { if (!wf) return; setBusy(true); try { await api.wfAction(wf.id, a); await useStore.getState().refreshWorkflows(); reload(); } catch (e) { toast({ kind: 'error', title: `Could not ${a} the mission`, body: (e as Error).message }); } finally { setBusy(false); } };
@@ -60,11 +67,12 @@ export function OfficePage() {
     <div className="office" style={{ backgroundImage: `url(${backdropCache})` }}>
       <div className="scene"><Suspense fallback={null}><OfficeScene /></Suspense></div>
 
-      <section className="hud hud-mission" aria-label="Current mission">
-        <span className="k">{wf ? 'Mission' : run ? 'Brand research' : 'Mission'}</span>
-        {wf ? <><span className="t">{wf.title}</span><Progress value={wf.progress} /><span className="row"><span>{Math.round(wf.progress * 100)}%</span><span>{cur ? cur.title.slice(0, 34) : wf.status.replace('_', ' ')}</span></span></>
+      <section className="hud hud-mission" aria-label="Current project">
+        <span className="k">{proj ? 'Project' : wf ? 'Mission' : run ? 'Brand research' : 'Studio'}</span>
+        {proj ? <><span className="t">{proj.title}</span><Progress value={(PROJECT_STEPS.indexOf(proj.status) + 1) / PROJECT_STEPS.length} /><span className="row"><span>{PROJECT_LABEL[proj.status] ?? proj.status}</span><button className="linkbtn" onClick={() => useStore.getState().openProject(proj.id)}>{proj.status === 'awaiting_approval' ? 'Review' : 'Open'}</button></span></>
+        : wf ? <><span className="t">{wf.title}</span><Progress value={wf.progress} /><span className="row"><span>{Math.round(wf.progress * 100)}%</span><span>{cur ? cur.title.slice(0, 34) : wf.status.replace('_', ' ')}</span></span></>
           : run ? <><span className="t">{run.stages.find((s) => s.status === 'running')?.title ?? (run.status === 'needs_input' ? 'Needs your input' : 'Starting…')}</span><Progress value={runDone / run.stages.length} /><span className="row"><span>{runDone}/{run.stages.length} stages</span><button className="linkbtn" onClick={() => setTab('research')}>Open</button></span></>
-          : <><span className="t" style={{ fontWeight: 500, color: 'var(--text-2)' }}>No active mission. Describe an outcome and Mira will plan it.</span>{setupRequired && <span className="row" style={{ color: 'var(--amber)', fontFamily: 'var(--font)' }}>No AI model connected</span>}</>}
+          : <><span className="t" style={{ fontWeight: 500, color: 'var(--text-2)' }}>No active project. Press Run with a short brief and the team takes it from there.</span>{setupRequired && <span className="row" style={{ color: 'var(--amber)', fontFamily: 'var(--font)' }}>No AI model connected</span>}</>}
       </section>
 
       <button className="iconbtn hud hud-toggle" style={{ display: open ? 'none' : undefined }} onClick={() => setOpen(true)} aria-label="Show activity"><I n="pulse" /></button>

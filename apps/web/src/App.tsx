@@ -34,11 +34,13 @@ const PerformanceView = lz(() => import('./intel/PerformancePage'), 'Performance
 const ReportsView = lz(() => import('./intel/ReportsPage'), 'ReportsView');
 const GraphView = lz(() => import('./intel/GraphView'), 'GraphView');
 const OpsView = lz(() => import('./intel/OpsView'), 'OpsView');
+const ProjectsView = lz(() => import('./studio/ProjectsPage'), 'ProjectsView');
+const ProvidersView = lz(() => import('./studio/ProvidersPage'), 'ProvidersView');
 
 const PAGES: Partial<Record<Tab, React.ComponentType<any>>> = {
   office: OfficePage, onboarding: GetStarted, workflows: WorkflowsView, approvals: ApprovalsView, activity: ActivityView, analytics: AnalyticsView, memory: MemoryView, settings: SettingsView, harness: HarnessLab, traces: TraceExplorer,
   evals: EvalLab, improve: ImprovementLab, env: EnvView, profiles: ProfilesView, brands: BrandsView, skills: SkillsView, research: ResearchView, intel: IntelView, social: SocialView, library: LibraryView, analysis: AnalysisView,
-  audience: AudienceView, competitors: CompetitorsView, studio: StudioView, production: ProductionView, calendar: CalendarView, performance: PerformanceView, reports: ReportsView, graph: GraphView, ops: OpsView,
+  audience: AudienceView, competitors: CompetitorsView, studio: StudioView, production: ProductionView, calendar: CalendarView, performance: PerformanceView, reports: ReportsView, graph: GraphView, ops: OpsView, create: ProjectsView, providers: ProvidersView,
 };
 
 export function App() {

@@ -2,14 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import type { TaskDto, WorkflowDto } from '@foundry/shared';
 import { api, type WorkflowDetail } from '../api';
 import { useStore } from '../store';
-import { Btn, Card, Empty, Progress, Tag, ago, dur, money, useAsync, ask } from '../ui';
+import { Btn, Card, Empty, Field, Modal, Progress, Tag, ago, dur, money, useAsync, ask } from '../ui';
 import { Page } from '../intel/common';
 
 export const TASK_COLOR: Record<string, string> = { done: '#5fc9b8', running: '#8d9fd6', failed: '#e57f78', waiting_approval: '#e3b45f', pending: '#64748b', queued: '#8a99ab', blocked: '#e08e5c', cancelled: '#475569' };
 const WF_COLOR: Record<string, string> = { completed: '#5fc9b8', running: '#8d9fd6', planning: '#6fb0e8', paused: '#8a99ab', needs_attention: '#e3b45f', failed: '#e57f78', cancelled: '#64748b' };
 type Sub = 'graph' | 'messages' | 'recovery' | 'deliverables' | 'history';
 
-export function WorkflowsView({ onNew }: { onNew?: () => void }) {
+export function WorkflowsView() {
+  const [composing, setComposing] = useState(false); const onNew = () => setComposing(true);
   const workflows = useStore((s) => s.workflows); const sel = useStore((s) => s.selectedWorkflow); const select = useStore((s) => s.selectWorkflow);
   const list = useMemo(() => Object.values(workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [workflows]);
   const current = sel && workflows[sel] ? sel : list[0]?.id ?? null;
@@ -24,6 +25,7 @@ export function WorkflowsView({ onNew }: { onNew?: () => void }) {
             </div>))}</div>
           {current && <Detail id={current} summary={workflows[current]} />}
         </div>)}
+      {composing && <MissionComposer onClose={() => setComposing(false)} />}
     </Page>
   );
 }
@@ -119,4 +121,30 @@ function Deliverables({ items }: { items: WorkflowDetail['deliverables'] }) {
   const [open, setOpen] = useState<string | null>(null); const { data } = useAsync(async () => (open ? api.deliverable(open) : null), [open]);
   if (!items.length) return <Empty art="workflow" compact>Nothing delivered yet.</Empty>;
   return <div className="stack">{items.map((d) => <div key={d.id} className="list-item" onClick={() => setOpen(open === d.id ? null : d.id)}><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{d.title}</b><span className="hstack"><Tag>{d.kind.replace('_', ' ')}</Tag><a href={`/api/deliverables/${d.id}/download`} onClick={(e) => e.stopPropagation()}>Download</a></span></div><small>{d.path ? `workspace/${d.path} · ` : ''}{d.size.toLocaleString()} chars · {ago(d.createdAt)}</small>{open === d.id && data && <pre className="block">{data.content}</pre>}</div>)}</div>;
+}
+
+/* Legacy free-form missions (Mira plans a task graph). Creative work now starts from Studio → Projects. */
+const MISSION_EXAMPLES = [
+  'Research 50 AI startups, identify their founders, analyse their products, prepare personalized outreach emails, and organize the results into a report. Ask me before sending any email.',
+  'Plan and draft a launch campaign for our new product, including three creative concepts and social posts.',
+];
+function MissionComposer({ onClose }: { onClose: () => void }) {
+  const [text, setText] = useState(useStore.getState().composeDraft ?? ''); const [budget, setBudget] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<{ kind?: string; msg: string } | null>(null);
+  const setupRequired = useStore((s) => s.setupRequired); const activeBrand = useStore((s) => s.brands.find((b) => b.id === s.activeBrandId)); const setTab = useStore((s) => s.setTab);
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try { const w = await api.createWorkflow(text.trim(), budget ? Number(budget) : null); useStore.setState((s) => ({ workflows: { ...s.workflows, [w.id]: w } })); setTab('office'); onClose(); }
+    catch (e) { setErr({ kind: (e as { kind?: string }).kind, msg: (e as Error).message }); } finally { setBusy(false); }
+  };
+  return (
+    <Modal onClose={onClose} label="New mission">
+      <div><h2>New mission</h2><p className="muted" style={{ marginTop: 4 }}>{activeBrand ? <>For <b style={{ color: '#fff' }}>{activeBrand.name}</b>. Research and memories stay inside this brand.</> : <>Workspace-wide: no brand selected.</>} Mira plans it and the team executes; anything external waits for your approval.</p></div>
+      <Field label="Objective"><textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder="Describe the outcome you want, and any constraints." /></Field>
+      <div className="hstack">{MISSION_EXAMPLES.map((x, i) => <Btn key={i} small kind="ghost" onClick={() => setText(x)}>Example {i + 1}</Btn>)}</div>
+      <Field label="Token budget (optional)" hint="The mission stops and asks you when the limit is reached."><input type="number" min={1000} step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No limit" /></Field>
+      {setupRequired && <div className="banner warn"><span className="grow">No AI model is configured — agents cannot think without one.</span><Btn small kind="primary" onClick={() => { onClose(); setTab('env'); }}>Add a model</Btn></div>}
+      {err && <div className="banner bad"><span className="grow">{err.msg}</span>{err.kind === 'no_model' && <Btn small onClick={() => { onClose(); setTab('env'); }}>Set up models</Btn>}</div>}
+      <div className="modal-f"><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" onClick={go} disabled={busy || text.trim().length < 8}>{busy ? 'Starting…' : 'Start mission'}</Btn></div>
+    </Modal>
+  );
 }
