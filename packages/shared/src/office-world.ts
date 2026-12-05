@@ -24,6 +24,8 @@ export const DESK_SLOTS: DeskSlot[] = [
   { slot: 5, x: 8.4, z: 4.6, rot: 0 },
   { slot: 6, x: -1.6, z: -2.4, rot: 0 },
   { slot: 7, x: 8.2, z: -2.4, rot: 0 },
+  { slot: 8, x: 2.8, z: 7.8, rot: 0 },
+  { slot: 9, x: 6.8, z: 7.8, rot: 0 },
 ];
 export const DESK_SIZE = { w: 1.6, d: 0.8 } as const;
 /** Where the worker sits relative to the desk centre: just behind the near edge, so seated hands rest on the desktop. */

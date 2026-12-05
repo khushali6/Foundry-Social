@@ -3,7 +3,7 @@ import { DESK_SLOTS, DEFAULT_PERMISSIONS } from '@foundry/shared';
 import type { DB } from '../db/database.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
-import { DEFAULT_AGENTS } from './defaults.js';
+import { DEFAULT_AGENTS, LEGACY_ROLES } from './defaults.js';
 
 const PALETTE_SKIN = ['#f2c9a5', '#e8b88f', '#d9a37a', '#c68d6a', '#a9744f'];
 const PALETTE_OUTFIT = ['#0ea5e9', '#f97316', '#10b981', '#e11d48', '#8b5cf6', '#14b8a6'];
@@ -13,14 +13,39 @@ export class AgentStore {
 
   seedDefaults() {
     const count = (this.db.prepare('SELECT COUNT(*) AS n FROM agents').get() as { n: number }).n;
-    if (count > 0) return;
+    if (count > 0) return this.upgradeDefaults();
     const now = nowIso();
     this.db.transaction(() => {
       for (const a of DEFAULT_AGENTS) {
         this.db.prepare('INSERT INTO agents (id,workspace_id,name,role,title,personality,instructions,appearance,desk_slot,enabled,builtin,can_plan,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,1,?,?,?)')
           .run(a.id, this.workspaceId, a.name, a.role, a.title, a.personality, a.instructions, JSON.stringify(a.appearance), a.deskSlot, a.canPlan ? 1 : 0, now, now);
-        this.db.prepare('INSERT INTO agent_configs (agent_id) VALUES (?)').run(a.id);
+        this.db.prepare('INSERT INTO agent_configs (agent_id, allowed_tools) VALUES (?,?)').run(a.id, a.allowedTools ? JSON.stringify(a.allowedTools) : null);
       }
+      this.db.prepare("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('agents_seeded',?,?)").run(JSON.stringify(DEFAULT_AGENTS.map((a) => a.id)), now);
+    })();
+  }
+  /**
+   * Existing workspaces: add built-in agents introduced since they were created (once — a deleted agent is not re-added) and move
+   * built-ins that still carry an old default role to the studio roles. Anything the owner edited is left alone.
+   */
+  private upgradeDefaults() {
+    const now = nowIso();
+    const seeded = new Set<string>(JSON.parse((this.db.prepare("SELECT value FROM settings WHERE key='agents_seeded'").get() as { value: string } | undefined)?.value ?? JSON.stringify(Object.keys(LEGACY_ROLES))));
+    this.db.transaction(() => {
+      for (const a of DEFAULT_AGENTS) {
+        const row = this.db.prepare('SELECT role, builtin FROM agents WHERE id=?').get(a.id) as { role: string; builtin: number } | undefined;
+        if (!row && !seeded.has(a.id)) {
+          const slotTaken = (this.db.prepare('SELECT COUNT(*) n FROM agents WHERE desk_slot=?').get(a.deskSlot) as { n: number }).n > 0;
+          const slot = slotTaken ? ((this.db.prepare('SELECT COALESCE(MAX(desk_slot),-1)+1 n FROM agents').get() as { n: number }).n) : a.deskSlot;
+          this.db.prepare('INSERT INTO agents (id,workspace_id,name,role,title,personality,instructions,appearance,desk_slot,enabled,builtin,can_plan,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,1,?,?,?)')
+            .run(a.id, this.workspaceId, a.name, a.role, a.title, a.personality, a.instructions, JSON.stringify(a.appearance), slot, a.canPlan ? 1 : 0, now, now);
+          this.db.prepare('INSERT INTO agent_configs (agent_id, allowed_tools) VALUES (?,?)').run(a.id, a.allowedTools ? JSON.stringify(a.allowedTools) : null);
+        } else if (row && row.builtin && LEGACY_ROLES[a.id] === row.role) {
+          this.db.prepare('UPDATE agents SET role=?, title=?, personality=?, updated_at=? WHERE id=?').run(a.role, a.title, a.personality, now, a.id);
+        }
+        seeded.add(a.id);
+      }
+      this.db.prepare("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('agents_seeded',?,?)").run(JSON.stringify([...seeded]), now);
     })();
   }
 

@@ -7,7 +7,7 @@ import { keyHint, redact } from '../security/redact.js';
 import { nowIso } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
 
-export type EnvGroup = 'ai' | 'search' | 'email' | 'integrations';
+export type EnvGroup = 'ai' | 'search' | 'email' | 'integrations' | 'media';
 /** Name to give every key created for Foundry, so it is recognisable (and revocable) in each provider's dashboard. */
 export const KEY_NAME = 'Cofoundary Social';
 export interface ZernioAccountInfo { id: string; platform: string; username: string | null; displayName: string | null; profile: string | null; connected: boolean }
@@ -26,6 +26,8 @@ export const ENV_CATALOG: EnvSpec[] = [
   { name: 'TAVILY_API_KEY', label: 'Tavily', group: 'search', secret: true, help: 'Optional. Search API built for agents.', keyUrl: 'https://app.tavily.com/home' },
   { name: 'FIRECRAWL_API_KEY', label: 'Firecrawl', group: 'integrations', secret: true, help: 'Optional. Website discovery and crawling for brand research. Free tier has a monthly credit allowance; Foundry never enables paid billing.', placeholder: 'fc-…', keyUrl: 'https://www.firecrawl.dev/app/api-keys' },
   { name: 'ZERNIO_API_KEY', label: 'Zernio', group: 'integrations', secret: true, help: 'Optional. Authorized social accounts (posts, metrics, comments, publishing). Publishing always needs your approval.', placeholder: 'sk_…', keyUrl: 'https://zernio.com/dashboard/api-keys' },
+  { name: 'ELEVENLABS_API_KEY', label: 'ElevenLabs', group: 'media', secret: true, help: 'Optional. Voice-over (text to speech) for video scripts. Paid per character.', keyUrl: 'https://elevenlabs.io/app/settings/api-keys' },
+  { name: 'HIGGSFIELD_API_KEY', label: 'Higgsfield', group: 'media', secret: true, help: 'Optional. Video generation. The adapter is not enabled yet: its API has not been verified in this build, so the key is stored but unused.', keyUrl: 'https://cloud.higgsfield.ai/' },
   { name: 'SMTP_HOST', label: 'SMTP host', group: 'email', secret: false, help: 'Agents can draft email without this; sending always needs your approval.', placeholder: 'smtp.example.com' },
   { name: 'SMTP_PORT', label: 'SMTP port', group: 'email', secret: false, help: '587 (STARTTLS) or 465 (implicit TLS).', placeholder: '587' },
   { name: 'SMTP_USER', label: 'SMTP user', group: 'email', secret: false, help: 'Also used as the From address unless you set one in Settings.' },

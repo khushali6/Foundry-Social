@@ -15,10 +15,10 @@ const api = async (path: string, init: RequestInit = {}) => { const r = await fe
 const post = (p: string, body: unknown, method = 'POST') => api(p, { method, body: body as never });
 
 describe('HTTP API', () => {
-  it('serves a snapshot with all six agents and typed presence', async () => {
+  it('serves a snapshot with all seven agents and typed presence', async () => {
     const r = await api('/api/snapshot');
-    expect(r.status).toBe(200); expect(r.body.agents.map((a: any) => a.name)).toEqual(['Mira', 'Noah', 'Bobo', 'Ava', 'Nia', 'Leo']);
-    expect(r.body.presence).toHaveLength(6); expect(r.body).toMatchObject({ setupRequired: false, mode: 'test' }); expect(typeof r.body.seq).toBe('number');
+    expect(r.status).toBe(200); expect(r.body.agents.map((a: any) => a.name)).toEqual(['Mira', 'Noah', 'Bobo', 'Ava', 'Nia', 'Leo', 'Pip']);
+    expect(r.body.presence).toHaveLength(7); expect(r.body).toMatchObject({ setupRequired: false, mode: 'test' }); expect(typeof r.body.seq).toBe('number');
     expect((await api('/api/health')).body).toMatchObject({ status: 'ok', dbOk: true });
   });
   it('drives a workflow through the API incl. approval decision, profile, analytics and deliverable download', async () => {

@@ -1,0 +1,162 @@
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { makeHarness, J, type Harness } from './helpers.js';
+import { MAX_ITERATIONS } from '../src/intel/studio.js';
+import type { MediaAdapter } from '../src/media/generation.js';
+import { createApp } from '../src/api/server.js';
+
+let h: Harness;
+let generated: string[] = [];
+const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+
+/** A fake paid image provider: records calls, returns a real PNG at the wrong size so the pipeline must crop it. */
+function fakeImageAdapter(): MediaAdapter {
+  const png = path.join(os.tmpdir(), `fake-${Date.now()}.png`);
+  if (hasFfmpeg) execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=orange:s=1024x1536', '-frames:v', '1', png]);
+  return { id: 'fake-image', label: 'Fake image', kind: 'image', envKey: 'FAKE_IMAGE_KEY', enabled: true, note: '', estCostUsd: '$0.00 (test)', capabilities: { kind: 'image', aspectRatios: ['2:3'] },
+    async generate(req) { generated.push(req.prompt); return { bytes: hasFfmpeg ? fs.readFileSync(png) : Buffer.from('x'), mime: 'image/png', ext: 'png', model: 'fake-1', width: 1024, height: 1536 }; } };
+}
+
+const ANGLES = ['a quiet weekend ritual told as a short story', 'debunking the idea that more layers means better results', 'a one-minute routine filmed in real time', 'how serum and toner differ, side by side', 'the founder explains why the formula exists'];
+const concepts = (titles: string[], hookPrefix = 'Hook') => J({ concepts: titles.map((t, i) => ({ title: t, angle: ANGLES[i], hook: `${hookPrefix} ${t}`, archetype: ['storytelling', 'myth_bust', 'tutorial', 'comparison', 'founder_pov'][i], tone: 'warm', visual: `Visual for ${t}`, evidence: ['F1'] })) });
+const script = (duration: number, words: number, extra: Record<string, unknown> = {}) => J({ beats: [{ t0: 0, t1: 2, visual: 'Close-up of a serum drop', voiceover: 'word '.repeat(Math.floor(words / 2)).trim(), on_screen: 'Calm skin' }, { t0: 2, t1: duration, visual: 'Morning light', voiceover: 'word '.repeat(Math.ceil(words / 2)).trim(), on_screen: 'Try it' }], caption: 'Calm mornings start here.', hashtags: ['#skincare', '#calm'], cta: 'Shop now', image_prompt: 'Soft morning light on a glass serum bottle', ...extra });
+const approve = J({ verdict: 'approve', issues: [] });
+const revise = (detail: string) => J({ verdict: 'revise', issues: [{ severity: 'major', area: 'hook', detail, fix: 'Sharpen it' }] });
+
+beforeEach(async () => {
+  h = await makeHarness(); generated = []; h.f.intel.jobs.backoffBaseMs = 1;
+  h.f.intel.generator.adapters = [fakeImageAdapter(), ...h.f.intel.generator.adapters.filter((a) => a.kind !== 'image')];
+  (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (k === 'FAKE_IMAGE_KEY' ? 'test-key' : null);
+});
+afterEach(async () => { await h.cleanup(); });
+const mkBrand = () => {
+  const b = h.f.brands.create({ name: 'Lumen & Leaf', domain: 'lumen.test', category: 'skincare', tone: 'calm, warm', restrictions: 'alcohol, medical claims', products: ['Glow Serum'] } as never);
+  const src = h.f.intel.evidence.addSource({ brandId: b.id, url: 'https://lumen.test/serum', title: 'Glow Serum', kind: 'official_site', fetchedVia: 'direct', status: 'ok', httpStatus: 200, text: 'Our Glow Serum with niacinamide is made for calm mornings.' });
+  const f = h.f.intel.evidence.addFact({ brandId: b.id, stage: 'official_website', subject: 'Lumen & Leaf', predicate: 'offers_product', object: 'Glow Serum', statement: 'Lumen & Leaf sells a Glow Serum with niacinamide for calm mornings', claimType: 'observed', confidence: 0.8, method: 'heuristic', evidence: [{ sourceId: src.id, excerpt: 'Glow Serum with niacinamide is made for calm mornings' }] });
+  expect(f.status).toBe('grounded');
+  return b;
+};
+const req = (extra: Record<string, unknown> = {}) => ({ brief: 'A post that introduces the Glow Serum to people with busy mornings.', platform: 'instagram', preset: 'instagram_portrait', deliverables: ['image'], ...extra });
+const start = (b: { id: string }, extra: Record<string, unknown> = {}) => { const p = h.f.intel.studio.create(b.id, req(extra)); return p; };
+const run = async () => h.f.intel.jobs.drain(20_000);
+
+describe('creative studio', () => {
+  it('runs brief → evidence → concepts → script → critique → approval, generating nothing paid before approval', async () => {
+    const b = mkBrand();
+    h.script.on('bobo', concepts(['Slow Sunday', 'Myth: more steps', 'Sixty second routine', 'Serum vs toner', 'Why we made it'])).on('mira', script(0, 0)).on('ava', approve);
+    const p0 = start(b); expect(p0.status).toBe('queued');
+    await run();
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(p.status).toBe('awaiting_approval'); expect(generated).toHaveLength(0); expect(p.assets).toHaveLength(0);
+    expect(p.concepts.filter((c) => c.status !== 'rejected')).toHaveLength(5);
+    const sel = p.concepts.find((c) => c.status === 'selected')!;
+    expect(sel.evidence[0]).toMatchObject({ kind: 'fact', label: expect.stringContaining('Glow Serum') }); // cites a real fact id, mapped from F1
+    expect(sel.score.note).toMatch(/not a prediction of reach/);
+    expect(p.iterations).toHaveLength(1); expect(p.iterations[0]).toMatchObject({ n: 1, verdict: 'approve', reason: expect.stringContaining('First script') });
+    expect(h.f.approvals.get(p.approvalId!)!.description).toMatch(/image via Fake image/);
+    // messages between agents are real records on the project's workflow, including Pip's
+    const msgs = h.f.messages.list({ workflowId: p.workflowId! }).map((m) => `${m.from}>${m.to}`);
+    expect(msgs).toEqual(expect.arrayContaining(['pip>noah', 'noah>bobo', 'nia>mira', 'ava>mira']));
+
+    // approve → production → QA → report
+    h.f.intel.studio.decide(b.id, p.id, 'approve');
+    await run();
+    const done = h.f.intel.studio.get(b.id, p.id);
+    expect(done.status).toBe('completed'); expect(generated).toHaveLength(1);
+    const img = done.assets[0];
+    if (hasFfmpeg) { expect(img).toMatchObject({ status: 'ready', width: 1080, height: 1350 }); expect(img.qa!.ok).toBe(true); }
+    expect(done.report!.assets[0].url).toBe(`/api/studio/${b.id}/assets/${img.id}/file`);
+    expect(done.report!.performanceNote).toMatch(/No performance prediction/);
+    expect(done.report!.modelCalls).toBe(3); // ideation + script + critique — nothing more
+    const app = createApp(h.f); const srv = app.listen(0); const port = (srv.address() as { port: number }).port;
+    const res = await fetch(`http://127.0.0.1:${port}${img.url}`); expect(res.status).toBe(200); expect(res.headers.get('content-type')).toBe('image/png');
+    srv.close();
+  });
+
+  it(`limits critique to ${MAX_ITERATIONS} iterations, each with a reason, and counts deterministic timing failures`, async () => {
+    const b = mkBrand();
+    h.script.on('bobo', concepts(['A', 'B', 'C']))
+      .on('mira', script(20, 120), script(20, 45), script(20, 45)) // 120 words ≈ 48 s for a 20 s video: the timing rule must catch it
+      .on('ava', approve, revise('The hook is generic'), revise('Still generic'));
+    const p0 = start(b, { deliverables: ['video'], preset: 'instagram_story', durationSec: 20 });
+    await run();
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(p.status).toBe('awaiting_approval'); // limit reached → the owner sees open issues instead of another loop
+    expect(p.iterations.map((i) => i.n)).toEqual([1, 2, 3]); expect(p.scripts).toHaveLength(3);
+    expect(p.iterations[0].issues.some((i) => i.source === 'rule' && i.area === 'timing')).toBe(true); // critic said approve; rules did not
+    expect(p.iterations[1].reason).toMatch(/Revision 2: timing/);
+    expect(p.iterations[2].reason).toMatch(/Revision 3: hook — The hook is generic/);
+    expect(h.f.approvals.get(p.approvalId!)!.description).toMatch(/Unresolved issues: .*Still generic/);
+    expect(h.f.approvals.get(p.approvalId!)!.description).toMatch(/video: SKIPPED — No video provider is configured. Add GEMINI_API_KEY/);
+    // a fourth round is refused
+    h.f.intel.studio.decide(b.id, p.id, 'request_changes', 'One more pass please');
+    expect(h.f.intel.studio.get(b.id, p.id)).toMatchObject({ status: 'rejected', error: expect.stringContaining('iteration limit') });
+  });
+
+  it('rejects near-duplicate ideas across projects and restricted topics, and records why', async () => {
+    const b = mkBrand();
+    h.script.on('bobo', concepts(['Slow Sunday ritual', 'Myth busting layers', 'Sixty second routine'])).persist('mira', script(0, 0)).persist('ava', approve);
+    const p1 = start(b); await run();
+    h.script.on('bobo', J({ concepts: [
+      { title: 'Slow Sunday ritual', angle: ANGLES[0], hook: 'Hook Slow Sunday ritual', archetype: 'storytelling', tone: 'warm', visual: 'x', evidence: ['F1'] },
+      { title: 'Cocktail hour glow', angle: 'Pair the serum with an alcohol cocktail', hook: 'Cheers', archetype: 'humor_skit', tone: 'fun', visual: 'bar', evidence: [] },
+      { title: 'Ingredient deep dive', angle: 'What niacinamide does, from the label', hook: 'Read the label with us', archetype: 'tutorial', tone: 'curious', visual: 'macro shots', evidence: ['F1', 'F99'] },
+    ] }));
+    const p2 = start(b, { idempotencyKey: 'second' }); await run();
+    const c = h.f.intel.studio.get(b.id, p2.id).concepts;
+    expect(c.find((x) => x.title === 'Slow Sunday ritual')).toMatchObject({ status: 'rejected', rejectReason: expect.stringContaining('Too close to') });
+    expect(c.find((x) => x.title === 'Cocktail hour glow')).toMatchObject({ status: 'rejected', rejectReason: expect.stringContaining('restricted topic') });
+    const deep = c.find((x) => x.title === 'Ingredient deep dive')!;
+    expect(deep.status).toBe('selected'); expect(deep.evidence).toHaveLength(1); // F99 does not exist and is dropped
+    expect(deep.score.lines.find((l) => l.key === 'evidence')!.why).toMatch(/1 invalid citation/);
+    expect(h.f.intel.studio.get(b.id, p1.id).status).toBe('awaiting_approval');
+    expect(h.f.intel.studio.diversity(b.id).used.map((x) => x.archetype)).toEqual(expect.arrayContaining(['storytelling', 'tutorial']));
+  });
+
+  it('is idempotent on double submit, validates presets and refuses to run without a model', async () => {
+    const b = mkBrand();
+    h.script.persist('bobo', concepts(['A', 'B', 'C'])).persist('mira', script(0, 0)).persist('ava', approve);
+    const a = start(b, { idempotencyKey: 'click-1' }); const again = start(b, { idempotencyKey: 'click-1' });
+    expect(again.id).toBe(a.id);
+    expect(() => start(b, { preset: 'linkedin_square' })).toThrow(/is for linkedin/);
+    expect(() => start(b, { deliverables: ['video'], preset: 'instagram_story' })).toThrow(/duration/);
+    h.f.intel.hasModel = () => false;
+    expect(() => start(b, { idempotencyKey: 'x2' })).toThrow(/needs an AI model/);
+    await run();
+  });
+
+  it('reports a missing media key by name instead of faking the asset', async () => {
+    const b = mkBrand();
+    (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = () => null;
+    h.script.on('bobo', concepts(['A', 'B', 'C'])).on('mira', script(0, 0)).on('ava', approve);
+    const p0 = start(b); await run();
+    h.f.intel.studio.decide(b.id, p0.id, 'approve'); await run();
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(p.status).toBe('completed'); expect(p.assets[0]).toMatchObject({ status: 'missing_key', url: null });
+    expect(p.report!.missingKeys).toEqual(expect.arrayContaining(['FAKE_IMAGE_KEY']));
+    expect(generated).toHaveLength(0);
+  });
+
+  it('fails visibly when the model is unusable and never invents concepts', async () => {
+    const b = mkBrand();
+    h.script.on('bobo', 'not json at all', 'still not json');
+    const p0 = start(b); await run();
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(p.status).toBe('failed'); expect(p.error).toMatch(/invalid_json/); expect(p.concepts).toHaveLength(0);
+  });
+
+  it('adds Pip and upgrades legacy roles on an existing workspace without re-adding deleted agents', () => {
+    h.f.db.prepare("DELETE FROM agent_configs WHERE agent_id='pip'").run(); h.f.db.prepare("DELETE FROM agents WHERE id='pip'").run();
+    h.f.db.prepare("UPDATE agents SET role='Chief of Staff / Orchestrator' WHERE id='mira'").run();
+    h.f.db.prepare("UPDATE agents SET role='My custom role' WHERE id='leo'").run();
+    h.f.db.prepare("UPDATE settings SET value='[\"mira\",\"noah\",\"bobo\",\"ava\",\"nia\",\"leo\"]' WHERE key='agents_seeded'").run();
+    h.f.agents.seedDefaults();
+    expect(h.f.agents.get('pip')).toMatchObject({ role: 'Intern', builtin: true });
+    expect(h.f.agents.get('mira')!.role).toBe('Creative Director'); expect(h.f.agents.get('leo')!.role).toBe('My custom role');
+    h.f.db.prepare("DELETE FROM agent_configs WHERE agent_id='pip'").run(); h.f.db.prepare("DELETE FROM agents WHERE id='pip'").run();
+    h.f.agents.seedDefaults(); expect(h.f.agents.get('pip')).toBeNull();
+  });
+});
