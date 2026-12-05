@@ -360,4 +360,28 @@ ALTER TABLE usage_records ADD COLUMN attempt INTEGER;
 CREATE INDEX idx_usage_request ON usage_records(request_id);
 `,
   },
+  {
+    id: 8, name: 'graph_provenance',
+    sql: `
+ALTER TABLE kg_edges ADD COLUMN kind TEXT NOT NULL DEFAULT 'fact';
+ALTER TABLE kg_edges ADD COLUMN run_id TEXT;
+ALTER TABLE kg_edges ADD COLUMN stage TEXT;
+ALTER TABLE kg_edges ADD COLUMN first_seen TEXT;
+ALTER TABLE kg_edges ADD COLUMN last_seen TEXT;
+UPDATE kg_edges SET first_seen=created_at, last_seen=updated_at;
+UPDATE kg_edges SET kind='stated' WHERE method IN ('user_profile','user');
+UPDATE kg_edges SET kind='structural' WHERE method='structural';
+UPDATE kg_edges SET kind='hypothesis' WHERE method IN ('opportunity_analysis','web_search_interpretation');
+ALTER TABLE kg_nodes ADD COLUMN aliases TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE kg_nodes ADD COLUMN last_seen TEXT;
+UPDATE kg_nodes SET last_seen=updated_at;
+CREATE TABLE kg_edge_evidence (edge_id TEXT NOT NULL REFERENCES kg_edges(id) ON DELETE CASCADE, fact_id TEXT NOT NULL, brand_id TEXT NOT NULL, PRIMARY KEY (edge_id, fact_id));
+CREATE INDEX idx_kgee_fact ON kg_edge_evidence(fact_id);
+INSERT OR IGNORE INTO kg_edge_evidence (edge_id, fact_id, brand_id) SELECT e.id, j.value, e.brand_id FROM kg_edges e, json_each(e.evidence) j;
+-- Remove the synthetic "<brand> audience" nodes that earlier versions created without any evidence.
+DELETE FROM kg_nodes WHERE type='audience' AND id IN (SELECT dst FROM kg_edges WHERE relation='serves' AND method='structural') AND id NOT IN (SELECT dst FROM kg_edges WHERE method!='structural') AND id NOT IN (SELECT src FROM kg_edges);
+DELETE FROM kg_fts WHERE node_id NOT IN (SELECT id FROM kg_nodes);
+CREATE INDEX idx_kge_stage ON kg_edges(brand_id, stage, status);
+`,
+  },
 ];

@@ -47,6 +47,7 @@ export const intel = {
   sources: (b: string, runId?: string) => req<SourceDto[]>(`/${b}/sources${qs({ runId })}`), source: (b: string, id: string) => req<SourceDto & { text: string; truncated: boolean; facts: FactDto[] }>(`/${b}/sources/${id}`),
   facts: (b: string, o: { status?: string; stage?: string; claimType?: string; q?: string; subject?: string; runId?: string } = {}) => req<FactDto[]>(`/${b}/facts${qs(o)}`),
   rejectFact: (b: string, id: string, reason: string) => req<FactDto>(`/${b}/facts/${id}/reject`, 'POST', { reason }),
+  graphGaps: (b: string) => req<{ key: string; label: string; detail: string }[]>(`/${b}/graph/gaps`),
   graph: (b: string, o: { types?: string; minConfidence?: number; includeInactive?: boolean } = {}) => req<{ nodes: KgNodeDto[]; edges: KgEdgeDto[] }>(`/${b}/graph${qs({ types: o.types, minConfidence: o.minConfidence, includeInactive: o.includeInactive ? '1' : undefined })}`),
   graphSearch: (b: string, q: string) => req<KgNodeDto[]>(`/${b}/graph/search${qs({ q })}`), graphPath: (b: string, from: string, to: string) => req<{ nodes: KgNodeDto[]; edges: KgEdgeDto[] }>(`/${b}/graph/path${qs({ from, to })}`),
   node: (b: string, id: string, depth = 1) => req<{ node: KgNodeDto; nodes: KgNodeDto[]; edges: KgEdgeDto[]; history: HistoryRow[] }>(`/${b}/graph/nodes/${id}${qs({ depth })}`),
