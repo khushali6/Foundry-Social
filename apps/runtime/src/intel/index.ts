@@ -29,7 +29,7 @@ import { ProductionService } from './production.js';
 import { PublishingService } from './publishing.js';
 import { ReportService } from './reports.js';
 import { Crew } from './crew.js';
-import { CreativeStudio } from './studio.js';
+import { CreativeStudio, type StudioDeps } from './studio.js';
 import { MediaGenerator } from '../media/generation.js';
 import type { SettingsService } from '../services/settings.js';
 import { normKey, tokens } from './text.js';
@@ -37,6 +37,7 @@ import { normKey, tokens } from './text.js';
 export interface IntelDeps {
   db: DB; bus: EventBus; env: EnvService; brands: BrandService; approvals: ApprovalService; audit: AuditLog; presence: PresenceService; messages: MessageService; traces: TraceService;
   agents: AgentStore; gateway: ModelGateway; search: SearchService; workflows: WorkflowStore; settings: SettingsService; dataDir: string; allowPrivateNetworks: boolean; hasModel: () => boolean; probeMedia?: boolean;
+  security?: StudioDeps['security'];
 }
 
 /** Composition root of the brand-intelligence platform. */
@@ -72,13 +73,16 @@ export class Intel {
     this.publishing = new PublishingService(d.db, d.bus, this.jobs, d.approvals, this.zernio, this.production, this.crew, d.audit);
     this.reports = new ReportService(d.db, this);
     this.generator = new MediaGenerator((k) => d.env.value(k), () => this.media.ffmpeg);
-    this.studio = new CreativeStudio({ db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, settings: d.settings, workflows: d.workflows, evidence: this.evidence, graph: this.graph,
+    this.studio = new CreativeStudio({ security: d.security, db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, settings: d.settings, workflows: d.workflows, evidence: this.evidence, graph: this.graph,
       comments: this.comments, competitors: this.competitors, media: this.media, crew: this.crew, generator: this.generator, dataDir: d.dataDir, hasModel });
     this.jobs.register('research.run', (p, ctx) => this.research.execute(p, ctx));
     this.jobs.register('social.sync', (p, ctx) => this.social.sync(p, ctx));
     this.jobs.register('media.analyze', (p, ctx) => this.media.analyze(p, ctx));
     this.jobs.register('publish.post', (p, ctx) => this.publishing.execute(p, ctx));
     d.brands.onRemove = (brandId) => this.purge(brandId);
+    d.brands.onChange = (b) => { this.graph.syncProfile(b); d.bus.emit({ type: 'intel.updated', payload: { brandId: b.id, what: 'graph' } }); };
+    // Backfill: brands created before the graph mirrored profiles get their profile nodes now.
+    for (const b of d.brands.list()) try { this.graph.syncProfile(b); } catch { /* one bad profile must not stop startup */ }
   }
   start() {
     this.jobs.start();

@@ -52,6 +52,8 @@ const LOUNGE_SPOTS: Spot[] = [
   ...BEAN_BAGS.map((b) => ({ x: b.x, z: b.z - 0.05, facing: Math.atan2(-3.0 - b.x, 5.0 - b.z), sit: true })),
 ];
 export const LOUNGE_SPOT_COUNT = LOUNGE_SPOTS.length;
+/** What kind of seat each lounge spot is, so a teammate can head for the one they like. */
+export const LOUNGE_SPOT_KIND: ('sofa' | 'shelves' | 'beanbag')[] = ['sofa', 'sofa', 'sofa', 'shelves', 'shelves', 'shelves', ...BEAN_BAGS.map(() => 'beanbag' as const)];
 /** Pairs of opposing positions: ping-pong ends (0, 1) and the two sides of the foosball table (2, 3). */
 const PLAY_SPOTS: Spot[] = [
   { x: PING_PONG.x - PING_PONG.w / 2 - 0.45, z: PING_PONG.z, facing: Math.PI / 2, sit: false },

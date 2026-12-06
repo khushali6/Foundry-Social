@@ -1,7 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BEAN_BAGS, FOOSBALL, PING_PONG, ZONES } from '@foundry/shared';
 import { canvasTexture } from './materials';
+import { pingPongBall, rally, tableLive } from './play';
 
 /**
  * The startup side of the studio, built procedurally (no extra downloads): bean bags in the Main Lounge, a ping-pong
@@ -41,6 +43,12 @@ function PingPong() {
   }, []);
   const net = useMemo(() => new THREE.MeshStandardMaterial({ color: '#f8f8f8', transparent: true, opacity: 0.55, roughness: 0.9, side: THREE.DoubleSide }), []);
   const paddleRed = useMemo(() => M('#c8423a', { roughness: 0.6 }), []); const paddleBlack = useMemo(() => M('#222831', { roughness: 0.6 }), []); const wood = useMemo(() => M('#a37a52'), []);
+  const rest = useRef<THREE.Group>(null!); const ball = useRef<THREE.Mesh>(null!);
+  const ballMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ff9a2e', emissiveIntensity: 0.35, roughness: 0.4 }), []);
+  useFrame((st) => {
+    const live = tableLive(0); rest.current.visible = !live; const r = rally(st.clock.elapsedTime); ball.current.visible = live && r.live;
+    if (live && r.live) { const [bx, by, bz] = pingPongBall(r); ball.current.position.set(bx - x, by, bz - z); }
+  });
   const legs: [number, number][] = [[-w / 2 + 0.25, -d / 2 + 0.2], [w / 2 - 0.25, -d / 2 + 0.2], [-w / 2 + 0.25, d / 2 - 0.2], [w / 2 - 0.25, d / 2 - 0.2]];
   return (
     <group position={[x, 0, z]}>
@@ -50,10 +58,13 @@ function PingPong() {
       {/* net and posts */}
       <mesh position={[0, H + 0.076, 0]} rotation={[0, Math.PI / 2, 0]} material={net}><planeGeometry args={[d + 0.12, 0.152]} /></mesh>
       <Cyl p={[0, H + 0.08, d / 2 + 0.07]} r={0.012} h={0.17} m={metal} /><Cyl p={[0, H + 0.08, -d / 2 - 0.07]} r={0.012} h={0.17} m={metal} />
-      {/* paddles resting on the table, and the ball */}
+      {/* paddles resting on the table, and the ball — put away while a game is on */}
+      <group ref={rest}>
       <group position={[-w / 2 + 0.35, H + 0.01, 0.3]} rotation={[0, 0.6, 0]}><Cyl p={[0, 0, 0]} r={0.08} h={0.012} m={paddleRed} seg={20} /><Box p={[0.12, 0, 0]} s={[0.1, 0.02, 0.03]} m={wood} /></group>
       <group position={[w / 2 - 0.35, H + 0.01, -0.25]} rotation={[0, 2.5, 0]}><Cyl p={[0, 0, 0]} r={0.08} h={0.012} m={paddleBlack} seg={20} /><Box p={[0.12, 0, 0]} s={[0.1, 0.02, 0.03]} m={wood} /></group>
       <mesh position={[0.4, H + 0.02, -0.1]} material={white}><sphereGeometry args={[0.02, 12, 8]} /></mesh>
+      </group>
+      <mesh ref={ball} material={ballMat} visible={false}><sphereGeometry args={[0.024, 14, 10]} /></mesh>
     </group>
   );
 }
@@ -63,6 +74,12 @@ function Foosball() {
   const wood = useMemo(() => M('#5a3d2b', { roughness: 0.55 }), []); const field = useMemo(() => M('#3f8f4f', { roughness: 0.9 }), []);
   const redTeam = useMemo(() => M('#d24a3c'), []); const blueTeam = useMemo(() => M('#3c6fd2'), []); const grip = useMemo(() => M('#151a22'), []);
   const rods = [-0.45, -0.32, -0.13, 0.06, 0.25, 0.42]; // along x
+  const rodRefs = useRef<(THREE.Group | null)[]>([]); const fball = useRef<THREE.Mesh>(null!);
+  useFrame((st) => {
+    const live = tableLive(2); const t = st.clock.elapsedTime;
+    rodRefs.current.forEach((g, i) => { if (!g) return; g.position.z = live ? Math.sin(t * (2.1 + i * 0.37) + i) * 0.06 : 0; g.rotation.z = live ? Math.sin(t * (3.3 + i * 0.5) + i * 1.7) * 0.9 : 0; });
+    if (live) fball.current.position.set(Math.sin(t * 1.9) * 0.45 + Math.sin(t * 5.3) * 0.05, H - 0.2, Math.sin(t * 2.7 + 1) * 0.22); else fball.current.position.set(0.02, H - 0.2, 0.05);
+  });
   const team = [redTeam, blueTeam, redTeam, blueTeam, redTeam, blueTeam]; const men = [1, 2, 3, 3, 2, 1];
   return (
     <group position={[x, 0, z]}>
@@ -73,13 +90,13 @@ function Foosball() {
       {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz], i) => <Box key={i} p={[sx * (w / 2 - 0.08), (H - 0.24) / 2, sz * (d / 2 - 0.08)]} s={[0.08, H - 0.24, 0.08]} m={wood} />)}
       {/* rods cross the table along z and stick out both sides; little players hang from them */}
       {rods.map((rx, i) => (
-        <group key={i} position={[rx, H - 0.1, 0]}>
+        <group key={i} position={[rx, H - 0.1, 0]} ref={(g) => { rodRefs.current[i] = g; }}>
           <Cyl p={[0, 0, 0]} r={0.008} h={d + 0.36} m={metal} rot={[Math.PI / 2, 0, 0]} />
           <Cyl p={[0, 0, (i % 2 ? 1 : -1) * (d / 2 + 0.15)]} r={0.018} h={0.1} m={grip} rot={[Math.PI / 2, 0, 0]} />
           {Array.from({ length: men[i] }, (_, k) => <Box key={k} p={[0, -0.05, (k - (men[i] - 1) / 2) * (d / (men[i] + 1))]} s={[0.025, 0.09, 0.03]} m={team[i]} />)}
         </group>
       ))}
-      <mesh position={[0.02, H - 0.2, 0.05]} material={white}><sphereGeometry args={[0.017, 12, 8]} /></mesh>
+      <mesh ref={fball} position={[0.02, H - 0.2, 0.05]} material={white}><sphereGeometry args={[0.017, 12, 8]} /></mesh>
     </group>
   );
 }

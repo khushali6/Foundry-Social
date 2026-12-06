@@ -1,4 +1,4 @@
-import { LOUNGE_SPOT_COUNT, PLAY_SPOT_COUNT, type AgentPresence, type AgentStatus } from '@foundry/shared';
+import { LOUNGE_SPOT_COUNT, LOUNGE_SPOT_KIND, PLAY_SPOT_COUNT, personaOf, type AgentPresence, type AgentStatus } from '@foundry/shared';
 import type { EventBus } from '../events/eventBus.js';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { SettingsService } from './settings.js';
@@ -15,21 +15,33 @@ export class PresenceService {
   private states = new Map<string, Internal>();
   private idleSince = new Map<string, number>();
   private loungeCount = 0;
+  /** When each agent arrived at its current spot (used to move on after a while, so the floor stays alive). */
+  private placeSince = new Map<string, number>();
+  rand = Math.random;
   /**
-   * Where an idle agent drifts to. If a colleague is already waiting alone at the ping-pong or foosball table, join them
-   * as the opponent; otherwise every third idle walk starts a game, and the rest take a free lounge seat (sofa, bean bags,
-   * the shelves). Never a spot someone else is using.
+   * Where an idle agent drifts to, by personality. Someone waiting alone at a table gets an opponent if this agent is in the
+   * mood (playful people say yes more); playful people also start games at their favourite table; everyone else heads for
+   * the kind of seat they like (sofa, bean bag, the shelves). Never a spot someone else is using.
+   * Without an agent id (older callers/tests) it keeps the simple rotation: join a lone player, every third walk starts a game.
    */
-  freeLoungeSpot(): string {
-    const used = new Set([...this.states.values()].map((x) => x.location));
-    for (let pair = 0; pair < PLAY_SPOT_COUNT; pair += 2) {
+  freeLoungeSpot(agentId?: string): string {
+    const used = new Set([...this.states.values()].filter((x) => x.agentId !== agentId).map((x) => x.location));
+    const per = agentId ? personaOf(agentId) : null;
+    const tables = per?.game === 'foosball' ? [2, 0] : [0, 2];
+    for (const pair of tables) {
       const a = `play:${pair}`, b = `play:${pair + 1}`;
-      if (used.has(a) !== used.has(b)) return used.has(a) ? b : a;
+      if (used.has(a) !== used.has(b) && (!per || this.rand() < per.playful + 0.25)) return used.has(a) ? b : a;
     }
-    if (this.loungeCount++ % 3 === 2) for (let pair = 0; pair < PLAY_SPOT_COUNT; pair += 2) if (!used.has(`play:${pair}`) && !used.has(`play:${pair + 1}`)) return `play:${pair}`;
-    for (let k = 0; k < LOUNGE_SPOT_COUNT; k++) { const spot = `lounge:${(this.loungeCount + k) % LOUNGE_SPOT_COUNT}`; if (!used.has(spot)) { this.loungeCount += k; return spot; } }
-    return `lounge:${this.loungeCount % LOUNGE_SPOT_COUNT}`;
+    const startGame = per ? this.rand() < per.playful * 0.8 : this.loungeCount++ % 3 === 2;
+    if (startGame) for (const pair of tables) if (!used.has(`play:${pair}`) && !used.has(`play:${pair + 1}`)) return `play:${pair}`;
+    const free = Array.from({ length: LOUNGE_SPOT_COUNT }, (_, k) => (this.loungeCount + k) % LOUNGE_SPOT_COUNT).filter((k) => !used.has(`lounge:${k}`));
+    const liked = per ? free.filter((k) => LOUNGE_SPOT_KIND[k] === per.hangout) : [];
+    const pick = liked[0] ?? free[0];
+    if (pick === undefined) return `lounge:${this.loungeCount % LOUNGE_SPOT_COUNT}`;
+    this.loungeCount = pick + 1; return `lounge:${pick}`;
   }
+  /** How long an agent stays at a lounge seat or a game before wandering on (2–4 minutes, varies per person). */
+  stayMs(agentId: string, location: string) { const h = [...agentId].reduce((a, c) => a + c.charCodeAt(0), 0); return (location.startsWith('play:') ? 150_000 : 110_000) + (h % 7) * 15_000; }
   private timer: NodeJS.Timeout | null = null;
   constructor(private bus: EventBus, private agents: AgentStore, private settings: SettingsService, public dwellMs = 3500, public celebrateMs = 3000) {}
 
@@ -67,7 +79,7 @@ export class PresenceService {
   move(agentId: string, location: string, pace: 'walk' | 'run' = 'walk', reason = '') {
     const s = this.ensure(agentId);
     if (s.location === location) return;
-    const from = s.location; s.location = location; s.pace = pace; // movement is not a status change, so it must not invalidate pending status reverts
+    const from = s.location; s.location = location; s.pace = pace; this.placeSince.set(agentId, Date.now()); // movement is not a status change, so it must not invalidate pending status reverts
     this.bus.emit({ type: 'agent.moved', agentId, taskId: s.taskId, workflowId: s.workflowId, payload: { from, to: location, pace, reason } });
   }
   /** Returns the agent to its own desk (e.g. when it receives work). Running if coming from far away. */
@@ -115,7 +127,8 @@ export class PresenceService {
     for (const [id, since] of this.idleSince) {
       const s = this.states.get(id)!;
       if (s.status === 'idle' && s.location.startsWith('near:') && Date.now() - since > this.dwellMs + 1500) this.goToDesk(id, 'returning'); // never leave an idle agent standing at a colleague's desk
-      else if (s.status === 'idle' && Date.now() - since > limit && s.location.startsWith('desk:')) this.move(id, this.freeLoungeSpot(), 'walk', 'idle');
+      else if (s.status === 'idle' && !s.paused && Date.now() - since > limit && s.location.startsWith('desk:')) this.move(id, this.freeLoungeSpot(id), 'walk', 'idle');
+      else if (s.status === 'idle' && !s.paused && /^(lounge|play):/.test(s.location) && Date.now() - (this.placeSince.get(id) ?? since) > this.stayMs(id, s.location)) this.move(id, this.freeLoungeSpot(id), 'walk', 'wander');
     }
   }
 }

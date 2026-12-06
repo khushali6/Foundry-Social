@@ -68,6 +68,7 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
 
   // knowledge graph
   app.get('/api/intel/:b/graph', wrap((req) => I.graph.graph(brand(req), { types: Q(req, 'types')?.split(','), minConfidence: Number(Q(req, 'minConfidence') ?? 0), includeInactive: Q(req, 'includeInactive') === '1' })));
+  app.post('/api/intel/:b/graph/sync', wrap((req) => { const b = brand(req); const r = I.graph.syncProfile(I.brands.require(b)); return { ...r, stats: I.graph.stats(b) }; }));
   app.get('/api/intel/:b/graph/gaps', wrap((req) => I.graph.gaps(brand(req))));
   app.get('/api/intel/:b/graph/search', wrap((req) => I.graph.search(brand(req), Q(req, 'q') ?? '')));
   app.get('/api/intel/:b/graph/path', wrap((req) => I.graph.path(brand(req), Q(req, 'from') ?? '', Q(req, 'to') ?? '') ?? { nodes: [], edges: [] }));

@@ -1,3 +1,4 @@
+import { PERSONAS } from '@foundry/shared';
 import { useEffect, useRef, useState } from 'react';
 import { PERMISSION_CATEGORIES, PERMISSION_LABELS, DEFAULT_PERMISSIONS, type PermissionCategory, type PermissionLevel } from '@foundry/shared';
 import { api, type AgentProfile } from '../api';
@@ -57,7 +58,7 @@ function Overview({ p }: { p: AgentProfile }) {
       <div><small>CURRENT OBJECTIVE</small><div style={{ marginTop: 3 }}>{p.currentObjective ?? <span className="muted">None — idle</span>}</div></div>
       <div><small>CURRENT TASK</small>{t ? <div style={{ marginTop: 3 }}><b>{t.title}</b> <Tag color={TASK_COLOR[t.status]}>{t.status.replace('_', ' ')}</Tag><Progress value={t.progress} />{t.attempt > 1 && <small>attempt {t.attempt}</small>}</div> : <div className="muted" style={{ marginTop: 3 }}>No task right now</div>}</div>
       <dl className="kv">
-        <dt>Personality</dt><dd>{p.agent.personality || '—'}</dd><dt>Model</dt><dd>{p.model ? `${p.model.model} · ${p.model.providerName}` : <span className="muted">none configured</span>}</dd>
+        <dt>Personality</dt><dd>{p.agent.personality || '—'}</dd>{PERSONAS[p.agent.id] && <><dt>In the office</dt><dd>{PERSONAS[p.agent.id].vibe}<div className="hstack" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6 }}>{PERSONAS[p.agent.id].traits.map((t) => <Tag key={t}>{t}</Tag>)}</div><small className="muted">Hangs out {PERSONAS[p.agent.id].hangout === 'shelves' ? 'by the bookshelves' : PERSONAS[p.agent.id].hangout === 'beanbag' ? 'on the bean bags' : 'on the sofa'}{PERSONAS[p.agent.id].game ? ` · plays ${PERSONAS[p.agent.id].game === 'pingpong' ? 'ping pong' : 'foosball'}` : ''}</small></dd></>}<dt>Model</dt><dd>{p.model ? `${p.model.model} · ${p.model.providerName}` : <span className="muted">none configured</span>}</dd>
         <dt>Tasks</dt><dd>{p.stats.done} done · {p.stats.running} running · {p.stats.failed} failed</dd><dt>Model calls</dt><dd>{u.calls} ({u.failedCalls} failed, {u.rateLimited} rate-limited)</dd>
         <dt>Tokens</dt><dd>{(u.inputTokens + u.outputTokens).toLocaleString()} <small>({u.inputTokens.toLocaleString()} in / {u.outputTokens.toLocaleString()} out)</small></dd><dt>Est. cost</dt><dd>{u.costUsd ? money(u.costUsd) : <span className="muted">n/a (set model prices in Settings)</span>}</dd>
         <dt>Memory</dt><dd>{p.memory.total} items</dd>
