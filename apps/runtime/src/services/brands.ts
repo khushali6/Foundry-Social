@@ -17,6 +17,9 @@ const normDomain = (d: string | null | undefined) => (d ? d.trim().replace(/^htt
 export class BrandService {
   /** Set by the intelligence layer: cleans derived indexes/files of a deleted brand. */
   onRemove: ((brandId: string) => void) | null = null;
+  /** Set by the intelligence layer: keeps derived views (the knowledge graph) in step with the profile. Failures never block a save. */
+  onChange: ((brand: BrandDto) => void) | null = null;
+  private changed(b: BrandDto) { try { this.onChange?.(b); } catch { /* derived view only */ } return b; }
   constructor(private db: DB, private bus: EventBus, private audit: AuditLog, private workspaceId: string) {}
   private dto(r: Record<string, any>): BrandDto {
     const wf = (this.db.prepare('SELECT COUNT(*) n FROM workflows WHERE brand_id=?').get(r.id) as { n: number }).n;
@@ -40,7 +43,7 @@ export class BrandService {
     } catch (e) { if (/UNIQUE/i.test((e as Error).message)) throw new FoundryError('bad_request', `A brand named "${i.name}" already exists`); throw e; }
     this.audit.log('user', 'brand.create', id, { name: i.name });
     this.bus.emit({ type: 'system.notice', payload: { message: `Brand workspace created: ${i.name}`, brandId: id } });
-    return this.require(id);
+    return this.changed(this.require(id));
   }
   update(id: string, p: BrandInput): BrandDto {
     this.require(id); const sets: string[] = []; const args: unknown[] = [];
@@ -51,7 +54,7 @@ export class BrandService {
     try { this.db.prepare(`UPDATE brands SET ${sets.join(',')} WHERE id=?`).run(...args, id); }
     catch (e) { if (/UNIQUE/i.test((e as Error).message)) throw new FoundryError('bad_request', `A brand named "${p.name}" already exists`); throw e; }
     this.audit.log('user', p.status ? `brand.${p.status === 'archived' ? 'archive' : 'restore'}` : 'brand.update', id, { fields: Object.keys(p) });
-    return this.require(id);
+    return this.changed(this.require(id));
   }
   /** Delete a brand and everything scoped to it (memories). Workflows are kept for audit but detached; refuses while work is running. */
   remove(id: string) {

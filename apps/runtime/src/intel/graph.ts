@@ -102,6 +102,47 @@ export class KnowledgeGraph {
   private addEvidence(edgeId: string, brandId: string, facts?: string[]) { for (const f of facts ?? []) this.db.prepare('INSERT OR IGNORE INTO kg_edge_evidence (edge_id,fact_id,brand_id) VALUES (?,?,?)').run(edgeId, f, brandId); }
 
   /**
+   * Mirror the owner's brand profile into the graph: the brand, its products, values, category, stated audience and
+   * competitors. These are "stated" edges (the owner said so), never presented as researched facts. Runs on every profile
+   * save; an item removed from the profile has its profile edge marked stale (history kept), and edges a person corrected
+   * are left alone. Research later adds evidence to the same nodes.
+   */
+  syncProfile(b: { id: string; name: string; domain?: string | null; category?: string | null; industry?: string | null; products?: string[]; values?: string | null; audience?: string | null; competitors?: string[] }): { nodes: number; edges: number } {
+    const P: LinkOpts = { confidence: 0.9, method: 'user_profile', stage: 'brand_profile', actor: 'owner' };
+    const bn = this.upsertNode(b.id, 'brand', b.name, { domain: b.domain ?? null, category: b.category ?? null, industry: b.industry ?? null }, 1);
+    const keep = new Set<string>(); const link = (type: string, label: string, rel: string, props: Record<string, unknown> = {}) => {
+      const l = label.trim(); if (l.length < 2) return; const n = this.upsertNode(b.id, type, l.slice(0, 120), props, 0.9); keep.add(this.link(b.id, bn.id, n.id, rel, P).id);
+    };
+    for (const p of b.products ?? []) link('product', p, 'offers', { stated: true });
+    for (const v of (b.values ?? '').split(/[,;\n]/).slice(0, 8)) link('value', v, 'stands_for');
+    if (b.category) link('theme', b.category, 'in_category', { category: true });
+    if (b.audience) { const short = b.audience.split(/[.;\n]/)[0].trim(); link('audience', short.length > 80 ? `${short.slice(0, 77)}…` : short, 'serves', { description: b.audience.slice(0, 600), stated: true }); }
+    for (const c of b.competitors ?? []) link('competitor', c, 'competes_with', { stated: true });
+    const old = this.db.prepare("SELECT id FROM kg_edges WHERE brand_id=? AND src=? AND stage='brand_profile' AND status='active'").all(b.id, bn.id) as { id: string }[];
+    for (const e of old) if (!keep.has(e.id)) { this.db.prepare("UPDATE kg_edges SET status='stale', updated_at=? WHERE id=?").run(nowIso(), e.id); this.hist(b.id, 'edge', e.id, 'retire', { status: 'active' }, { status: 'stale' }, 'owner', 'Removed from the brand profile'); }
+    return { nodes: keep.size + 1, edges: keep.size };
+  }
+
+  /**
+   * Record a studio project in the graph: brand → campaign, the chosen concept as part of it, the platform it targets, the
+   * products it features and the evidenced trends it cites. Structural edges (they describe what the team made), carrying
+   * the cited fact ids as provenance.
+   */
+  recordProject(brandId: string, brandName: string, p: { projectId: string; title: string; platform: string; products: string[]; concept: { title: string; archetype: string; hook: string; evidence: { id: string; kind: string }[] } }) {
+    const S = (evidence: string[] = []): LinkOpts => ({ confidence: 1, method: 'structural', kind: 'structural', stage: 'studio', evidence });
+    const bn = this.upsertNode(brandId, 'brand', brandName, {}, 1);
+    const cmp = this.upsertNode(brandId, 'campaign', p.title, { projectId: p.projectId, source: 'studio' }, 1);
+    this.link(brandId, bn.id, cmp.id, 'runs_campaign', S());
+    const facts = p.concept.evidence.filter((e) => e.kind === 'fact').map((e) => e.id);
+    const cn = this.upsertNode(brandId, 'concept', p.concept.title, { projectId: p.projectId, archetype: p.concept.archetype, hook: p.concept.hook }, 1);
+    this.link(brandId, cn.id, cmp.id, 'part_of', S(facts));
+    this.link(brandId, cn.id, this.upsertNode(brandId, 'platform', p.platform, {}, 1).id, 'targets', S());
+    for (const pr of p.products) { const ex = this.db.prepare("SELECT id FROM kg_nodes WHERE brand_id=? AND type='product' AND norm=?").get(brandId, canonicalLabel('product', pr)) as { id: string } | undefined; if (ex) this.link(brandId, cn.id, ex.id, 'features', S()); }
+    for (const t of p.concept.evidence.filter((e) => e.kind === 'trend')) if (this.nodeOf(brandId, t.id)) this.link(brandId, cn.id, t.id, 'rides_trend', S());
+    return { campaign: cmp.id, concept: cn.id };
+  }
+
+  /**
    * Retire edges a stage produced in an earlier run but did not re-assert in this one (the source no longer supports them).
    * Only call for stages that completed: a failed stage says nothing about whether its old edges still hold.
    */

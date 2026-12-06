@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LOUNGE_SPOT_COUNT, PLAY_SPOT_COUNT, ZONES, resolveLocation, zoneAt, DESK_SLOTS, PING_PONG, FOOSBALL, BEAN_BAGS } from '@foundry/shared';
+import { LOUNGE_SPOT_COUNT, LOUNGE_SPOT_KIND, PERSONAS, SMALL_TALK_TOPICS, PLAY_SPOT_COUNT, ZONES, resolveLocation, zoneAt, DESK_SLOTS, PING_PONG, FOOSBALL, BEAN_BAGS } from '@foundry/shared';
 import { makeHarness, type Harness } from './helpers.js';
 import { BanterService } from '../src/services/banter.js';
 
@@ -63,32 +63,77 @@ describe('moods come from real events', () => {
   });
 });
 
-describe('banter', () => {
-  const mk = (facts = { pendingApprovals: 0, lastDelivered: null as string | null, recoveredProvider: null as string | null, projectsToday: 0 }) => {
-    let t = 1_000_000; const b = new BanterService(h.f.bus, h.f.presence, h.f.agents, () => facts, () => false, () => t);
-    return { b, advance: (ms: number) => { t += ms; } };
+describe('conversations', () => {
+  type F = { pendingApprovals: number; lastDelivered: string | null; recoveredProvider: string | null; projectsToday: number };
+  const NONE: F = { pendingApprovals: 0, lastDelivered: null, recoveredProvider: null, projectsToday: 0 };
+  const mk = (facts: F = NONE, rand = () => 0.3, killed = () => false) => {
+    let t = 1_000_000; const q: { at: number; fn: () => void }[] = [];
+    const b = new BanterService(h.f.bus, h.f.presence, h.f.agents, () => facts, killed, () => t, rand, (fn, ms) => { q.push({ at: t + ms, fn }); });
+    const advance = (ms: number) => { t += ms; for (const x of q.filter((y) => y.at <= t)) { q.splice(q.indexOf(x), 1); x.fn(); } };
+    return { b, advance };
   };
+  const listen = () => { const seen: { from: string; to: string; text: string }[] = []; const off = h.f.bus.subscribe((e) => { if (e.type === 'agent.banter') seen.push(e.payload as never); }); return { seen, off }; };
+
   it('needs two idle colleagues in the lounge or play zone; nobody at their desk is chatting', () => {
     const { b } = mk();
-    expect(b.tick()).toBeNull(); // everyone at their desk
+    expect(b.tick()).toBeNull();
     h.f.presence.move('mira', 'lounge:0'); expect(b.tick()).toBeNull();
     h.f.presence.move('noah', 'lounge:1'); expect(b.tick()).toMatchObject({ text: expect.any(String) });
   });
-  it('is rate limited office-wide and per pair, and only cites real state', () => {
-    const { b, advance } = mk({ pendingApprovals: 2, lastDelivered: 'Two-minute window', recoveredProvider: null, projectsToday: 0 });
-    h.f.presence.move('mira', 'play:0'); h.f.presence.move('noah', 'play:1');
-    const seen: string[] = []; const off = h.f.bus.subscribe((e) => { if (e.type === 'agent.banter') seen.push(String((e.payload as { text: string }).text)); });
-    expect(b.tick()).not.toBeNull(); expect(b.tick()).toBeNull(); // global gap
+  it('is a real back-and-forth in each person\'s own voice', () => {
+    const { b, advance } = mk(); const { seen, off } = listen();
+    h.f.presence.move('bobo', 'lounge:6'); h.f.presence.move('noah', 'lounge:3');
+    b.tick(); advance(b.lineGapMs * 3); off();
+    expect(seen.length).toBe(3);
+    expect(seen[0].from).not.toBe(seen[1].from); expect(seen[2].from).toBe(seen[0].from); // A asks, B answers, A reacts
+    const [a, r] = [seen[0].from, seen[1].from];
+    const all = (id: string) => JSON.stringify(PERSONAS[id]);
+    for (const l of seen) expect(all(l.from)).toContain(l.text.replace(/(Bobo|Noah)/g, '{other}').slice(0, 12)); // every line comes from the speaker's own persona
+    expect([a, r].sort()).toEqual(['bobo', 'noah']);
+  });
+  it('players trash-talk during a game and someone waiting alone invites a colleague over', () => {
+    const { b, advance } = mk(NONE, () => 0.1); const { seen, off } = listen();
+    h.f.presence.move('leo', 'play:0'); expect(b.tick()).toBeNull(); // waits a little before asking anyone
+    advance(b.inviteAfterMs + 1); h.f.presence.move('mira', 'lounge:0');
+    const first = b.tick(); expect(first).toMatchObject({ from: 'leo' });
+    expect(PERSONAS.leo.invite.map((x) => x.replace('{other}', h.f.agents.get(first!.to)!.name))).toContain(first!.text);
+    advance(b.lineGapMs); expect(h.f.presence.get(first!.to).location).toBe('play:1'); // accepted and walked over
+    advance(b.globalGapMs); b.tick(); advance(b.lineGapMs * 4); off();
+    const game = seen.slice(2); expect(game.length).toBe(4);
+    const lines = [...PERSONAS.leo.rally, ...PERSONAS.leo.win, ...PERSONAS.leo.lose, ...Object.values(PERSONAS).flatMap((p) => [...p.rally, ...p.win, ...p.lose])];
+    for (const l of game) expect(lines).toContain(l.text);
+  });
+  it('is rate limited office-wide and per pair, only cites real state, and never writes work messages', () => {
+    const { b, advance } = mk({ pendingApprovals: 2, lastDelivered: 'Two-minute window', recoveredProvider: null, projectsToday: 0 }, () => 0.2); const { seen, off } = listen();
+    h.f.presence.move('mira', 'lounge:0'); h.f.presence.move('noah', 'lounge:1');
+    expect(b.tick()).not.toBeNull(); expect(b.tick()).toBeNull(); // one conversation at a time
     advance(b.globalGapMs + 1); expect(b.tick()).toBeNull(); // same pair still cooling down
-    advance(b.pairGapMs); expect(b.tick()).not.toBeNull();
-    off(); expect(seen).toHaveLength(2);
-    for (const line of seen) expect(line).not.toMatch(/\d+\s*(%|views|likes|followers)/i); // never invents metrics
-    // nothing is written to the work message log
+    advance(b.pairGapMs); expect(b.tick()).not.toBeNull(); advance(b.lineGapMs * 3); off();
+    for (const l of seen) expect(l.text).not.toMatch(/\d+\s*(%|views|likes|followers)/i);
+    expect(seen.some((l) => /waiting on the owner|Two-minute window/.test(l.text))).toBe(true); // work talk uses the real facts
     expect(h.f.messages.list({}).length).toBe(0);
   });
-  it('stays silent while the emergency stop is engaged', () => {
-    const b = new BanterService(h.f.bus, h.f.presence, h.f.agents, () => ({ pendingApprovals: 0, lastDelivered: null, recoveredProvider: null, projectsToday: 0 }), () => true);
+  it('stops mid-conversation when someone is called to work, and stays silent under the emergency stop', () => {
+    const { b, advance } = mk(); const { seen, off } = listen();
     h.f.presence.move('mira', 'lounge:0'); h.f.presence.move('noah', 'lounge:1');
-    expect(b.tick()).toBeNull();
+    b.tick(); h.f.presence.set('noah', { status: 'working', caption: 'Research' }); advance(b.lineGapMs * 3); off();
+    expect(seen.length).toBe(1);
+    const k = mk(NONE, () => 0.3, () => true); expect(k.b.tick()).toBeNull();
+  });
+});
+
+describe('personalities', () => {
+  it('every teammate has a distinct voice, a favourite spot and lines for every topic', () => {
+    for (const id of ['mira', 'noah', 'bobo', 'ava', 'nia', 'leo', 'pip']) {
+      const p = PERSONAS[id]; expect(p.traits.length).toBeGreaterThan(1);
+      for (const t of SMALL_TALK_TOPICS) { expect(p.ask[t].length).toBeGreaterThan(0); expect(p.answer[t].length).toBeGreaterThan(0); }
+    }
+    const firstLines = Object.values(PERSONAS).map((p) => p.answer.coffee[0]); expect(new Set(firstLines).size).toBe(firstLines.length);
+  });
+  it('idle agents head for the places they like', () => {
+    const p = h.f.presence; p.rand = () => 0.99; // not in the mood for a game
+    expect(LOUNGE_SPOT_KIND[Number(p.freeLoungeSpot('noah').split(':')[1])]).toBe('shelves');
+    expect(LOUNGE_SPOT_KIND[Number(p.freeLoungeSpot('bobo').split(':')[1])]).toBe('beanbag');
+    p.rand = () => 0.01; expect(p.freeLoungeSpot('bobo')).toBe('play:2'); expect(p.freeLoungeSpot('leo')).toBe('play:0'); // foosball vs ping-pong fans
   });
 });

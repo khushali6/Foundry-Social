@@ -30,7 +30,7 @@ describe('knowledge graph', () => {
     const ins = g.upsertNode(b.id, 'insight', 'Morning routines may resonate');
     expect(g.link(b.id, bn.id, ins.id, 'opportunity', { confidence: 0.4, method: 'model' }).kind).toBe('hypothesis'); // a "fact" with no evidence is an inference
     expect(edgeKindFor('opportunity_analysis')).toBe('hypothesis'); expect(edgeKindFor('human_approval')).toBe('stated');
-    expect(g.stats(b.id).byKind).toMatchObject({ stated: 1, fact: 1, hypothesis: 1 });
+    expect(g.stats(b.id).byKind).toMatchObject({ fact: 1, hypothesis: 1 }); expect(g.stats(b.id).byKind.stated).toBeGreaterThanOrEqual(1); // + whatever the profile states
   });
 
   it('retires edges a later run of the same stage no longer supports, and revives them when support returns', () => {
@@ -72,5 +72,22 @@ describe('knowledge graph', () => {
     expect(keys()).toContain('product_evidence'); expect(keys()).not.toContain('products');
     g.link(b.id, bn.id, g.upsertNode(b.id, 'competitor', 'Rival Co').id, 'competes_with', { confidence: 0.9, method: 'user_profile' });
     expect(g.gaps(b.id).find((x) => x.key === 'competitor_products')?.detail).toBe('Rival Co');
+  });
+});
+
+describe('graph from the brand profile', () => {
+  it('builds stated nodes on create, follows edits, and keeps owner corrections', () => {
+    const b = h.f.brands.create({ name: 'Northwind Tea', category: 'tea', products: ['Morning Blend', 'Night Blend'], values: 'organic, fair trade', audience: 'Busy commuters who want calm. They buy online.', competitors: ['Leafy Co'] } as never);
+    const g = h.f.intel.graph; const nodes = () => g.graph(b.id).nodes; const has = (t: string, l: string) => nodes().some((n) => n.type === t && n.label === l);
+    expect(has('brand', 'Northwind Tea') && has('product', 'Morning Blend') && has('product', 'Night Blend') && has('value', 'organic') && has('value', 'fair trade') && has('theme', 'tea') && has('competitor', 'Leafy Co')).toBe(true);
+    expect(has('audience', 'Busy commuters who want calm')).toBe(true);
+    expect(g.graph(b.id).edges.every((e) => e.kind === 'stated' && e.method === 'user_profile')).toBe(true);
+    expect(g.gaps(b.id).map((x) => x.key)).not.toContain('products');
+    // removing a product retires its profile edge (history kept); a corrected edge is never overwritten
+    const night = g.graph(b.id).edges.find((e) => e.relation === 'offers' && nodes().find((n) => n.id === e.dst)!.label === 'Night Blend')!;
+    const comp = g.graph(b.id).edges.find((e) => e.relation === 'competes_with')!; g.correct(b.id, comp.id, { status: 'rejected' }, 'Not a competitor');
+    h.f.brands.update(b.id, { products: ['Morning Blend'], competitors: [] } as never);
+    expect(g.edge(night.id)!.status).toBe('stale'); expect(g.history(night.id).at(-1)).toMatchObject({ action: 'retire', reason: 'Removed from the brand profile' });
+    expect(g.edge(comp.id)!.status).toBe('rejected');
   });
 });
