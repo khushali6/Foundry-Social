@@ -75,6 +75,7 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
   const { busy, run } = useAct(); const setTab = useStore((s) => s.setTab);
   const live = LIVE.has(p.status);
   const selected = p.concepts.find((c) => c.status === 'selected') ?? null;
+  const retry = () => run('retry', () => studio.retry(b, p.id), 'Retrying — the chosen idea is kept').then(reload);
   const cancel = async () => { if (await ask('Cancel this project?\n\nRunning work stops. Nothing already produced is deleted.')) await run('cancel', () => studio.cancel(b, p.id), 'Project cancelled').then(reload); };
   return (
     <>
@@ -88,7 +89,7 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
             <Tag title="Estimated: model calls at your configured prices plus media at list prices">spent ≈ {money(p.spentUsd)}{p.budgetUsd ? ` of ${money(p.budgetUsd)} cap` : ''}</Tag>
             {(p.request.extraPresets ?? []).map((x) => <Tag key={x}>+ {x.replace(/_/g, ' ')}</Tag>)}
           </div>
-          {p.error && <Banner kind="bad">{p.error}{/no_model|model/i.test(p.error) && <> · <a href="#" onClick={(e) => { e.preventDefault(); setTab('providers'); }}>Open Providers</a></>}</Banner>}
+          {p.error && <Banner kind="bad">{p.error}{/no_model|model/i.test(p.error) && <> · <a href="#" onClick={(e) => { e.preventDefault(); setTab('providers'); }}>Open Providers</a></>}{p.status === 'failed' && <> · <Btn small kind="ghost" onClick={() => void retry()} disabled={busy === 'retry'}>Retry</Btn></>}</Banner>}
           {live && <small className="muted">Live — this page updates as the team works. Stage: {p.stage ?? '—'}.</small>}
         </div>
       </Card>

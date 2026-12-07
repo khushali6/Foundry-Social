@@ -111,6 +111,18 @@ export class CreativeStudio {
     this.d.crew.work('mira', wf.id, 'thinking', `New brief from you · ${brand.name}`);
     return this.get(brandId, id);
   }
+  /** Re-run a failed project. Evidence is gathered again; a concept already chosen is kept, so only the failed steps re-run. */
+  retry(brandId: string, id: string): CreativeProjectDto {
+    const p = this.get(brandId, id);
+    if (p.status !== 'failed') throw new FoundryError('bad_request', 'Only a failed project can be retried');
+    if (!this.d.hasModel()) throw new FoundryError('no_model', 'The studio needs an AI model for ideas, scripts and critique. Add one in Settings → Providers.');
+    this.set(id, { status: 'queued', stage: 'retry', error: null, completed_at: null });
+    if (p.workflowId) this.d.workflows.setStatus(p.workflowId, 'running', { error: null, completed: false });
+    const job = this.d.jobs.enqueue({ kind: 'studio.plan', brandId, payload: { projectId: id, retry: true }, idempotencyKey: `studio:${id}:retry:${newId('r')}`, maxAttempts: 2, timeoutMs: 20 * 60_000 });
+    this.set(id, { job_id: job.id });
+    this.d.crew.work('mira', p.workflowId, 'thinking', `Retrying “${p.title}”`);
+    return this.get(brandId, id);
+  }
   cancel(brandId: string, id: string): CreativeProjectDto {
     const p = this.get(brandId, id);
     if (['completed', 'failed', 'cancelled', 'rejected'].includes(p.status)) return p;
@@ -218,7 +230,7 @@ export class CreativeStudio {
   }
 
   /* ───────── plan job: gather → wide ideas → judge → develop → script → critique ───────── */
-  async plan(p: { projectId: string; revision?: { comment: string }; resume?: boolean }, ctx: JobCtx) {
+  async plan(p: { projectId: string; revision?: { comment: string }; resume?: boolean; retry?: boolean }, ctx: JobCtx) {
     const r0 = this.row(p.projectId); if (!r0) return { missing: true };
     if (['cancelled', 'completed', 'rejected'].includes(r0.status)) return { skipped: r0.status };
     const brand = this.d.brands.require(r0.brand_id); const req = safeJson<CreativeRequest>(r0.request, {} as CreativeRequest); const wf = r0.workflow_id as string;
@@ -238,7 +250,7 @@ export class CreativeStudio {
       }
       const pack = cp.pack; const craft = this.craft(brand, req, pack, wf, ctx.signal, p.projectId);
       // 2. Concepts: wide pass → judge → develop the top 3 (each step skipped when its result is already stored, so resumes are cheap).
-      if (!cp.ideated && !p.revision) {
+      if (!cp.ideated && !p.revision && !(p.retry && r0.selected_concept_id)) { // a retry keeps the concept already chosen
         await this.ideate(p.projectId, brand, req, craft, wf, ctx);
         cp.ideated = true; ctx.saveCheckpoint(cp); ctx.heartbeat();
       }
@@ -254,7 +266,7 @@ export class CreativeStudio {
       const cap = this.capOf(e);
       if (cap) { for (const a of ['pip', 'noah', 'bobo', 'nia', 'mira', 'ava']) this.d.crew.idle(a); return this.pauseForBudget(p.projectId, { ...cap, ...this.capNumbers(p.projectId, cap.scope) }, { kind: 'studio.plan', payload: { projectId: p.projectId, ...(p.revision ? { revision: p.revision } : {}) } }); }
       const fe = e instanceof FoundryError ? e : null;
-      const msg = fe?.kind === 'no_model' ? e instanceof Error ? e.message : String(e) : `${fe?.kind ? `${fe.kind}: ` : ''}${(e as Error).message}`.slice(0, 600);
+      const msg = fe?.kind === 'no_model' || fe?.kind === 'invalid_json' ? e instanceof Error ? e.message : String(e) : `${fe?.kind ? `${fe.kind}: ` : ''}${(e as Error).message}`.slice(0, 600);
       this.set(p.projectId, { status: 'failed', stage: null, error: msg, completed_at: nowIso() });
       this.d.crew.say(wf, 'mira', 'ava', 'escalation', `“${r0.title}” stopped: ${msg}`);
       for (const a of ['pip', 'noah', 'bobo', 'nia', 'mira', 'ava']) this.d.crew.idle(a);

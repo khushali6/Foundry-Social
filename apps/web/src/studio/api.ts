@@ -22,6 +22,7 @@ export const studio = {
   project: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}`),
   plan: (b: string, id: string) => req<PlanItem[]>(`/studio/${b}/projects/${id}/plan`),
   create: (b: string, r: CreativeRequest) => req<CreativeProjectDto>(`/studio/${b}/projects`, 'POST', r),
+  retry: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/retry`, 'POST'),
   cancel: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/cancel`, 'POST'),
   decide: (b: string, id: string, decision: 'approve' | 'reject' | 'request_changes', comment?: string, conceptId?: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/decision`, 'POST', { decision, comment, conceptId }),
   diversity: (b: string) => req<{ used: { archetype: string; n: number }[]; unused: string[] }>(`/studio/${b}/diversity`),
