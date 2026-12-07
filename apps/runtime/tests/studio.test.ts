@@ -175,12 +175,34 @@ describe('creative studio', () => {
     expect(generated).toHaveLength(0);
   });
 
+  it('a failed project can be retried and keeps the idea already chosen', async () => {
+    const b = mkBrand();
+    h.script.on('bobo', concepts(['Slow Sunday', 'Myth: more steps', 'Sixty second routine'])).on('ava', approve).on('mira', 'bad', 'still bad', 'nope');
+    const p0 = start(b); await run();
+    const failed = h.f.intel.studio.get(b.id, p0.id);
+    expect(failed.status).toBe('failed'); expect(failed.error).toMatch(/^Script \(Mira\)/);
+    const conceptIds = failed.concepts.map((c) => c.id).sort();
+    h.script.on('mira', script(0, 0)).on('ava', approve);
+    expect(h.f.intel.studio.retry(b.id, p0.id).status).toBe('queued'); await run();
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(p.status).toBe('awaiting_approval'); expect(p.error).toBeNull();
+    expect(p.concepts.map((c) => c.id).sort()).toEqual(conceptIds); // no second round of ideas
+    expect(() => h.f.intel.studio.retry(b.id, p0.id)).toThrow(/Only a failed project/);
+  });
+  it('an unreadable critique does not fail the project', async () => {
+    const b = mkBrand();
+    h.script.on('bobo', concepts(['Slow Sunday', 'Myth: more steps', 'Sixty second routine'])).on('mira', script(0, 0)).on('ava', 'x', 'y', 'z', 'x', 'y', 'z'); // judge and critique both unreadable
+    const p0 = start(b); await run();
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(p.status).toBe('awaiting_approval');
+    expect(p.iterations[0].issues.some((i) => /could not be read/.test(i.detail))).toBe(true);
+  });
   it('fails visibly when the model is unusable and never invents concepts', async () => {
     const b = mkBrand();
     h.script.on('bobo', 'not json at all', 'still not json', 'nope'); // original, self-repair, clean retry
     const p0 = start(b); await run();
     const p = h.f.intel.studio.get(b.id, p0.id);
-    expect(p.status).toBe('failed'); expect(p.error).toMatch(/could not read/); expect(p.concepts).toHaveLength(0);
+    expect(p.status).toBe('failed'); expect(p.error).toMatch(/^Ideas \(Bobo\): .*could not be read after 3 attempts/); expect(p.concepts).toHaveLength(0);
   });
 
   it('adds Pip and upgrades legacy roles on an existing workspace without re-adding deleted agents', () => {

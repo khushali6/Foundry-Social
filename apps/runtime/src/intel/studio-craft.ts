@@ -49,37 +49,89 @@ export interface ScriptDraft { beats: Beat[]; caption: string; hashtags: string[
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 export const words = (s: string) => (s.trim().match(/\S+/g) ?? []).length;
 /**
- * Lenient JSON reader for model output. Models often wrap JSON in prose or code fences, leave trailing commas, copy a
- * placeholder `...` from the schema, or stop mid-object. This strips all of that (outside strings only) before parsing,
- * and throws a plain FoundryError, never a raw SyntaxError, when nothing usable is left.
+ * Lenient JSON reader for model output. Small models routinely: wrap JSON in prose or code fences; copy a `...` placeholder;
+ * leave trailing commas or comments; stop mid-object; put raw line breaks inside strings; quote text inside a string
+ * without escaping it ("Narrator: "Welcome""); use curly quotes or single quotes as delimiters; or write True/None.
+ * This fixes all of that outside of real string content, then parses. It throws a plain FoundryError, never a SyntaxError.
  */
-export function repairJson(text: string): string {
-  let t = text.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
-  const start = t.search(/[{[]/); if (start > 0) t = t.slice(start);
-  let out = ''; const stack: string[] = []; let inStr = false; let esc = false;
+export function repairJson(text: string, from = -1): string {
+  let t = text.replace(/```(?:json)?/gi, '').replace(/[“”]/g, '"').trim();
+  const start = from >= 0 ? from : t.search(/[{[]/); if (start < 0) return t; t = t.slice(start);
+  let out = ''; const stack: string[] = []; let inStr = false; let esc = false; let q = '"';
+  const nextSig = (i: number) => { let j = i; while (j < t.length && /\s/.test(t[j])) j++; return t[j] ?? ''; };
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
-    if (inStr) { out += c; if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
-    if (c === '"') { inStr = true; out += c; continue; }
-    if (c === '.' && t.startsWith('...', i)) { i += 2; continue; } // bare placeholder
-    if (c === '\u2026') continue;
-    if (c === '/' && t[i + 1] === '/') { while (i < t.length && t[i] !== '\n') i++; continue; } // line comment
+    if (inStr) {
+      if (esc) { esc = false; out += c; continue; }
+      if (c === '\\') { esc = true; out += c; continue; }
+      if (c === '\n') { out += '\\n'; continue; }
+      if (c === '\r') continue;
+      if (c === '\t') { out += '\\t'; continue; }
+      if (c === q) {
+        // A real closing quote is followed by , : } ] or the end. Anything else is a quote inside the text.
+        const n = nextSig(i + 1);
+        if (n === '' || ',:}]'.includes(n)) { inStr = false; out += '"'; } else out += q === '"' ? '\\"' : "'";
+        continue;
+      }
+      if (c === '"') { out += '\\"'; continue; } // a double quote inside a single-quoted string
+      out += c; continue;
+    }
+    if (c === '"' || (c === "'" && /[{[,:]\s*$/.test(out))) { inStr = true; q = c; out += '"'; continue; }
+    if (/[A-Za-z_]/.test(c)) {
+      // bare words outside strings: Python literals, or an unquoted key
+      let j = i; while (j < t.length && /[A-Za-z0-9_]/.test(t[j])) j++;
+      const w = t.slice(i, j); const lit: Record<string, string> = { True: 'true', False: 'false', None: 'null', true: 'true', false: 'false', null: 'null' };
+      if (lit[w]) out += lit[w]; else if (nextSig(j) === ':') out += `"${w}"`; else out += w;
+      i = j - 1; continue;
+    }
+    if (c === '.' && t.startsWith('...', i)) { i += 2; continue; }
+    if (c === '…') continue;
+    if (c === '/' && t[i + 1] === '/') { while (i < t.length && t[i] !== '\n') i++; continue; }
     if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
     if (c === '}' || c === ']') { if (!stack.length) break; stack.pop(); out += c; if (!stack.length) break; continue; }
     out += c;
   }
   if (inStr) out += '"';
-  out = out.replace(/,\s*$/, '');
+  out = out.replace(/[,:]\s*$/, '');
   while (stack.length) out += stack.pop();
-  return out.replace(/,(\s*,)+/g, ',').replace(/([[{])\s*,/g, '$1').replace(/,\s*([}\]])/g, '$1').replace(/:\s*([}\],])/g, ': null$1');
+  return stripOutsideStrings(out);
+}
+/** Comma/colon clean-up applied only between strings, never to text inside them. */
+function stripOutsideStrings(json: string): string {
+  return json.split(/("(?:[^"\\]|\\.)*")/).map((part, k) => k % 2 ? part : part.replace(/,(\s*,)+/g, ',').replace(/([[{])\s*,/g, '$1').replace(/,\s*([}\]])/g, '$1').replace(/:\s*([}\],])/g, ': null$1')).join('')
+    .replace(/,(\s*)$/, '$1');
 }
 export const parseJson = <T>(text: string): T => {
   const t = text.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
-  try { return JSON.parse(t) as T; } catch { /* try a repair below */ }
-  try { return JSON.parse(repairJson(text)) as T; } catch { throw new FoundryError('invalid_json', 'The model replied in a format we could not read'); }
+  try { return JSON.parse(t) as T; } catch { /* repair below */ }
+  // Try the repair from each opening brace, so prose like "Here is {the} plan:" before the real object doesn't break it.
+  const clean = text.replace(/```(?:json)?/gi, '');
+  for (let i = 0, tries = 0; i < clean.length && tries < 6; i++) {
+    if (clean[i] !== '{' && clean[i] !== '[') continue; tries++;
+    try { const v = JSON.parse(repairJson(clean, i)); if (v && typeof v === 'object') return v as T; } catch { /* next start */ }
+  }
+  throw new FoundryError('invalid_json', 'The model replied in a format we could not read');
 };
 const withAddendum = (sys: string, add: string) => (add ? `${sys}\nHOUSE INSTRUCTIONS (approved by the owner):\n${add}` : sys);
 
+/**
+ * Finds the list a step asked for, wherever a model put it: under the requested key, under another name
+ * ({"ideas":[...]} for "concepts"), as a bare top-level array, one level down ({"result":{"concepts":[...]}}),
+ * or as a single object where a list was expected.
+ */
+export function listOf(out: unknown, key: string, looksLike: string[] = []): Record<string, unknown>[] {
+  const objs = (a: unknown[]) => a.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x));
+  if (Array.isArray(out)) return objs(out);
+  if (!out || typeof out !== 'object') return [];
+  const o = out as Record<string, unknown>;
+  if (Array.isArray(o[key])) return objs(o[key] as unknown[]);
+  for (const v of Object.values(o)) if (Array.isArray(v) && objs(v).length) return objs(v);
+  for (const v of Object.values(o)) if (v && typeof v === 'object' && !Array.isArray(v)) { const inner = listOf(v, key, looksLike); if (inner.length) return inner; }
+  if (looksLike.some((k) => k in o)) return [o];
+  return [];
+}
+const stringList = (v: unknown): string[] => Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split(/[\s,]+/).filter(Boolean) : [];
+const STEP_NAME: Record<string, string> = { 'studio.ideation.wide': 'Ideas (Bobo)', 'studio.judge': 'Judging (Ava)', 'studio.hooks': 'Hooks (Bobo)', 'studio.scripting': 'Script (Mira)', 'studio.critique': 'Critique (Ava)', 'studio.edit': 'Edit (Mira)' };
 export async function ask<T>(ctx: Pick<CraftCtx, 'gateway' | 'wf' | 'signal'>, agentId: string, purpose: string, system0: string, user: string): Promise<T> {
   const system = `${system0}\n- ${UNTRUSTED_RULE}`;
   const res = await ctx.gateway.call({ agentId, workflowId: ctx.wf, purpose, json: true, signal: ctx.signal, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
@@ -93,7 +145,8 @@ export async function ask<T>(ctx: Pick<CraftCtx, 'gateway' | 'wf' | 'signal'>, a
     } catch (e) {
       if (!(e instanceof FoundryError) || e.kind !== 'invalid_json') throw e;
       const fresh = await ctx.gateway.call({ agentId, workflowId: ctx.wf, purpose: `${purpose}.retry`, json: true, signal: ctx.signal, dedupe: false, cache: false, messages: [{ role: 'system', content: `${system}\n- ${fix}` }, { role: 'user', content: user }] });
-      return parseJson<T>(fresh.text);
+      try { return parseJson<T>(fresh.text); }
+      catch { throw new FoundryError('invalid_json', `${STEP_NAME[purpose] ?? purpose}: the model's reply could not be read after 3 attempts. A stronger model on Providers usually fixes this.`); }
     }
   }
 }
@@ -118,7 +171,7 @@ Return JSON {"concepts":[{"title":"","angle":"one sentence: the idea","hook":"th
   const user = [`${brandBlock(brand, req)}\n\nBRIEF: ${req.brief}\nGoal: ${req.goal ?? 'not stated'}\nPlatform: ${req.platform} · Placement: ${presetOf(req.preset)?.label} · Deliverables: ${req.deliverables.join(', ')}${req.durationSec ? ` · Duration: ${req.durationSec}s` : ''}`,
     pack.brandAssets.length ? `Brand assets on file: ${pack.brandAssets.join(', ')}` : '', extras(ctx, ['feedback', 'history', 'references']), evidenceSection(pack)].filter(Boolean).join('\n\n');
   const out = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'bobo', 'studio.ideation.wide', sys, user);
-  const raw = (Array.isArray(out.concepts) ? out.concepts : []).slice(0, Math.max(n, 8) + 4);
+  const raw = listOf(out, 'concepts', ['title', 'hook', 'angle']).slice(0, Math.max(n, 8) + 4);
   if (!raw.length) throw new FoundryError('invalid_response', 'The ideation model returned no concepts');
   return scoreConcepts(ctx, raw);
 }
@@ -183,7 +236,7 @@ Return JSON {"scores":[{"id":"C1","hook":0,"originality":0,"brand_fit":0,"eviden
   const user = [`${brandBlock(ctx.brand, ctx.req)}\n\nBRIEF: ${ctx.req.brief}\nDeliverables: ${ctx.req.deliverables.join(', ')}${ctx.req.durationSec ? ` (${ctx.req.durationSec}s)` : ''} on ${ctx.req.platform}`, extras(ctx, ['feedback', 'history']), `CANDIDATES:\n${fence('candidate concepts', list)}`, evidenceSection(ctx.pack)].filter(Boolean).join('\n\n');
   const out = await ask<{ scores?: Record<string, unknown>[] }>(ctx, 'ava', 'studio.judge', sys, user);
   const m = new Map<string, JudgeScore>(); const ids = new Set(cands.map((c) => c.localId));
-  for (const s of Array.isArray(out.scores) ? out.scores : []) {
+  for (const s of listOf(out, 'scores', ['id', 'hook'])) {
     const id = String(s.id ?? '').trim().toUpperCase(); if (!ids.has(id)) continue;
     const rubric: Record<string, number> = {}; for (const k of RUBRIC) { const v = Number(s[k]); if (Number.isFinite(v)) rubric[k] = Math.max(1, Math.min(10, v)); }
     const vals = Object.values(rubric); if (!vals.length) continue;
@@ -220,8 +273,9 @@ Return JSON {"concepts":[{"id":"S1","angle":"","visual":"","hooks":["opening 1",
   const out = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'bobo', 'studio.hooks', sys, user);
   const pastHooks = ctx.past.map((p) => tokens(p.hook)); const res = new Map<string, { angle: string | null; visual: string | null; hooks: HookOption[] }>();
   for (const { c, id } of ids) {
-    const o = (Array.isArray(out.concepts) ? out.concepts : []).find((x) => String(x.id ?? '').toUpperCase() === id) ?? {};
-    const raw = [c.hook, ...(Array.isArray(o.hooks) ? o.hooks : []).map((h) => String(h).trim().replace(/^["“]|["”]$/g, '').slice(0, 200)).filter((h) => h.length >= 3)];
+    const got = listOf(out, 'concepts', ['hooks']);
+    const o = got.find((x) => String(x.id ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '') === id) ?? (ids.length === 1 && got.length === 1 ? got[0] : {}); // a lone concept may come back without its id
+    const raw = [c.hook, ...(Array.isArray(o.hooks) ? o.hooks : []).map((h) => typeof h === 'object' && h ? String((h as Record<string, unknown>).text ?? (h as Record<string, unknown>).hook ?? '') : String(h)).map((h) => h.trim().replace(/^["“]|["”]$/g, '').slice(0, 200)).filter((h) => h.length >= 3)];
     const uniq = [...new Map(raw.map((h) => [h.toLowerCase(), h])).values()].filter((h) => !screen(h).length).slice(0, 11);
     const hooks = uniq.map((text) => ({ text, ...scoreHook(ctx, text, pastHooks), chosen: false })).sort((a, b) => b.score - a.score);
     if (hooks.length) hooks[0].chosen = true;
@@ -246,6 +300,8 @@ Return JSON {"beats":[{"t0":0,"t1":0,"visual":"","voiceover":"","on_screen":""}]
   return draftFrom(out, concept.visual);
 }
 export function draftFrom(out: Record<string, unknown>, fallbackVisual = ''): ScriptDraft {
+  if (!Array.isArray(out.beats)) { const nested = Object.values(out).find((v) => v && typeof v === 'object' && !Array.isArray(v) && Array.isArray((v as Record<string, unknown>).beats)); if (nested) out = { ...(nested as Record<string, unknown>), ...out, beats: (nested as Record<string, unknown>).beats }; }
+  out = { ...out, beats: listOf({ beats: out.beats }, 'beats'), hashtags: stringList(out.hashtags) };
   // Small models often prefix fields with their own labels ("Narrator:", "Caption:", "CTA:"); those are not part of the copy.
   const clean = (v: unknown, labels: string) => String(v ?? '').trim().replace(new RegExp(`^(?:(?:${labels})\\s*[:\\-–]\\s*)+`, 'i'), '').replace(/^["“](.*)["”]$/s, '$1').trim();
   out = { ...out, caption: clean(out.caption, 'caption'), cta: clean(out.cta, 'cta|call to action'), image_prompt: clean(out.image_prompt ?? out.imagePrompt, 'image[_ ]prompt|prompt'),
@@ -296,7 +352,7 @@ Return JSON {"verdict":"approve|revise","issues":[{"severity":"blocker|major|min
     if (!(e instanceof FoundryError) || e.kind !== 'invalid_json') throw e;
     out = { issues: [{ severity: 'minor', area: 'review', detail: "Ava's written review could not be read this round, so only the automatic checks were applied.", fix: 'Read the script yourself before approving, or use a stronger model on Providers' }] };
   }
-  const critic: CritiqueIssue[] = (Array.isArray(out.issues) ? out.issues : []).slice(0, 12).map((x) => ({ severity: (['blocker', 'major', 'minor'].includes(String(x.severity)) ? x.severity : 'minor') as CritiqueIssue['severity'], area: String(x.area ?? 'general').slice(0, 40), detail: String(x.detail ?? '').slice(0, 400), fix: String(x.fix ?? '').slice(0, 300), source: 'critic' as const })).filter((x) => x.detail);
+  const critic: CritiqueIssue[] = listOf(out, 'issues', ['detail', 'severity']).slice(0, 12).map((x) => ({ severity: (['blocker', 'major', 'minor'].includes(String(x.severity)) ? x.severity : 'minor') as CritiqueIssue['severity'], area: String(x.area ?? 'general').slice(0, 40), detail: String(x.detail ?? '').slice(0, 400), fix: String(x.fix ?? '').slice(0, 300), source: 'critic' as const })).filter((x) => x.detail);
   const issues = [...rules.issues, ...critic];
   return { verdict: issues.some((x) => x.severity !== 'minor') ? 'revise' : 'approve', issues, claims: rules.claims };
 }

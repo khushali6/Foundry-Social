@@ -29,3 +29,39 @@ describe('script clean-up and claims', () => {
     expect(c.filter((x) => !x.supported).length).toBe(2);
   });
 });
+
+describe('weak-model JSON patterns', () => {
+  it('unescaped quotes inside a string (the reply in the bug report)', () => {
+    expect(parseJson('{"beats":[{"voiceover":"Narrator: "Welcome to the 3 PM reset."","t0":0}]}')).toEqual({ beats: [{ voiceover: 'Narrator: "Welcome to the 3 PM reset."', t0: 0 }] });
+    expect(parseJson('{"issues":[{"detail":"The line "packed with antioxidants" is unsupported","severity":"blocker"}]}')).toEqual({ issues: [{ detail: 'The line "packed with antioxidants" is unsupported', severity: 'blocker' }] });
+  });
+  it('raw line breaks and tabs inside strings', () => {
+    expect(parseJson('{"caption":"Line one\nLine\ttwo"}')).toEqual({ caption: 'Line one\nLine\ttwo' });
+  });
+  it('curly quotes, single quotes with apostrophes, Python literals and unquoted keys', () => {
+    expect(parseJson('{“a”: “b”}')).toEqual({ a: 'b' });
+    expect(parseJson("{'verdict': 'approve', 'note': 'don't change it', ok: True, x: None}")).toEqual({ verdict: 'approve', note: "don't change it", ok: true, x: null });
+  });
+  it('never rewrites words or punctuation inside text', () => {
+    expect(parseJson('{"detail":"None of these, note: True story, ]"}')).toEqual({ detail: 'None of these, note: True story, ]' });
+    expect(parseJson('{"a":"x" ,}')).toEqual({ a: 'x' });
+  });
+  it('skips prose with braces before the real object', () => {
+    expect(parseJson('Here is {the} plan you asked for:\n{"verdict":"approve","issues":[]}')).toEqual({ verdict: 'approve', issues: [] });
+  });
+});
+
+import { listOf } from '../src/intel/studio-craft.js';
+describe('lists in odd places', () => {
+  it('finds the list under another key, at the root, nested, or as a single object', () => {
+    expect(listOf({ ideas: [{ title: 'a' }] }, 'concepts')).toEqual([{ title: 'a' }]);
+    expect(listOf([{ title: 'a' }], 'concepts')).toEqual([{ title: 'a' }]);
+    expect(listOf({ result: { concepts: [{ title: 'a' }] } }, 'concepts')).toEqual([{ title: 'a' }]);
+    expect(listOf({ title: 'a', hook: 'h' }, 'concepts', ['title', 'hook'])).toEqual([{ title: 'a', hook: 'h' }]);
+    expect(listOf({ verdict: 'approve' }, 'issues', ['detail'])).toEqual([]);
+  });
+  it('reads a script nested under a wrapper key, with hashtags as one string', () => {
+    const d = draftFrom({ script: { beats: [{ t0: 0, t1: 20, voiceover: 'Hi' }], caption: 'c' }, hashtags: '#a #b' });
+    expect(d.beats).toHaveLength(1); expect(d.caption).toBe('c'); expect(d.hashtags).toEqual(['#a', '#b']);
+  });
+});

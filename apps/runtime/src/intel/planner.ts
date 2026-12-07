@@ -12,7 +12,7 @@ import type { FeedbackService } from './feedback.js';
 import type { HistoryService } from './history.js';
 import type { Crew } from './crew.js';
 import { FORMAT_PRESETS, presetOf } from '../media/generation.js';
-import { ask, brandBlock } from './studio-craft.js';
+import { ask, brandBlock, listOf } from './studio-craft.js';
 import { fence } from '../security/untrusted.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { FoundryError, isAbort } from '../errors.js';
@@ -84,7 +84,7 @@ Return JSON {"rationale":"one paragraph","items":[{"day":"Mon|Tue|Wed|Thu|Fri|Sa
       const out = await ask<{ rationale?: string; items?: Record<string, unknown>[] }>({ gateway: this.d.gateway, wf: r.workflow_id, signal: ctx.signal }, 'nia', 'studio.plan', sys, user);
       const evById = new Map(pack.evidence.map((e, i) => [`F${i + 1}`, e]));
       const items: (Omit<ContentPlanItemDto, 'id' | 'projectId' | 'status'>)[] = [];
-      for (const x of (Array.isArray(out.items) ? out.items : []).slice(0, p.posts)) {
+      for (const x of listOf(out, 'items', ['format', 'platform']).slice(0, p.posts)) {
         const dayI = DAYS.indexOf(String(x.day ?? '').slice(0, 3)); const preset = String(x.preset ?? ''); const pr = presetOf(preset);
         const platform = pr?.platform ?? String(x.platform ?? ''); if (!pr || !p.platforms.includes(platform)) continue;
         let deliverables = (Array.isArray(x.deliverables) ? x.deliverables : []).map(String).filter((d) => (DELIVERABLES as readonly string[]).includes(d)).slice(0, 3); if (!deliverables.length) deliverables = ['image'];
