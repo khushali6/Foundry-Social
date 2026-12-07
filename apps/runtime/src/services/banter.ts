@@ -10,18 +10,18 @@ type Schedule = (fn: () => void, ms: number) => void;
 const pick = <T,>(xs: T[], r: number): T => xs[Math.min(xs.length - 1, Math.floor(r * xs.length))];
 
 /**
- * Office conversations between idle colleagues, in each person's own voice (see PERSONAS). Short exchanges of 2–3 lines:
+ * Office conversations between idle colleagues, in each person's own voice (see PERSONAS). Two-line exchanges, kept rare:
  * small talk in the lounge, trash talk during a game, an invite from someone waiting alone at a table (who then walks
  * over), or a remark about real work news (`facts()`), never made-up results.
  *
  * Template lines only: no model calls, never stored as work messages (emitted as `agent.banter`, labelled as small talk in
  * the UI). Rate limited: one conversation at a time, `globalGapMs` between conversations, `pairGapMs` per pair. Silent
- * while the emergency stop is engaged.
+ * while the emergency stop is engaged or while anyone on the team is working, and real work news is preferred over small talk.
  */
 export class BanterService {
   private lastAny = 0; private lastPair = new Map<string, number>(); private lastTopic = new Map<string, SmallTalkTopic>();
   private lonelySince = new Map<string, number>(); private busyUntil = 0; private timer: NodeJS.Timeout | null = null;
-  globalGapMs = 30_000; pairGapMs = 4 * 60_000; lineGapMs = 4200; inviteAfterMs = 20_000;
+  globalGapMs = 120_000; pairGapMs = 10 * 60_000; lineGapMs = 5500; inviteAfterMs = 20_000;
   constructor(private bus: EventBus, private presence: PresenceService, private agents: AgentStore, private facts: () => BanterFacts, private isKilled: () => boolean = () => false,
     private now = () => Date.now(), private rand = Math.random, private schedule: Schedule = (fn, ms) => { setTimeout(fn, ms).unref(); }) {}
   start(everyMs = 5000) { this.timer = setInterval(() => this.tick(), everyMs); this.timer.unref(); }
@@ -30,7 +30,7 @@ export class BanterService {
 
   /** Starts at most one conversation; returns its first line (the rest follow `lineGapMs` apart). */
   tick(): BanterLine | null {
-    if (this.isKilled() || this.now() < this.busyUntil || this.now() - this.lastAny < this.globalGapMs) return null;
+    if (this.isKilled() || this.presence.teamBusy() || this.now() < this.busyUntil || this.now() - this.lastAny < this.globalGapMs) return null;
     const idle = this.presence.all().filter((p) => p.status === 'idle' && !p.paused && this.agents.get(p.agentId)?.enabled !== false);
     const around = idle.filter((p) => /^(lounge|play):/.test(p.location));
     const at = (loc: string) => around.find((p) => p.location === loc);
@@ -66,11 +66,10 @@ export class BanterService {
 
   private game(a: string, b: string) {
     const A = personaOf(a), B = personaOf(b); const aWins = this.rand() < 0.5;
-    const lines: BanterLine[] = [
-      { from: a, to: b, text: pick(A.rally, this.rand()) }, { from: b, to: a, text: pick(B.rally, this.rand()) },
-      aWins ? { from: a, to: b, text: pick(A.win, this.rand()) } : { from: b, to: a, text: pick(B.win, this.rand()) },
-      aWins ? { from: b, to: a, text: pick(B.lose, this.rand()) } : { from: a, to: b, text: pick(A.lose, this.rand()) },
-    ];
+    // One remark and one reply: a short, plausible exchange rather than a scripted play-by-play.
+    const lines: BanterLine[] = aWins
+      ? [{ from: b, to: a, text: pick(B.rally, this.rand()) }, { from: a, to: b, text: pick(A.win, this.rand()) }]
+      : [{ from: a, to: b, text: pick(A.rally, this.rand()) }, { from: b, to: a, text: pick(B.win, this.rand()) }];
     return this.run(a, b, lines, 'game');
   }
 
@@ -84,13 +83,12 @@ export class BanterService {
 
   private chat(a: string, b: string) {
     const A = personaOf(a), B = personaOf(b); const work = this.workLine(b);
-    if (work && this.rand() < 0.4) return this.run(a, b, [{ from: a, to: b, text: work }, { from: b, to: a, text: pick(B.workReply, this.rand()) }]);
+    if (work && this.rand() < 0.7) return this.run(a, b, [{ from: a, to: b, text: work }, { from: b, to: a, text: pick(B.workReply, this.rand()) }]);
     const key = [a, b].sort().join('|'); const last = this.lastTopic.get(key);
     const topics = SMALL_TALK_TOPICS.filter((t) => t !== last); const topic = pick(topics, this.rand()); this.lastTopic.set(key, topic);
     return this.run(a, b, [
       { from: a, to: b, text: this.fill(pick(A.ask[topic], this.rand()), b) },
       { from: b, to: a, text: this.fill(pick(B.answer[topic], this.rand()), a) },
-      { from: a, to: b, text: pick(A.react, this.rand()) },
     ]);
   }
 
