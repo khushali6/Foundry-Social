@@ -122,12 +122,16 @@ export class PresenceService {
     const t = setTimeout(() => { if (s.version === v) this.set(agentId, { status: 'idle', caption: 'Idle', taskId: null }); }, this.celebrateMs);
     t.unref();
   }
+  /** True while any teammate is doing real work: the rest of the team stays at their desks instead of wandering off. */
+  teamBusy() { return [...this.states.values()].some((x) => !['idle', 'paused', 'error'].includes(x.status)); }
   private tickIdle() {
+    const busy = this.teamBusy();
     const limit = this.settings.get().idleToLoungeSec * 1000;
     for (const [id, since] of this.idleSince) {
       const s = this.states.get(id)!;
       if (s.status === 'idle' && s.location.startsWith('near:') && Date.now() - since > this.dwellMs + 1500) this.goToDesk(id, 'returning'); // never leave an idle agent standing at a colleague's desk
-      else if (s.status === 'idle' && !s.paused && Date.now() - since > limit && s.location.startsWith('desk:')) this.move(id, this.freeLoungeSpot(id), 'walk', 'idle');
+      else if (!busy && s.status === 'idle' && !s.paused && Date.now() - since > limit && s.location.startsWith('desk:')) this.move(id, this.freeLoungeSpot(id), 'walk', 'idle');
+      else if (s.status === 'idle' && !s.paused && /^(lounge|play):/.test(s.location) && busy) this.goToDesk(id, 'team busy');
       else if (s.status === 'idle' && !s.paused && /^(lounge|play):/.test(s.location) && Date.now() - (this.placeSince.get(id) ?? since) > this.stayMs(id, s.location)) this.move(id, this.freeLoungeSpot(id), 'walk', 'wander');
     }
   }

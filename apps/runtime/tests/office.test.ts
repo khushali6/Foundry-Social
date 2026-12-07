@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LOUNGE_SPOT_COUNT, LOUNGE_SPOT_KIND, PERSONAS, SMALL_TALK_TOPICS, PLAY_SPOT_COUNT, ZONES, resolveLocation, zoneAt, DESK_SLOTS, PING_PONG, FOOSBALL, BEAN_BAGS } from '@foundry/shared';
 import { makeHarness, type Harness } from './helpers.js';
 import { BanterService } from '../src/services/banter.js';
+import { Crew } from '../src/intel/crew.js';
 
 let h: Harness;
 beforeEach(async () => { h = await makeHarness(); });
@@ -84,8 +85,8 @@ describe('conversations', () => {
     const { b, advance } = mk(); const { seen, off } = listen();
     h.f.presence.move('bobo', 'lounge:6'); h.f.presence.move('noah', 'lounge:3');
     b.tick(); advance(b.lineGapMs * 3); off();
-    expect(seen.length).toBe(3);
-    expect(seen[0].from).not.toBe(seen[1].from); expect(seen[2].from).toBe(seen[0].from); // A asks, B answers, A reacts
+    expect(seen.length).toBe(2);
+    expect(seen[0].from).not.toBe(seen[1].from); // A asks, B answers
     const [a, r] = [seen[0].from, seen[1].from];
     const all = (id: string) => JSON.stringify(PERSONAS[id]);
     for (const l of seen) expect(all(l.from)).toContain(l.text.replace(/(Bobo|Noah)/g, '{other}').slice(0, 12)); // every line comes from the speaker's own persona
@@ -99,7 +100,7 @@ describe('conversations', () => {
     expect(PERSONAS.leo.invite.map((x) => x.replace('{other}', h.f.agents.get(first!.to)!.name))).toContain(first!.text);
     advance(b.lineGapMs); expect(h.f.presence.get(first!.to).location).toBe('play:1'); // accepted and walked over
     advance(b.globalGapMs); b.tick(); advance(b.lineGapMs * 4); off();
-    const game = seen.slice(2); expect(game.length).toBe(4);
+    const game = seen.slice(2); expect(game.length).toBe(2);
     const lines = [...PERSONAS.leo.rally, ...PERSONAS.leo.win, ...PERSONAS.leo.lose, ...Object.values(PERSONAS).flatMap((p) => [...p.rally, ...p.win, ...p.lose])];
     for (const l of game) expect(lines).toContain(l.text);
   });
@@ -112,6 +113,13 @@ describe('conversations', () => {
     for (const l of seen) expect(l.text).not.toMatch(/\d+\s*(%|views|likes|followers)/i);
     expect(seen.some((l) => /waiting on the owner|Two-minute window/.test(l.text))).toBe(true); // work talk uses the real facts
     expect(h.f.messages.list({}).length).toBe(0);
+  });
+  it('stays quiet and keeps everyone at their desks while the team is working', () => {
+    const { b } = mk();
+    h.f.presence.move('mira', 'lounge:0'); h.f.presence.move('noah', 'lounge:1'); h.f.presence.move('bobo', 'lounge:2');
+    new Crew(h.f.presence, h.f.messages, h.f.agents).work('bobo', null, 'thinking', 'Rough ideas');
+    expect(h.f.presence.get('bobo').location).toBe(h.f.presence.deskOf('bobo')); // called to work: back at the desk
+    expect(b.tick()).toBeNull(); // no small talk while someone works
   });
   it('stops mid-conversation when someone is called to work, and stays silent under the emergency stop', () => {
     const { b, advance } = mk(); const { seen, off } = listen();
