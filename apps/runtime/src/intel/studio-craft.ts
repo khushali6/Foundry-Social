@@ -246,6 +246,10 @@ Return JSON {"beats":[{"t0":0,"t1":0,"visual":"","voiceover":"","on_screen":""}]
   return draftFrom(out, concept.visual);
 }
 export function draftFrom(out: Record<string, unknown>, fallbackVisual = ''): ScriptDraft {
+  // Small models often prefix fields with their own labels ("Narrator:", "Caption:", "CTA:"); those are not part of the copy.
+  const clean = (v: unknown, labels: string) => String(v ?? '').trim().replace(new RegExp(`^(?:(?:${labels})\\s*[:\\-–]\\s*)+`, 'i'), '').replace(/^["“](.*)["”]$/s, '$1').trim();
+  out = { ...out, caption: clean(out.caption, 'caption'), cta: clean(out.cta, 'cta|call to action'), image_prompt: clean(out.image_prompt ?? out.imagePrompt, 'image[_ ]prompt|prompt'),
+    beats: (Array.isArray(out.beats) ? out.beats : []).map((b: Record<string, unknown>) => ({ ...b, voiceover: clean(b.voiceover, 'narrator|voice-?over|vo|speaker'), on_screen: clean(b.on_screen ?? b.onScreen, 'on[- ]screen( text)?|text'), visual: clean(b.visual, 'visual|scene') })) };
   const beats: Beat[] = (Array.isArray(out.beats) ? out.beats : []).slice(0, 30).map((b: Record<string, unknown>) => ({ t0: Number(b.t0 ?? 0) || 0, t1: Number(b.t1 ?? 0) || 0, visual: String(b.visual ?? '').slice(0, 500), voiceover: String(b.voiceover ?? '').slice(0, 600), onScreen: String(b.on_screen ?? b.onScreen ?? '').slice(0, 200) }));
   const hashtags = (Array.isArray(out.hashtags) ? out.hashtags : []).map((h) => String(h).trim()).filter(Boolean).map((h) => (h.startsWith('#') ? h : `#${h}`).replace(/\s+/g, '')).slice(0, 40);
   return { beats, caption: String(out.caption ?? '').slice(0, 6000), hashtags, cta: String(out.cta ?? '').slice(0, 200), imagePrompt: String(out.image_prompt ?? out.imagePrompt ?? fallbackVisual).slice(0, 2000) };
@@ -285,7 +289,13 @@ export async function critiqueDraft(ctx: CraftCtx, concept: { title: string; ang
   const sys = withAddendum(`You are Ava, the studio's critic. Review the script against the brief, the brand and the evidence. Be specific and fair. Flag: off-brief, off-brand tone, weak hook, unclear CTA, claims not supported by the evidence, anything that sounds like every other brand. Do not nitpick style when it works.
 Return JSON {"verdict":"approve|revise","issues":[{"severity":"blocker|major|minor","area":"","detail":"","fix":""}]}. Use "revise" only if there is at least one blocker or major issue.`, ctx.addendum('critique'));
   const user = [`${brandBlock(ctx.brand, ctx.req)}\n\nBRIEF: ${ctx.req.brief}\nCONCEPT: ${concept.title} — ${concept.angle}\nSCRIPT:\n${JSON.stringify({ durationSec: ctx.req.durationSec ?? null, beats: s.beats, caption: s.caption, hashtags: s.hashtags, cta: s.cta })}`, extras(ctx, ['voice', 'feedback']), evidenceSection(ctx.pack), `Automatic checks already found:\n${rules.issues.map((x) => `- ${x.detail}`).join('\n') || '(none)'}`].filter(Boolean).join('\n\n');
-  const out = await ask<{ verdict?: string; issues?: Record<string, unknown>[] }>(ctx, 'ava', 'studio.critique', sys, user);
+  let out: { verdict?: string; issues?: Record<string, unknown>[] };
+  try { out = await ask<{ verdict?: string; issues?: Record<string, unknown>[] }>(ctx, 'ava', 'studio.critique', sys, user); }
+  catch (e) {
+    // An unreadable critic reply must not sink the project: the deterministic checks still decide, and the owner is told.
+    if (!(e instanceof FoundryError) || e.kind !== 'invalid_json') throw e;
+    out = { issues: [{ severity: 'minor', area: 'review', detail: "Ava's written review could not be read this round, so only the automatic checks were applied.", fix: 'Read the script yourself before approving, or use a stronger model on Providers' }] };
+  }
   const critic: CritiqueIssue[] = (Array.isArray(out.issues) ? out.issues : []).slice(0, 12).map((x) => ({ severity: (['blocker', 'major', 'minor'].includes(String(x.severity)) ? x.severity : 'minor') as CritiqueIssue['severity'], area: String(x.area ?? 'general').slice(0, 40), detail: String(x.detail ?? '').slice(0, 400), fix: String(x.fix ?? '').slice(0, 300), source: 'critic' as const })).filter((x) => x.detail);
   const issues = [...rules.issues, ...critic];
   return { verdict: issues.some((x) => x.severity !== 'minor') ? 'revise' : 'approve', issues, claims: rules.claims };
