@@ -40,11 +40,18 @@ export class MediaService {
   }
   capabilities() { return { ffmpeg: this.ffmpeg, ffprobe: this.ffprobe, transcription: this.transcriber ? this.transcriber.kind : null, transcriptionHelp: this.transcriber ? null : 'Install whisper.cpp (`whisper-cli`) and set WHISPER_MODEL to a ggml model file, or install the `whisper` CLI. Transcripts are then produced locally.' }; }
 
-  private adto(r: Record<string, any>): MediaAssetDto { return { id: r.id, brandId: r.brand_id, contentItemId: r.content_item_id, filename: r.filename, mime: r.mime, bytes: r.bytes, sha256: r.sha256, origin: r.origin, consentCloud: !!r.consent_cloud, createdAt: r.created_at }; }
+  private adto(r: Record<string, any>): MediaAssetDto { return { id: r.id, brandId: r.brand_id, contentItemId: r.content_item_id, filename: r.filename, mime: r.mime, bytes: r.bytes, sha256: r.sha256, origin: r.origin, consentCloud: !!r.consent_cloud, createdAt: r.created_at, rightsConfirmed: !!r.rights_confirmed, tags: safeJson<string[]>(r.tags, []) }; }
+  /** Owner's rights confirmation and tags for a brand asset (used by own-assets-first production and the rights check). */
+  setRights(brandId: string, id: string, p: { rightsConfirmed?: boolean; tags?: string[] }) {
+    this.asset(brandId, id);
+    if (p.rightsConfirmed !== undefined) this.db.prepare('UPDATE media_assets SET rights_confirmed=? WHERE id=? AND brand_id=?').run(p.rightsConfirmed ? 1 : 0, id, brandId);
+    if (p.tags) this.db.prepare('UPDATE media_assets SET tags=? WHERE id=? AND brand_id=?').run(JSON.stringify(p.tags.map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 12)), id, brandId);
+    return this.asset(brandId, id);
+  }
   asset(brandId: string, id: string): MediaAssetDto & { path: string } { const r = this.db.prepare('SELECT * FROM media_assets WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Media not found'); return { ...this.adto(r), path: r.path }; }
   assets(brandId: string): MediaAssetDto[] { return (this.db.prepare('SELECT * FROM media_assets WHERE brand_id=? ORDER BY created_at DESC').all(brandId) as Record<string, any>[]).map((r) => this.adto(r)); }
 
-  upload(brandId: string, i: { filename: string; mime: string; data: Buffer; contentItemId?: string | null; consentCloud?: boolean }): { asset: MediaAssetDto; analysisId: string | null } {
+  upload(brandId: string, i: { filename: string; mime: string; data: Buffer; contentItemId?: string | null; consentCloud?: boolean; rightsConfirmed?: boolean; tags?: string[] }): { asset: MediaAssetDto; analysisId: string | null } {
     const mime = i.mime.split(';')[0].trim().toLowerCase();
     if (!ALLOWED.test(mime)) throw new FoundryError('bad_request', `Unsupported media type ${mime}`);
     if (!i.data.length) throw new FoundryError('bad_request', 'Empty file');
@@ -57,6 +64,7 @@ export class MediaService {
     const safeName = path.basename(i.filename).replace(/[^\w.\- ]+/g, '_').slice(0, 120) || `${id}.${EXT[mime]}`;
     this.db.prepare('INSERT INTO media_assets (id,brand_id,content_item_id,filename,path,mime,bytes,sha256,origin,consent_cloud,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, brandId, i.contentItemId ?? null, safeName, file, mime, i.data.length, hash, 'upload', i.consentCloud ? 1 : 0, nowIso());
     if (i.contentItemId) this.db.prepare('UPDATE content_items SET media_asset_id=? WHERE id=?').run(id, i.contentItemId);
+    if (i.rightsConfirmed || i.tags?.length) this.setRights(brandId, id, { rightsConfirmed: i.rightsConfirmed, tags: i.tags });
     const analysisId = mime.startsWith('image/') ? null : this.enqueue(brandId, id);
     return { asset: this.asset(brandId, id), analysisId };
   }

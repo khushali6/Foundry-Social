@@ -1,0 +1,97 @@
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { Beat } from '@foundry/shared';
+import { FoundryError } from '../errors.js';
+import { probe } from './generation.js';
+
+/**
+ * Video assembly with FFmpeg (local, free): one clip or still per scene, each trimmed or looped to its scene length; scenes re-timed
+ * to the real voice-over; captions burned in; an optional music bed ducked under the voice; the result fitted to the exact placement
+ * and, on request, resized to extra placements. Stills get a slow push-in so a slideshow does not look frozen.
+ */
+const run = (args: string[], cwd: string, signal?: AbortSignal) => new Promise<void>((resolve, reject) => execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { cwd, signal, timeout: 600_000, maxBuffer: 8 << 20 }, (e, _o, err) => (e ? reject(new FoundryError('server', `FFmpeg failed: ${String(err || e.message).slice(0, 400)}`)) : resolve())));
+let filters: Set<string> | null = null;
+export function ffmpegFilters(): Promise<Set<string>> {
+  if (filters) return Promise.resolve(filters);
+  return new Promise((resolve) => execFile('ffmpeg', ['-hide_banner', '-filters'], { timeout: 20_000 }, (e, out) => { filters = new Set(e ? [] : out.split('\n').map((l) => l.trim().split(/\s+/)[1]).filter(Boolean)); resolve(filters); }));
+}
+
+export interface SceneInput { file: string; kind: 'video' | 'image' }
+export interface Caption { t0: number; t1: number; text: string }
+export interface AssemblyInput { scenes: SceneInput[]; beats: Beat[]; width: number; height: number; durationSec: number; voiceover?: string | null; music?: string | null; captions?: boolean; out: string; signal?: AbortSignal }
+export interface AssemblyResult { file: string; durationSec: number; width: number; height: number; timing: { t0: number; t1: number }[]; captions: Caption[]; notes: string[] }
+
+/** Scene boundaries scaled so the video ends just after the real voice-over (within −20 % / +15 % of the requested length). */
+export function retime(beats: Beat[], requested: number, voDur: number | null): { t0: number; t1: number }[] {
+  const end = beats.at(-1)?.t1 || requested; const target = voDur ? Math.min(requested * 1.15, Math.max(requested * 0.8, voDur + 0.5)) : requested;
+  const k = target / end; return beats.map((b) => ({ t0: +(b.t0 * k).toFixed(2), t1: +(b.t1 * k).toFixed(2) }));
+}
+/** Captions: the on-screen text of a scene, or its voice-over in chunks of ≤ 6 words spread over the scene. */
+export function captionsFor(beats: Beat[], timing: { t0: number; t1: number }[]): Caption[] {
+  const out: Caption[] = [];
+  beats.forEach((b, i) => {
+    const { t0, t1 } = timing[i]; const text = (b.onScreen || '').trim();
+    if (text) { out.push({ t0, t1, text }); return; }
+    const words = (b.voiceover || '').trim().split(/\s+/).filter(Boolean); if (!words.length) return;
+    const chunks: string[] = []; for (let k = 0; k < words.length; k += 6) chunks.push(words.slice(k, k + 6).join(' '));
+    const d = (t1 - t0) / chunks.length; chunks.forEach((c, j) => out.push({ t0: +(t0 + j * d).toFixed(2), t1: +(t0 + (j + 1) * d).toFixed(2), text: c }));
+  });
+  return out;
+}
+const srtTime = (t: number) => { const ms = Math.round(t * 1000); const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), s = Math.floor((ms % 60000) / 1000); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
+export const toSrt = (caps: Caption[]) => caps.map((c, i) => `${i + 1}\n${srtTime(c.t0)} --> ${srtTime(c.t1)}\n${c.text.replace(/[{}\\]/g, '')}\n`).join('\n');
+
+export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
+  if (!i.scenes.length) throw new FoundryError('missing_input', 'No clips or stills to assemble');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'foundry-asm-')); const notes: string[] = [];
+  const W = i.width, H = i.height; const cover = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
+  try {
+    const voDur = i.voiceover ? (await probe(i.voiceover)).durationSec ?? null : null;
+    const beats = i.beats.length ? i.beats : [{ t0: 0, t1: i.durationSec, visual: '', voiceover: '', onScreen: '' }];
+    const timing = retime(beats, i.durationSec, voDur);
+    if (voDur) notes.push(`Scenes re-timed to the ${voDur.toFixed(1)}s voice-over`);
+    // 1. One normalised segment per scene (scenes reuse clips round-robin when there are fewer clips than scenes).
+    const list: string[] = [];
+    for (const [k, t] of timing.entries()) {
+      const sc = i.scenes[k % i.scenes.length]; const d = Math.max(0.5, t.t1 - t.t0); const seg = `seg-${k}.mp4`;
+      if (sc.kind === 'video') await run(['-stream_loop', '-1', '-i', sc.file, '-t', d.toFixed(2), '-vf', `${cover},fps=30,format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], work, i.signal);
+      else { const frames = Math.round(d * 30); await run(['-loop', '1', '-i', sc.file, '-t', d.toFixed(2), '-vf', `${cover},zoompan=z='min(zoom+${(0.08 / frames).toFixed(5)},1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${W}x${H}:fps=30,format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], work, i.signal); }
+      list.push(`file '${seg}'`);
+    }
+    fs.writeFileSync(path.join(work, 'list.txt'), list.join('\n'));
+    await run(['-f', 'concat', '-safe', '0', '-i', 'list.txt', '-c', 'copy', 'video.mp4'], work, i.signal);
+    const total = timing.at(-1)!.t1;
+    // 2. Captions (burned in) when libass is available.
+    let vf = 'null'; let caps: Caption[] = [];
+    if (i.captions !== false) {
+      caps = captionsFor(beats, timing);
+      const f = await ffmpegFilters();
+      if (caps.length && f.has('subtitles')) { fs.writeFileSync(path.join(work, 'captions.srt'), toSrt(caps)); /* libass scales styles to a 288-px-high canvas */ vf = `subtitles=captions.srt:force_style='FontName=DejaVu Sans,Fontsize=${W < H ? 11 : 14},Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=1.5,Shadow=0,Alignment=2,MarginL=20,MarginR=20,MarginV=${W < H ? 46 : 22}'`; }
+      else if (caps.length) { notes.push('Captions not burned in: this FFmpeg build has no subtitles filter (libass). The caption file is kept.'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps)); }
+    }
+    // 3. Audio: voice-over, music ducked under it, or silence.
+    const args = ['-i', 'video.mp4']; let amap: string[] = []; let fc = '';
+    if (i.voiceover && i.music) { args.push('-i', i.voiceover, '-stream_loop', '-1', '-i', i.music); fc = `[1:a]aresample=44100,apad,asplit=2[vo][sc];[2:a]aresample=44100,volume=0.25[mu];[mu][sc]sidechaincompress=threshold=0.04:ratio=10:attack=15:release=350[duck];[duck][vo]amix=inputs=2:duration=first:dropout_transition=0,volume=1.6[a]`; amap = ['-map', '[a]']; notes.push('Music ducked under the voice-over'); }
+    else if (i.voiceover) { args.push('-i', i.voiceover); fc = '[1:a]aresample=44100,apad[a]'; amap = ['-map', '[a]']; }
+    else if (i.music) { args.push('-stream_loop', '-1', '-i', i.music); fc = `[1:a]aresample=44100,volume=0.8,afade=t=out:st=${Math.max(0, total - 1).toFixed(2)}:d=1[a]`; amap = ['-map', '[a]']; }
+    const vfFull = vf === 'null' ? '[0:v]null[v]' : `[0:v]${vf}[v]`;
+    await run([...args, '-filter_complex', fc ? `${vfFull};${fc}` : vfFull, '-map', '[v]', ...amap, '-t', total.toFixed(2), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', ...(amap.length ? ['-c:a', 'aac', '-b:a', '160k'] : []), '-movflags', '+faststart', 'final.mp4'], work, i.signal);
+    fs.mkdirSync(path.dirname(i.out), { recursive: true }); fs.copyFileSync(path.join(work, 'final.mp4'), i.out);
+    const p = await probe(i.out);
+    return { file: i.out, durationSec: p.durationSec ?? total, width: p.width ?? W, height: p.height ?? H, timing, captions: caps, notes };
+  } finally { fs.rmSync(work, { recursive: true, force: true }); }
+}
+
+/** Resize a finished video or image to another placement (scale to cover, centre crop). */
+export async function resizeTo(input: string, output: string, width: number, height: number, signal?: AbortSignal) {
+  const dir = path.dirname(output); fs.mkdirSync(dir, { recursive: true });
+  await run(['-i', input, '-vf', `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`, ...(output.endsWith('.mp4') ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'copy', '-movflags', '+faststart'] : ['-frames:v', '1']), output], dir, signal);
+  return probe(output);
+}
+/** A JPEG frame from a video (for vision QA). */
+export async function frameOf(video: string, atSec: number, out: string, signal?: AbortSignal) {
+  await run(['-ss', atSec.toFixed(2), '-i', video, '-frames:v', '1', '-vf', 'scale=768:-2', out], path.dirname(out), signal);
+  return out;
+}

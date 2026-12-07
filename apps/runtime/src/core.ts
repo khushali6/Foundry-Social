@@ -10,6 +10,7 @@ import { SettingsService } from './services/settings.js';
 import { ProviderService } from './services/providerService.js';
 import { AgentStore } from './agents/agentStore.js';
 import { UsageService } from './services/usage.js';
+import { SpendService } from './services/spend.js';
 import { RecoveryService } from './services/recovery.js';
 import { ModelGateway } from './providers/gateway.js';
 import { MemoryService } from './services/memory.js';
@@ -53,7 +54,7 @@ const OWNER_ID = 'owner';
 /** Composition root. Every service is constructed once here and shared. */
 export class Foundry {
   readonly startedAt = Date.now();
-  db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; recovery!: RecoveryService;
+  db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; spend!: SpendService; recovery!: RecoveryService;
   improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
   gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
   mood!: MoodEngine; banter!: BanterService;
@@ -81,9 +82,11 @@ export class Foundry {
     this.profiles = new ProfileService(db, this.versions, this.agents); this.profiles.seed();
     this.skills = new SkillService(db, this.versions); this.skills.seed();
     this.usage = new UsageService(db, this.bus, this.agents, this.settings);
+    this.spend = new SpendService(db, this.settings); this.usage.spend = this.spend;
     this.recovery = new RecoveryService(db, this.bus, this.traces);
     this.gateway = new ModelGateway(this.providers, this.agents, this.settings, this.usage, this.recovery, this.bus, undefined, this.traces);
     this.gateway.isKilled = () => this.security.isKilled();
+    this.gateway.db = db;
     this.memory = new MemoryService(db, this.bus);
     this.presence = new PresenceService(this.bus, this.agents, this.settings); this.presence.init();
     this.messages = new MessageService(db, this.bus, this.agents, this.presence, this.settings, this.traces);
@@ -113,7 +116,7 @@ export class Foundry {
     this.improvement = new ImprovementService(db, this.bus, this.versions, this.approvals, this.evals, this.sessions, this.traces, this.agents, this.audit);
     this.chat = new ChatService(this.agents, this.gateway, this.memory, this.messages, this.presence, this.workflows, this.tasks, this.engine);
     this.intel = new Intel({ db, bus: this.bus, env: this.env, brands: this.brands, approvals: this.approvals, audit: this.audit, presence: this.presence, messages: this.messages, traces: this.traces, agents: this.agents,
-      gateway: this.gateway, search: this.search, workflows: this.workflows, settings: this.settings, dataDir: cfg.dataDir, allowPrivateNetworks: cfg.allowPrivateNetworks, hasModel: () => !this.setupRequired(), security: this.security });
+      gateway: this.gateway, search: this.search, workflows: this.workflows, settings: this.settings, dataDir: cfg.dataDir, allowPrivateNetworks: cfg.allowPrivateNetworks, hasModel: () => !this.setupRequired(), security: this.security, spend: this.spend, providers: this.providers });
     const addendum = (id: string) => { try { return String((this.versions.active('profile', id)?.content as { instructionsAddendum?: string } | undefined)?.instructionsAddendum ?? ''); } catch { return ''; } };
     this.intel.extractor.addendum = addendum; this.intel.campaigns.addendum = addendum; this.intel.production.addendum = addendum;
     // Office life: moods react to real events; small talk is rate-limited templates over real state (no model calls).

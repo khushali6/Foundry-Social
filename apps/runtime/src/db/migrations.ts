@@ -415,4 +415,70 @@ CREATE TABLE creative_assets (
     id: 10, name: 'creative_evidence_pack',
     sql: `ALTER TABLE creative_projects ADD COLUMN evidence_pack TEXT;`,
   },
+  {
+    id: 11, name: 'creative_brain',
+    sql: `
+-- Owner feedback on studio work (rejections, change requests, concept switches, edits): the studio's memory of what this brand wants.
+CREATE TABLE creative_feedback (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, project_id TEXT, concept_id TEXT, kind TEXT NOT NULL, area TEXT NOT NULL,
+  note TEXT NOT NULL, context TEXT NOT NULL DEFAULT '{}', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
+);
+CREATE INDEX idx_cfb_brand ON creative_feedback(brand_id, created_at);
+-- Creative references the owner collects: cited for structure, never copied.
+CREATE TABLE creative_references (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, title TEXT NOT NULL, url TEXT, note TEXT NOT NULL, why TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '[]', fingerprint TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL
+);
+ALTER TABLE creative_concepts ADD COLUMN stage TEXT NOT NULL DEFAULT 'developed';
+ALTER TABLE creative_concepts ADD COLUMN judge TEXT;
+ALTER TABLE creative_concepts ADD COLUMN hooks TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE creative_projects ADD COLUMN budget_usd REAL;
+ALTER TABLE creative_projects ADD COLUMN plan_item_id TEXT;
+ALTER TABLE creative_projects ADD COLUMN claims TEXT;
+ALTER TABLE creative_projects ADD COLUMN policy TEXT;
+ALTER TABLE creative_scripts ADD COLUMN origin TEXT NOT NULL DEFAULT 'critique';
+ALTER TABLE creative_assets ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE creative_assets ADD COLUMN vision TEXT;
+ALTER TABLE content_drafts ADD COLUMN studio_project_id TEXT;
+ALTER TABLE media_assets ADD COLUMN rights_confirmed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media_assets ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
+-- Paid work that is not a text-model call (media generation), for project and monthly spend caps.
+CREATE TABLE spend_ledger (
+  id TEXT PRIMARY KEY, ts TEXT NOT NULL, brand_id TEXT, project_id TEXT, workflow_id TEXT, kind TEXT NOT NULL, provider TEXT NOT NULL, est_usd REAL NOT NULL, note TEXT
+);
+CREATE INDEX idx_spend_ts ON spend_ledger(ts);
+CREATE INDEX idx_spend_proj ON spend_ledger(project_id);
+-- Response cache for repeatable model calls (research extraction, judging, vision QA).
+CREATE TABLE model_cache (
+  key TEXT PRIMARY KEY, purpose TEXT NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_mcache_exp ON model_cache(expires_at);
+-- Vectors for semantic search over facts, graph nodes, concepts, references and comment themes.
+CREATE TABLE embeddings (
+  brand_id TEXT NOT NULL, ref_kind TEXT NOT NULL, ref_id TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vector BLOB NOT NULL, text_hash TEXT NOT NULL, label TEXT NOT NULL, updated_at TEXT NOT NULL,
+  PRIMARY KEY (brand_id, ref_kind, ref_id)
+);
+-- Scheduled research watches (competitors, trends) and post-publication result collection.
+CREATE TABLE watches (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, kind TEXT NOT NULL, every_hours INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+  next_run_at TEXT NOT NULL, last_run_at TEXT, last_run_id TEXT, last_summary TEXT, created_at TEXT NOT NULL, UNIQUE(brand_id, kind)
+);
+-- Weekly content plans, approved in one go.
+CREATE TABLE content_plans (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, week_start TEXT NOT NULL, status TEXT NOT NULL, rationale TEXT NOT NULL DEFAULT '',
+  approval_id TEXT, workflow_id TEXT, budget_usd REAL, error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE content_plan_items (
+  id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES content_plans(id) ON DELETE CASCADE, brand_id TEXT NOT NULL, day TEXT NOT NULL, platform TEXT NOT NULL, preset TEXT NOT NULL,
+  deliverables TEXT NOT NULL, duration_sec INTEGER, brief TEXT NOT NULL, goal TEXT, archetype TEXT, why TEXT NOT NULL DEFAULT '', evidence TEXT NOT NULL DEFAULT '[]', project_id TEXT, status TEXT NOT NULL
+);
+-- Studio prompt variants (A/B tested on fixed briefs before the owner promotes one).
+CREATE TABLE prompt_variants (
+  id TEXT PRIMARY KEY, stage TEXT NOT NULL, name TEXT NOT NULL, addendum TEXT NOT NULL, status TEXT NOT NULL, approval_id TEXT, created_at TEXT NOT NULL, promoted_at TEXT
+);
+CREATE TABLE studio_eval_runs (
+  id TEXT PRIMARY KEY, variant_id TEXT, stage TEXT, status TEXT NOT NULL, results TEXT NOT NULL DEFAULT '[]', summary TEXT, error TEXT, created_at TEXT NOT NULL, ended_at TEXT
+);
+`,
+  },
 ];

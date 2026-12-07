@@ -120,7 +120,7 @@ export const EVENT_TYPES = [
   'task.created', 'task.updated', 'task.revision_requested',
   'approval.requested', 'approval.resolved',
   'tool.started', 'tool.completed', 'tool.failed', 'tool.denied',
-  'model.call_started', 'model.call_completed', 'model.call_failed', 'model.call_deduped', 'model.call_skipped', 'model.retry_budget_exhausted',
+  'model.call_started', 'model.call_completed', 'model.call_failed', 'model.call_deduped', 'model.call_cached', 'model.call_skipped', 'model.retry_budget_exhausted',
   'recovery.started', 'recovery.completed',
   'deliverable.created', 'memory.changed', 'budget.exceeded', 'system.notice',
   'security.blocked', 'security.injection_suspected', 'security.kill_switch', 'harness.version_changed', 'eval.run_updated', 'improvement.updated', 'replay.completed',
@@ -148,7 +148,17 @@ export interface SettingsDto {
   /** Gateway limits: concurrent calls per provider and per model, and retries allowed per provider per minute. */
   providerConcurrency: number; modelConcurrency: number; retryBudgetPerMinute: number;
   /** Default model config id (text jobs) or media provider id (image/video/audio) per job type. */
-  jobModelDefaults: Partial<Record<'research' | 'ideation' | 'scripting' | 'critique' | 'strategy' | 'chat' | 'image' | 'video' | 'audio', string | null>>;
+  jobModelDefaults: Partial<Record<'research' | 'ideation' | 'scripting' | 'critique' | 'strategy' | 'chat' | 'vision' | 'image' | 'video' | 'audio', string | null>>;
+  /** Hard cap on estimated spend (model calls + media) per calendar month; reaching it pauses work and asks. Null = no cap. */
+  monthlyBudgetUsd: number | null;
+  /** Cap applied to new studio projects that do not set their own. */
+  defaultProjectBudgetUsd: number | null;
+  /** How long repeatable model answers (research extraction, judging, vision checks) are reused. 0 turns the cache off. */
+  cacheTtlHours: number;
+  /** Embedding model for semantic search: "provider-model-config-id::model" or null for the built-in local vectors. */
+  embeddingModel: string | null;
+  /** Automatic re-generations allowed per media slot after a failed vision check (each one is paid). */
+  visionRegenerations: number;
 }
 
 /* ───────── Brand workspaces ───────── */

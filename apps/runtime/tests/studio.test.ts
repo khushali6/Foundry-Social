@@ -75,7 +75,7 @@ describe('creative studio', () => {
     if (hasFfmpeg) { expect(img).toMatchObject({ status: 'ready', width: 1080, height: 1350 }); expect(img.qa!.ok).toBe(true); }
     expect(done.report!.assets[0].url).toBe(`/api/studio/${b.id}/assets/${img.id}/file`);
     expect(done.report!.performanceNote).toMatch(/No performance prediction/);
-    expect(done.report!.modelCalls).toBe(3); // ideation + script + critique — nothing more
+    expect(done.report!.modelCalls).toBe(5); // wide ideas + rubric judge + hooks + script + critique — nothing more
     const app = createApp(h.f); const srv = app.listen(0); const port = (srv.address() as { port: number }).port;
     const res = await fetch(`http://127.0.0.1:${port}${img.url}`); expect(res.status).toBe(200); expect(res.headers.get('content-type')).toBe('image/png');
     srv.close();

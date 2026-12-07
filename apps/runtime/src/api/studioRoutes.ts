@@ -19,7 +19,21 @@ export function registerStudioRoutes(app: Express, f: Foundry) {
     catch (e) { if (e instanceof z.ZodError) throw new FoundryError('bad_request', e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')); throw e; }
   }));
   app.get('/api/studio/:b/projects/:id', wrap((req) => S().get(brand(req), P(req, 'id'))));
-  app.get('/api/studio/:b/projects/:id/plan', wrap((req) => { const p = S().get(brand(req), P(req, 'id')); return S().productionPlan(p.request).map((x) => ({ kind: x.kind, slot: x.slot, provider: x.adapter ? { id: x.adapter.id, label: x.adapter.label, estCostUsd: x.adapter.estCostUsd } : null, missing: x.missing, reason: x.reason })); }));
+  app.get('/api/studio/:b/projects/:id/plan', wrap((req) => { const b = brand(req); const p = S().get(b, P(req, 'id')); return S().productionPlan(p.request, b, p.script).map((x) => ({ kind: x.kind, slot: x.slot, source: x.source, estUsd: x.estUsd, brandAsset: x.brandAsset ? { id: x.brandAsset.id, filename: x.brandAsset.filename } : null, provider: x.adapter ? { id: x.adapter.id, label: x.adapter.label, estCostUsd: x.adapter.estCostUsd } : null, missing: x.missing, reason: x.reason })); }));
+  app.post('/api/studio/:b/projects/:id/edit', wrap((req) => {
+    const b = z.object({ instruction: z.string().trim().min(4).max(800) }).safeParse(req.body);
+    if (!b.success) throw new FoundryError('bad_request', 'Say what to change (4–800 characters)');
+    return S().edit(brand(req), P(req, 'id'), b.data.instruction);
+  }));
+  // Hand a finished project to the calendar: a draft, then the normal publish approval (Zernio needs a public https media URL).
+  app.post('/api/studio/:b/projects/:id/schedule', wrap((req) => {
+    const b = z.object({ accountId: z.string().max(64).optional(), scheduledFor: z.string().max(40).optional(), mediaUrl: z.string().max(2000).nullish() }).safeParse(req.body ?? {});
+    if (!b.success) throw new FoundryError('bad_request', 'Invalid schedule request');
+    const bid = brand(req); const draftId = S().toDraft(bid, P(req, 'id'), b.data.mediaUrl);
+    const review = f.intel.production.review(bid, draftId);
+    if (!b.data.accountId || !b.data.scheduledFor) return { draftId, review, publish: null };
+    return { draftId, review, publish: f.intel.publishing.request(bid, { draftId, accountId: b.data.accountId, scheduledFor: b.data.scheduledFor }) };
+  }));
   app.post('/api/studio/:b/projects/:id/cancel', wrap((req) => S().cancel(brand(req), P(req, 'id'))));
   app.post('/api/studio/:b/projects/:id/decision', wrap((req) => {
     const b = z.object({ decision: z.enum(['approve', 'reject', 'request_changes']), comment: z.string().max(2000).optional(), conceptId: z.string().max(64).optional() }).safeParse(req.body);
@@ -27,6 +41,48 @@ export function registerStudioRoutes(app: Express, f: Foundry) {
     return S().decide(brand(req), P(req, 'id'), b.data.decision, b.data.comment, b.data.conceptId);
   }));
   app.get('/api/studio/:b/diversity', wrap((req) => S().diversity(brand(req))));
+  // Memory and taste: owner feedback, creative references, learned voice, performance history.
+  app.get('/api/studio/:b/feedback', wrap((req) => { const b = brand(req); return { items: f.intel.feedback.list(b), lessons: f.intel.feedback.lessons(b) }; }));
+  app.post('/api/studio/:b/feedback', wrap((req) => { const b = z.object({ note: z.string().trim().min(3).max(600) }).safeParse(req.body); if (!b.success) throw new FoundryError('bad_request', 'Write a note (3–600 characters)'); return f.intel.feedback.record(brand(req), { kind: 'note', note: b.data.note }); }));
+  app.patch('/api/studio/:b/feedback/:id', wrap((req) => f.intel.feedback.setActive(brand(req), P(req, 'id'), req.body?.active !== false)));
+  app.get('/api/studio/:b/references', wrap((req) => f.intel.references.list(brand(req))));
+  app.post('/api/studio/:b/references', wrap((req) => {
+    const b = z.object({ title: z.string().trim().min(2).max(160), url: z.string().max(2000).nullish(), note: z.string().trim().min(10).max(1500), why: z.string().max(600).optional(), tags: z.array(z.string().max(40)).max(10).optional() }).safeParse(req.body);
+    if (!b.success) throw new FoundryError('bad_request', 'A reference needs a title and a note describing what you like about it (at least 10 characters)');
+    return f.intel.references.add(brand(req), b.data);
+  }));
+  app.delete('/api/studio/:b/references/:id', wrap((req) => { f.intel.references.remove(brand(req), P(req, 'id')); return { ok: true }; }));
+  app.get('/api/studio/:b/voice', wrap((req) => { const b = f.brands.require(brand(req)); return f.intel.history.voice(b.id, b.name); }));
+  app.get('/api/studio/:b/history', wrap((req) => f.intel.history.history(brand(req))));
+  // Weekly plans.
+  app.get('/api/studio/:b/plans', wrap((req) => f.intel.planner.list(brand(req))));
+  app.post('/api/studio/:b/plans', wrap((req) => {
+    const b = z.object({ weekStart: z.string().max(10).optional(), posts: z.number().int().min(3).max(7).optional(), platforms: z.array(z.string().max(20)).max(4).optional(), budgetUsd: z.number().positive().max(10_000).nullish(), focus: z.string().max(400).optional() }).safeParse(req.body ?? {});
+    if (!b.success) throw new FoundryError('bad_request', 'Invalid plan request');
+    return f.intel.planner.draft(brand(req), b.data);
+  }));
+  app.get('/api/studio/:b/plans/:id', wrap((req) => f.intel.planner.get(brand(req), P(req, 'id'))));
+  app.patch('/api/studio/:b/plans/:id/items/:item', wrap((req) => {
+    const b = z.object({ removed: z.boolean().optional(), brief: z.string().max(1200).optional(), day: z.string().max(10).optional() }).safeParse(req.body ?? {});
+    if (!b.success) throw new FoundryError('bad_request', 'Invalid item change');
+    return f.intel.planner.setItem(brand(req), P(req, 'id'), P(req, 'item'), b.data);
+  }));
+  app.post('/api/studio/:b/plans/:id/approve-scripts', wrap((req) => f.intel.planner.approveAllScripts(brand(req), P(req, 'id'), typeof req.body?.comment === 'string' ? req.body.comment.slice(0, 500) : undefined)));
+  // Prompt variants and the fixed-brief evaluation lab (workspace-wide).
+  app.get('/api/studio-lab/variants', wrap(() => f.intel.prompts.list()));
+  app.post('/api/studio-lab/variants', wrap((req) => {
+    const b = z.object({ stage: z.string().max(20), name: z.string().max(80), addendum: z.string().max(3000) }).safeParse(req.body);
+    if (!b.success) throw new FoundryError('bad_request', 'A variant needs a stage, a name and the extra instructions');
+    return f.intel.prompts.create(b.data);
+  }));
+  app.post('/api/studio-lab/variants/:id/retire', wrap((req) => f.intel.prompts.retire(P(req, 'id'))));
+  app.get('/api/studio-lab/cases', wrap(() => f.intel.studioEval.cases()));
+  app.get('/api/studio-lab/runs', wrap(() => f.intel.studioEval.list()));
+  app.post('/api/studio-lab/runs', wrap((req) => {
+    const b = z.object({ variantId: z.string().max(64).nullish(), ab: z.boolean().optional(), caseIds: z.array(z.string().max(40)).max(20).optional() }).safeParse(req.body ?? {});
+    if (!b.success) throw new FoundryError('bad_request', 'Invalid evaluation request');
+    return f.intel.studioEval.start(b.data);
+  }));
   app.get('/api/studio/:b/assets/:id/file', (req, res, next) => {
     try { const a = S().assetFile(brand(req), P(req, 'id')); res.setHeader('content-type', a.mime); res.setHeader('cache-control', 'private, max-age=600'); res.setHeader('x-content-type-options', 'nosniff'); res.sendFile(a.path, { dotfiles: 'allow' }, (e) => { if (e && !res.headersSent) next(e); }); }
     catch (e) { next(e); }

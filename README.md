@@ -47,13 +47,49 @@ Optional configuration lives in `.env` (see [`.env.example`](.env.example)); not
 ## Creative studio (Studio → Projects)
 
 1. **Brief.** Choose a platform and placement (Instagram 1080×1350 / 1080×1080 / 1080×1920, LinkedIn 1200×627 / 1200×1200 / 1080×1350, TikTok, YouTube Shorts), the deliverables (image, carousel, video, voice-over) and, for timed work, a duration.
-2. **Evidence.** Pip and Noah assemble grounded facts, evidence-backed trends, comment themes and competitors from the brand's research. No model call is made here, and gaps are listed.
-3. **Ideas.** Bobo pitches original concepts in one model call. Near-duplicates of earlier ideas, restricted topics and overused archetypes are rejected with the reason. Nia picks the strongest by the visible rubric (evidence 30%, novelty 20%, brand fit 25%, format fit 15%, safety 10%).
-4. **Script and critique.** Mira writes beats timed to the duration (±10% at a natural speaking pace), and Ava reviews. Deterministic rule checks cover timing, the hook within 3 s, caption limits, restricted terms, risky claims and unsupported numbers. There are at most 3 iterations, each recording why it ran.
-5. **Your approval.** You see the production plan: provider, estimated cost or "skipped: missing KEY" per deliverable, plus unresolved issues. You can approve, request changes, switch concept or reject.
-6. **Production and QA.** Each paid slot is generated once (idempotent across retries) and cropped to the exact placement size with ffmpeg. QA checks the stored file's dimensions and duration. The report lists assets, iterations, model calls and cost.
+2. **Evidence.** Pip and Noah assemble the evidence pack. Each item keeps its source and date:
+   * grounded facts;
+   * dated trends with links;
+   * comment themes, plus mined audience pains, questions and objections;
+   * competitors;
+   * your own learnings.
 
-Per-job default models (research, ideation, scripting, critique, strategy, chat) and preferred media providers are set on **Settings → Providers**, along with gateway health (circuit breakers, queues, retry budget) and recent calls with request IDs.
+   No model call is made here, gaps are listed, and instruction-like text is withheld.
+3. **Ideas.** The idea stage has four steps:
+   * **Wide pass:** Bobo writes ~20 rough ideas on a cheap model.
+   * **Rule filter:** transparent rules drop repeats, restricted topics, copies of your creative references and ideas you turned down before.
+   * **Judge:** Ava scores the survivors on a rubric.
+   * **Development:** only the top 3 (distinct archetypes) are developed, each with 10 candidate hooks; the best hook is kept.
+
+   Scores combine evidence, novelty, brand fit, format fit, safety, **your own post history** and **your feedback** (60 %) with the judge (40 %). They are ranking aids, not reach predictions.
+4. **Script and critique.** Mira writes beats timed to the duration (±10 % at a natural speaking pace), in the voice learned from your real posts, and Ava reviews.
+   * **Rule checks** cover timing, caption limits, restricted terms, unsupported numbers, platform policy, and **health, money or comparison claims without evidence**. Those claims block production.
+   * **Iterations:** at most 3, each recording why it ran.
+5. **Your approval.** The card shows, per deliverable, the source and the estimated cost:
+   * your own asset (free);
+   * a paid provider;
+   * local assembly or a resize (free);
+   * "skipped: missing KEY".
+
+   It also shows the project's spend against its cap, blocked claims and open issues. You can approve, request changes, switch concept, reject, or **edit in plain words** (only the parts you mention change).
+6. **Production and QA.** Production runs in this order:
+   * Rights-confirmed brand assets are used first.
+   * Paid slots are generated once (idempotent), with reference images for a consistent look.
+   * A vision model checks each image or video, and only failed slots are re-generated.
+   * Clips, voice-over, music (rights confirmed) and burned-in captions are assembled with FFmpeg at the exact size, then resized to any extra placements.
+
+   Budget caps pause the project and ask before crossing. The report lists assets, vision results, spend, claims, policy findings and the AI-content disclosure.
+7. **Publish and learn.** A finished project becomes a draft. Scheduling it needs its own approval. Results are collected 1, 3 and 7 days after posting and feed future scoring.
+
+**Also new:**
+* **Weekly plan:** a week of posts approved in one go.
+* **Brand taste:** feedback, references, learned voice, history and media rights.
+* **Signals:** trend and competitor watches, comment mining and search by meaning.
+* **Prompt lab:** A/B test prompt variants on fixed test briefs; a winner is promoted only with your approval.
+
+Details and what was not tested: [`docs/AI_ROADMAP.md`](docs/AI_ROADMAP.md).
+
+Per-job default models (research, ideation, scripting, critique, strategy, chat, vision QA — each can be **Auto**), preferred media providers, the response cache, monthly and per-project budget caps and local Ollama detection are on **Settings → Providers**, along with gateway health (circuit breakers, queues, retry budget) and recent calls with request IDs.
 
 ## How it works
 
@@ -131,7 +167,7 @@ SQLite (WAL, foreign keys, indexes) with append-only migrations (`apps/runtime/s
 ## Testing
 
 ```bash
-npm test                 # 190 tests, mock model and local fake servers: no API credits used
+npm test                 # 218 tests, mock model and local fake servers: no API credits used
 npm run typecheck        # shared + runtime + web
 npm run test:integration # real-provider tests (skipped unless you opt in, spends YOUR credits):
 FOUNDRY_IT_PROVIDER=groq FOUNDRY_IT_MODEL=<model-id> FOUNDRY_IT_API_KEY=<your key> npm run test:integration
@@ -169,7 +205,8 @@ See [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) and [`docs/AUDIT.md`]
 * Real model providers, the live OpenAI / Imagen / Veo / TTS / ElevenLabs media APIs, live web search and SMTP were not exercised in the build environment. They are covered by request-shape tests against local fake servers and an opt-in integration test.
 * The Higgsfield adapter is interface-only and disabled.
 * Circuit-breaker state is in memory and resets on restart.
-* Videos longer than one provider clip (~8 s for Veo) are not stitched together automatically.
+* Videos longer than one provider clip are stitched from up to 4 clips with FFmpeg; the stitching is tested with local test media only, never with real Veo output.
+* Vision QA, reference-image generation and remote embeddings were never called against live APIs (see `docs/AI_ROADMAP.md`).
 
 ## License
 

@@ -1,6 +1,8 @@
 import type { ProviderPreset } from '@foundry/shared';
 
-export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
+/** `images` (user turns only) are sent to vision-capable models as inline base64; adapters that cannot send them ignore them. */
+export interface ChatImage { mime: string; data: string }
+export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string; images?: ChatImage[] }
 export interface ChatRequest { model: string; messages: ChatMessage[]; temperature?: number | null; maxTokens?: number | null; json?: boolean; signal?: AbortSignal; timeoutMs?: number }
 export interface ChatResponse { text: string; model: string; usage: { inputTokens: number; outputTokens: number } | null; finishReason?: string }
 export interface Connection { baseUrl: string; apiKey: string | null; kind: string }

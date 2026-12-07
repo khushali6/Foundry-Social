@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CreativeProjectDto, CreativeRequest } from '@foundry/shared';
+import type { CreativeProjectDto, CreativeRequest, MediaAssetDto } from '@foundry/shared';
 import { useStore } from '../store';
 import { Btn, Field } from '../ui';
 import { studio, type Preset } from './api';
@@ -27,16 +27,22 @@ export function BriefForm({ brandId, onCreated, onCancel, compact }: { brandId: 
   const [preset, setPreset] = useState('instagram_portrait');
   const [deliverables, setDeliverables] = useState<CreativeRequest['deliverables']>(['image']);
   const [duration, setDuration] = useState('20'); const [goal, setGoal] = useState(''); const [audience, setAudience] = useState(''); const [products, setProducts] = useState('');
+  const [ideas, setIdeas] = useState('20'); const [budget, setBudget] = useState(''); const [useOwn, setUseOwn] = useState(true);
+  const [refs, setRefs] = useState<string[]>([]); const [music, setMusic] = useState(''); const [extra, setExtra] = useState<string[]>([]);
+  const [media, setMedia] = useState<MediaAssetDto[]>([]);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<{ kind?: string; msg: string } | null>(null);
   const key = useRef(`brief-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`); // one key per form → a double click cannot create two projects
 
-  useEffect(() => { studio.presets().then(setPresets, () => setPresets({})); }, []);
+  useEffect(() => { studio.presets().then(setPresets, () => setPresets({})); studio.media(brandId).then(setMedia, () => setMedia([])); }, [brandId]);
+  const images = media.filter((m) => m.mime.startsWith('image/')); const tracks = media.filter((m) => m.mime.startsWith('audio/') && m.rightsConfirmed);
+  const owned = media.filter((m) => m.rightsConfirmed && (m.mime.startsWith('image/') || m.mime.startsWith('video/'))).length;
   const options = useMemo(() => Object.entries(presets ?? {}).filter(([, p]) => p.platform === platform), [presets, platform]);
   useEffect(() => { if (options.length && !options.some(([k]) => k === preset)) setPreset(options[0][0]); }, [options, preset]);
   const timed = deliverables.includes('video') || deliverables.includes('voiceover');
   const toggle = (d: CreativeRequest['deliverables'][number]) => setDeliverables((xs) => (xs.includes(d) ? xs.filter((x) => x !== d) : [...xs, d]));
   const dur = Number(duration);
-  const valid = brief.trim().length >= 10 && deliverables.length > 0 && (!timed || (Number.isInteger(dur) && dur >= 5 && dur <= 180));
+  const n = Number(ideas); const bud = budget.trim() ? Number(budget) : null;
+  const valid = Number.isInteger(n) && n >= 3 && n <= 24 && (bud === null || (bud > 0 && bud <= 10_000)) && brief.trim().length >= 10 && deliverables.length > 0 && (!timed || (Number.isInteger(dur) && dur >= 5 && dur <= 180));
 
   const go = async () => {
     setBusy(true); setErr(null);
@@ -44,6 +50,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact }: { brandId: 
       const p = await studio.create(brandId, {
         brief: brief.trim(), platform, preset, deliverables, durationSec: timed ? dur : null, goal: goal.trim() || null, audience: audience.trim() || null,
         products: products.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 10), idempotencyKey: key.current,
+        conceptCount: n, budgetUsd: bud, useBrandAssets: useOwn, referenceAssetIds: refs, musicAssetId: deliverables.includes('video') && music ? music : null, extraPresets: extra,
       });
       useStore.setState({ composeDraft: null }); toast({ kind: 'success', title: 'Project started', body: 'Noah is gathering evidence. You will be asked to approve before anything paid is generated.' }); onCreated(p);
     } catch (e) { setErr({ kind: (e as { kind?: string }).kind, msg: (e as Error).message }); } finally { setBusy(false); }
@@ -76,6 +83,22 @@ export function BriefForm({ brandId, onCreated, onCancel, compact }: { brandId: 
         <Field label="Audience (optional)" hint="Leave blank to use the brand profile."><input value={audience} onChange={(e) => setAudience(e.target.value)} maxLength={600} /></Field>
         <Field label="Products to feature (optional)" hint="Comma separated"><input value={products} onChange={(e) => setProducts(e.target.value)} /></Field>
       </div>}
+      <details className="advanced">
+        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Ideas, budget, your assets and extra sizes</summary>
+        <div className="stack" style={{ gap: 12, marginTop: 10 }}>
+          <div className="grid2">
+            <Field label="Rough ideas to start from" hint="Cheap first pass; Ava judges them and only the top 3 get hooks and a script."><input type="number" min={3} max={24} value={ideas} onChange={(e) => setIdeas(e.target.value)} /></Field>
+            <Field label="Project budget, USD (optional)" hint="Model calls + media, estimated. The project pauses and asks you before crossing it."><input type="number" min={0} step="0.5" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No cap" /></Field>
+          </div>
+          <label className="hstack" style={{ gap: 8 }}><input type="checkbox" checked={useOwn} onChange={(e) => setUseOwn(e.target.checked)} />Use my own photos and clips first ({owned} with confirmed rights) — free, and only generate what is missing</label>
+          {images.length > 0 && <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}><span>Reference images for a consistent look (up to 4)</span>
+            <div className="chips">{images.slice(0, 24).map((m) => <label key={m.id} className={`chipcheck${refs.includes(m.id) ? ' on' : ''}`}><input type="checkbox" checked={refs.includes(m.id)} disabled={!refs.includes(m.id) && refs.length >= 4} onChange={() => setRefs((xs) => xs.includes(m.id) ? xs.filter((x) => x !== m.id) : [...xs, m.id])} />{m.filename}</label>)}</div></fieldset>}
+          {deliverables.includes('video') && <Field label="Background music" hint={tracks.length ? 'Only tracks you confirmed the rights to are listed.' : 'Upload a track in Library and confirm you hold the rights to use it.'}>
+            <select value={music} onChange={(e) => setMusic(e.target.value)} disabled={!tracks.length}><option value="">No music</option>{tracks.map((m) => <option key={m.id} value={m.id}>{m.filename}</option>)}</select></Field>}
+          <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}><span>Also resize to (free, local)</span>
+            <div className="chips">{Object.entries(presets ?? {}).filter(([k]) => k !== preset).map(([k, x]) => <label key={k} className={`chipcheck${extra.includes(k) ? ' on' : ''}`}><input type="checkbox" checked={extra.includes(k)} disabled={!extra.includes(k) && extra.length >= 4} onChange={() => setExtra((xs) => xs.includes(k) ? xs.filter((y) => y !== k) : [...xs, k])} />{x.label}</label>)}</div></fieldset>
+        </div>
+      </details>
       <p className="muted" style={{ fontSize: 13, margin: 0 }}>Text work (research, ideas, scripts, critique) uses your configured models. Images, video and audio are only generated after you approve the plan, and the plan shows the provider and estimated cost first.</p>
       {err && <div className="banner bad"><span className="grow">{err.msg}</span>{err.kind === 'no_model' && <Btn small onClick={() => { onCancel?.(); setTab('providers'); }}>Set up models</Btn>}</div>}
       <div className="modal-f" style={{ padding: 0 }}>{onCancel && <Btn onClick={onCancel}>Cancel</Btn>}<Btn kind="primary" onClick={() => void go()} disabled={busy || !valid}>{busy ? 'Starting…' : 'Start project'}</Btn></div>

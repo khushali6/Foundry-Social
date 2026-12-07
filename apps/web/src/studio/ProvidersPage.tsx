@@ -14,6 +14,7 @@ const TEXT_JOBS: { id: Job; label: string; who: string; uses: string }[] = [
   { id: 'critique', label: 'Critique', who: 'Ava', uses: 'Studio script review' },
   { id: 'strategy', label: 'Strategy & planning', who: 'Nia', uses: 'Opportunities, mission planning, failure diagnosis' },
   { id: 'chat', label: 'Chat', who: 'Everyone', uses: 'Talking to an agent in the office' },
+  { id: 'vision', label: 'Vision QA', who: 'Ava', uses: 'Looks at generated images and video frames; only vision-capable models are used' },
 ];
 const MEDIA_JOBS: { id: Job; label: string; kind: 'image' | 'video' | 'audio' }[] = [
   { id: 'image', label: 'Images', kind: 'image' }, { id: 'video', label: 'Video', kind: 'video' }, { id: 'audio', label: 'Voice-over', kind: 'audio' },
@@ -27,12 +28,16 @@ export function ProvidersView() {
   const media = useLoad(() => studio.mediaProviders(), []);
   const gw = useLoad(() => studio.gateway(), []);
   const calls = useLoad(() => studio.calls(60), []);
+  const routes = useLoad(() => studio.routes(), []);
+  const spend = useLoad(() => studio.spend(), []);
+  const ollama = useLoad(() => studio.ollama(), []);
   useEffect(() => { api.settings().then(setSettings, (e: Error) => toast({ kind: 'error', title: 'Could not load settings', body: e.message })); }, [toast]);
   useEffect(() => { const t = setInterval(() => { gw.reload(); calls.reload(); }, 10_000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const models = prov.data?.models ?? []; const providers = prov.data?.providers ?? [];
   const provName = (id: string) => providers.find((p) => p.id === id)?.name ?? id;
   const setJob = (job: Job, value: string) => run(`job:${job}`, async () => { const s = await api.patchSettings({ jobModelDefaults: { ...(settings?.jobModelDefaults ?? {}), [job]: value || null } }); setSettings(s); return s; }, 'Default saved');
+  const setVal = (k: 'monthlyBudgetUsd' | 'defaultProjectBudgetUsd' | 'cacheTtlHours' | 'visionRegenerations', v: number | null) => run(k, async () => { const s = await api.patchSettings({ [k]: v }); setSettings(s); spend.reload(); return s; }, 'Saved');
   const setNum = (k: 'providerConcurrency' | 'modelConcurrency' | 'retryBudgetPerMinute', v: number) => run(k, async () => { const s = await api.patchSettings({ [k]: v }); setSettings(s); return s; }, 'Saved');
   const workspaceDefault = models.find((m) => m.id === settings?.defaultModelConfigId);
 
@@ -47,8 +52,39 @@ export function ProvidersView() {
         {!settings || prov.loading ? <Loading /> : <table className="beats"><thead><tr><th>Job</th><th>Used for</th><th style={{ minWidth: 220 }}>Model</th></tr></thead><tbody>
           {TEXT_JOBS.map((j) => <tr key={j.id}><td><b style={{ fontWeight: 600 }}>{j.label}</b><br /><small className="muted">{j.who}</small></td><td className="muted">{j.uses}</td>
             <td><select aria-label={`${j.label} model`} value={settings.jobModelDefaults[j.id] ?? ''} disabled={busy === `job:${j.id}` || !models.length} onChange={(e) => void setJob(j.id, e.target.value)}>
-              <option value="">Workspace default</option>{models.map((m) => <option key={m.id} value={m.id}>{m.label || m.model} · {provName(m.providerId)}</option>)}</select></td></tr>)}
+              <option value="">Workspace default</option><option value="auto">Auto — {j.id === 'vision' ? 'a vision-capable model' : ['research', 'chat'].includes(j.id) ? 'cheapest suitable' : 'best for this job'}</option>{models.map((m) => <option key={m.id} value={m.id}>{m.label || m.model} · {provName(m.providerId)}</option>)}</select></td></tr>)}
         </tbody></table>}
+      </Card>
+
+      <Card title="Auto routing and cache" right={<Btn small kind="ghost" onClick={() => void run('cache', () => studio.clearCache(), 'Cache cleared').then(() => routes.reload())} disabled={busy === 'cache'}>Clear cache</Btn>}>
+        <div className="stack" style={{ gap: 10 }}>
+          <small className="muted">“Auto” sends cheap work (the wide idea pass, hook drafts, research extraction, vision checks) to the cheapest configured model — a local Ollama model counts as free — and scripts, critique and planning to the strongest. Without benchmarks, list price is the proxy for strength. Repeated research, judging and vision checks with identical inputs are answered from a cache instead of paying again; creative writing is never cached.</small>
+          {routes.data && <KeyFigures items={[{ label: 'Cached answers', value: routes.data.cache.entries }, { label: 'Cache hits', value: routes.data.cache.hits, note: 'calls not paid for' }]} />}
+          {routes.data && Object.keys(routes.data.routes).length > 0 && <table className="beats"><thead><tr><th>Job</th><th>Last auto choice</th></tr></thead><tbody>{Object.entries(routes.data.routes).map(([k, v]) => <tr key={k}><td className="mono" style={{ fontSize: 12 }}>{k}</td><td>{v}</td></tr>)}</tbody></table>}
+          {settings && <div className="grid3">
+            <NumField label="Cache answers for (hours, 0 = off)" value={settings.cacheTtlHours} min={0} max={720} onSave={(v) => void setVal('cacheTtlHours', v)} />
+            <NumField label="Vision re-generations per slot" value={settings.visionRegenerations} min={0} max={3} onSave={(v) => void setVal('visionRegenerations', v)} />
+          </div>}
+        </div>
+      </Card>
+
+      <Card title="Budget caps" right={spend.data ? <small className="muted">Since {new Date(spend.data.since).toLocaleDateString()}</small> : undefined}>
+        {spend.loading && !spend.data ? <Loading /> : spend.data ? <div className="stack" style={{ gap: 10 }}>
+          <KeyFigures items={[{ label: 'This month (est.)', value: money(spend.data.total) }, { label: 'Models', value: money(spend.data.model) }, { label: 'Media', value: money(spend.data.media) }, { label: 'Monthly cap', value: spend.data.monthlyCap ? money(spend.data.monthlyCap) : 'none' }]} />
+          {settings && <div className="grid2">
+            <CapField label="Monthly cap, USD" value={settings.monthlyBudgetUsd} onSave={(v) => void setVal('monthlyBudgetUsd', v)} />
+            <CapField label="Default cap per project, USD" value={settings.defaultProjectBudgetUsd} onSave={(v) => void setVal('defaultProjectBudgetUsd', v)} />
+          </div>}
+          <small className="muted">Reaching a cap pauses the work and asks you in Approvals whether to raise it; nothing is lost. {spend.data.note}</small>
+        </div> : <Banner kind="bad">{spend.error}</Banner>}
+      </Card>
+
+      <Card title="Local models (Ollama)" right={<Btn small kind="ghost" onClick={() => ollama.reload()}>Check again</Btn>}>
+        {ollama.loading && !ollama.data ? <Loading /> : ollama.data ? <div className="stack" style={{ gap: 8 }}>
+          <Status color={ollama.data.running ? 'var(--teal)' : 'var(--dim)'}>{ollama.data.running ? `Running at ${ollama.data.baseUrl}` : 'Not running'}</Status>
+          {ollama.data.models.length > 0 && <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}>{ollama.data.models.map((m) => <Tag key={m.name}>{m.name}{m.sizeGb ? ` · ${m.sizeGb} GB` : ''}</Tag>)}</div>}
+          <small className="muted">{ollama.data.note} Local runs are free and private; they are slower and usually weaker than hosted models, so “Auto” only sends cheap jobs there.</small>
+        </div> : null}
       </Card>
 
       <Card title="Media providers" right={<small className="muted">Used only after you approve a project's production plan</small>}>
@@ -109,4 +145,10 @@ function NumField({ label, value, min, max, onSave }: { label: string; value: nu
   const [v, setV] = useState(String(value)); useEffect(() => setV(String(value)), [value]);
   const n = Number(v); const ok = Number.isInteger(n) && n >= min && n <= max;
   return <label className="field"><span>{label}</span><div className="hstack" style={{ gap: 6 }}><input type="number" min={min} max={max} value={v} onChange={(e) => setV(e.target.value)} /><Btn small onClick={() => onSave(n)} disabled={!ok || n === value}>Save</Btn></div></label>;
+}
+
+function CapField({ label, value, onSave }: { label: string; value: number | null; onSave: (v: number | null) => void }) {
+  const [v, setV] = useState(value === null ? '' : String(value)); useEffect(() => setV(value === null ? '' : String(value)), [value]);
+  const n = v.trim() === '' ? null : Number(v); const ok = n === null || (Number.isFinite(n) && n > 0 && n <= 100_000);
+  return <label className="field"><span>{label}</span><div className="hstack" style={{ gap: 6 }}><input type="number" min={0} step="1" value={v} placeholder="No cap" onChange={(e) => setV(e.target.value)} /><Btn small onClick={() => onSave(n)} disabled={!ok || n === value}>Save</Btn></div></label>;
 }

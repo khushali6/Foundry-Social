@@ -108,10 +108,19 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   app.get('/api/intel/:b/media', wrap((req) => I.media.assets(brand(req))));
   app.post('/api/intel/:b/media', heavy, express.raw({ type: () => true, limit: '500mb' }), wrap((req, res) => {
     const b = brand(req); if (!Buffer.isBuffer(req.body) || !req.body.length) throw new FoundryError('bad_request', 'Send the file as the request body');
-    const r = I.media.upload(b, { filename: decodeURIComponent(String(req.headers['x-filename'] ?? 'upload')), mime: String(req.headers['content-type'] ?? ''), data: req.body, contentItemId: (req.headers['x-content-item'] as string) || null, consentCloud: req.headers['x-consent-cloud'] === '1' });
+    const r = I.media.upload(b, { filename: decodeURIComponent(String(req.headers['x-filename'] ?? 'upload')), mime: String(req.headers['content-type'] ?? ''), data: req.body, contentItemId: (req.headers['x-content-item'] as string) || null, consentCloud: req.headers['x-consent-cloud'] === '1', rightsConfirmed: req.headers['x-rights-confirmed'] === '1', tags: String(req.headers['x-tags'] ?? '').split(',').map((t) => decodeURIComponent(t).trim()).filter(Boolean).slice(0, 12) });
     res.status(201); return r;
   }));
   app.delete('/api/intel/:b/media/:id', wrap((req) => { I.media.remove(brand(req), P(req, 'id')); return { ok: true }; }));
+  // The owner confirms they hold the rights (needed before an upload is used in production or as music) and tags it for matching.
+  app.patch('/api/intel/:b/media/:id', wrap((req) => { const b = z.object({ rightsConfirmed: z.boolean().optional(), tags: z.array(z.string().max(40)).max(12).optional() }).safeParse(req.body ?? {}); if (!b.success) throw new FoundryError('bad_request', 'Invalid media update'); return I.media.setRights(brand(req), P(req, 'id'), b.data); }));
+  // Comment mining, semantic search and scheduled watches.
+  app.get('/api/intel/:b/comments/mined', wrap((req) => I.comments.mine(brand(req))));
+  app.get('/api/intel/:b/search', wrap((req) => I.semantic.search(brand(req), String(req.query.q ?? '').slice(0, 400), { k: Math.min(50, Number(req.query.k) || 12), kinds: req.query.kinds ? String(req.query.kinds).split(',') as never : undefined })));
+  app.post('/api/intel/:b/search/reindex', wrap((req) => I.semantic.reindex(brand(req))));
+  app.get('/api/intel/:b/watches', wrap((req) => I.watches.list(brand(req))));
+  app.put('/api/intel/:b/watches/:kind', wrap((req) => { const b = z.object({ everyHours: z.number().int().optional(), enabled: z.boolean().optional() }).safeParse(req.body ?? {}); if (!b.success) throw new FoundryError('bad_request', 'Invalid watch'); return I.watches.set(brand(req), P(req, 'kind'), b.data); }));
+  app.delete('/api/intel/:b/watches/:id', wrap((req) => { I.watches.remove(brand(req), P(req, 'id')); return { ok: true }; }));
   app.post('/api/intel/:b/media/:id/analyze', wrap((req) => { const b = brand(req); I.media.asset(b, P(req, 'id')); return { analysisId: I.media.enqueue(b, P(req, 'id')) }; }));
   app.get('/api/intel/:b/media/analyses', wrap((req) => I.media.analyses(brand(req))));
   app.get('/api/intel/:b/media/analyses/:id', wrap((req) => I.media.analysis(brand(req), P(req, 'id'))));
