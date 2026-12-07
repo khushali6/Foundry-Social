@@ -177,10 +177,10 @@ describe('creative studio', () => {
 
   it('fails visibly when the model is unusable and never invents concepts', async () => {
     const b = mkBrand();
-    h.script.on('bobo', 'not json at all', 'still not json');
+    h.script.on('bobo', 'not json at all', 'still not json', 'nope'); // original, self-repair, clean retry
     const p0 = start(b); await run();
     const p = h.f.intel.studio.get(b.id, p0.id);
-    expect(p.status).toBe('failed'); expect(p.error).toMatch(/invalid_json/); expect(p.concepts).toHaveLength(0);
+    expect(p.status).toBe('failed'); expect(p.error).toMatch(/could not read/); expect(p.concepts).toHaveLength(0);
   });
 
   it('adds Pip and upgrades legacy roles on an existing workspace without re-adding deleted agents', () => {

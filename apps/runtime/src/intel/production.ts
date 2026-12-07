@@ -1,3 +1,4 @@
+import { parseJson } from './studio-craft.js';
 import type { BrandDto, DraftDto, QaCheck } from '@foundry/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
@@ -112,7 +113,7 @@ export class ProductionService {
     const res = await this.gateway.call({ agentId: agent, workflowId: wf, purpose: 'production.draft', json: true, signal, messages: [
       { role: 'system', content: `You are ${agent === 'nia' ? 'Nia, Content and Production' : 'Bobo, Creative and Ideation'} at Foundry. Write ${platform} copy for the concept. Max ${spec.caption} characters, max ${spec.hashtags} hashtags. Tone: ${brand.tone ?? 'on-brand'}. Restrictions: ${brand.restrictions ?? 'none'}. No unverifiable claims (best, #1, healthiest, guaranteed), no promises of virality.${avoid ? ' Write a clearly different alternative to the existing caption.' : ''}\n${this.addendum(agent === 'nia' ? 'content-production' : 'creative-strategy')}\nReturn JSON {"caption":"","script":"","shot_list":[""],"hashtags":["#"],"alt_text":""}` },
       { role: 'user', content: `Brand: ${brand.name}\nConcept: ${k.title}\nIdea: ${k.idea}\nHook: ${k.hook ?? ''}\nFormat: ${k.format}${avoid ? `\nExisting caption: ${avoid}` : ''}` }] });
-    const j = JSON.parse(res.text.replace(/^```(?:json)?|```$/g, '').trim()) as { caption?: string; script?: string; shot_list?: string[]; hashtags?: string[]; alt_text?: string };
+    const j = parseJson<any>(res.text) as { caption?: string; script?: string; shot_list?: string[]; hashtags?: string[]; alt_text?: string };
     if (!j.caption) throw new Error('no caption');
     return { caption: String(j.caption), script: j.script ? String(j.script) : null, shotList: (j.shot_list ?? []).map(String).slice(0, 12), hashtags: (j.hashtags ?? []).map((h) => (String(h).startsWith('#') ? String(h) : `#${h}`).toLowerCase()).slice(0, 30), altText: j.alt_text ? String(j.alt_text) : null, author: agent as string, method: `model:${res.model}` };
   }

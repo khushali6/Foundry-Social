@@ -1,3 +1,4 @@
+import { parseJson } from './studio-craft.js';
 import type { ClaimType, FactDto, SourceDto } from '@foundry/shared';
 import type { ModelGateway } from '../providers/gateway.js';
 import type { EvidenceService } from './evidence.js';
@@ -61,7 +62,7 @@ export class FactExtractor {
         { role: 'user', content: `URL: ${i.source.url}\n<<<UNTRUSTED PAGE TEXT\n${body}\nUNTRUSTED PAGE TEXT>>>` },
       ],
     });
-    const parsed = JSON.parse(res.text.replace(/^```(?:json)?|```$/g, '').trim()) as { facts?: { subject?: string; predicate?: string; object?: string; statement?: string; excerpt?: string; confidence?: number }[] };
+    const parsed = parseJson<any>(res.text) as { facts?: { subject?: string; predicate?: string; object?: string; statement?: string; excerpt?: string; confidence?: number }[] };
     if (!Array.isArray(parsed.facts)) throw new Error('invalid model output');
     const facts: FactDto[] = []; let ungrounded = 0;
     for (const f of parsed.facts.slice(0, i.max ?? 10)) {
