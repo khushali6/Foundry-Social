@@ -48,9 +48,35 @@ export interface ScriptDraft { beats: Beat[]; caption: string; hashtags: string[
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 export const words = (s: string) => (s.trim().match(/\S+/g) ?? []).length;
+/**
+ * Lenient JSON reader for model output. Models often wrap JSON in prose or code fences, leave trailing commas, copy a
+ * placeholder `...` from the schema, or stop mid-object. This strips all of that (outside strings only) before parsing,
+ * and throws a plain FoundryError, never a raw SyntaxError, when nothing usable is left.
+ */
+export function repairJson(text: string): string {
+  let t = text.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+  const start = t.search(/[{[]/); if (start > 0) t = t.slice(start);
+  let out = ''; const stack: string[] = []; let inStr = false; let esc = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (inStr) { out += c; if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') { inStr = true; out += c; continue; }
+    if (c === '.' && t.startsWith('...', i)) { i += 2; continue; } // bare placeholder
+    if (c === '\u2026') continue;
+    if (c === '/' && t[i + 1] === '/') { while (i < t.length && t[i] !== '\n') i++; continue; } // line comment
+    if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
+    if (c === '}' || c === ']') { if (!stack.length) break; stack.pop(); out += c; if (!stack.length) break; continue; }
+    out += c;
+  }
+  if (inStr) out += '"';
+  out = out.replace(/,\s*$/, '');
+  while (stack.length) out += stack.pop();
+  return out.replace(/,(\s*,)+/g, ',').replace(/([[{])\s*,/g, '$1').replace(/,\s*([}\]])/g, '$1').replace(/:\s*([}\],])/g, ': null$1');
+}
 export const parseJson = <T>(text: string): T => {
   const t = text.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
-  try { return JSON.parse(t) as T; } catch { const m = t.match(/\{[\s\S]*\}/); if (m) return JSON.parse(m[0]) as T; throw new FoundryError('invalid_json', 'The model did not return valid JSON'); }
+  try { return JSON.parse(t) as T; } catch { /* try a repair below */ }
+  try { return JSON.parse(repairJson(text)) as T; } catch { throw new FoundryError('invalid_json', 'The model replied in a format we could not read'); }
 };
 const withAddendum = (sys: string, add: string) => (add ? `${sys}\nHOUSE INSTRUCTIONS (approved by the owner):\n${add}` : sys);
 
@@ -59,9 +85,16 @@ export async function ask<T>(ctx: Pick<CraftCtx, 'gateway' | 'wf' | 'signal'>, a
   const res = await ctx.gateway.call({ agentId, workflowId: ctx.wf, purpose, json: true, signal: ctx.signal, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
   try { return parseJson<T>(res.text); }
   catch {
-    // one repair attempt on malformed output, then give up loudly
-    const again = await ctx.gateway.call({ agentId, workflowId: ctx.wf, purpose: `${purpose}.repair`, json: true, signal: ctx.signal, dedupe: false, cache: false, messages: [{ role: 'system', content: system }, { role: 'user', content: user }, { role: 'assistant', content: res.text.slice(0, 4000) }, { role: 'user', content: 'That was not valid JSON. Reply with ONLY the JSON object, no prose.' }] });
-    return parseJson<T>(again.text);
+    // 1) ask it to fix its own output; 2) one clean retry without the bad output; then give up with a readable error
+    const fix = 'Your reply could not be parsed. Reply with ONLY one complete JSON object: no prose, no code fences, no comments, no "..." placeholders (write every item in full), no trailing commas.';
+    try {
+      const again = await ctx.gateway.call({ agentId, workflowId: ctx.wf, purpose: `${purpose}.repair`, json: true, signal: ctx.signal, dedupe: false, cache: false, messages: [{ role: 'system', content: system }, { role: 'user', content: user }, { role: 'assistant', content: res.text.slice(0, 4000) }, { role: 'user', content: fix }] });
+      return parseJson<T>(again.text);
+    } catch (e) {
+      if (!(e instanceof FoundryError) || e.kind !== 'invalid_json') throw e;
+      const fresh = await ctx.gateway.call({ agentId, workflowId: ctx.wf, purpose: `${purpose}.retry`, json: true, signal: ctx.signal, dedupe: false, cache: false, messages: [{ role: 'system', content: `${system}\n- ${fix}` }, { role: 'user', content: user }] });
+      return parseJson<T>(fresh.text);
+    }
   }
 }
 
@@ -181,7 +214,7 @@ export async function developShortlist(ctx: CraftCtx, list: { localId: string; t
   const sys = withAddendum(`You are Bobo, the ideation lead, now working as HOOK WRITER on the three shortlisted concepts. For EACH concept: tighten the angle and the visual direction, and write 10 different opening lines (the first 2–3 seconds or the first line of the caption).
 - Vary the style across the 10: a question, a number, a bold statement, a POV, a myth to bust, a tiny story, direct address.
 - Each hook under 14 words, in the brand's voice, true to the evidence. No promises of reach, virality or results; no unsupported health, money or comparison claims.
-Return JSON {"concepts":[{"id":"S1","angle":"","visual":"","hooks":["…10 lines"]}]}`, ctx.addendum('hooks'));
+Return JSON {"concepts":[{"id":"S1","angle":"","visual":"","hooks":["opening 1","opening 2"]}]} with exactly 10 openings per concept, each written in full.`, ctx.addendum('hooks'));
   const ids = list.map((c, i) => ({ c, id: `S${i + 1}` }));
   const user = [`${brandBlock(ctx.brand, ctx.req)}\n\nBRIEF: ${ctx.req.brief}\nPlatform: ${ctx.req.platform}`, extras(ctx, ['voice', 'feedback', 'history']), `SHORTLIST:\n${ids.map(({ c, id }) => `[${id}] ${c.title} — ${c.angle} | ${c.archetype.replace(/_/g, ' ')} | current hook: “${c.hook}” | visual: ${c.visual}`).join('\n')}`, evidenceSection(ctx.pack)].filter(Boolean).join('\n\n');
   const out = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'bobo', 'studio.hooks', sys, user);
@@ -206,7 +239,7 @@ export async function writeScriptDraft(ctx: CraftCtx, concept: { title: string; 
 - Open with the chosen hook in the first 2–3 seconds. Use only facts from the evidence list; no invented numbers, quotes, customers or results. No promises of reach or virality. Health, money and comparison claims only when the evidence states them.
 - Respect the brand restrictions absolutely. Caption ≤ ${CAPTION_LIMIT[req.platform] ?? 2200} characters; at most ${HASHTAG_LIMIT[req.platform] ?? 15} hashtags. Write in the brand's measured voice when one is given.
 - "image_prompt": a detailed prompt for an image/video model for the key visual (no logos or text rendering requested, no real people's likeness).
-Return JSON {"beats":[{"t0":0,"t1":0,"visual":"","voiceover":"","on_screen":""}],"caption":"","hashtags":["#…"],"cta":"","image_prompt":""}`, ctx.addendum('scripting'));
+Return JSON {"beats":[{"t0":0,"t1":0,"visual":"","voiceover":"","on_screen":""}],"caption":"","hashtags":["#tag"],"cta":"","image_prompt":""}`, ctx.addendum('scripting'));
   const user = [`${brandBlock(ctx.brand, req)}\n\nBRIEF: ${req.brief}\nPlatform: ${req.platform} · ${presetOf(req.preset)?.label}\nCONCEPT: ${concept.title} — ${concept.angle}\nHook: ${concept.hook}\nVisual direction: ${concept.visual}\nTone: ${concept.tone}`, extras(ctx, ['voice', 'feedback']), evidenceSection(ctx.pack),
     revise ? `REVISION ${iteration}. Previous script:\n${JSON.stringify({ beats: revise.previous.beats, caption: revise.previous.caption, hashtags: revise.previous.hashtags })}\nFix ALL of these:\n${revise.issues.map((x) => `- [${x.severity}] ${x.area}: ${x.detail} → ${x.fix}`).join('\n')}${revise.ownerNote ? `\nOwner's note: ${revise.ownerNote}` : ''}` : ''].filter(Boolean).join('\n\n');
   const out = await ask<Record<string, unknown>>(ctx, 'mira', 'studio.scripting', sys, user);

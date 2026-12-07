@@ -1,3 +1,4 @@
+import { parseJson } from './studio-craft.js';
 import type { BrandDto, CampaignDto, ConceptDto, OpportunityScore, ScoreComponent } from '@foundry/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
@@ -149,7 +150,7 @@ export class CampaignService {
           const res = await this.gateway.call({ agentId: 'bobo', workflowId: wf, purpose: 'campaign.concepts', json: true, signal, messages: [
             { role: 'system', content: `You are Bobo, Creative and Ideation at Foundry. Propose 3 to 5 DISTINCT campaign concepts for ${brand.name}. Each must cite fact ids from the list as evidence. Respect restrictions: ${brand.restrictions ?? 'none'}. Tone: ${brand.tone ?? 'brand-appropriate'}. Never promise virality or results. Formats: image, carousel, short_video, video, meme, ugc, story, text. Platforms: ${plats.join(', ')}.\n${this.addendum('creative-strategy')}\nReturn JSON {"concepts":[{"title":"","idea":"2-3 sentences","hook":"opening line","format":"","platforms":[""],"rationale":"why, referencing evidence","fact_ids":[""]}]}` },
             { role: 'user', content: `Campaign: ${c.name}\nObjective: ${c.objective}\nBrief: ${JSON.stringify(c.brief)}\nAudience themes: ${ctx.themes.slice(0, 8).map((t) => `${t.theme} (${t.count})`).join('; ') || 'none yet'}\nFacts:\n${[...facts, ...hyps].map((f) => `[${f.id}] (${f.claimType}) ${f.statement}`).join('\n')}` }] });
-          const out = JSON.parse(res.text.replace(/^```(?:json)?|```$/g, '').trim()) as { concepts?: { title?: string; idea?: string; hook?: string; format?: string; platforms?: string[]; rationale?: string; fact_ids?: string[] }[] };
+          const out = parseJson<any>(res.text) as { concepts?: { title?: string; idea?: string; hook?: string; format?: string; platforms?: string[]; rationale?: string; fact_ids?: string[] }[] };
           for (const k of (out.concepts ?? []).slice(0, 5)) {
             if (!k.title || !k.idea) continue;
             const ev = (k.fact_ids ?? []).map((id) => ctx.facts.find((f) => f.id === id)).filter(Boolean).map((f) => ({ kind: 'fact', id: f!.id, label: f!.statement.slice(0, 140) }));
