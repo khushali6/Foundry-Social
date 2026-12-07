@@ -4,7 +4,7 @@ import { api } from './api';
 import { sfx } from './sound';
 
 export type Tab = 'office' | 'brands' | 'workflows' | 'approvals' | 'activity' | 'analytics' | 'memory' | 'harness' | 'traces' | 'evals' | 'improve' | 'env' | 'settings' | 'profiles' | 'skills'
-  | 'onboarding' | 'intel' | 'research' | 'graph' | 'competitors' | 'audience' | 'social' | 'library' | 'analysis' | 'studio' | 'production' | 'calendar' | 'performance' | 'reports' | 'ops' | 'create' | 'providers';
+  | 'onboarding' | 'intel' | 'research' | 'graph' | 'competitors' | 'audience' | 'social' | 'library' | 'analysis' | 'studio' | 'production' | 'calendar' | 'performance' | 'reports' | 'ops' | 'create' | 'providers' | 'plan' | 'taste' | 'signals' | 'promptlab';
 export interface Bubble { text: string; to: string; type: string; ts: number }
 export interface Toast { id: number; kind: 'info' | 'warn' | 'error' | 'success'; title: string; body?: string; ts: number }
 

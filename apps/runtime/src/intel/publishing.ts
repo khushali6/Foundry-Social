@@ -17,6 +17,8 @@ import { sha256 } from './text.js';
  * job cannot double-post, and records whatever Zernio reports (scheduled / published / partial / failed).
  */
 export class PublishingService {
+  /** Called after a post was handed to Zernio (scheduled or published) so result collection can be scheduled. */
+  onSent: ((i: { brandId: string; accountId: string; publishJobId: string; scheduledFor: string }) => void) | null = null;
   constructor(private db: DB, private bus: EventBus, private jobs: JobQueue, private approvals: ApprovalService, private zernio: ZernioConnector, private production: ProductionService, private crew: Crew, private audit: AuditLog) {
     approvals.onResolved((a) => this.onApproval(a));
   }
@@ -88,7 +90,7 @@ export class PublishingService {
           .run(newId('ci'), r.brand_id, acc.id, d.platform, String(res.postId), res.url, d.format, d.caption, r.scheduled_for, camp, d.id, now, now);
       }
       this.audit.log('leo', 'publish.sent', r.id, { status, zernioPostId: res.postId });
-      if (status === 'published' || status === 'scheduled') this.crew.celebrate('leo', `${d.platform} post ${status}`); else this.crew.idle('leo');
+      if (status === 'published' || status === 'scheduled') { this.crew.celebrate('leo', `${d.platform} post ${status}`); try { this.onSent?.({ brandId: r.brand_id, accountId: acc.id, publishJobId: r.id, scheduledFor: r.scheduled_for }); } catch { /* collection is best effort */ } } else this.crew.idle('leo');
       return res;
     } catch (e) {
       this.crew.idle('leo');

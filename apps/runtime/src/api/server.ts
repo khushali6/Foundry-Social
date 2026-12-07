@@ -139,6 +139,19 @@ export function createApp(f: Foundry) {
   app.get('/api/tool-executions', wrap((req) => f.executor.list({ agentId: q(req, 'agentId'), workflowId: q(req, 'workflowId'), taskId: q(req, 'taskId'), limit: 200 })));
   app.get('/api/gateway/status', wrap(() => ({ providers: f.gateway.status(), counters: f.gateway.counters })));
   app.post('/api/gateway/providers/:id/reset', wrap((req) => { f.gateway.resetBreaker(String(req.params.id)); return { ok: true }; }));
+  // Routing, cache and spend.
+  app.get('/api/gateway/routes', wrap(() => ({ routes: Object.fromEntries(f.gateway.routes), cache: f.gateway.cacheStats() })));
+  app.delete('/api/gateway/cache', wrap(() => ({ removed: f.gateway.clearCache() })));
+  app.get('/api/spend', wrap(() => f.spend.summary()));
+  // Local models: find a running Ollama and list what it has pulled (nothing leaves the machine).
+  app.get('/api/providers/ollama/detect', wrap(async () => {
+    const base = (process.env.OLLAMA_HOST ? (process.env.OLLAMA_HOST.startsWith('http') ? process.env.OLLAMA_HOST : `http://${process.env.OLLAMA_HOST}`) : 'http://127.0.0.1:11434').replace(/\/+$/, '');
+    try {
+      const r = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(1500) }); if (!r.ok) return { running: false, baseUrl: `${base}/v1`, models: [], note: `Ollama answered ${r.status}` };
+      const j = await r.json() as { models?: { name: string; size?: number }[] };
+      return { running: true, baseUrl: `${base}/v1`, models: (j.models ?? []).map((m) => ({ name: m.name, sizeGb: m.size ? +(m.size / 1e9).toFixed(1) : null })), note: 'Add it as an "Ollama (local)" provider, then choose "Auto" for cheap jobs to use it for free.' };
+    } catch { return { running: false, baseUrl: `${base}/v1`, models: [], note: 'Ollama is not running on this machine. Install it from ollama.com, run `ollama pull llama3.1`, then check again.' }; }
+  }));
   app.get('/api/gateway/calls', wrap((req) => f.db.prepare(`SELECT u.request_id requestId, u.ts, u.agent_id agentId, p.name provider, u.model, u.purpose, u.attempt, u.status, u.error_kind errorKind, u.latency_ms latencyMs, u.input_tokens inputTokens, u.output_tokens outputTokens, u.tokens_reported tokensReported, u.est_cost_usd costUsd FROM usage_records u LEFT JOIN model_providers p ON p.id=u.provider_id ORDER BY u.ts DESC LIMIT ?`).all(Math.min(500, Number(q(req, 'limit') ?? 100)))));
   app.get('/api/usage', wrap((req) => f.usage.summary({ workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId') })));
   app.get('/api/analytics', wrap(() => f.usage.analytics()));

@@ -5,6 +5,7 @@ import { newId, nowIso } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { SettingsService } from './settings.js';
+import type { SpendService } from './spend.js';
 
 export interface UsageInput {
   agentId: string | null; taskId?: string | null; workflowId?: string | null; providerId: string; modelConfigId: string; model: string;
@@ -13,6 +14,8 @@ export interface UsageInput {
 }
 
 export class UsageService {
+  /** Injected by the core: project and monthly spend caps. */
+  spend: SpendService | null = null;
   constructor(private db: DB, private bus: EventBus, private agents: AgentStore, private settings: SettingsService) {}
   record(u: UsageInput) {
     this.db.prepare('INSERT INTO usage_records (id,ts,agent_id,task_id,workflow_id,provider_id,model_config_id,model,input_tokens,output_tokens,tokens_reported,est_cost_usd,latency_ms,status,error_kind,rate_limited,request_id,purpose,attempt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -37,6 +40,8 @@ export class UsageService {
       const limit = wf?.budget_tokens ?? s.workflowBudgetTokens;
       if (limit) { const u = this.workflowUsage(o.workflowId); if (u.tokens >= limit) fail('workflow', `Workflow token budget reached (${u.tokens}/${limit})`); }
     }
+    const cap = this.spend?.check({ workflowId: o.workflowId ?? null });
+    if (cap) { this.bus.emit({ type: 'budget.exceeded', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { scope: cap.scope, message: cap.message, projectId: cap.projectId, spent: cap.spent, cap: cap.cap } }); throw new FoundryError('budget', cap.message, { detail: `cap:${cap.scope}` }); }
     if (o.agentId && o.workflowId) {
       const cfg = this.agents.get(o.agentId)?.config;
       if (cfg?.budgetTokens || cfg?.budgetCostUsd) {

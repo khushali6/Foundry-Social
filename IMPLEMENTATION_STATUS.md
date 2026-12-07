@@ -161,3 +161,20 @@ Every key should be named **Cofoundary Social** so it is recognisable and revoca
 **Zernio check** (Integrations → Research and social): *Save, test and list accounts* calls `GET /v1/accounts` (read-only) and shows each connected account's platform, @username, profile and connected / needs-reconnect status. It loads automatically when the tab opens with a saved key.
 
 **Copy-and-return detection:** after *Get key ↗*, when the user comes back to the Foundry tab, a copied key that matches the provider's known format (OpenAI, Anthropic, OpenRouter, Groq, Zernio, Firecrawl, Tavily, Gemini) triggers a "Save the … key you just copied?" prompt. Brave has no documented format, so it uses the *Paste from clipboard* button. Needs the browser's clipboard permission; if blocked, the button still works.
+
+## AI roadmap (studio intelligence)
+
+Status of the seven roadmap areas:
+
+- **Built and tested:**
+  - **Creative output:** wide ideas → rubric judge → top-3 development with 10 hooks each; feedback memory; creative references; learned brand voice; scoring based on the brand's own post history.
+  - **Production:** own assets first; reference images; vision QA with targeted re-generation; FFmpeg clip assembly with captions, voice-over and music; per-placement resizes.
+  - **Routing and cost:** Auto routing; prompt cache; project and monthly budget caps that pause and ask; Ollama detection.
+  - **Research:** dated and linked trend evidence; scheduled trend and competitor watches; comment mining; semantic search.
+  - **Self-improvement:** fixed test briefs and A/B prompt variants promoted only after approval.
+  - **Autonomy:** weekly plan with one approval; result collection after publishing; natural-language partial edits.
+  - **Safety:** claim, policy and rights checks.
+- **Tests:** `apps/runtime/tests/studio-ai.test.ts` (20 tests), plus the updated `studio.test.ts`. They use the mock model, a fake image provider and local FFmpeg.
+- **Not exercised against live services:** text and vision models, image edits with references, Veo image-to-video, TTS, embedding endpoints, and Zernio metric sync.
+
+Details are in `docs/AI_ROADMAP.md`.

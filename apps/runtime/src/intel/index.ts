@@ -31,20 +31,35 @@ import { ReportService } from './reports.js';
 import { Crew } from './crew.js';
 import { CreativeStudio, type StudioDeps } from './studio.js';
 import { MediaGenerator } from '../media/generation.js';
+import { FeedbackService } from './feedback.js';
+import { HistoryService } from './history.js';
+import { ReferenceService } from './references.js';
+import { PromptVariantService } from './promptVariants.js';
+import { SemanticIndex } from './semantic.js';
+import { WatchService } from './watches.js';
+import { PlannerService } from './planner.js';
+import { StudioEvalService } from './studioEval.js';
+import type { SpendService } from '../services/spend.js';
+import type { ProviderService } from '../services/providerService.js';
+import type { JobCtx } from './jobs.js';
 import type { SettingsService } from '../services/settings.js';
 import { normKey, tokens } from './text.js';
 
 export interface IntelDeps {
   db: DB; bus: EventBus; env: EnvService; brands: BrandService; approvals: ApprovalService; audit: AuditLog; presence: PresenceService; messages: MessageService; traces: TraceService;
   agents: AgentStore; gateway: ModelGateway; search: SearchService; workflows: WorkflowStore; settings: SettingsService; dataDir: string; allowPrivateNetworks: boolean; hasModel: () => boolean; probeMedia?: boolean;
-  security?: StudioDeps['security'];
+  security?: StudioDeps['security']; spend: SpendService; providers?: ProviderService | null;
 }
+/** When results are collected after a post goes out: one day, three days and a week later. */
+export const COLLECT_AFTER_DAYS = [1, 3, 7];
 
 /** Composition root of the brand-intelligence platform. */
 export class Intel {
   jobs: JobQueue; budget: BudgetService; web: WebConnector; zernio: ZernioConnector; evidence: EvidenceService; graph: KnowledgeGraph; extractor: FactExtractor; comments: CommentService;
   perf: PerformanceService; social: SocialService; media: MediaService; audience: AudienceService; competitors: CompetitorService; research: ResearchEngine; campaigns: CampaignService;
   production: ProductionService; publishing: PublishingService; reports: ReportService; crew: Crew; brands: BrandService; studio: CreativeStudio; generator: MediaGenerator;
+  feedback: FeedbackService; history: HistoryService; references: ReferenceService; prompts: PromptVariantService; semantic: SemanticIndex; watches: WatchService; planner: PlannerService; studioEval: StudioEvalService;
+  private watchTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
   /** Overridable (tests): whether a model is configured for extraction/generation. */
   hasModel: () => boolean;
@@ -73,8 +88,20 @@ export class Intel {
     this.publishing = new PublishingService(d.db, d.bus, this.jobs, d.approvals, this.zernio, this.production, this.crew, d.audit);
     this.reports = new ReportService(d.db, this);
     this.generator = new MediaGenerator((k) => d.env.value(k), () => this.media.ffmpeg);
+    this.feedback = new FeedbackService(d.db, d.bus);
+    this.history = new HistoryService(d.db);
+    this.references = new ReferenceService(d.db, d.bus);
+    this.prompts = new PromptVariantService(d.db, d.bus, d.approvals);
+    this.semantic = new SemanticIndex(d.db, d.settings, d.providers ?? null);
     this.studio = new CreativeStudio({ security: d.security, db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, settings: d.settings, workflows: d.workflows, evidence: this.evidence, graph: this.graph,
-      comments: this.comments, competitors: this.competitors, media: this.media, crew: this.crew, generator: this.generator, dataDir: d.dataDir, hasModel });
+      comments: this.comments, competitors: this.competitors, media: this.media, crew: this.crew, generator: this.generator, dataDir: d.dataDir, hasModel,
+      feedback: this.feedback, history: this.history, references: this.references, prompts: this.prompts, spend: d.spend });
+    this.watches = new WatchService(d.db, d.bus, this.research);
+    this.planner = new PlannerService({ db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, workflows: d.workflows, studio: this.studio, feedback: this.feedback, history: this.history, crew: this.crew, hasModel });
+    this.studioEval = new StudioEvalService(d.db, d.bus, this.jobs, this.studio, this.prompts);
+    // After a post goes out, collect its results automatically (metrics sync → normalise against the brand's history → learnings).
+    this.publishing.onSent = (i) => { for (const days of COLLECT_AFTER_DAYS) this.jobs.enqueue({ kind: 'perf.collect', brandId: i.brandId, payload: { brandId: i.brandId, accountId: i.accountId, day: days }, idempotencyKey: `collect:${i.publishJobId}:${days}`, maxAttempts: 3, delayMs: Math.max(0, Date.parse(i.scheduledFor) - Date.now()) + days * 86_400_000 }); };
+    this.jobs.register('perf.collect', (p, ctx) => this.collect(p, ctx));
     this.jobs.register('research.run', (p, ctx) => this.research.execute(p, ctx));
     this.jobs.register('social.sync', (p, ctx) => this.social.sync(p, ctx));
     this.jobs.register('media.analyze', (p, ctx) => this.media.analyze(p, ctx));
@@ -92,8 +119,19 @@ export class Intel {
       const brands = this.d.db.prepare('SELECT DISTINCT brand_id FROM social_accounts WHERE authorized=1').all() as { brand_id: string }[];
       for (const b of brands) try { this.social.enqueueSync(b.brand_id); } catch { /* not configured */ }
     }, 6 * 3600_000); this.timer.unref();
+    // Scheduled research watches (trends / competitors): check every 15 minutes which are due.
+    this.watchTimer = setInterval(() => { try { this.watches.tick(); } catch { /* logged per watch */ } }, 15 * 60_000); this.watchTimer.unref();
   }
-  stop() { if (this.timer) clearInterval(this.timer); this.jobs.stop(); }
+  stop() { if (this.timer) clearInterval(this.timer); if (this.watchTimer) clearInterval(this.watchTimer); this.jobs.stop(); }
+  /** Job: pull fresh metrics for one account (when Zernio is connected), then re-normalise and update learnings. */
+  async collect(p: { brandId: string; accountId: string; day: number }, ctx: JobCtx) {
+    let synced = false; let note = '';
+    if (this.zernio.configured()) { try { await this.social.sync({ brandId: p.brandId, accountId: p.accountId }, ctx); synced = true; } catch (e) { note = (e as Error).message.slice(0, 200); } }
+    else note = 'Zernio is not connected, so metrics could not be fetched; import a CSV export instead.';
+    this.perf.normalize(p.brandId); const learnings = this.perf.learn(p.brandId).length;
+    this.d.bus.emit({ type: 'intel.updated', payload: { brandId: p.brandId, area: 'performance' } });
+    return { synced, day: p.day, learnings, note };
+  }
   /** Brand deletion: remove derived indexes and files that are not covered by foreign-key cascades. */
   purge(brandId: string) {
     this.d.db.prepare('DELETE FROM facts_fts WHERE brand_id=?').run(brandId);

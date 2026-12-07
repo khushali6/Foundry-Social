@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AssetDto, ConceptDto2, CreativeProjectDto, CritiqueIssue, EvidenceRef, ProjectStatus } from '@foundry/shared';
+import type { AssetDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CritiqueIssue, EvidenceRef, PolicyFinding, ProjectStatus } from '@foundry/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, KeyFigures, Loading, Status, Tag, ago, askText, ask, money } from '../ui';
 import { AGENT_NAME, NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';
@@ -12,15 +12,16 @@ const FLOW: { key: ProjectStatus; label: string }[] = [
 ];
 const STATUS_COLOR: Record<ProjectStatus, string> = {
   queued: 'var(--dim)', gathering: 'var(--cyan)', ideating: 'var(--cyan)', scripting: 'var(--cyan)', critiquing: 'var(--cyan)', awaiting_approval: 'var(--amber)',
-  producing: 'var(--cyan)', qa: 'var(--cyan)', completed: 'var(--teal)', failed: 'var(--red)', cancelled: 'var(--dim)', rejected: 'var(--dim)',
+  producing: 'var(--cyan)', qa: 'var(--cyan)', completed: 'var(--teal)', failed: 'var(--red)', cancelled: 'var(--dim)', rejected: 'var(--dim)', paused_budget: 'var(--amber)',
 };
 const STATUS_LABEL: Record<ProjectStatus, string> = {
   queued: 'Queued', gathering: 'Gathering evidence', ideating: 'Ideating', scripting: 'Writing script', critiquing: 'In critique', awaiting_approval: 'Needs your approval',
-  producing: 'Producing', qa: 'Checking quality', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled', rejected: 'Rejected',
+  producing: 'Producing', qa: 'Checking quality', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled', rejected: 'Rejected', paused_budget: 'Paused at budget cap',
 };
 const LIVE = new Set<ProjectStatus>(['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'producing', 'qa']);
 const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#f07878', major: '#e3b45f', minor: '#8a99ab' };
-const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning' };
+const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history' };
+const POL: Record<PolicyFinding['severity'], string> = { blocker: '#f07878', major: '#e3b45f', minor: '#8a99ab', info: '#7fb2d9' };
 
 export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Projects" sub="Brief → research → ideas → script → critique → your approval → production → report."><NeedBrand what="creative projects" /></Page>; }
 
@@ -84,22 +85,47 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
           <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}>
             <Tag>{p.request.platform}</Tag><Tag>{p.request.preset.replace(/_/g, ' ')}</Tag>{p.request.deliverables.map((d) => <Tag key={d}>{d}</Tag>)}
             {p.request.durationSec ? <Tag>{p.request.durationSec}s</Tag> : null}{p.request.goal ? <Tag>goal: {p.request.goal}</Tag> : null}
+            <Tag title="Estimated: model calls at your configured prices plus media at list prices">spent ≈ {money(p.spentUsd)}{p.budgetUsd ? ` of ${money(p.budgetUsd)} cap` : ''}</Tag>
+            {(p.request.extraPresets ?? []).map((x) => <Tag key={x}>+ {x.replace(/_/g, ' ')}</Tag>)}
           </div>
           {p.error && <Banner kind="bad">{p.error}{/no_model|model/i.test(p.error) && <> · <a href="#" onClick={(e) => { e.preventDefault(); setTab('providers'); }}>Open Providers</a></>}</Banner>}
           {live && <small className="muted">Live — this page updates as the team works. Stage: {p.stage ?? '—'}.</small>}
         </div>
       </Card>
+      {p.status === 'paused_budget' && <Banner kind="warn">Paused at the budget cap. Answer the budget request in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> to raise the cap and continue, or reject it to stop here — everything made so far is kept.</Banner>}
+      {(p.claims.length > 0 || p.policy.length > 0) && <Checks claims={p.claims} policy={p.policy} />}
       {p.status === 'awaiting_approval' && <Approval b={b} p={p} reload={reload} />}
+      {(p.status === 'awaiting_approval' || p.status === 'completed') && p.script && <EditBox b={b} p={p} reload={reload} />}
+      {p.status === 'completed' && <Schedule b={b} p={p} />}
       {p.report && <Report p={p} />}
       {p.assets.length > 0 && <Assets assets={p.assets} />}
       {p.script && <Script p={p} />}
       {p.iterations.length > 0 && <Iterations p={p} />}
-      {p.concepts.length > 0 && <Card title="Concepts" right={selected ? <small className="muted">Selected: {selected.title}</small> : undefined}>
-        <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Scores are a transparent weighted sum of the lines shown (evidence 30%, novelty 20%, brand fit 25%, format fit 15%, safety 10%). They rank ideas against each other; they are not a prediction of reach or virality.</p>
-        <div className="grid2">{p.concepts.map((c) => <Concept key={c.id} c={c} />)}</div>
-      </Card>}
+      {p.concepts.length > 0 && <Concepts p={p} selected={selected} />}
       <EvidenceCard p={p} />
     </>
+  );
+}
+
+function Concepts({ p, selected }: { p: CreativeProjectDto; selected: ConceptDto2 | null }) {
+  const [showRough, setShowRough] = useState(false);
+  const dev = p.concepts.filter((c) => c.status === 'selected' || c.status === 'shortlisted');
+  const rough = p.concepts.filter((c) => c.status === 'candidate'); const rej = p.concepts.filter((c) => c.status === 'rejected');
+  return (
+    <Card title="Concepts" right={selected ? <small className="muted">Selected: {selected.title}</small> : undefined}>
+      <div className="hstack funnel" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <Tag>{p.concepts.length} rough ideas</Tag><span className="muted">→</span><Tag color="#8a99ab">{rej.length} dropped by rules</Tag><span className="muted">→</span>
+        <Tag>{rough.length + dev.length} judged by {AGENT_NAME.ava}</Tag><span className="muted">→</span><Tag color="#5fc9b8">top {dev.length} developed with 10 hooks each</Tag>
+      </div>
+      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Score = transparent rules (evidence, novelty, brand fit, format fit, safety, your own post history, your feedback) 60% + {AGENT_NAME.ava}'s rubric 40%. It ranks ideas against each other; it is not a prediction of reach or virality.</p>
+      {dev.length > 0 ? <div className="grid2">{dev.map((c) => <Concept key={c.id} c={c} />)}</div> : <div className="grid2">{p.concepts.map((c) => <Concept key={c.id} c={c} />)}</div>}
+      {dev.length > 0 && (rough.length + rej.length) > 0 && <div style={{ marginTop: 12 }}>
+        <Btn small kind="ghost" onClick={() => setShowRough((x) => !x)} aria-expanded={showRough}>{showRough ? 'Hide' : 'Show'} the other {rough.length + rej.length} rough ideas</Btn>
+        {showRough && <table className="beats" style={{ marginTop: 8 }}><thead><tr><th>Idea</th><th>Archetype</th><th>Score</th><th>Status</th></tr></thead><tbody>
+          {[...rough, ...rej].map((c) => <tr key={c.id}><td><b style={{ fontWeight: 600 }}>{c.title}</b><br /><small className="muted">“{c.hook}”</small></td><td>{c.archetype.replace(/_/g, ' ')}</td><td>{c.status === 'rejected' ? '—' : Math.round(c.score.total)}{c.judge && <small className="muted" title={c.judge.why}> · judge {Math.round(c.judge.score * 100)}</small>}</td>
+            <td>{c.status === 'rejected' ? <small style={{ color: 'var(--amber)' }}>{c.rejectReason}</small> : <small className="muted">not shortlisted</small>}</td></tr>)}</tbody></table>}
+      </div>}
+    </Card>
   );
 }
 
@@ -114,6 +140,9 @@ function Concept({ c }: { c: ConceptDto2 }) {
       {c.novelty.closest && c.novelty.similarity >= 0.05 && <small className="muted">Closest earlier idea: “{c.novelty.closest}” ({Math.round(c.novelty.similarity * 100)}% overlap)</small>}
       {c.rejectReason && <small style={{ color: 'var(--amber)' }}>Rejected: {c.rejectReason}</small>}
       {c.evidence.length > 0 && <small className="muted">Cites {c.evidence.map((e) => e.label).slice(0, 3).join(' · ')}{c.evidence.length > 3 ? ` +${c.evidence.length - 3}` : ''}</small>}
+      {c.judge && <small className="muted" title={Object.entries(c.judge.rubric).map(([k, v]) => `${k.replace('_', ' ')} ${v}/10`).join(' · ')}>{AGENT_NAME.ava}'s rubric: {Math.round(c.judge.score * 100)}/100 — {c.judge.why}</small>}
+      {c.hooks.length > 1 && <details><summary className="muted" style={{ fontSize: 12.5, cursor: 'pointer' }}>{c.hooks.length} candidate hooks</summary>
+        <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5 }}>{c.hooks.map((h, i) => <li key={i} title={h.why} style={{ fontWeight: h.chosen ? 600 : 400 }}>{h.text} <span className="muted">({Math.round(h.score * 100)}{h.chosen ? ' · chosen' : ''})</span></li>)}</ol></details>}
     </div>
   );
 }
@@ -157,7 +186,9 @@ function Approval({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: 
   const { busy, run } = useAct();
   const plan = useLoad<PlanItem[]>(() => studio.plan(b, p.id), [b, p.id, p.updatedAt]);
   const unresolved = (p.iterations.at(-1)?.issues ?? []).filter((x) => x.severity !== 'minor');
-  const alternatives = p.concepts.filter((c) => c.status === 'candidate');
+  const alternatives = p.concepts.filter((c) => c.status === 'shortlisted' || c.status === 'candidate').sort((a, b2) => (a.status === 'shortlisted' ? -1 : 0) - (b2.status === 'shortlisted' ? -1 : 0));
+  const blocked = p.claims.filter((c) => !c.supported);
+  const paid = (plan.data ?? []).filter((x) => x.source === 'generate' && x.provider); const est = paid.reduce((a, x) => a + (x.estUsd ?? 0), 0);
   const [alt, setAlt] = useState('');
   const missing = [...new Set((plan.data ?? []).flatMap((x) => x.missing.map((m) => m.envKey)))];
   const decide = (d: 'approve' | 'reject' | 'request_changes', comment?: string, conceptId?: string) => run(d, () => studio.decide(b, p.id, d, comment, conceptId), d === 'approve' ? 'Approved — production started' : d === 'reject' ? 'Project rejected' : 'Sent back for changes').then(reload);
@@ -167,8 +198,11 @@ function Approval({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: 
     <Card title="Approve production" right={<Tag color="#e3b45f">waiting for you</Tag>}>
       <div className="stack" style={{ gap: 12 }}>
         <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Approving starts image / video / audio generation with the providers below. Each paid call happens once per slot, even if a job retries.</p>
-        {plan.loading && !plan.data ? <Loading /> : <table className="beats"><thead><tr><th>Deliverable</th><th>Provider</th><th>Est. cost</th></tr></thead><tbody>
-          {(plan.data ?? []).map((x) => <tr key={x.slot}><td>{x.slot}</td><td>{x.provider ? x.provider.label : <span style={{ color: 'var(--amber)' }}>Skipped — {x.reason}</span>}</td><td>{x.provider?.estCostUsd ?? '—'}</td></tr>)}</tbody></table>}
+        {blocked.length > 0 && <Banner kind="bad">Production is blocked: {blocked.length} health, money or comparison claim{blocked.length === 1 ? ' is' : 's are'} not supported by evidence. Approving sends the script back for a revision that removes or supports {blocked.length === 1 ? 'it' : 'them'}; you can also edit the script below.</Banner>}
+        {plan.loading && !plan.data ? <Loading /> : <table className="beats"><thead><tr><th>Deliverable</th><th>Source</th><th>Est. cost</th></tr></thead><tbody>
+          {(plan.data ?? []).map((x) => <tr key={x.slot}><td>{x.slot}</td><td>{x.source === 'brand' ? <span>Your asset “{x.brandAsset?.filename}”</span> : x.source === 'assemble' ? (x.reason.startsWith('SKIP') ? <span style={{ color: 'var(--amber)' }}>Skipped — {x.reason.slice(5)}</span> : <span>Edited locally (FFmpeg): clips + voice-over + captions</span>) : x.source === 'resize' ? <span>{x.reason}</span> : x.provider ? x.provider.label : <span style={{ color: 'var(--amber)' }}>Skipped — {x.reason}</span>}</td>
+            <td>{x.source === 'generate' ? (x.provider?.estCostUsd ?? '—') : 'free'}</td></tr>)}</tbody></table>}
+        {paid.length > 0 && <small className="muted">Estimated media cost ≈ {money(est)}. A slot that fails the vision check may be re-generated once (Settings → Providers), at the same price each time.{p.budgetUsd ? ` Project cap ${money(p.budgetUsd)} — production pauses and asks if it would be crossed.` : ''}</small>}
         {missing.length > 0 && <Banner kind="warn">Missing keys: <b>{missing.join(', ')}</b>. Those deliverables will be marked “missing key” rather than faked. Add keys in Settings → Integrations, then approve.</Banner>}
         {unresolved.length > 0 && <div><b style={{ fontWeight: 600 }}>Unresolved after {p.iterations.length} round(s)</b><Issues issues={unresolved} /></div>}
         <div className="hstack" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -185,7 +219,7 @@ function Approval({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: 
 }
 
 function Assets({ assets }: { assets: AssetDto[] }) {
-  const color: Record<AssetDto['status'], string> = { pending: 'var(--dim)', generating: 'var(--cyan)', ready: 'var(--teal)', failed: 'var(--red)', missing_key: 'var(--amber)', skipped: 'var(--dim)' };
+  const color: Record<AssetDto['status'], string> = { pending: 'var(--dim)', generating: 'var(--cyan)', ready: 'var(--teal)', failed: 'var(--red)', missing_key: 'var(--amber)', skipped: 'var(--dim)', stale: 'var(--amber)' };
   return (
     <Card title="Assets">
       <div className="assetgrid">{assets.map((a) => (
@@ -196,6 +230,8 @@ function Assets({ assets }: { assets: AssetDto[] }) {
             <span className="hstack" style={{ justifyContent: 'space-between' }}><b style={{ fontWeight: 600 }}>{String(a.meta.slot ?? a.kind)}</b><Status color={color[a.status]} live={a.status === 'generating'}>{a.status.replace('_', ' ')}</Status></span>
             <span className="muted">{[a.provider, a.model].filter(Boolean).join(' · ') || '—'}{a.width ? ` · ${a.width}×${a.height}` : ''}{a.durationSec ? ` · ${a.durationSec.toFixed(1)}s` : ''}</span>
             {a.error && <span style={{ color: a.status === 'missing_key' ? 'var(--amber)' : 'var(--red)' }}>{a.error}</span>}
+            {a.vision && <span style={{ color: a.vision.skipped ? 'var(--dim)' : a.vision.ok ? 'var(--teal)' : 'var(--amber)' }} title={a.vision.issues.map((x) => `${x.severity}: ${x.detail}`).join('\n')}>{a.vision.skipped ? a.vision.note : a.vision.ok ? `Vision check passed${a.attempts > 1 ? ` after ${a.attempts} attempts` : ''}` : `Vision check: ${a.vision.issues.map((x) => x.detail).join('; ')}`}</span>}
+            {a.status === 'stale' && <span style={{ color: 'var(--amber)' }}>Out of date after your edit — re-made once you approve</span>}
             {a.qa && <span>{a.qa.checks.map((c) => <span key={c.label} title={c.detail} style={{ marginRight: 8, color: c.ok ? 'var(--teal)' : 'var(--red)' }}>{c.ok ? '✓' : '✗'} {c.label}</span>)}</span>}
             {a.url && <a href={a.url} target="_blank" rel="noreferrer noopener">Open file</a>}
           </div>
@@ -210,7 +246,8 @@ function Report({ p }: { p: CreativeProjectDto }) {
     <Card title="Report">
       <div className="stack" style={{ gap: 12 }}>
         <p style={{ margin: 0 }}>{r.summary}</p>
-        <KeyFigures items={[{ label: 'Assets ready', value: `${r.assets.filter((a) => a.status === 'ready').length}/${r.assets.length}` }, { label: 'Critique rounds', value: r.iterations.length }, { label: 'Model calls', value: r.modelCalls }, { label: 'Model cost', value: money(r.costUsd) }]} />
+        <KeyFigures items={[{ label: 'Assets ready', value: `${r.assets.filter((a) => a.status === 'ready').length}/${r.assets.length}` }, { label: 'Critique rounds', value: r.iterations.length }, { label: 'Model calls', value: r.modelCalls }, { label: 'Model cost', value: money(r.costUsd) }, ...(r.spendUsd !== undefined ? [{ label: 'Total spend (est.)', value: money(r.spendUsd) }] : [])]} />
+        {r.aiDisclosure && <Banner kind="warn">{r.aiDisclosure}</Banner>}
         {r.missingKeys.length > 0 && <Banner kind="warn">Not produced for lack of keys: {r.missingKeys.join(', ')}</Banner>}
         {r.assets.some((a) => a.url) && <div className="hstack" style={{ flexWrap: 'wrap', gap: 8 }}>{r.assets.filter((a) => a.url).map((a) => <a key={a.id} className="btn" href={a.url!} target="_blank" rel="noreferrer noopener">{a.kind} file</a>)}</div>}
         <small className="muted">{r.performanceNote}</small>
@@ -225,9 +262,48 @@ function EvidenceCard({ p }: { p: CreativeProjectDto }) {
   return (
     <Card title={`Evidence used (${pack.evidence.length})`}>
       {pack.evidence.length ? <div className="stack" style={{ gap: 6 }}>{pack.evidence.map((e) => (
-        <div key={e.id} className="hstack" style={{ gap: 8, alignItems: 'baseline' }}><Tag>{KIND_LABEL[e.kind] ?? e.kind}</Tag><span>{e.label}</span>{e.url && <a href={e.url} target="_blank" rel="noreferrer noopener" className="muted" style={{ fontSize: 12 }}>source</a>}</div>))}</div>
+        <div key={e.id} className="hstack" style={{ gap: 8, alignItems: 'baseline' }}><Tag>{KIND_LABEL[e.kind] ?? e.kind}</Tag><span>{e.label}{e.date && <small className="muted"> · {e.date}</small>}</span>{e.url && <a href={e.url} target="_blank" rel="noreferrer noopener" className="muted" style={{ fontSize: 12 }}>source</a>}</div>))}</div>
         : <Banner kind="warn">No grounded evidence for this brand yet — concepts are marked with low evidence scores. Run research first for stronger, cited ideas.</Banner>}
       {pack.gaps.length > 0 && <div style={{ marginTop: 12 }}><b style={{ fontWeight: 600 }}>Gaps</b><ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{pack.gaps.map((g) => <li key={g.key}><span>{g.label}</span>{g.detail && <small className="muted"> — {g.detail}</small>}</li>)}</ul></div>}
+    </Card>
+  );
+}
+
+function Checks({ claims, policy }: { claims: ClaimFinding[]; policy: PolicyFinding[] }) {
+  return (
+    <Card title="Claims, policy and rights">
+      <div className="stack" style={{ gap: 8 }}>
+        {claims.map((c, i) => <div key={i} className="issue"><Tag color={c.supported ? '#5fc9b8' : '#f07878'}>{c.supported ? 'supported' : 'blocked'}</Tag><span><b>{c.category} claim</b> — “{c.sentence}”{c.support ? <small className="muted"> Evidence: {c.support}</small> : <small className="muted"> No evidence states this. Health, money and comparison claims need evidence or they cannot be produced.</small>}</span></div>)}
+        {policy.map((f) => <div key={f.key} className="issue"><Tag color={POL[f.severity]}>{f.severity}</Tag><span>{f.detail} <span className="muted">{f.fix}</span></span></div>)}
+      </div>
+    </Card>
+  );
+}
+
+function EditBox({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: () => void }) {
+  const { busy, run } = useAct(); const [text, setText] = useState('');
+  const go = () => run('edit', () => studio.edit(b, p.id, text.trim()), 'Edit applied').then(() => { setText(''); reload(); });
+  return (
+    <Card title="Edit in plain words">
+      <div className="stack" style={{ gap: 8 }}>
+        <small className="muted">Only the parts you mention change (e.g. “make the hook a question”, “shorter caption”, “warmer visuals”); everything else stays word for word. {p.status === 'completed' ? 'If the edit touches visuals or the voice-over, only the affected files are re-made — after you approve again.' : 'The approval request is replaced with the edited script.'}</small>
+        <div className="hstack" style={{ gap: 8 }}><input value={text} onChange={(e) => setText(e.target.value)} maxLength={800} placeholder="What should change?" aria-label="Edit instruction" onKeyDown={(e) => { if (e.key === 'Enter' && text.trim().length >= 4) void go(); }} />
+          <Btn kind="primary" onClick={() => void go()} disabled={text.trim().length < 4 || busy === 'edit'}>{busy === 'edit' ? 'Editing…' : 'Apply'}</Btn></div>
+      </div>
+    </Card>
+  );
+}
+
+function Schedule({ b, p }: { b: string; p: CreativeProjectDto }) {
+  const { busy, run } = useAct(); const setTab = useStore((s) => s.setTab); const [url, setUrl] = useState('');
+  const go = () => run('sched', () => studio.schedule(b, p.id, { mediaUrl: url.trim() || null }), 'Draft created').then(() => setTab('calendar'));
+  return (
+    <Card title="Publish">
+      <div className="stack" style={{ gap: 8 }}>
+        <small className="muted">Creates a draft with this caption and hashtags. Scheduling it then asks for your approval of the exact post; after it goes out, results are collected automatically after 1, 3 and 7 days (needs Zernio) and feed the next ideas. Zernio needs the media at a public https link.</small>
+        <div className="hstack" style={{ gap: 8 }}><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Public https link to the media (optional)" aria-label="Media URL" />
+          <Btn kind="primary" onClick={() => void go()} disabled={busy === 'sched'}>Create draft</Btn></div>
+      </div>
     </Card>
   );
 }

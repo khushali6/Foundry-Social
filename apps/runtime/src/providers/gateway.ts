@@ -10,6 +10,9 @@ import { approxTokens, newId, sleep } from '../util/ids.js';
 import { CircuitBreaker, Limiter, RetryBudget, fingerprint, keyFingerprint, type BreakerSnapshot } from './limits.js';
 import { redact } from '../security/redact.js';
 import type { TraceService } from '../services/trace.js';
+import type { DB } from '../db/database.js';
+import { autoOrder, tierFor } from './routing.js';
+import { createHash } from 'node:crypto';
 
 export interface RetryPolicy { baseDelayMs: number; maxDelayMs: number; jitter: boolean }
 export const DEFAULT_RETRY: RetryPolicy = { baseDelayMs: 1000, maxDelayMs: 30_000, jitter: true };
@@ -22,11 +25,17 @@ export interface CallOptions {
   onFallback?: (info: { from: string; to: string; kind: FailureKind }) => void;
   /** Identical concurrent calls (same model chain, messages, agent, workflow, purpose) share one provider request unless this is false. */
   dedupe?: boolean;
+  /** Reuse a stored answer to an identical earlier call (same model, messages and purpose) within the cache TTL. Defaults to
+   * true for repeatable purposes (research extraction, judging, vision checks) and false for creative work. */
+  cache?: boolean;
 }
+/** Purposes whose answers are worth reusing for identical prompts: re-running research on the same page, re-judging the same set. */
+export const CACHEABLE = /^(research\.|studio\.judge|studio\.vision|comments\.)/;
 export interface CallResult {
   text: string; model: string; modelConfigId: string; attempts: number; usage: { inputTokens: number; outputTokens: number }; reported: boolean;
   /** Correlates events, usage records, traces and errors for this logical call. */ requestId: string;
   /** True when this caller joined an identical in-flight call instead of sending its own. */ deduped?: boolean;
+  /** True when the answer came from the response cache (no provider call, no cost). */ cached?: boolean;
 }
 export interface GatewayProviderStatus { providerId: string; breaker: BreakerSnapshot; models: (BreakerSnapshot & { model: string })[]; active: number; queued: number; max: number; retriesLastMinute: number }
 
@@ -61,7 +70,11 @@ export class ModelGateway {
   private retryBudget = new RetryBudget();
   private inflight = new Map<string, Inflight>();
   /** Calls actually sent to providers and calls answered by joining an in-flight duplicate (observability + tests). */
-  readonly counters = { sent: 0, deduped: 0, circuitRejected: 0, retryBudgetExhausted: 0 };
+  readonly counters = { sent: 0, deduped: 0, circuitRejected: 0, retryBudgetExhausted: 0, cacheHits: 0 };
+  /** Injected by the core: SQLite handle for the response cache (absent in unit tests → no cache). */
+  db: DB | null = null;
+  /** Why the last auto-routed chain was chosen, per purpose (shown on the Providers page). */
+  readonly routes = new Map<string, string>();
   /** Injected by the core: true while the global kill switch is engaged. */
   isKilled: () => boolean = () => false;
   constructor(
@@ -75,7 +88,14 @@ export class ModelGateway {
     const cfg = agentId ? this.agents.get(agentId)?.config : null;
     // The owner's per-job default (Providers page) leads; the agent's own chain and the workspace default stay as fallbacks.
     const job = jobKindFor(purpose); const jobDefault = job ? s.jobModelDefaults?.[job] ?? null : null;
-    const ids = [jobDefault, cfg?.modelConfigId, ...(cfg?.fallbackModelConfigIds ?? []), s.defaultModelConfigId, ...s.fallbackModelConfigIds].filter((x): x is string => !!x);
+    let lead: string[] = jobDefault && jobDefault !== 'auto' ? [jobDefault] : [];
+    if (jobDefault === 'auto') {
+      const all = this.providers.listModelConfigs().map((m) => this.providers.getModelConfig(m.id)!).filter(Boolean);
+      const r = autoOrder(all, tierFor(purpose), { vision: job === 'vision' }); lead = r.ids; this.routes.set(purpose ?? job ?? 'call', `auto · ${tierFor(purpose)} tier → ${r.why}`);
+    }
+    // Vision checks only ever go to a model chosen for vision (or auto-detected as vision-capable): a text-only model cannot see.
+    if (job === 'vision') return [...new Set(lead)].filter((id) => this.providers.getModelConfig(id));
+    const ids = [...lead, cfg?.modelConfigId, ...(cfg?.fallbackModelConfigIds ?? []), s.defaultModelConfigId, ...s.fallbackModelConfigIds].filter((x): x is string => !!x);
     return [...new Set(ids)].filter((id) => this.providers.getModelConfig(id));
   }
   private limiter(providerId: string, kind: string) {
@@ -103,8 +123,20 @@ export class ModelGateway {
   async call(o: CallOptions): Promise<CallResult> {
     if (this.isKilled()) throw new FoundryError('permission', 'Model calls are blocked: the global kill switch is engaged');
     const chain = this.chainFor(o.agentId, o.modelChain, o.purpose);
-    if (!chain.length) throw new FoundryError('no_model', 'No AI model is configured. Add a provider and model in Settings → Models.');
-    if (o.dedupe === false) return this.run(o, chain, newId('req'));
+    if (!chain.length) throw new FoundryError('no_model', jobKindFor(o.purpose) === 'vision' ? 'No vision model is chosen. Pick one (or “Auto”) for Vision QA in Settings → Providers.' : 'No AI model is configured. Add a provider and model in Settings → Models.');
+    const ttlH = this.settings.get().cacheTtlHours ?? 24;
+    const useCache = !!this.db && ttlH > 0 && (o.cache ?? CACHEABLE.test(o.purpose));
+    const ckey = useCache ? createHash('sha256').update(JSON.stringify({ m: chain[0], msgs: o.messages, json: !!o.json, p: o.purpose })).digest('hex') : '';
+    if (useCache) {
+      const hit = this.db!.prepare('SELECT text, model FROM model_cache WHERE key=? AND expires_at>?').get(ckey, new Date().toISOString()) as { text: string; model: string } | undefined;
+      if (hit) {
+        this.db!.prepare('UPDATE model_cache SET hits=hits+1 WHERE key=?').run(ckey); this.counters.cacheHits++;
+        this.bus.emit({ type: 'model.call_cached', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { purpose: o.purpose, model: hit.model } });
+        return { text: hit.text, model: hit.model, modelConfigId: chain[0], attempts: 0, usage: { inputTokens: 0, outputTokens: 0 }, reported: false, requestId: newId('req'), cached: true };
+      }
+    }
+    const store = (r: CallResult) => { if (useCache && r.text) try { this.db!.prepare('INSERT INTO model_cache (key,purpose,model,text,created_at,expires_at,hits) VALUES (?,?,?,?,?,?,0) ON CONFLICT(key) DO UPDATE SET text=excluded.text, model=excluded.model, created_at=excluded.created_at, expires_at=excluded.expires_at').run(ckey, o.purpose, r.model, r.text, new Date().toISOString(), new Date(Date.now() + ttlH * 3600_000).toISOString()); } catch { /* cache is best effort */ } return r; };
+    if (o.dedupe === false) return this.run(o, chain, newId('req')).then(store);
     const key = fingerprint({ chain, m: o.messages, json: !!o.json, a: o.agentId, w: o.workflowId ?? null, p: o.purpose });
     const existing = this.inflight.get(key);
     if (existing) {
@@ -117,8 +149,11 @@ export class ModelGateway {
     entry.promise = this.run({ ...o, signal: controller.signal }, chain, newId('req')).finally(() => { if (this.inflight.get(key) === entry) this.inflight.delete(key); });
     entry.promise.catch(() => undefined); // each joiner observes the rejection through join()
     this.inflight.set(key, entry);
-    return this.join(entry, o.signal);
+    return this.join(entry, o.signal).then((r) => (r.deduped ? r : store(r)));
   }
+  /** Drop cached answers (all, or older than now). Returns how many were removed. */
+  clearCache(all = true): number { if (!this.db) return 0; return this.db.prepare(all ? 'DELETE FROM model_cache' : 'DELETE FROM model_cache WHERE expires_at<=?').run(...(all ? [] : [new Date().toISOString()])).changes; }
+  cacheStats() { if (!this.db) return { entries: 0, hits: 0 }; const r = this.db.prepare('SELECT COUNT(*) n, COALESCE(SUM(hits),0) h FROM model_cache WHERE expires_at>?').get(new Date().toISOString()) as { n: number; h: number }; return { entries: r.n, hits: r.h, sessionHits: this.counters.cacheHits }; }
   /** Wait for a shared call; the underlying request is aborted only when every subscriber has gone away. */
   private join(entry: Inflight, signal?: AbortSignal): Promise<CallResult> {
     if (!signal) return entry.promise;
@@ -242,12 +277,13 @@ export class ModelGateway {
 }
 
 /** Which owner-configurable job a call belongs to, from its purpose tag. Unknown purposes use the agent/workspace chain. */
-export function jobKindFor(purpose: string | null | undefined): 'research' | 'ideation' | 'scripting' | 'critique' | 'strategy' | 'chat' | null {
+export function jobKindFor(purpose: string | null | undefined): 'research' | 'ideation' | 'scripting' | 'critique' | 'strategy' | 'chat' | 'vision' | null {
   if (!purpose) return null;
-  if (/^studio\.ideation|^campaign\.concepts/.test(purpose)) return 'ideation';
-  if (/^studio\.scripting|^production\.draft/.test(purpose)) return 'scripting';
-  if (/^studio\.critique/.test(purpose)) return 'critique';
-  if (/^studio\.strategy|^research\.opportunities|^plan$|^diagnose$/.test(purpose)) return 'strategy';
+  if (/^studio\.vision/.test(purpose)) return 'vision';
+  if (/^studio\.ideation|^studio\.hooks|^campaign\.concepts/.test(purpose)) return 'ideation';
+  if (/^studio\.scripting|^studio\.edit|^production\.draft/.test(purpose)) return 'scripting';
+  if (/^studio\.critique|^studio\.judge/.test(purpose)) return 'critique';
+  if (/^studio\.strategy|^studio\.plan|^research\.opportunities|^plan$|^diagnose$/.test(purpose)) return 'strategy';
   if (/^research\./.test(purpose)) return 'research';
   if (purpose === 'chat') return 'chat';
   return null;

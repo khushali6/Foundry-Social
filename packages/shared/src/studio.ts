@@ -14,31 +14,74 @@ export const creativeRequestSchema = z.object({
   goal: z.string().trim().max(300).nullish(),
   audience: z.string().trim().max(600).nullish(),
   products: z.array(z.string().trim().min(1).max(120)).max(10).optional(),
-  conceptCount: z.number().int().min(3).max(6).optional(),
+  /** How many rough concepts to generate before judging (only the top 3 are developed). */
+  conceptCount: z.number().int().min(3).max(24).optional(),
+  /** Spend cap for this project in USD (model calls + media). Reaching it pauses the project and asks before continuing. */
+  budgetUsd: z.number().positive().max(10_000).nullish(),
+  /** Use the brand's own uploaded media first (free, already approved) before paying for generation. */
+  useBrandAssets: z.boolean().optional(),
+  /** Uploaded brand images used as visual references so every generated slot looks consistent. */
+  referenceAssetIds: z.array(z.string().max(64)).max(4).optional(),
+  /** Background music from the brand's own uploads (the owner confirms the rights when uploading). */
+  musicAssetId: z.string().max(64).nullish(),
+  /** Extra placements to resize the finished video/image to (e.g. one Reel also as a square post). */
+  extraPresets: z.array(z.string().max(40)).max(4).optional(),
   /** Client-supplied key so a double-click or retried request cannot create two projects. */
   idempotencyKey: z.string().max(80).optional(),
 });
 export type CreativeRequest = z.infer<typeof creativeRequestSchema>;
 
-export type ProjectStatus = 'queued' | 'gathering' | 'ideating' | 'scripting' | 'critiquing' | 'awaiting_approval' | 'producing' | 'qa' | 'completed' | 'failed' | 'cancelled' | 'rejected';
-export interface EvidenceRef { id: string; kind: 'fact' | 'trend' | 'theme' | 'competitor' | 'learning'; label: string; url?: string | null }
+export type ProjectStatus = 'queued' | 'gathering' | 'ideating' | 'scripting' | 'critiquing' | 'awaiting_approval' | 'producing' | 'qa' | 'completed' | 'failed' | 'cancelled' | 'rejected' | 'paused_budget';
+export interface EvidenceRef { id: string; kind: 'fact' | 'trend' | 'theme' | 'competitor' | 'learning' | 'reference' | 'feedback' | 'pain' | 'question' | 'objection' | 'history'; label: string; url?: string | null; date?: string | null }
+/** One candidate opening line, scored by transparent rules plus the judge. */
+export interface HookOption { text: string; score: number; why: string; chosen: boolean }
 export interface ScoreLine { key: string; label: string; value: number; why: string }
 export interface ConceptDto2 {
   id: string; projectId: string; title: string; angle: string; hook: string; archetype: string; tone: string; visual: string; evidence: EvidenceRef[];
-  score: { total: number; lines: ScoreLine[]; note: string }; novelty: { closest: string | null; similarity: number }; status: 'candidate' | 'selected' | 'rejected'; rejectReason: string | null; createdAt: string;
+  score: { total: number; lines: ScoreLine[]; note: string }; novelty: { closest: string | null; similarity: number }; status: 'candidate' | 'shortlisted' | 'selected' | 'rejected'; rejectReason: string | null; createdAt: string;
+  /** rough = one of the wide set; developed = shortlisted and expanded (angle, visual, 10 hooks). */
+  stage: 'rough' | 'developed'; judge: { score: number; why: string; rubric: Record<string, number> } | null; hooks: HookOption[];
 }
 export interface Beat { t0: number; t1: number; visual: string; voiceover: string; onScreen: string }
-export interface ScriptDto { id: string; projectId: string; conceptId: string; iteration: number; durationSec: number | null; beats: Beat[]; caption: string; hashtags: string[]; cta: string; wordCount: number; estSpeechSec: number; imagePrompt: string; createdAt: string }
+export interface ScriptDto { id: string; projectId: string; conceptId: string; iteration: number; durationSec: number | null; beats: Beat[]; caption: string; hashtags: string[]; cta: string; wordCount: number; estSpeechSec: number; imagePrompt: string; createdAt: string;
+  /** critique = written in the critique loop; edit = an owner's natural-language edit ("make the hook punchier"). */ origin: 'critique' | 'edit' }
 export interface CritiqueIssue { severity: 'blocker' | 'major' | 'minor'; area: string; detail: string; fix: string; source: 'rule' | 'critic' }
 export interface IterationDto { n: number; reason: string; verdict: 'approve' | 'revise'; issues: CritiqueIssue[]; scriptId: string; createdAt: string }
-export interface AssetDto { id: string; kind: 'image' | 'video' | 'audio'; status: 'pending' | 'generating' | 'ready' | 'failed' | 'missing_key' | 'skipped'; provider: string | null; model: string | null; width: number | null; height: number | null; durationSec: number | null; url: string | null; error: string | null; qa: { ok: boolean; checks: { label: string; ok: boolean; detail: string }[] } | null; meta: Record<string, unknown>; createdAt: string }
+export interface VisionVerdict { ok: boolean; /** true when no vision model was available: the asset was NOT checked */ skipped?: boolean; model: string | null; issues: { severity: 'blocker' | 'major' | 'minor'; detail: string }[]; matches: number | null; note: string }
+export interface AssetDto { id: string; kind: 'image' | 'video' | 'audio'; status: 'pending' | 'generating' | 'ready' | 'failed' | 'missing_key' | 'skipped' | 'stale'; provider: string | null; model: string | null; width: number | null; height: number | null; durationSec: number | null; url: string | null; error: string | null; qa: { ok: boolean; checks: { label: string; ok: boolean; detail: string }[] } | null; meta: Record<string, unknown>; createdAt: string;
+  /** Times this slot was generated (1 + automatic re-generations after a failed vision check). */ attempts: number; vision: VisionVerdict | null }
+/** A sentence that makes a health, money or comparison claim, and whether the cited evidence supports it. */
+export interface ClaimFinding { category: 'health' | 'money' | 'comparison'; sentence: string; supported: boolean; support: string | null; severity: 'blocker' | 'major' }
+export interface PolicyFinding { key: string; severity: 'blocker' | 'major' | 'minor' | 'info'; detail: string; fix: string }
 export interface ProjectReport {
   summary: string; brief: string; preset: { key: string; label: string; width: number; height: number } | null; selectedConcept: string | null;
   evidence: EvidenceRef[]; gaps: { key: string; label: string; detail: string }[]; iterations: IterationDto[]; unresolved: CritiqueIssue[];
   assets: { id: string; kind: string; url: string | null; status: string; provider: string | null; qaOk: boolean | null }[]; missingKeys: string[];
   modelCalls: number; costUsd: number; caption: string | null; hashtags: string[]; performanceNote: string; generatedAt: string;
+  /** Model cost + estimated media cost charged to this project. */ spendUsd?: number; claims?: ClaimFinding[]; policy?: PolicyFinding[]; aiDisclosure?: string | null;
 }
 export interface CreativeProjectDto {
   id: string; brandId: string; title: string; request: CreativeRequest; status: ProjectStatus; stage: string | null; error: string | null; approvalId: string | null; jobId: string | null; workflowId: string | null;
   iterations: IterationDto[]; concepts: ConceptDto2[]; script: ScriptDto | null; scripts: ScriptDto[]; assets: AssetDto[]; report: ProjectReport | null; evidencePack: { evidence: EvidenceRef[]; gaps: { key: string; label: string; detail: string }[] } | null; createdAt: string; updatedAt: string;
+  budgetUsd: number | null; spentUsd: number; claims: ClaimFinding[]; policy: PolicyFinding[]; planItemId: string | null;
 }
+
+/* ───────── creative brain: feedback, references, voice, plans, prompt variants ───────── */
+export interface FeedbackDto { id: string; brandId: string; projectId: string | null; kind: 'rejected' | 'changes' | 'switched' | 'edit' | 'approved' | 'note'; area: string; note: string; active: boolean; createdAt: string }
+export interface FeedbackLesson { area: string; count: number; latest: string; notes: string[] }
+export interface ReferenceDto { id: string; brandId: string; title: string; url: string | null; note: string; why: string; tags: string[]; createdAt: string }
+export interface VoiceProfile {
+  posts: number; basis: string; avgWords: number; avgSentenceWords: number; emojiPerPost: number; hashtagsPerPost: number; questionRate: number; exclamationRate: number;
+  person: 'we' | 'i' | 'you' | 'mixed'; casing: 'sentence' | 'lower' | 'title' | 'mixed'; openers: string[]; phrases: string[]; examples: { text: string; index: number | null }[]; summary: string;
+}
+export interface HistoryStat { key: string; n: number; medianIndex: number }
+export interface PerformanceHistory { hookStyles: HistoryStat[]; archetypes: HistoryStat[]; formats: HistoryStat[]; posts: number; note: string }
+export interface ContentPlanItemDto { id: string; day: string; platform: string; preset: string; deliverables: string[]; durationSec: number | null; brief: string; goal: string | null; archetype: string | null; why: string; evidence: EvidenceRef[]; projectId: string | null; status: string; projectStatus?: string | null }
+export interface ContentPlanDto { id: string; brandId: string; weekStart: string; status: 'drafting' | 'awaiting_approval' | 'approved' | 'rejected' | 'failed' | 'completed'; rationale: string; approvalId: string | null; budgetUsd: number | null; error: string | null; items: ContentPlanItemDto[]; createdAt: string }
+export const PROMPT_STAGES = ['ideation', 'judge', 'hooks', 'scripting', 'critique'] as const;
+export type PromptStage = (typeof PROMPT_STAGES)[number];
+export interface PromptVariantDto { id: string; stage: PromptStage; name: string; addendum: string; status: 'draft' | 'testing' | 'pending_approval' | 'active' | 'retired' | 'rejected'; approvalId: string | null; createdAt: string; promotedAt: string | null }
+export interface StudioEvalCase { id: string; title: string; brief: string; platform: string; preset: string; deliverables: string[]; durationSec: number | null; restrictions: string; evidence: string[]; trap?: string }
+export interface StudioEvalResult { caseId: string; title: string; ok: boolean; metrics: Record<string, number>; notes: string[]; error?: string }
+export interface StudioEvalRunDto { id: string; variantId: string | null; stage: string | null; status: 'running' | 'completed' | 'failed'; results: StudioEvalResult[]; summary: { score: number; metrics: Record<string, number> } | null; error: string | null; createdAt: string; endedAt: string | null }
+export interface WatchDto { id: string; brandId: string; kind: 'trends' | 'competitors'; everyHours: number; enabled: boolean; nextRunAt: string | null; lastRunAt: string | null; lastRunId: string | null; lastRunStatus: string | null; lastSummary: string | null; createdAt: string }

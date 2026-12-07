@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS: SettingsDto = {
   memoryRetentionDays: null, idleToLoungeSec: 45, notifications: { sound: false, desktop: false }, permissions: {},
   searchProvider: 'duckduckgo', searchBaseUrl: null, emailFrom: null, smtpConfigured: false,
   providerConcurrency: 4, modelConcurrency: 2, retryBudgetPerMinute: 30, jobModelDefaults: {},
+  monthlyBudgetUsd: null, defaultProjectBudgetUsd: null, cacheTtlHours: 24, embeddingModel: null, visionRegenerations: 1,
 };
 
 export class SettingsService {

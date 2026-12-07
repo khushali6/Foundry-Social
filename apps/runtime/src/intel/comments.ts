@@ -5,6 +5,9 @@ import type { EvidenceService } from './evidence.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { clusterThemes, detectLanguage, isObjection, isQuestion, normKey, redactPII, sentiment, sha256 } from './text.js';
 
+/** Frustration / problem phrases in audience comments. */
+export const PAIN = /\b(struggl\w*|hate (when|that|how)|so hard to|hard to|can'?t (find|get|seem|afford|stand)|annoy\w*|frustrat\w*|tired of|sick of|problem with|issue with|doesn'?t work|didn'?t work|not working|broke out|breakouts?|irritat\w*|too (expensive|pricey|much|long|complicated)|waste of|disappoint\w*|confus\w*|never works|wish (it|they|you)|no time)\b/i;
+export interface MinedGroup { topic: string; count: number; examples: string[] }
 export interface RawComment { externalId?: string | null; text: string; authorId?: string | null; likeCount?: number; createdTime?: string | null; isOwner?: boolean }
 
 /**
@@ -64,6 +67,25 @@ export class CommentService {
     const DESIRE = /\b(wish|want|bring back|please (make|bring|add)|need (more|a)|when (is|will)|coming back|more of|so good i|can't wait)\b/i; const seen = new Set<string>();
     const sampleDesires = (this.db.prepare('SELECT text_redacted t, like_count l FROM comment_records WHERE brand_id=? ORDER BY like_count DESC LIMIT 3000').all(brandId) as { t: string; l: number }[]).filter((r) => DESIRE.test(r.t) && !seen.has(r.t) && seen.add(r.t)).slice(0, 12).map((r) => r.t);
     return { range: { from: rng.a ?? rng.ia, to: rng.z ?? rng.iz, basis: rng.a ? 'comment date' : 'collection date' }, sampleDesires, total: tot.n ?? 0, avgSentiment: tot.s ?? 0, questions: tot.q ?? 0, objections: tot.o ?? 0, positive: tot.pos ?? 0, negative: tot.neg ?? 0, neutral: (tot.n ?? 0) - (tot.pos ?? 0) - (tot.neg ?? 0), languages: langs, sampleQuestions: questions, sampleObjections: objections, themes: this.themes(brandId), method: 'Local lexicon sentiment, stop-word language detection and term co-occurrence clustering. Approximate; aggregate only.' };
+  }
+  /**
+   * Comment mining: what the audience struggles with (pains), asks (questions) and pushes back on (objections), each grouped into
+   * recurring topics with counts and short PII-redacted examples. Rule-based, so every item can be traced to real comments.
+   */
+  mine(brandId: string, maxPer = 6): { total: number; pains: MinedGroup[]; questions: MinedGroup[]; objections: MinedGroup[]; method: string } {
+    const rows = this.db.prepare('SELECT id, text_redacted t, is_question q, is_objection o, like_count l FROM comment_records WHERE brand_id=? ORDER BY like_count DESC LIMIT 5000').all(brandId) as { id: string; t: string; q: number; o: number; l: number }[];
+    const brand = this.db.prepare('SELECT name FROM brands WHERE id=?').get(brandId) as { name: string } | undefined;
+    const group = (xs: typeof rows): MinedGroup[] => {
+      if (!xs.length) return [];
+      const byId = new Map(xs.map((x) => [x.id, x]));
+      const cl = clusterThemes(xs.map((x) => ({ id: x.id, text: x.t })), maxPer, Math.max(2, Math.round(xs.length * 0.02)), brand ? [brand.name] : []);
+      const used = new Set(cl.flatMap((c) => c.members));
+      const out = cl.map((c) => ({ topic: c.theme, count: c.members.length, examples: [...new Set(c.members.map((m) => byId.get(m)!).sort((a, b) => b.l - a.l).map((m) => m.t.slice(0, 160)))].slice(0, 3) }));
+      const rest = xs.filter((x) => !used.has(x.id)); if (rest.length && out.length < maxPer) out.push({ topic: 'other', count: rest.length, examples: rest.slice(0, 2).map((r) => r.t.slice(0, 160)) });
+      return out.sort((a, b) => b.count - a.count);
+    };
+    return { total: rows.length, pains: group(rows.filter((r) => PAIN.test(r.t) && !r.q)), questions: group(rows.filter((r) => r.q)), objections: group(rows.filter((r) => r.o)),
+      method: 'Pains match frustration phrases ("struggle", "hate when", "too expensive", "doesn\'t work"…); questions and objections come from the per-comment classifier. Groups are keyword clusters with counts; examples are PII-redacted.' };
   }
   forItem(brandId: string, itemId: string, limit = 200) {
     return (this.db.prepare('SELECT text_redacted, lang, sentiment, is_question, is_objection, themes, like_count, created_time FROM comment_records WHERE brand_id=? AND content_item_id=? ORDER BY like_count DESC LIMIT ?').all(brandId, itemId, limit) as Record<string, any>[])

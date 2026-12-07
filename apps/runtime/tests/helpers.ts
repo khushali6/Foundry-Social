@@ -24,6 +24,11 @@ export class Script {
     const sys = req.messages[0]?.content ?? ''; const last = req.messages.at(-1)?.content ?? '';
     if (sys.includes('PLANNING a workflow')) return 'plan';
     if (sys.includes('impartial evaluator')) return 'judge';
+    if (sys.includes('RUBRIC JUDGE')) return 'rubric';
+    if (sys.includes('HOOK WRITER')) return 'hooks';
+    if (sys.includes('VISION CHECK')) return 'vision';
+    if (sys.includes('PARTIAL EDIT')) return 'edit';
+    if (sys.includes('WEEKLY PLAN')) return 'weekplan';
     if (last.includes('Decide: reassign')) return 'diagnose';
     if (sys.includes('The owner is speaking to you directly')) return `chat:${(sys.match(/You are (\w+),/)?.[1] ?? '').toLowerCase()}`;
     if (sys.includes('A colleague is asking you')) return `consult:${(sys.match(/You are (\w+),/)?.[1] ?? '').toLowerCase()}`;
@@ -52,13 +57,20 @@ export async function makeHarness(opts: { mailer?: Mailer; cfg?: Record<string, 
   const m = f.providers.createModelConfig({ providerId: p.id, model: 'mock-model', inputPricePerM: 1, outputPricePerM: 2 });
   f.settings.patch({ defaultModelConfigId: m.id });
   const mock = f.providers.mock()!;
-  const script = new Script(); mock.handler = script.handler;
+  const script = new Script(); studioDefaults(script); mock.handler = script.handler;
   const events: FoundryEvent[] = [];
   f.bus.subscribe((e) => events.push(e));
   return { f, mock, dir, modelId: m.id, providerId: p.id, events, script, sentMail, cleanup: async () => { await f.stop(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
 export const J = (o: unknown) => JSON.stringify(o);
+const userText = (req: ChatRequest) => req.messages.filter((m) => m.role === 'user').map((m) => m.content).join('\n');
+/** Neutral studio defaults: the rubric judge scores every candidate equally; the hook writer offers 10 plain hooks per concept. */
+export function studioDefaults(script: Script) {
+  script.persist('rubric', (req) => J({ scores: [...new Set(userText(req).match(/\[C\d+\]/g) ?? [])].map((x) => ({ id: x.slice(1, -1), hook: 6, originality: 6, brand_fit: 6, evidence: 6, feasibility: 6, audience: 6, why: 'even' })) }));
+  script.persist('hooks', (req) => J({ concepts: [...new Set(userText(req).match(/\[S\d+\]/g) ?? [])].map((x) => ({ id: x.slice(1, -1), hooks: Array.from({ length: 10 }, (_, i) => `Plain test opening number ${i + 1} here`) })) }));
+  return script;
+}
 export const final = (result: string, summary = 'done', extra: Record<string, unknown> = {}) => J({ action: 'final', result, summary, ...extra });
 export const tool = (name: string, args: Record<string, unknown>) => J({ thought: 'using tool', action: 'tool', tool: name, args });
 export const plan = (tasks: Record<string, unknown>[], title = 'Test plan') => J({ title, summary: 'A test plan.', tasks });
@@ -89,7 +101,7 @@ export function reopen(h: Harness, opts: { recover?: boolean } = {}): Harness {
   const fast = { baseDelayMs: 1, maxDelayMs: 4, jitter: false };
   f.engine.retryPolicy = fast; f.gateway.retry = fast;
   const mock = f.providers.mock()!;
-  const script = new ScriptCls(); mock.handler = script.handler;
+  const script = new ScriptCls(); studioDefaults(script); mock.handler = script.handler;
   const events: FoundryEvent[] = []; f.bus.subscribe((e) => events.push(e));
   const nh: Harness = { ...h, f, mock, script, events };
   if (opts.recover !== false) f.start({ presenceTimer: false });

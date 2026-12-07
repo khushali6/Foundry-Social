@@ -13,7 +13,8 @@ export class OpenAICompatAdapter implements ProviderAdapter {
   }
   async chat(req: ChatRequest, conn: Connection): Promise<ChatResponse> {
     const url = `${conn.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-    const body: Record<string, unknown> = { model: req.model, messages: req.messages, stream: false };
+    const messages = req.messages.map((m) => (m.images?.length ? { role: m.role, content: [{ type: 'text', text: m.content }, ...m.images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.data}` } }))] } : { role: m.role, content: m.content }));
+    const body: Record<string, unknown> = { model: req.model, messages, stream: false };
     if (req.temperature != null) body.temperature = req.temperature;
     if (req.maxTokens != null) body[conn.kind === 'openai' ? 'max_completion_tokens' : 'max_tokens'] = req.maxTokens;
     const secrets = conn.apiKey ? [conn.apiKey] : [];

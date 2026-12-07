@@ -9,7 +9,7 @@ export class GeminiAdapter implements ProviderAdapter {
     const model = req.model.replace(/^models\//, '');
     const url = `${conn.baseUrl.replace(/\/+$/, '')}/models/${encodeURIComponent(model)}:generateContent`;
     const system = req.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
-    const contents = req.messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+    const contents = req.messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [...(m.images ?? []).map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })), { text: m.content }] }));
     const generationConfig: Record<string, unknown> = {};
     if (req.temperature != null) generationConfig.temperature = req.temperature;
     if (req.maxTokens != null) generationConfig.maxOutputTokens = req.maxTokens;
