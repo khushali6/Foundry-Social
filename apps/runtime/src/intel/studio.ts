@@ -33,6 +33,10 @@ import { normKey, overlap, tokens } from './text.js';
 import { policyCheck } from './claims.js';
 import { SemanticIndex } from './semantic.js';
 import { type CraftCtx, type Pack, type RoughConcept, type ScriptDraft, combined, critiqueDraft, developShortlist, judgeConcepts, partialEdit, ruleCheck, shortlist, wideIdeas, writeScriptDraft, words, WORDS_PER_SEC as WPS } from './studio-craft.js';
+/** The provider used for each kind when its key is set (mirrors the adapter order); a fallback is called out before a project starts. */
+const PREFERRED: Partial<Record<MediaKind, string>> = { image: 'higgsfield-image', video: 'higgsfield-video', audio: 'elevenlabs-tts' };
+/** "a; a; a; b" → "3 × a; b" so the approval stays readable. */
+const groupLines = (xs: string[]) => { const out: { t: string; n: number }[] = []; for (const t of xs) { const l = out.find((o) => o.t === t); if (l) l.n++; else out.push({ t, n: 1 }); } return out.map((o) => (o.n > 1 ? `${o.n} × ${o.t}` : o.t)); };
 
 export const MAX_ITERATIONS = 3;
 /** Comfortable voice-over pace used for timing checks (words per second). */
@@ -131,10 +135,17 @@ export class CreativeStudio {
     if (req.deliverables.some((d) => d === 'image' || d === 'carousel')) need.push({ kind: 'image', label: 'Image generation', why: req.deliverables.includes('carousel') ? 'the carousel slides' : 'the image' });
     if (req.deliverables.includes('video')) need.push({ kind: 'video', label: 'Video generation', why: 'the video clips' });
     if (req.deliverables.includes('voiceover')) need.push({ kind: 'audio', label: 'Voice-over (text to speech)', why: 'the voice-over' });
+    else if (req.deliverables.includes('video')) checks.push({ id: 'voice', label: 'No voice-over selected', status: 'warn', detail: 'The script’s spoken lines will only appear as captions. Tick Voice-over to have them read aloud (ElevenLabs when its key is set).' });
     for (const n of need) {
       if ((n.kind === 'video' || n.kind === 'audio') && !req.durationSec) { checks.push({ id: n.kind, label: n.label, status: 'missing', detail: 'Set a duration in seconds.' }); continue; }
       const sel = this.d.generator.select({ kind: n.kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, defaults[n.kind] ?? null);
-      if (sel.adapter) { checks.push({ id: n.kind, label: n.label, status: 'ok', provider: sel.adapter.label, detail: `Will use ${sel.adapter.label}. ${sel.adapter.estCostUsd}` }); continue; }
+      if (sel.adapter) {
+        checks.push({ id: n.kind, label: n.label, status: 'ok', provider: sel.adapter.label, detail: `Will use ${sel.adapter.label}. ${sel.adapter.estCostUsd}` });
+        // A fallback was picked only because the preferred provider has no key: say so before anything is spent, with a field for that key.
+        const pref = PREFERRED[n.kind]; const info = pref ? this.d.generator.providers().find((x) => x.id === pref) : null;
+        if (info && info.enabled && !info.configured && sel.adapter.id !== pref && !defaults[n.kind]) checks.push({ id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not set up`, status: 'warn', detail: `Without a ${info.label.split(' (')[0]} key this uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). Add the key below to use ${info.label} instead.`, keys: [keyInfo(info.envKey, info.label)] });
+        continue;
+      }
       const keys = sel.missing.map((m) => keyInfo(m.envKey, m.label));
       checks.push({ id: n.kind, label: n.label, status: 'missing', detail: keys.length ? `No provider is set up for ${n.why}. Add ${keys.length > 1 ? 'one of these keys' : 'this key'}: ${keys.map((k) => k.label).join(' or ')}.` : `No enabled provider supports ${n.why} at ${req.durationSec ?? '?'}s.`, keys });
     }
@@ -487,7 +498,8 @@ export class CreativeStudio {
     const a = this.d.approvals.request({ workflowId: p.workflowId, agentId: 'mira', kind: 'tool_action', dedupeKey: `studio:${projectId}:${p.script?.id ?? p.iterations.length}${opts.restage ? ':restage' : ''}`,
       title: `${blocked.length ? 'BLOCKED claims — ' : ''}${opts.restage ? 'Re-produce changed parts of' : 'Produce'} “${p.title}” for ${req.platform} (${preset.width}×${preset.height})`,
       description: [`Concept: ${p.concepts.find((c) => c.status === 'selected')?.title ?? '—'}`, `Script v${p.script?.iteration ?? '?'}${p.script?.origin === 'edit' ? ' (your edit)' : ''} after ${p.iterations.length} critique round(s).`,
-        `${opts.restage ? 'Only these parts are re-made' : 'Paid generation on approval'}: ${plan.map(line).join('; ') || 'nothing (text-only change)'}.`,
+        `${opts.restage ? 'Only these parts are re-made' : 'Paid generation on approval'}: ${groupLines(plan.map(line)).join('; ') || 'nothing (text-only change)'}.`,
+        req.deliverables.includes('video') && !req.deliverables.includes('voiceover') && p.script?.beats.some((b) => b.voiceover.trim()) ? 'No voice-over: Voice-over was not selected, so the script’s spoken lines appear only as captions.' : '',
         paid.length ? `Estimated media cost ≈ $${est.toFixed(2)}${regen ? `, plus up to ${regen} automatic re-generation(s) per slot that fails the vision check` : ''}. Spent so far ≈ $${p.spentUsd.toFixed(2)}${p.budgetUsd ? ` of the $${p.budgetUsd.toFixed(2)} project cap` : ''}.` : '',
         blocked.length ? `Production is blocked until these claims are removed or supported by evidence (approving sends the script back for revision): ${blocked.map((c) => `[${c.category}] “${c.sentence.slice(0, 100)}”`).join('; ')}` : '',
         unresolved.length ? `Unresolved issues: ${unresolved.map((x) => x.detail).join('; ')}` : 'No open blocker or major issues.',
@@ -529,6 +541,8 @@ export class CreativeStudio {
           for (let i = 1; i <= n; i++) { const b = sceneBeats[Math.min(sceneBeats.length - 1, Math.floor(((i - 1) * sceneBeats.length) / n))]; scenes.push(ownOr('video', `clip-${i}`, dlv, b?.visual ?? '', ['video'], i - 1)); }
         } else if (own) sceneBeats.forEach((b, i) => { const m = this.brandMatch(brandId!, b.visual ?? '', ['video', 'image'], used); if (m) { used.add(m.id); scenes.push({ kind: m.mime.startsWith('video/') ? 'video' : 'image', slot: `scene-${i + 1}`, deliverable: dlv, source: 'brand', adapter: null, missing: [], reason: 'Your own asset matches this scene', estUsd: 0, brandAsset: m, beat: i }); } });
         if (!scenes.length) { out.push({ kind: 'video', slot: 'video', deliverable: dlv, source: 'generate', ...v, estUsd: 0 }); continue; }
+        const per = Math.ceil((req.durationSec ?? maxD) / scenes.length);
+        for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; c.estUsd = c.adapter.estUsd?.({ kind: 'video', prompt: '', durationSec: Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }) ?? 0; }
         out.push(...scenes);
         out.push(this.d.media.ffmpeg ? { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'Assembled locally with FFmpeg', estUsd: 0 } : { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'SKIP FFmpeg is not installed, so clips cannot be joined into one video', estUsd: 0 });
       }

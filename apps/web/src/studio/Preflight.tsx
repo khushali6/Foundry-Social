@@ -9,6 +9,8 @@ import { Btn } from '../ui';
  */
 export function PreflightPanel({ pf, onSaved, onOpenSettings }: { pf: PreflightDto; onSaved: () => void; onOpenSettings: () => void }) {
   const missing = pf.checks.filter((c) => c.status === 'missing'); const warn = pf.checks.filter((c) => c.status === 'warn'); const ok = pf.checks.filter((c) => c.status === 'ok');
+  const uses = ok.filter((c) => c.provider);
+  if (!missing.length && !warn.length) return uses.length ? <div className="muted" role="status" style={{ fontSize: 13 }}>Ready. Will use {uses.map((c) => `${c.label.split(' (')[0].replace(' generation', '')}: ${c.provider}`).join(' · ')}{pf.estUsd ? ` · media ≈ $${pf.estUsd.toFixed(2)}` : ''}</div> : null;
   return (
     <div className={`banner ${missing.length ? 'bad' : 'warn'}`} style={{ display: 'block' }} role="status">
       <strong>{missing.length ? `Before this project can start, ${missing.length === 1 ? '1 thing is' : `${missing.length} things are`} missing` : 'Ready, with notes'}</strong>
@@ -19,8 +21,9 @@ export function PreflightPanel({ pf, onSaved, onOpenSettings }: { pf: PreflightD
             {c.keys?.length ? <div className="stack" style={{ gap: 6, marginTop: 6 }}>{c.keys.map((k) => <KeyRow key={k.envKey} k={k} onSaved={onSaved} />)}</div> : null}
           </li>
         ))}
-        {warn.map((c) => <li key={c.id}><b>{c.label}</b> — {c.detail}</li>)}
-        {ok.filter((c) => c.provider).map((c) => <li key={c.id} className="muted">{c.label}: {c.provider}</li>)}
+        {warn.map((c) => <li key={c.id} style={{ marginBottom: 8 }}><b>{c.label}</b> — {c.detail}{c.keys?.length ? <div className="stack" style={{ gap: 6, marginTop: 6 }}>{c.keys.map((k) => <KeyRow key={k.envKey} k={k} onSaved={onSaved} />)}</div> : null}</li>)}
+        {uses.map((c) => <li key={c.id} className="muted">{c.label}: {c.provider}</li>)}
+        {pf.estUsd > 0 && <li className="muted">Estimated media cost ≈ ${pf.estUsd.toFixed(2)} (only spent after you approve)</li>}
       </ul>
       {missing.length > 0 && <div className="hstack" style={{ gap: 8, marginTop: 6 }}><Btn small kind="ghost" onClick={onOpenSettings}>Open Settings → Integrations</Btn></div>}
     </div>
