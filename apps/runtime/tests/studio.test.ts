@@ -42,6 +42,8 @@ const mkBrand = () => {
 const req = (extra: Record<string, unknown> = {}) => ({ brief: 'A post that introduces the Glow Serum to people with busy mornings.', platform: 'instagram', preset: 'instagram_portrait', deliverables: ['image'], ...extra });
 const start = (b: { id: string }, extra: Record<string, unknown> = {}) => { const p = h.f.intel.studio.create(b.id, req(extra)); return p; };
 const run = async () => h.f.intel.jobs.drain(20_000);
+/** Tests that plan a video: a configured Higgsfield key and FFmpeg present (nothing is generated before approval). */
+const withVideo = () => { const prev = (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf; (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (k === 'HIGGSFIELD_API_KEY' ? 'hf-test' : prev(k)); (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true; };
 
 describe('creative studio', () => {
   it('runs brief → evidence → concepts → script → critique → approval, generating nothing paid before approval', async () => {
@@ -86,6 +88,7 @@ describe('creative studio', () => {
     h.script.on('bobo', concepts(['A', 'B', 'C']))
       .on('mira', script(20, 120), script(20, 45), script(20, 45)) // 120 words ≈ 48 s for a 20 s video: the timing rule must catch it
       .on('ava', approve, revise('The hook is generic'), revise('Still generic'));
+    withVideo();
     const p0 = start(b, { deliverables: ['video'], preset: 'instagram_story', durationSec: 20 });
     await run();
     const p = h.f.intel.studio.get(b.id, p0.id);
@@ -95,7 +98,7 @@ describe('creative studio', () => {
     expect(p.iterations[1].reason).toMatch(/Revision 2: timing/);
     expect(p.iterations[2].reason).toMatch(/Revision 3: hook — The hook is generic/);
     expect(h.f.approvals.get(p.approvalId!)!.description).toMatch(/Unresolved issues: .*Still generic/);
-    expect(h.f.approvals.get(p.approvalId!)!.description).toMatch(/video: SKIPPED — No video provider is configured. Add GEMINI_API_KEY/);
+    expect(h.f.approvals.get(p.approvalId!)!.description).toMatch(/clip-1: |video via Higgsfield video/); // two 10 s clips for a 20 s Reel
     // a fourth round is refused
     h.f.intel.studio.decide(b.id, p.id, 'request_changes', 'One more pass please');
     expect(h.f.intel.studio.get(b.id, p.id)).toMatchObject({ status: 'rejected', error: expect.stringContaining('iteration limit') });
@@ -163,11 +166,36 @@ describe('creative studio', () => {
     expect(() => h.f.intel.studio.get(b1.id, p2.id)).toThrow(/not found/); // a project is only reachable through its own brand
   });
 
-  it('reports a missing media key by name instead of faking the asset', async () => {
+  it('checks every key the content needs before starting, and names what is missing', () => {
     const b = mkBrand();
     (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = () => null;
+    const pf = h.f.intel.studio.preflight(b.id, req({ deliverables: ['image'] }));
+    expect(pf.ok).toBe(false);
+    expect(pf.checks.find((c) => c.id === 'image')).toMatchObject({ status: 'missing', keys: [expect.objectContaining({ envKey: 'FAKE_IMAGE_KEY' })] });
+    const reel = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
+    expect(reel.checks.filter((c) => c.status === 'missing').map((c) => c.id)).toEqual(expect.arrayContaining(['video', 'audio']));
+    expect(reel.checks.find((c) => c.id === 'video')!.keys!.map((k) => k.envKey)).toEqual(expect.arrayContaining(['HIGGSFIELD_API_KEY']));
+    expect(reel.checks.find((c) => c.id === 'audio')!.keys!.map((k) => k.envKey)).toEqual(expect.arrayContaining(['ELEVENLABS_API_KEY', 'OPENAI_API_KEY']));
+    expect(reel.checks.find((c) => c.id === 'video')!.keys!.find((k) => k.envKey === 'HIGGSFIELD_API_KEY')!.keyUrl).toMatch(/higgsfield/);
+    // nothing starts, nothing is spent
+    expect(() => start(b)).toThrow(/can't start yet.*Image generation/);
+    expect(h.f.intel.studio.list(b.id)).toHaveLength(0);
+    // with the keys present the same Reel is ready, and says which providers it will use
+    (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (['HIGGSFIELD_API_KEY', 'ELEVENLABS_API_KEY'].includes(k) ? 'k' : null);
+    (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
+    const ok = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
+    expect(ok.ok).toBe(true);
+    expect(ok.checks.find((c) => c.id === 'video')!.provider).toMatch(/Higgsfield/); expect(ok.checks.find((c) => c.id === 'audio')!.provider).toMatch(/ElevenLabs/);
+    // a video still needs FFmpeg to join clips and add the voice-over
+    (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = false;
+    expect(h.f.intel.studio.preflight(b.id, req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 })).checks.find((c) => c.id === 'ffmpeg')).toMatchObject({ status: 'missing' });
+  });
+
+  it('reports a media key removed after approval by name instead of faking the asset', async () => {
+    const b = mkBrand();
     h.script.on('bobo', concepts(['A', 'B', 'C'])).on('mira', script(0, 0)).on('ava', approve);
     const p0 = start(b); await run();
+    (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = () => null; // key deleted before production
     h.f.intel.studio.decide(b.id, p0.id, 'approve'); await run();
     const p = h.f.intel.studio.get(b.id, p0.id);
     expect(p.status).toBe('completed'); expect(p.assets[0]).toMatchObject({ status: 'missing_key', url: null });

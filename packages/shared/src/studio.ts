@@ -85,3 +85,15 @@ export interface StudioEvalCase { id: string; title: string; brief: string; plat
 export interface StudioEvalResult { caseId: string; title: string; ok: boolean; metrics: Record<string, number>; notes: string[]; error?: string }
 export interface StudioEvalRunDto { id: string; variantId: string | null; stage: string | null; status: 'running' | 'completed' | 'failed'; results: StudioEvalResult[]; summary: { score: number; metrics: Record<string, number> } | null; error: string | null; createdAt: string; endedAt: string | null }
 export interface WatchDto { id: string; brandId: string; kind: 'trends' | 'competitors'; everyHours: number; enabled: boolean; nextRunAt: string | null; lastRunAt: string | null; lastRunId: string | null; lastRunStatus: string | null; lastSummary: string | null; createdAt: string }
+
+/** What a project needs before it may start (keys, tools), checked when it is created and shown in the New project dialog. */
+export interface PreflightKey { envKey: string; label: string; keyUrl: string | null; help: string | null }
+export interface PreflightCheck {
+  id: string; label: string;
+  /** missing = the project cannot start until fixed; warn = it can start, but something will be skipped or limited. */
+  status: 'ok' | 'missing' | 'warn';
+  detail: string; provider?: string | null;
+  /** Any ONE of these keys fixes a missing provider. */
+  keys?: PreflightKey[];
+}
+export interface PreflightDto { ok: boolean; checks: PreflightCheck[]; estUsd: number }

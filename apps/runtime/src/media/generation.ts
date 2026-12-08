@@ -48,7 +48,7 @@ export function closestAspect(w: number | undefined, h: number | undefined, opti
 /* ───────── adapters ───────── */
 
 /** Provider base URLs (overridable so tests can point adapters at a local fake server). */
-export const MEDIA_ENDPOINTS = { openai: 'https://api.openai.com/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta', elevenlabs: 'https://api.elevenlabs.io/v1' };
+export const MEDIA_ENDPOINTS = { openai: 'https://api.openai.com/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta', elevenlabs: 'https://api.elevenlabs.io/v1', higgsfield: 'https://api.higgsfield.ai' };
 
 const openaiImages: MediaAdapter = {
   id: 'openai-image', label: 'OpenAI Images (gpt-image-1)', kind: 'image', envKey: 'OPENAI_API_KEY', enabled: true, estCostUsd: '≈ $0.04–0.25 per image depending on size/quality',
@@ -113,11 +113,80 @@ const geminiVeo: MediaAdapter = {
   },
 };
 
+/**
+ * Higgsfield (https://docs.higgsfield.ai). One REST API for many models, asynchronous:
+ *   POST {base}/{model-path}  (Authorization: Key <key>)  → { request_id, status_url }
+ *   GET  {base}/requests/{id}/status  until completed | failed | nsfw | canceled → images[].url or video.url
+ * References are uploaded first: POST /files/generate-upload-url → PUT bytes to upload_url → pass public_url.
+ * The key is sent exactly as pasted (the console issues "KEY_ID:KEY_SECRET").
+ */
+export const hfPollMs = { value: 4000 };
+const hfAuth = (key: string) => ({ authorization: `Key ${key.trim().replace(/^Key\s+/i, '')}` });
+async function hfUpload(key: string, file: { path: string; mime: string }, signal?: AbortSignal): Promise<string> {
+  const mime = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'].includes(file.mime) ? file.mime : 'image/png';
+  const u = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/files/generate-upload-url`, { method: 'POST', headers: { ...hfAuth(key), 'content-type': 'application/json' }, body: JSON.stringify({ content_type: mime }), signal, timeoutMs: 30_000, secrets: [key] });
+  const { upload_url: put, upload_headers: headers, public_url: pub } = u.json ?? {};
+  if (!put || !pub) throw new FoundryError('invalid_response', 'Higgsfield did not return an upload URL');
+  const res = await fetch(put, { method: 'PUT', headers: headers ?? { 'content-type': mime }, body: fs.readFileSync(file.path), signal }); // no API credentials on the storage URL
+  if (!res.ok) throw new FoundryError('server', `Uploading the reference image to Higgsfield failed (HTTP ${res.status})`);
+  return String(pub);
+}
+/** Submit, poll to a terminal state, cancel on abort/timeout, return the first output URL. */
+async function hfRun(key: string, model: string, body: Record<string, unknown>, pick: (j: any) => string | undefined, label: string, signal?: AbortSignal, limitMs = 15 * 60_000): Promise<{ url: string; requestId: string }> {
+  const sub = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/${model}`, { method: 'POST', headers: { ...hfAuth(key), 'content-type': 'application/json', 'idempotency-key': `foundry-${Date.now()}-${Math.random().toString(36).slice(2)}` }, body: JSON.stringify(body), signal, timeoutMs: 60_000, secrets: [key] });
+  const id = sub.json?.request_id as string | undefined; if (!id) throw new FoundryError('invalid_response', `Higgsfield (${label}) did not return a request id`);
+  const cancel = () => fetch(`${MEDIA_ENDPOINTS.higgsfield}/requests/${id}/cancel`, { method: 'POST', headers: hfAuth(key) }).catch(() => undefined); // stopping polling alone does not stop a paid generation
+  const t0 = Date.now(); let wait = hfPollMs.value;
+  try {
+    for (;;) {
+      if (Date.now() - t0 > limitMs) { await cancel(); throw new FoundryError('timeout', `Higgsfield ${label} did not finish within ${Math.round(limitMs / 60_000)} minutes`); }
+      await sleep(wait, signal); wait = Math.min(wait * 1.5, 15_000);
+      let st;
+      try { st = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/requests/${id}/status`, { method: 'GET', headers: hfAuth(key), signal, timeoutMs: 30_000, secrets: [key] }); }
+      catch (e) { if (e instanceof FoundryError && ['network', 'server', 'timeout'].includes(e.kind)) continue; throw e; } // status reads are safe to retry
+      const s = st.json?.status;
+      if (s === 'completed') { const url = pick(st.json); if (!url) throw new FoundryError('invalid_response', `Higgsfield ${label} finished without an output`); return { url, requestId: id }; }
+      if (s === 'nsfw') throw new FoundryError('refusal', `Higgsfield filtered the ${label} as unsafe (not charged). Try a different visual.`);
+      if (s === 'failed' || s === 'canceled') throw new FoundryError('server', `Higgsfield ${label} ${s}${st.json?.error ? `: ${redact(String(st.json.error).slice(0, 200), [key])}` : ''} (not charged)`);
+    }
+  } catch (e) { if (signal?.aborted) await cancel(); throw e; }
+}
+async function hfDownload(url: string, signal?: AbortSignal) {
+  const res = await fetch(url, { signal }); // output URLs are public CDN links; no credentials
+  if (!res.ok) throw new FoundryError('server', `Downloading the Higgsfield output failed (HTTP ${res.status})`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
 const higgsfield: MediaAdapter = {
-  id: 'higgsfield-video', label: 'Higgsfield (video)', kind: 'video', envKey: 'HIGGSFIELD_API_KEY', enabled: false, estCostUsd: 'unknown',
-  note: 'Interface only. The Higgsfield API was not verified in this build, so Foundry will not send requests to it.',
-  capabilities: { kind: 'video', aspectRatios: ['9:16', '16:9', '1:1'], maxDurationSec: 10 },
-  async generate() { throw new FoundryError('bad_request', 'The Higgsfield adapter is not enabled in this build (API not verified).'); },
+  id: 'higgsfield-video', label: 'Higgsfield video (Seedance 2.0)', kind: 'video', envKey: 'HIGGSFIELD_API_KEY', enabled: true,
+  estCostUsd: 'Billed by Higgsfield per generation (check your plan). Budget estimate used here: ≈ $0.10 per second.',
+  note: 'Text-to-video, or reference-to-video when your brand photos / key visual are attached. 4–15 s per clip; longer videos are made from several clips and joined with FFmpeg. Generated without audio, because the voice-over and music are added during assembly.',
+  capabilities: { kind: 'video', aspectRatios: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'], maxDurationSec: 15, minDurationSec: 4, references: true },
+  estUsd: (req) => 0.1 * Math.min(15, Math.max(4, req.durationSec ?? 5)),
+  async generate(req, key, signal) {
+    const aspect_ratio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!);
+    const duration = Math.round(Math.min(15, Math.max(4, req.durationSec ?? 5)));
+    const refs = (req.references ?? []).slice(0, 9);
+    const image_urls = refs.length ? await Promise.all(refs.map((r) => hfUpload(key, r, signal))) : [];
+    const model = image_urls.length ? 'bytedance/seedance-2.0/reference-to-video' : 'bytedance/seedance-2.0/text-to-video';
+    const { url, requestId } = await hfRun(key, model, { prompt: req.prompt.slice(0, 4000) || 'A calm product shot', duration, aspect_ratio, resolution: '1080p', generate_audio: false, ...(image_urls.length ? { image_urls } : {}) }, (j) => j?.video?.url, 'video', signal);
+    return { bytes: await hfDownload(url, signal), mime: 'video/mp4', ext: 'mp4', model, durationSec: duration, meta: { aspectRatio: aspect_ratio, requestId, references: image_urls.length } };
+  },
+};
+
+const higgsfieldImage: MediaAdapter = {
+  id: 'higgsfield-image', label: 'Higgsfield image (Soul V2)', kind: 'image', envKey: 'HIGGSFIELD_API_KEY', enabled: true,
+  estCostUsd: 'Billed by Higgsfield per image (check your plan). Budget estimate used here: ≈ $0.05 per image.',
+  note: 'Photographic text-to-image at 1080p, then cropped to the exact placement size.',
+  capabilities: { kind: 'image', aspectRatios: ['9:16', '16:9', '4:3', '3:4', '1:1', '2:3', '3:2'], references: false },
+  estUsd: () => 0.05,
+  async generate(req, key, signal) {
+    const aspect_ratio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!);
+    const model = 'higgsfield-ai/soul/v2/standard';
+    const { url, requestId } = await hfRun(key, model, { prompt: req.prompt.slice(0, 4000) || 'A calm product photograph', aspect_ratio, resolution: '1080p', batch_size: 1 }, (j) => j?.images?.[0]?.url, 'image', signal, 5 * 60_000);
+    const bytes = await hfDownload(url, signal); const ext = /\.(jpe?g)(\?|$)/i.test(url) ? 'jpg' : /\.webp(\?|$)/i.test(url) ? 'webp' : 'png';
+    return { bytes, mime: ext === 'jpg' ? 'image/jpeg' : `image/${ext}`, ext, model, meta: { aspectRatio: aspect_ratio, requestId } };
+  },
 };
 
 const openaiTts: MediaAdapter = {
@@ -144,7 +213,8 @@ const elevenlabs: MediaAdapter = {
   },
 };
 
-export const MEDIA_ADAPTERS: MediaAdapter[] = [openaiImages, geminiImagen, geminiVeo, higgsfield, openaiTts, elevenlabs];
+/** Order = preference when the owner has not set a default: Higgsfield for images/video and ElevenLabs for voice, when their keys are set. */
+export const MEDIA_ADAPTERS: MediaAdapter[] = [higgsfieldImage, openaiImages, geminiImagen, higgsfield, geminiVeo, elevenlabs, openaiTts];
 
 /* ───────── post-processing ───────── */
 

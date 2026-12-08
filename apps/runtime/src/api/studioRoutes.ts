@@ -34,6 +34,7 @@ export function registerStudioRoutes(app: Express, f: Foundry) {
     if (!b.data.accountId || !b.data.scheduledFor) return { draftId, review, publish: null };
     return { draftId, review, publish: f.intel.publishing.request(bid, { draftId, accountId: b.data.accountId, scheduledFor: b.data.scheduledFor }) };
   }));
+  app.post('/api/studio/:b/preflight', wrap((req) => S().preflight(brand(req), req.body)));
   app.post('/api/studio/:b/projects/:id/retry', wrap((req) => S().retry(brand(req), P(req, 'id'))));
   app.post('/api/studio/:b/projects/:id/cancel', wrap((req) => S().cancel(brand(req), P(req, 'id'))));
   app.post('/api/studio/:b/projects/:id/decision', wrap((req) => {
