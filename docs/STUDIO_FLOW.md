@@ -1,0 +1,458 @@
+# What happens when you create a project (end to end)
+
+This walks through every step from pressing **Start project** in Studio to a post going out and its results coming back. It follows the code as it is now: `apps/runtime/src/intel/studio.ts`, `studio-craft.ts`, `media/generation.ts`, `media/assembly.ts`, `media/vision.ts`, `intel/publishing.ts` and `intel/performance.ts`.
+
+Throughout, a **Lumen & Leaf 20-second Instagram Reel** (video and voice-over) is used as the example.
+
+---
+
+## The flow at a glance
+
+```
+ You fill the brief
+        │
+        ▼
+ 0. Pre-start check ── missing key/tool? ──► form shows what's missing + a box to paste each key (nothing starts, nothing spent)
+        │ ok
+        ▼
+ 1. Project created (status: queued) ──► background job "studio.plan"
+        │
+        ▼
+ 2. Evidence pack            Pip + Noah     no AI call       status: gathering
+        ▼
+ 3. Wide ideas (≈20)         Bobo           1 AI call        status: ideating
+        ▼
+ 4. Rule scoring + filters   (code)         no AI call
+        ▼
+ 5. Rubric judge             Ava            1 AI call
+        ▼
+ 6. Top 3 → 10 hooks each    Bobo           1 AI call
+        ▼
+ 7. Pick the concept         Nia            no AI call
+        ▼
+ 8. Script ⇄ critique        Mira ⇄ Ava     2 AI calls per round, max 3 rounds     status: scripting / critiquing
+        ▼
+ 9. YOUR APPROVAL  ◄── nothing paid has been generated yet                         status: awaiting_approval
+        │  approve / request changes / reject / switch concept
+        ▼
+10. Production               Leo            paid media calls  status: producing
+      your own assets first → generate images / clips / voice → vision check (Ava) → re-make only failed parts
+        ▼
+11. Assembly (FFmpeg)        clips + voice + music + captions → one video at the exact size
+        ▼
+12. Resizes + QA             exact size, duration, file present, vision result      status: qa
+        ▼
+13. Report                   status: completed
+        ▼
+14. (optional) Edit in plain words  → only changed parts re-made, after a new approval
+        ▼
+15. Draft → Calendar → PUBLISH APPROVAL → Zernio schedules/posts
+        ▼
+16. Metrics come back → normalised → learnings → feed future ideas
+```
+
+There are **two human gates where money or publishing is involved**: the production approval (step 9) and the publish approval (step 15). A third gate appears only if a budget cap is hit.
+
+---
+
+## Who does what (the team in the office)
+
+| Agent | Job in a project |
+|---|---|
+| **Pip** | Collects references for the brief (evidence, trends, comments, competitors, your history) |
+| **Noah** | Checks what is actually known, lists gaps, and withholds suspicious source text |
+| **Bobo** | Brainstorms the wide set of ideas, then writes 10 hooks for each shortlisted idea |
+| **Ava** | Critic. Judges ideas against a rubric, critiques each script, and runs the vision check on generated media |
+| **Nia** | Picks the final concept from the top 3 |
+| **Mira** | Creative director. Writes and revises the script, and asks you for approval |
+| **Leo** | Producer. Generates media, assembles the video, handles budget pauses and publishing |
+
+What you see in the 3D office follows the real job. An agent walks to their desk when they start a step ("Writing the script · …") and goes idle when it ends. The chat lines in the activity feed are written by the code at each step, so they describe what really happened (counts, titles, issues). They aren't made up.
+
+---
+
+## Step 0 — The brief form and the pre-start check
+
+**What you enter:**
+- **What do you want to make?** One or two sentences, at least 10 characters.
+- **Platform** and **Placement**. The placement fixes the exact size, for example Instagram Story/Reel at 1080×1920 or feed portrait at 1080×1350.
+- **Deliverables:** Single image, Carousel (3 slides), Short video, Voiceover. Ticking **Short video ticks Voiceover too**, because a Reel's script is spoken. You can untick it for a captions-only video.
+- **Duration** in seconds (5–180). This is needed for video or voice-over.
+- **Goal** (optional).
+- **Ideas, budget, your assets and extra sizes**, all optional:
+  - how many rough ideas to brainstorm (3–24, default 20);
+  - a budget cap for this project;
+  - whether to use your own brand photos and videos first;
+  - reference images to keep the look consistent;
+  - a music track (used only if its rights are confirmed);
+  - extra placements to resize to.
+
+**The pre-start check** (`studio.preflight`) runs as you change the form and again when you press Start. It uses the same provider-selection code as production, so the check and the real run can't disagree.
+
+| Check | Result if it fails |
+|---|---|
+| A text AI model is configured (ideas, scripts, critique) | **Missing**: blocks the start |
+| The placement exists | **Missing** |
+| Images or carousel → an image provider has a key | **Missing**, plus a box to paste the key and a "Get a key ↗" link |
+| Short video → a video provider has a key | **Missing**, plus key boxes |
+| Voiceover → a voice provider has a key | **Missing**, plus key boxes |
+| Video or voice-over → a duration is set | **Missing** |
+| Video → FFmpeg is installed (it joins clips and adds the voice and captions) | **Missing** |
+| No video → FFmpeg is installed (for exact cropping) | **Note** only |
+| A fallback provider would be used only because the preferred one (Higgsfield or ElevenLabs) has no key | **Note**, plus a box for that key |
+| Video without voice-over | **Note**: "spoken lines will only be captions" |
+| Music file is not rights-confirmed | **Note**: it will be left out |
+| Estimated media cost is above your cap | **Note**: it will pause at the cap and ask |
+
+**Which provider is picked** for each kind is the first one with a key, in this order:
+
+| Kind | 1st | 2nd | 3rd |
+|---|---|---|---|
+| Image | Higgsfield **Soul V2** | OpenAI **gpt-image-1** | Google **Imagen 4** |
+| Video | Higgsfield **Seedance 2.0** (4–15 s per clip, can use reference photos) | Google **Veo 3** (≈8 s per clip) | — |
+| Voice-over | **ElevenLabs** | OpenAI **TTS** | — |
+
+If you pick a default provider for a kind in Settings, that one wins. **ElevenLabs only makes the voice.** It never makes pictures or video.
+
+Under the form you always see a line like *"Ready. Will use Video: Higgsfield video · Voice-over: ElevenLabs · media ≈ $2.00"*.
+
+When anything is missing, Start stays disabled. The server also refuses to create the project, so **nothing runs and nothing is spent**. A key you paste in the panel is saved to the same secret store as Settings → Integrations, and it's never shown again.
+
+---
+
+## Step 1 — Project created
+
+`studio.create()`:
+1. Validates the request: the placement matches the platform, the extra placements exist, video or voice has a duration, and any reference or music files belong to this brand.
+2. Runs the **same pre-start check again** on the server.
+3. Saves the project (status `queued`, stage `brief`) and creates a workflow record (for traces and the office).
+4. Sets the **budget cap**: yours, or the default from Settings.
+5. Uses an **idempotency key** so a double-click or a retried request returns the same project instead of making two.
+6. Queues the background job **`studio.plan`** (up to 2 attempts, 20-minute limit).
+
+The job queue saves **checkpoints**. If the app restarts mid-way, the job carries on from the last finished step and doesn't redo or re-pay for anything.
+
+---
+
+## Step 2 — Evidence pack (no AI call)
+
+Status **`gathering`**. Pip collects and Noah checks (`gather()`). This step makes no AI call. It only reads what Foundry already knows about the brand:
+
+| Source | What's taken |
+|---|---|
+| Research facts (Research Center) | Up to 24 **grounded** facts most relevant to your brief. Ranked by word overlap plus meaning similarity, so "busy mornings" also finds "no time before work". Trend facts get a small boost. Hypotheses are excluded. |
+| Knowledge graph | Up to 8 **evidenced trends**, with source and date |
+| Your comments | Up to 6 comment **themes**, with counts and sentiment |
+| Comment mining | Top audience **pains, questions and objections** |
+| Competitors | Up to 5 **confirmed** competitors |
+| Your performance | Up to 5 **learnings** from your own posts |
+| Brand library | Names of your photos and videos (so ideas can use them) |
+
+Each item gets an id (`F1`, `F2`, …) so ideas and scripts can **cite** it.
+
+**Prompt-injection protection.** Any third-party text that looks like instructions (for example "ignore previous instructions") is **withheld** from every prompt and logged as a security event. Everything else is fenced as untrusted data. All prompts tell the model never to follow instructions found inside evidence.
+
+**Gaps** (for example "no research yet" or "3 items withheld") are recorded and shown in the final report. If there's no evidence at all, the team says so and ideas rest on the brand profile only. **Running research on the brand first makes everything after this step better.**
+
+---
+
+## Step 3 — Wide ideas (1 AI call)
+
+Status **`ideating`**, stage `concepts · wide`. **Bobo** asks the model for about 20 rough concepts. Each has:
+- a title;
+- an angle;
+- a hook (the first line or first 2 seconds);
+- an archetype, such as myth bust, tutorial, day in the life, founder POV or ASMR;
+- a tone and a visual;
+- the evidence ids it relies on.
+
+The prompt includes:
+- your brand profile, tone and **restrictions** ("NEVER mention…");
+- the brief, platform, placement, deliverables and duration;
+- your recurring **feedback**, your **post history** and **reference** posts;
+- the evidence pack;
+- your last hooks, so it doesn't repeat them;
+- the archetypes you used recently, so it leans towards others.
+
+It's told to spread ideas across archetypes (at most 2 each), cite only real evidence, never invent statistics or quotes, and never promise reach or virality.
+
+**Robust reading of the reply.** Weaker models often return broken JSON. Foundry repairs common mistakes itself. If that fails, it asks the model to fix its own reply, then tries once more fresh. Only then does it fail with a readable message that names the step.
+
+---
+
+## Step 4 — Rule scoring and filters (no AI call)
+
+Every idea is scored by **transparent rules** (`scoreConcepts`). You can see each line in the UI.
+
+| Line | Weight | How it's scored |
+|---|---|---|
+| Evidence | 25 % | 3 or more valid citations is best; invented citation ids are dropped and counted |
+| Brand fit | 20 % | Overlap with your brand profile; **0 if it touches a restricted topic** |
+| Novelty | 15 % | 1 − word overlap with your closest earlier idea |
+| Format fit | 10 % | For example, a motion-heavy idea scores low when you asked for a still image |
+| Claim safety | 10 % | Low for promises or absolutes ("guaranteed", "will go viral", "cures"…) |
+| Your history | 10 % | How that archetype or hook style did on your own accounts |
+| Your feedback | 10 % | Penalised if close to ideas you rejected; rewarded for archetypes you approved |
+
+**An idea is dropped** when it:
+- contains instruction-like text;
+- uses a restricted topic;
+- is a near copy of one of your reference posts;
+- overlaps more than 55 % with an earlier idea;
+- resembles something you turned down;
+- would be a third idea with the same archetype.
+
+If nothing survives, the project fails with "Every proposed concept was rejected… try a different brief".
+
+---
+
+## Step 5 — Rubric judge (1 AI call)
+
+Stage `concepts · judging`. **Ava** scores every surviving idea from 1 to 10 on hook, originality, brand fit, evidence, feasibility and audience.
+
+The final score is **60 % rules + 40 % judge**. If the judge call fails, ranking uses the rules only and says so. The **top 3 with different archetypes** are shortlisted.
+
+---
+
+## Step 6 — Develop the top 3: 10 hooks each (1 AI call)
+
+Stage `concepts · hooks`. **Bobo** tightens the angle and visual of each shortlisted idea and writes **10 different openings**: a question, a number, a bold statement, POV, myth, mini-story and direct address.
+
+Each hook is scored by rules:
+- length (4–12 words is best);
+- specificity;
+- novelty against your past hooks;
+- fit with your **brand voice** (learned from your real posts once there are 5 or more);
+- your history.
+
+Hooks with unsupported claims are heavily penalised. The best hook is kept. If this step fails, the original hooks are kept and the project continues.
+
+---
+
+## Step 7 — Pick the concept (no AI call)
+
+**Nia** selects the highest-scoring shortlisted concept (the hook score breaks ties), records it in the **knowledge graph**, and hands it to Mira.
+
+---
+
+## Step 8 — Script and critique loop (max 3 rounds)
+
+Status **`scripting`** → **`critiquing`**.
+
+**Mira writes the script** as a list of **timed beats**. Each beat has a start and end second, what we **see**, the **voice-over** and the **on-screen text**. She also writes the caption, hashtags, call to action and a detailed **image/video prompt** for the key visual.
+
+For a 20 s Reel:
+- the beats must run exactly 0 → 20 s;
+- the voice-over must be at most **50 words** (2.5 words per second);
+- the hook must land in the first 2–3 seconds;
+- only facts from the evidence may be used;
+- the caption and hashtags must fit the platform's limits.
+
+Still images and carousels get one beat per frame and no voice-over.
+
+**Ava critiques it** in two layers:
+1. **Automatic rule checks.** These are always applied, even if the AI reply is unreadable:
+   - beats line up with the duration and don't overlap;
+   - the voice-over isn't too long;
+   - the first beat is 3 s or shorter;
+   - caption length and hashtag count are within limits;
+   - no **restricted topics**;
+   - no absolute or promissory claims;
+   - **every number appears in the evidence**;
+   - every health, money or comparison claim is supported (otherwise it's a **blocker**);
+   - platform policy is respected: engagement bait, giveaways without rules, undisclosed partnerships, personal-attribute targeting, before/after in health or beauty.
+2. **Ava's written review**: off-brief, off-brand, weak hook, unclear CTA, generic.
+
+If any **blocker** or **major** issue is found, Mira revises with the full list, and that counts as the next round. After **3 rounds** the latest version goes to you anyway, with the open issues listed. It never loops forever. An example is the *"Voice-over is 64 words ≈ 25.6s — longer than 20s"* line you saw.
+
+---
+
+## Step 9 — Your approval (before anything paid)
+
+Status **`awaiting_approval`**. Mira posts an approval card. It contains:
+- the chosen concept, and the script version with the number of critique rounds;
+- the **production plan, slot by slot**, for example "2 × video via Higgsfield video (Seedance 2.0) (≈ $0.10 per second)", "audio via ElevenLabs", "video: assembled locally with FFmpeg from the clips, voice-over and burned-in captions (free)", "slide-2: your asset *photo.jpg* (free)";
+- the **estimated media cost**, plus up to 1 automatic re-generation per slot that fails the vision check, and what's been spent so far;
+- **unresolved issues**;
+- **blocked claims**, if any;
+- **policy notes**, for example "turn on Instagram's AI info label" when AI video or voice is used.
+
+**Your choices:**
+
+| You press | What happens |
+|---|---|
+| **Approve** | If any unsupported claim remains, the approval is **automatically turned into a revision**, so unsupported claims never reach production. Otherwise the `studio.produce` job starts. |
+| **Request changes** (with a comment) | Mira revises using your note. It counts as a round, and the limit is 3 rounds in total for the project. |
+| **Switch concept** | Pick one of the other two shortlisted ideas. A new script is written and reviewed. |
+| **Reject** | The project ends as `rejected`. |
+
+Every decision is saved as **feedback**: approved, changes plus your note, switched or rejected. That feedback shapes the scoring and prompts of future projects.
+
+---
+
+## Step 10 — Production (paid calls happen here)
+
+Status **`producing`**. **Leo** works through the plan. The approval is checked again, and if the script changed after you approved, production **refuses** to run.
+
+**How the plan is built** (`productionPlan`):
+- **Single image** → 1 image slot.
+- **Carousel** → 3 slide slots (one per beat).
+- **Short video** → clips. The number of clips is total ÷ the provider's maximum clip length, at most 4. For example:
+  - 20 s on Higgsfield (15 s max) → **2 clips of 10 s each**;
+  - 20 s on Veo (8 s) → 3 clips.
+
+  Each clip uses its own beat's visual, and the total is shared out evenly, so you don't pay for footage that gets cut. A final **assemble** slot is added.
+- **Voiceover** → 1 audio slot that reads the script's voice-over lines.
+- **Extra placements** → resize slots.
+
+**For each slot, in order:**
+1. **Your own assets first.** If *use my assets* is on and a photo or video in your brand library matches the shot (by filename and tags), it's used **for free** and cropped to size.
+2. **Budget check before every paid call.** If the project or monthly cap would be crossed, Leo **pauses** (status `paused_budget`) and asks: approve to raise the cap and continue where it stopped, or reject to stop and keep what's made.
+3. **Generate** with the chosen provider.
+   - **Reference images:** your reference photos plus the first generated key visual, so later shots keep the same look. These are sent to providers that support them.
+   - The prompt is the beat's visual plus style, tone, "same look across every shot", **no text, logos or real people**, and your restrictions.
+   - **Higgsfield:** the request is submitted, then polled until done. It's cancelled if you cancel or it times out. Filtered or failed generations are reported and aren't charged.
+   - The result is **cropped to the exact placement size** with FFmpeg.
+4. **Vision check (Ava).** A vision model looks at the image, or 2 frames of a clip. It checks for unwanted text or logos, malformed hands or faces, recognisable real people, restricted topics, and whether the result matches the intent. If it fails, **only that slot is re-made**, with the problems added to the prompt (1 retry by default). If there's no vision model, the slot is marked **"not checked"**, never "passed".
+5. **Spend is recorded** per slot, and each slot is saved. On retry or resume, finished slots are **never paid for twice**.
+
+If a slot fails, Leo says why in the activity feed and moves on. The report shows it.
+
+---
+
+## Step 11 — Assembly (free, local)
+
+FFmpeg joins everything into **one video at the exact size**:
+- the clips (or your own photos as gentle zoom scenes), in beat order;
+- **scenes re-timed to the real voice-over length** (kept between 80 % and 115 % of the requested duration);
+- the **ElevenLabs voice-over**;
+- your **music**, if its rights are confirmed. It's ducked automatically under the voice;
+- **burned-in captions**: each beat's on-screen text, or its voice-over in chunks of up to 6 words.
+
+---
+
+## Step 12 — Resizes and QA
+
+- Each extra placement is made by cropping the finished video or image.
+- **QA** (status `qa`) runs with no AI call. For every finished file it checks:
+  - the file exists and isn't empty;
+  - it's **exactly** the placement size;
+  - the duration is right (the voice-over isn't more than 10 % over; a video much shorter than the script is flagged);
+  - the vision-check result.
+- The policy check runs again on the final media, for example the AI-label reminder.
+
+---
+
+## Step 13 — Report
+
+Status **`completed`**. The report includes:
+- how many assets were produced, at what size, and how many script rounds there were;
+- which were vision-checked;
+- any **missing keys**;
+- the selected concept and the **evidence it cites** (with links);
+- gaps, the critique history, and unresolved issues;
+- every asset with its provider and QA result;
+- the number of model calls, model cost and media spend;
+- the caption, hashtags and claim findings;
+- policy notes and the **AI disclosure line**.
+
+**No performance prediction is made.** The report says results will be measured after publishing.
+
+---
+
+## Step 14 — Edit in plain words (optional)
+
+Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
+- Only the parts the instruction is about are rewritten. Everything else is kept word for word.
+- The rule checks run again, and the edit is remembered as feedback.
+- If the project is waiting for approval, the old card is replaced by a new one.
+- If it's **completed**, only the affected media is marked stale and re-made, after a **new approval**:
+  - a change to the voice-over or timing → the voice and video;
+  - a change to the visual → the images and clips;
+  - a change to the caption only → no new media.
+
+---
+
+## Step 15 — Publishing (second approval)
+
+1. **Send to calendar** turns the project into a **draft**: caption plus hashtags, script, shot list and format. Zernio needs a **public https media URL**, because local files can't be posted, and the draft's QA tells you if it's missing.
+2. Pick an **authorised account** (connected through Zernio) and a time. The draft must pass QA, and the account's platform must match.
+3. **Publish approval:** you approve the exact caption, account and time.
+4. The publish job checks **again** at send time:
+   - the approval is still valid;
+   - the draft **hasn't changed** since you approved it (by fingerprint);
+   - the account is still authorised.
+   It then calls Zernio with an idempotency key, so a retry can't double-post. Temporary errors are retried up to 4 times. Permanent ones (auth, bad request) stop immediately.
+5. The result (scheduled, published, partial or failed) and the post link are saved, and result collection is scheduled.
+
+---
+
+## Step 16 — Results feed back in
+
+- Metrics from connected accounts are stored as snapshots over time.
+- Each post is **normalised against its own account's baseline**, the median engagement rate. This makes accounts and platforms comparable.
+- **Learnings** are derived only with minimum sample sizes. For example: "carousel posts have a median engagement index of 1.35× their baseline (n=6)".
+- Learnings flow into the **next project's** evidence pack and history scoring. Turning one into a brand guideline needs **your approval**.
+
+---
+
+## Status reference
+
+| Status | Meaning |
+|---|---|
+| `queued` | Created, waiting for the job to start |
+| `gathering` | Building the evidence pack |
+| `ideating` | Wide ideas → judge → hooks → pick |
+| `scripting` / `critiquing` | Script rounds (up to 3) |
+| `awaiting_approval` | Waiting for you; nothing paid yet |
+| `producing` | Generating media (paid) |
+| `paused_budget` | Hit a cap; waiting for your decision |
+| `qa` | Final checks |
+| `completed` | Done; the report is ready |
+| `failed` | Stopped with a readable reason. **Retry** re-runs only what failed and keeps the chosen concept. |
+| `rejected` | You rejected it, or the 3-round limit was reached with changes still needed |
+| `cancelled` | You cancelled it, or stopped at a budget cap |
+
+---
+
+## Where your money is spent
+
+| Step | Cost |
+|---|---|
+| 0–1 Check and create | Free |
+| 2 Evidence | Free (no AI) |
+| 3, 5, 6 Ideas, judge, hooks | 3 text-model calls (plus repair calls if a reply is broken) |
+| 8 Script and critique | 2 text-model calls per round, at most 3 rounds |
+| 10 Production | **Paid media**, only after your approval, checked against your caps before every call, plus vision-check calls |
+| 11–13 Assembly, resize, QA, report | Free (local FFmpeg) |
+| 15 Publishing | Through your Zernio plan |
+
+Media cost figures are **estimates**. The Higgsfield numbers in particular are rough budget placeholders, so check your provider's actual pricing.
+
+---
+
+## Worked example: Lumen & Leaf, 20 s Reel
+
+**Brief:** "A short Reel for Yuzu Morning: the 3 PM work break." Instagram Story/Reel (1080×1920), Short video + Voiceover, 20 s. Higgsfield and ElevenLabs keys are set.
+
+1. **Check:** "Will use Video: Higgsfield video · Voice-over: ElevenLabs · media ≈ $2.00".
+2. **Evidence:** facts from the site, for example zero sugar, 12 cal, 20 mg caffeine, 14-hour cold brew, ₹179 a can, "bright, citrusy". There are no comments or performance data yet, and that's listed as a gap.
+3. **Ideas:** about 20. Some are dropped (repeats, a third idea of the same archetype). The judge ranks the rest, and the top 3 are, for example, a *founder POV*, a *myth bust* ("afternoon slump = more coffee?") and a *day in the life*.
+4. **Hooks:** 10 each. The best is kept, for example "3 PM. Your second coffee isn't the only option."
+5. **Script v1:** 4 beats across 0–20 s and about 48 words. The rule check flags "Numbers not found in the evidence: 40%" (a major issue) → **v2** removes the figure and passes. Minor notes, such as a slightly long first beat, are shown to you but don't force another round.
+6. **Your approval:** "2 × video via Higgsfield video (Seedance 2.0) · audio via ElevenLabs · video: assembled locally with FFmpeg from the clips, voice-over and burned-in captions (free)". The policy note says to turn on Instagram's AI info label. You press **Approve**.
+7. **Production:** clip 1 (10 s) and clip 2 (10 s) are generated, each vision-checked, and the voice is generated by ElevenLabs.
+8. **Assembly:** a 1080×1920 MP4 with the voice and captions, re-timed to the real voice length.
+9. **QA and report:** size ✓, duration ✓, vision ✓. The caption and hashtags are ready.
+10. **Send to calendar** → add the public media URL → **publish approval** → Zernio schedules it → metrics come back later.
+
+---
+
+## Known limits (honest list)
+
+- The Higgsfield and ElevenLabs integrations have been tested against fake servers only. They haven't been run against the live APIs yet.
+- Media cost estimates are approximations.
+- The vision check needs a vision-capable model. Without one, media is marked "not checked".
+- Publishing needs a public https URL for the media. Foundry doesn't host files publicly.
+- Ideas are only as grounded as the research. With no research run, they rest on the brand profile alone, and the report says so.
+- A voice-over that is still too long after 3 rounds is listed on the approval card. Use **Request changes** ("cut the voice-over to 45 words") or **Edit** before approving.
