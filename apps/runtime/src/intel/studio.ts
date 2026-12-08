@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { PreflightCheck, PreflightDto, PreflightKey } from '@foundry/shared';
+import { ENV_CATALOG } from '../services/envService.js';
 import type { ApprovalDto, AssetDto, BrandDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CreativeRequest, CritiqueIssue, EvidenceRef, IterationDto, PolicyFinding, ProjectReport, ProjectStatus, PromptStage, ScriptDto, VisionVerdict } from '@foundry/shared';
 import { ARCHETYPES, creativeRequestSchema } from '@foundry/shared';
 import type { DB } from '../db/database.js';
@@ -101,6 +103,8 @@ export class CreativeStudio {
     if (req.idempotencyKey) { const ex = this.d.db.prepare('SELECT id FROM creative_projects WHERE idempotency_key=? AND brand_id=?').get(`${brandId}:${req.idempotencyKey}`, brandId) as { id: string } | undefined; if (ex) return this.get(brandId, ex.id); }
     for (const aid of [...(req.referenceAssetIds ?? []), ...(req.musicAssetId ? [req.musicAssetId] : [])]) this.d.media.asset(brandId, aid); // must belong to this brand
     if (!this.d.hasModel()) throw new FoundryError('no_model', 'The studio needs an AI model for ideas, scripts and critique. Add one in Settings → Providers.');
+    const pf = this.preflight(brandId, req);
+    if (!pf.ok) { const miss = pf.checks.filter((c) => c.status === 'missing'); throw new FoundryError('missing_input', `This project can't start yet. ${miss.map((c) => `${c.label}: ${c.detail}`).join(' ')}`, { detail: 'preflight' }); }
     const id = newId('proj'); const title = shortTitle(req.brief);
     const wf = this.d.workflows.create(`Studio: ${title}`, null, 'intel', 'running', brandId);
     const budget = req.budgetUsd ?? this.d.settings.get().defaultProjectBudgetUsd ?? null;
@@ -110,6 +114,37 @@ export class CreativeStudio {
     this.set(id, { job_id: job.id });
     this.d.crew.work('mira', wf.id, 'thinking', `New brief from you · ${brand.name}`);
     return this.get(brandId, id);
+  }
+  /**
+   * Everything a project needs before it may start, checked BEFORE any model call or spend: a text model for the creative work,
+   * a configured provider for every deliverable (images, video, voice-over), FFmpeg for joining clips and exact sizes, plus
+   * warnings (budget, music rights). Each missing provider lists the keys that would fix it, so the owner can add one right away.
+   * Uses the same provider selection as production, so the check and the real run cannot disagree.
+   */
+  preflight(brandId: string, input: unknown): PreflightDto {
+    const req = creativeRequestSchema.parse(input); this.d.brands.require(brandId);
+    const preset = presetOf(req.preset); const defaults = this.d.settings.get().jobModelDefaults ?? {}; const checks: PreflightCheck[] = [];
+    const keyInfo = (envKey: string, label: string): PreflightKey => { const e = ENV_CATALOG.find((x) => x.name === envKey); return { envKey, label: e?.label ?? label, keyUrl: e?.keyUrl ?? null, help: e?.help ?? null }; };
+    checks.push(this.d.hasModel() ? { id: 'text', label: 'AI model (ideas, scripts, critique)', status: 'ok', detail: 'Configured.' } : { id: 'text', label: 'AI model (ideas, scripts, critique)', status: 'missing', detail: 'No text model is configured. Add one in Settings → Providers.' });
+    if (!preset) return { ok: false, checks: [...checks, { id: 'preset', label: 'Placement', status: 'missing', detail: `Unknown placement "${req.preset}".` }], estUsd: 0 };
+    const need: { kind: MediaKind; label: string; why: string }[] = [];
+    if (req.deliverables.some((d) => d === 'image' || d === 'carousel')) need.push({ kind: 'image', label: 'Image generation', why: req.deliverables.includes('carousel') ? 'the carousel slides' : 'the image' });
+    if (req.deliverables.includes('video')) need.push({ kind: 'video', label: 'Video generation', why: 'the video clips' });
+    if (req.deliverables.includes('voiceover')) need.push({ kind: 'audio', label: 'Voice-over (text to speech)', why: 'the voice-over' });
+    for (const n of need) {
+      if ((n.kind === 'video' || n.kind === 'audio') && !req.durationSec) { checks.push({ id: n.kind, label: n.label, status: 'missing', detail: 'Set a duration in seconds.' }); continue; }
+      const sel = this.d.generator.select({ kind: n.kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, defaults[n.kind] ?? null);
+      if (sel.adapter) { checks.push({ id: n.kind, label: n.label, status: 'ok', provider: sel.adapter.label, detail: `Will use ${sel.adapter.label}. ${sel.adapter.estCostUsd}` }); continue; }
+      const keys = sel.missing.map((m) => keyInfo(m.envKey, m.label));
+      checks.push({ id: n.kind, label: n.label, status: 'missing', detail: keys.length ? `No provider is set up for ${n.why}. Add ${keys.length > 1 ? 'one of these keys' : 'this key'}: ${keys.map((k) => k.label).join(' or ')}.` : `No enabled provider supports ${n.why} at ${req.durationSec ?? '?'}s.`, keys });
+    }
+    if (req.deliverables.includes('video') && !this.d.media.ffmpeg) checks.push({ id: 'ffmpeg', label: 'FFmpeg (joins clips, adds voice-over and captions)', status: 'missing', detail: 'FFmpeg is not installed on this computer. Install it (macOS: brew install ffmpeg), then restart Foundry.' });
+    else if (!this.d.media.ffmpeg && need.length) checks.push({ id: 'ffmpeg', label: 'FFmpeg (exact placement sizes)', status: 'warn', detail: "FFmpeg is not installed, so generated media keeps the provider's size instead of being cropped to the exact placement. Install it (macOS: brew install ffmpeg)." });
+    if (req.musicAssetId) { try { const a = this.d.media.asset(brandId, req.musicAssetId); if (!a.rightsConfirmed) checks.push({ id: 'music', label: 'Music', status: 'warn', detail: `“${a.filename}” is not marked as rights-confirmed, so it will not be used.` }); } catch { checks.push({ id: 'music', label: 'Music', status: 'warn', detail: 'The chosen music file was not found.' }); } }
+    const estUsd = +this.productionPlan(req, brandId, null).reduce((a, x) => a + (x.source === 'generate' && x.adapter ? x.estUsd : 0), 0).toFixed(2);
+    const cap = req.budgetUsd ?? this.d.settings.get().defaultProjectBudgetUsd ?? null;
+    if (cap != null && estUsd > cap) checks.push({ id: 'budget', label: 'Budget', status: 'warn', detail: `Media is estimated at ≈ $${estUsd.toFixed(2)}, above this project's $${cap.toFixed(2)} cap. It will pause at the cap and ask you before spending more.` });
+    return { ok: !checks.some((c) => c.status === 'missing'), checks, estUsd };
   }
   /** Re-run a failed project. Evidence is gathered again; a concept already chosen is kept, so only the failed steps re-run. */
   retry(brandId: string, id: string): CreativeProjectDto {
@@ -518,6 +553,9 @@ export class CreativeStudio {
     const refs = (req.referenceAssetIds ?? []).map((id) => { try { const x = this.d.media.asset(brand.id, id); return x.mime.startsWith('image/') ? { path: x.path, mime: x.mime } : null; } catch { return null; } }).filter((x): x is { path: string; mime: string } => !!x);
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
     const plan = this.productionPlan(req, brand.id, script);
+    // Each clip gets its share of the total (a 20 s Reel from 2 clips = 2 × 10 s), within the provider's limits, so no paid footage is wasted.
+    const clips = Math.max(1, plan.filter((x) => x.slot.startsWith('clip-') && x.source === 'generate').length + plan.filter((x) => x.slot.startsWith('clip-') && x.source === 'brand').length);
+    const clipSec = (a: { capabilities: { maxDurationSec?: number; minDurationSec?: number } }) => { const total = req.durationSec ?? 8; const per = Math.ceil(total / clips); return Math.max(a.capabilities.minDurationSec ?? 1, Math.min(a.capabilities.maxDurationSec ?? per, per)); };
     const assetRow = (slot: string) => this.d.db.prepare('SELECT * FROM creative_assets WHERE project_id=? AND slot=?').get(p.projectId, slot) as Record<string, any> | undefined;
     const ensure = (item: PlanSlot, prompt: string) => { const ex = assetRow(item.slot); if (ex) return ex.id as string; const id = newId('ast'); this.d.db.prepare('INSERT INTO creative_assets (id,project_id,brand_id,kind,slot,status,prompt,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(id, p.projectId, brand.id, item.kind, item.slot, 'pending', prompt, nowIso(), nowIso()); return id; };
     const upd = (id: string, patch: Record<string, unknown>) => { const k = Object.keys(patch); this.d.db.prepare(`UPDATE creative_assets SET ${k.map((x) => `${x}=?`).join(', ')}, updated_at=? WHERE id=?`).run(...k.map((x) => (patch[x] !== null && typeof patch[x] === 'object' ? JSON.stringify(patch[x]) : patch[x])), nowIso(), id); this.d.bus.emit({ type: 'studio.updated', payload: { projectId: p.projectId, brandId: brand.id, assetId: id } }); };
@@ -545,7 +583,7 @@ export class CreativeStudio {
           upd(id, { status: 'generating', provider: item.adapter.id, error: null, prompt });
           const refList = item.kind !== 'audio' && item.adapter.capabilities.references ? [...refs, ...(keyVisual() ? [keyVisual()!] : [])].slice(0, 4) : [];
           let res;
-          try { res = await this.d.generator.generate(item.adapter, { kind: item.kind, prompt, width: preset.width, height: preset.height, durationSec: item.kind === 'video' ? Math.min(item.adapter.capabilities.maxDurationSec ?? req.durationSec ?? 8, req.durationSec ?? 8) : req.durationSec ?? undefined, text: item.kind === 'audio' ? script.beats.map((b) => b.voiceover).filter(Boolean).join(' ') : undefined, references: refList.length ? refList : undefined }, outDir, `${item.slot}-${id}${attempts ? `-r${attempts}` : ''}`, ctx.signal); }
+          try { res = await this.d.generator.generate(item.adapter, { kind: item.kind, prompt, width: preset.width, height: preset.height, durationSec: item.kind === 'video' ? clipSec(item.adapter) : req.durationSec ?? undefined, text: item.kind === 'audio' ? script.beats.map((b) => b.voiceover).filter(Boolean).join(' ') : undefined, references: refList.length ? refList : undefined }, outDir, `${item.slot}-${id}${attempts ? `-r${attempts}` : ''}`, ctx.signal); }
           catch (e) {
             if (isAbort(e) || ctx.signal.aborted) { upd(id, { status: 'pending' }); throw e; }
             const fe = e instanceof FoundryError ? e : null;

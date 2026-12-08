@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CreativeProjectDto, CreativeRequest, MediaAssetDto } from '@foundry/shared';
+import type { CreativeProjectDto, CreativeRequest, MediaAssetDto, PreflightDto } from '@foundry/shared';
 import { useStore } from '../store';
 import { Btn, Field } from '../ui';
 import { studio, type Preset } from './api';
+import { PreflightPanel } from './Preflight';
 
 const PLATFORMS: { id: CreativeRequest['platform']; label: string }[] = [
   { id: 'instagram', label: 'Instagram' }, { id: 'linkedin', label: 'LinkedIn' }, { id: 'tiktok', label: 'TikTok' }, { id: 'youtube', label: 'YouTube Shorts' },
@@ -44,14 +45,26 @@ export function BriefForm({ brandId, onCreated, onCancel, compact }: { brandId: 
   const n = Number(ideas); const bud = budget.trim() ? Number(budget) : null;
   const valid = Number.isInteger(n) && n >= 3 && n <= 24 && (bud === null || (bud > 0 && bud <= 10_000)) && brief.trim().length >= 10 && deliverables.length > 0 && (!timed || (Number.isInteger(dur) && dur >= 5 && dur <= 180));
 
+  const body = (): CreativeRequest => ({
+    brief: brief.trim(), platform, preset, deliverables, durationSec: timed ? dur : null, goal: goal.trim() || null, audience: audience.trim() || null,
+    products: products.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 10), idempotencyKey: key.current,
+    conceptCount: n, budgetUsd: bud, useBrandAssets: useOwn, referenceAssetIds: refs, musicAssetId: deliverables.includes('video') && music ? music : null, extraPresets: extra,
+  } as CreativeRequest);
+  // Check keys and tools for this kind of content as soon as the choices change, and again right before starting.
+  const [pf, setPf] = useState<PreflightDto | null>(null); const [pfTick, setPfTick] = useState(0);
+  const check = async () => { const r = await studio.preflight(brandId, { ...body(), brief: brief.trim().length >= 10 ? brief.trim() : 'Preflight check for this project' }); setPf(r); return r; };
+  useEffect(() => {
+    if (!deliverables.length || (timed && !(Number.isInteger(dur) && dur >= 5 && dur <= 180))) return;
+    const t = setTimeout(() => { void check().catch(() => setPf(null)); }, 250); return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brandId, preset, platform, deliverables.join(','), timed ? dur : 0, bud, music, pfTick]);
+
   const go = async () => {
     setBusy(true); setErr(null);
     try {
-      const p = await studio.create(brandId, {
-        brief: brief.trim(), platform, preset, deliverables, durationSec: timed ? dur : null, goal: goal.trim() || null, audience: audience.trim() || null,
-        products: products.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 10), idempotencyKey: key.current,
-        conceptCount: n, budgetUsd: bud, useBrandAssets: useOwn, referenceAssetIds: refs, musicAssetId: deliverables.includes('video') && music ? music : null, extraPresets: extra,
-      });
+      const ready = await check();
+      if (!ready.ok) return; // the panel below lists what is missing, with fields to add the keys
+      const p = await studio.create(brandId, body());
       useStore.setState({ composeDraft: null }); toast({ kind: 'success', title: 'Project started', body: 'Noah is gathering evidence. You will be asked to approve before anything paid is generated.' }); onCreated(p);
     } catch (e) { setErr({ kind: (e as { kind?: string }).kind, msg: (e as Error).message }); } finally { setBusy(false); }
   };
@@ -100,8 +113,9 @@ export function BriefForm({ brandId, onCreated, onCancel, compact }: { brandId: 
         </div>
       </details>
       <p className="muted" style={{ fontSize: 13, margin: 0 }}>Text work (research, ideas, scripts, critique) uses your configured models. Images, video and audio are only generated after you approve the plan, and the plan shows the provider and estimated cost first.</p>
+      {pf && (pf.checks.some((c) => c.status !== 'ok')) && <PreflightPanel pf={pf} onSaved={() => setPfTick((x) => x + 1)} onOpenSettings={() => { onCancel?.(); setTab('env'); }} />}
       {err && <div className="banner bad"><span className="grow">{err.msg}</span>{err.kind === 'no_model' && <Btn small onClick={() => { onCancel?.(); setTab('providers'); }}>Set up models</Btn>}</div>}
-      <div className="modal-f" style={{ padding: 0 }}>{onCancel && <Btn onClick={onCancel}>Cancel</Btn>}<Btn kind="primary" onClick={() => void go()} disabled={busy || !valid}>{busy ? 'Starting…' : 'Start project'}</Btn></div>
+      <div className="modal-f" style={{ padding: 0 }}>{onCancel && <Btn onClick={onCancel}>Cancel</Btn>}<Btn kind="primary" onClick={() => void go()} disabled={busy || !valid || (pf != null && !pf.ok)} title={pf && !pf.ok ? 'Add the missing keys above first' : undefined}>{busy ? 'Checking…' : 'Start project'}</Btn></div>
     </div>
   );
 }

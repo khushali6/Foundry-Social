@@ -1,4 +1,4 @@
-import type { ContentPlanDto, CreativeProjectDto, CreativeRequest, FeedbackDto, FeedbackLesson, MediaAssetDto, PerformanceHistory, PromptVariantDto, ReferenceDto, StudioEvalCase, StudioEvalRunDto, VoiceProfile, WatchDto } from '@foundry/shared';
+import type { ContentPlanDto, CreativeProjectDto, CreativeRequest, PreflightDto, FeedbackDto, FeedbackLesson, MediaAssetDto, PerformanceHistory, PromptVariantDto, ReferenceDto, StudioEvalCase, StudioEvalRunDto, VoiceProfile, WatchDto } from '@foundry/shared';
 import { ApiError } from '../api';
 
 async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -22,6 +22,7 @@ export const studio = {
   project: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}`),
   plan: (b: string, id: string) => req<PlanItem[]>(`/studio/${b}/projects/${id}/plan`),
   create: (b: string, r: CreativeRequest) => req<CreativeProjectDto>(`/studio/${b}/projects`, 'POST', r),
+  preflight: (b: string, body: CreativeRequest) => req<PreflightDto>(`/studio/${b}/preflight`, 'POST', body),
   retry: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/retry`, 'POST'),
   cancel: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/cancel`, 'POST'),
   decide: (b: string, id: string, decision: 'approve' | 'reject' | 'request_changes', comment?: string, conceptId?: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/decision`, 'POST', { decision, comment, conceptId }),
