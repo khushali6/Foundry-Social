@@ -40,7 +40,8 @@ export function BriefForm({ brandId, onCreated, onCancel, compact }: { brandId: 
   const options = useMemo(() => Object.entries(presets ?? {}).filter(([, p]) => p.platform === platform), [presets, platform]);
   useEffect(() => { if (options.length && !options.some(([k]) => k === preset)) setPreset(options[0][0]); }, [options, preset]);
   const timed = deliverables.includes('video') || deliverables.includes('voiceover');
-  const toggle = (d: CreativeRequest['deliverables'][number]) => setDeliverables((xs) => (xs.includes(d) ? xs.filter((x) => x !== d) : [...xs, d]));
+  // Ticking Video also ticks Voice-over (a Reel's script is spoken); it can be unticked for a captions-only video.
+  const toggle = (d: CreativeRequest['deliverables'][number]) => setDeliverables((xs) => (xs.includes(d) ? xs.filter((x) => x !== d) : d === 'video' && !xs.includes('voiceover') ? [...xs, d, 'voiceover'] : [...xs, d]));
   const dur = Number(duration);
   const n = Number(ideas); const bud = budget.trim() ? Number(budget) : null;
   const valid = Number.isInteger(n) && n >= 3 && n <= 24 && (bud === null || (bud > 0 && bud <= 10_000)) && brief.trim().length >= 10 && deliverables.length > 0 && (!timed || (Number.isInteger(dur) && dur >= 5 && dur <= 180));
@@ -113,7 +114,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact }: { brandId: 
         </div>
       </details>
       <p className="muted" style={{ fontSize: 13, margin: 0 }}>Text work (research, ideas, scripts, critique) uses your configured models. Images, video and audio are only generated after you approve the plan, and the plan shows the provider and estimated cost first.</p>
-      {pf && (pf.checks.some((c) => c.status !== 'ok')) && <PreflightPanel pf={pf} onSaved={() => setPfTick((x) => x + 1)} onOpenSettings={() => { onCancel?.(); setTab('env'); }} />}
+      {pf && <PreflightPanel pf={pf} onSaved={() => setPfTick((x) => x + 1)} onOpenSettings={() => { onCancel?.(); setTab('env'); }} />}
       {err && <div className="banner bad"><span className="grow">{err.msg}</span>{err.kind === 'no_model' && <Btn small onClick={() => { onCancel?.(); setTab('providers'); }}>Set up models</Btn>}</div>}
       <div className="modal-f" style={{ padding: 0 }}>{onCancel && <Btn onClick={onCancel}>Cancel</Btn>}<Btn kind="primary" onClick={() => void go()} disabled={busy || !valid || (pf != null && !pf.ok)} title={pf && !pf.ok ? 'Add the missing keys above first' : undefined}>{busy ? 'Checking…' : 'Start project'}</Btn></div>
     </div>

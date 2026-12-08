@@ -191,6 +191,23 @@ describe('creative studio', () => {
     expect(h.f.intel.studio.preflight(b.id, req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 })).checks.find((c) => c.id === 'ffmpeg')).toMatchObject({ status: 'missing' });
   });
 
+  it('says before starting when video would fall back to Veo, offers the Higgsfield key, and flags a Reel without a voice', () => {
+    const b = mkBrand(); const g = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null };
+    g.keyOf = (k) => (k === 'GEMINI_API_KEY' ? 'g' : null); (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
+    const pf = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 }));
+    expect(pf.ok).toBe(true); // Veo works, but the owner is told first
+    expect(pf.checks.find((c) => c.id === 'video')!.provider).toMatch(/Veo/);
+    expect(pf.checks.find((c) => c.id === 'video-preferred')).toMatchObject({ status: 'warn', keys: [expect.objectContaining({ envKey: 'HIGGSFIELD_API_KEY' })] });
+    expect(pf.checks.find((c) => c.id === 'voice')).toMatchObject({ status: 'warn' });
+    expect(pf.estUsd).toBe(18); // 3 × 8 s Veo clips
+    // with Higgsfield + ElevenLabs set: no fallback notes, and each clip is estimated at its own length (2 × 10 s), not the whole Reel
+    g.keyOf = (k) => (['GEMINI_API_KEY', 'HIGGSFIELD_API_KEY', 'ELEVENLABS_API_KEY'].includes(k) ? 'k' : null);
+    const ok = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
+    expect(ok.checks.filter((c) => c.status !== 'ok')).toEqual([]);
+    expect(ok.checks.find((c) => c.id === 'audio')!.provider).toMatch(/ElevenLabs/);
+    expect(h.f.intel.studio.productionPlan(req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 }), b.id).filter((x) => x.slot.startsWith('clip-')).map((x) => x.estUsd)).toEqual([1, 1]);
+  });
+
   it('reports a media key removed after approval by name instead of faking the asset', async () => {
     const b = mkBrand();
     h.script.on('bobo', concepts(['A', 'B', 'C'])).on('mira', script(0, 0)).on('ava', approve);

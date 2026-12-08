@@ -88,6 +88,7 @@ Return JSON {"rationale":"one paragraph","items":[{"day":"Mon|Tue|Wed|Thu|Fri|Sa
         const dayI = DAYS.indexOf(String(x.day ?? '').slice(0, 3)); const preset = String(x.preset ?? ''); const pr = presetOf(preset);
         const platform = pr?.platform ?? String(x.platform ?? ''); if (!pr || !p.platforms.includes(platform)) continue;
         let deliverables = (Array.isArray(x.deliverables) ? x.deliverables : []).map(String).filter((d) => (DELIVERABLES as readonly string[]).includes(d)).slice(0, 3); if (!deliverables.length) deliverables = ['image'];
+        if (deliverables.includes('video') && !deliverables.includes('voiceover')) deliverables.push('voiceover'); // Reels are narrated: the script's lines are voiced, not just captioned
         const needsDur = deliverables.includes('video') || deliverables.includes('voiceover');
         const dur = needsDur ? Math.max(6, Math.min(60, Math.round(Number(x.durationSec) || 15))) : null;
         const brief = String(x.brief ?? '').trim(); if (brief.length < 10) continue;
