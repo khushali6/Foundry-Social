@@ -3,7 +3,7 @@ import type { WorkflowDto } from '@foundry/shared';
 import { api } from './api';
 import { intel as intelApi } from './intel/api';
 import { useStore, type Tab } from './store';
-import { ALL_NAV, DEFAULT_SHUT, NAV } from './nav';
+import { ALL_NAV, DEFAULT_SHUT, NAV, SIMPLE, SIMPLE_PINNED } from './nav';
 import { BriefForm } from './studio/BriefForm';
 import { I, Logo } from './icons';
 import { Btn, Field, Menu, Modal, cx, useAsync, ask } from './ui';
@@ -16,6 +16,7 @@ export function activeWorkflow(workflows: Record<string, WorkflowDto>): Workflow
 /* ───────── sidebar ───────── */
 export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolean; onToggle: () => void; onNavigate: () => void }) {
   const tab = useStore((s) => s.tab); const setTab = useStore((s) => s.setTab); const pending = useStore((s) => s.approvals.length);
+  const simple = useStore((s) => s.simple); const setSimple = useStore((s) => s.setSimple);
   const initial = Object.fromEntries(DEFAULT_SHUT.map((g) => [g, true]));
   const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return { ...initial, ...JSON.parse(localStorage.getItem('foundry.navGroups3') ?? '{}') }; } catch { return initial; } });
   const flip = (g: string) => setShut((o) => { const n = { ...o, [g]: !o[g] }; try { localStorage.setItem('foundry.navGroups3', JSON.stringify(n)); } catch { /* ignore */ } return n; });
@@ -31,14 +32,16 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
         <button className="iconbtn sb-toggle" onClick={onToggle} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}><I n="chevl" /></button>
       </div>
       <nav className="sb-nav" aria-label="Sections">
-        {main.map((g) => { const closed = !!shut[g.group] && !collapsed; return (
+        {simple ? <div className="sb-group" role="group" aria-label="Main">{SIMPLE.map(item)}</div> : main.map((g) => { const closed = !!shut[g.group] && !collapsed; return (
           <div className={cx('sb-group', closed && 'shut')} key={g.group} role="group" aria-label={g.group}>
             {g.group !== 'Main' && <button className="sb-label btn-l" onClick={() => flip(g.group)} aria-expanded={!closed} tabIndex={collapsed ? -1 : 0}><span>{g.group}</span><I n="chev" size={12} /></button>}
             {g.items.map(item)}
           </div>); })}
         {collapsed && <button className="sb-item" data-tip="Expand navigation" onClick={onToggle} aria-label="Expand navigation" style={{ marginTop: 16 }}><I n="chev" /></button>}
       </nav>
-      <div className="sb-pinned" role="group" aria-label={sys.group}>{sys.items.map(item)}</div>
+      <div className="sb-pinned" role="group" aria-label="Settings">{(simple ? SIMPLE_PINNED : sys.items).map(item)}
+        <button className="sb-item sb-mode" data-tip={simple ? 'Show all tools' : 'Simple view'} onClick={() => { setSimple(!simple); if (simple) setShut(Object.fromEntries(DEFAULT_SHUT.map((g) => [g, false]))); }}
+          title={simple ? 'Show every page (research, calendar, analytics, advanced AI tools)' : 'Back to the five essentials'}><I n={simple ? 'grid' : 'focus'} /><span className="t">{simple ? 'Show all tools' : 'Simple view'}</span></button></div>
     </aside>
   );
 }

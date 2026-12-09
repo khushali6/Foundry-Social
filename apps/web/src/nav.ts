@@ -33,3 +33,13 @@ export const NAV: NavGroup[] = [
 /** Groups collapsed until the owner opens them (power-user tools). */
 export const DEFAULT_SHUT = ['More tools', 'Advanced'];
 export const ALL_NAV = NAV.flatMap((g) => g.items.map((i) => ({ ...i, group: g.group })));
+
+/** Simple view (the default): the five things a new owner needs, in the order they use them. Everything else is one switch away. */
+export const SIMPLE: NavItem[] = [
+  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'xray', label: 'Brand X-Ray', icon: 'search' },
+  { id: 'opportunities', label: 'Ideas', icon: 'bulb' },
+  { id: 'create', label: 'Create', icon: 'pen' },
+  { id: 'office', label: 'My AI team', icon: 'agents' },
+];
+export const SIMPLE_PINNED: NavItem[] = [{ id: 'providers', label: 'AI setup', icon: 'gear' }];

@@ -201,8 +201,8 @@ export function OpportunitiesView() {
   const b = useBrand(); const x = useXray(b); const setTab = useStore((s) => s.setTab); const start = useStore((s) => s.startBrief);
   const r = x.done?.report ?? null;
   return (
-    <Page title="Opportunities" sub="What your team thinks is worth making next. Each one says where it came from. “Create this” hands it to the studio as a brief.">
-      {x.loading ? <Loading /> : !r ? <Card><Empty title={x.running ? 'Your first X-Ray is running' : 'No opportunities yet'} action={<Btn kind="primary" onClick={() => setTab('xray')}>{x.running ? 'Watch it' : 'Run a free Brand X-Ray'}</Btn>}>Opportunities come from your Brand X-Ray. It takes about a minute.</Empty></Card> : <div className="stack lg">
+    <Page title="Ideas" sub="Things worth posting, found in your Brand X-Ray. Pick one and press “Create this” — your team writes it and asks you before anything is made.">
+      {x.loading ? <Loading /> : !r ? <Card><Empty title={x.running ? 'Your first X-Ray is running' : 'No ideas yet'} action={<Btn kind="primary" onClick={() => setTab('xray')}>{x.running ? 'Watch it' : 'Run a free Brand X-Ray'}</Btn>}>Ideas come from your Brand X-Ray. It takes about a minute.</Empty></Card> : <div className="stack lg">
         <div className="xr-grid">{r.opportunities.map((o, i) => <OpportunityCard key={o.title} o={o} r={r} n={i + 1} />)}</div>
         <Card title="Ready-to-make concepts"><div className="xr-grid three">{r.concepts.map((c) => <article className="xr-opp" key={c.title}><header><h4>{c.title}</h4></header><p className="muted">{c.angle}</p><p>“{c.hook}”</p><footer className="hstack"><span className="spacer" /><Btn small kind="primary" onClick={() => start(briefOfConcept(c, r))}>Create this</Btn></footer></article>)}</div></Card>
         <small className="dim">From the X-Ray of {ago(r.generatedAt)}. <button className="linkbtn" onClick={() => setTab('xray')}>Open the full X-Ray</button></small>
