@@ -494,4 +494,15 @@ ALTER TABLE spend_ledger ADD COLUMN updated_at TEXT;
 CREATE INDEX idx_spend_slot ON spend_ledger(project_id, slot);
 `,
   },
+  {
+    id: 13, name: 'brand_xray',
+    sql: `
+-- Brand X-Ray: a free read of a brand's public website (rules first, an optional model on top), stored as one report per run.
+CREATE TABLE xray_reports (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL, url TEXT NOT NULL, input TEXT NOT NULL, status TEXT NOT NULL, stage TEXT, progress INTEGER NOT NULL DEFAULT 0,
+  report TEXT, error TEXT, job_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_xray_brand ON xray_reports(brand_id, created_at);
+`,
+  },
 ];

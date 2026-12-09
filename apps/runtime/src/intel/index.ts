@@ -29,6 +29,7 @@ import { ProductionService } from './production.js';
 import { PublishingService } from './publishing.js';
 import { ReportService } from './reports.js';
 import { Crew } from './crew.js';
+import { BrandXray } from './xray.js';
 import { CreativeStudio, type StudioDeps } from './studio.js';
 import { MediaGenerator } from '../media/generation.js';
 import { FeedbackService } from './feedback.js';
@@ -57,7 +58,7 @@ export const COLLECT_AFTER_DAYS = [1, 3, 7];
 export class Intel {
   jobs: JobQueue; budget: BudgetService; web: WebConnector; zernio: ZernioConnector; evidence: EvidenceService; graph: KnowledgeGraph; extractor: FactExtractor; comments: CommentService;
   perf: PerformanceService; social: SocialService; media: MediaService; audience: AudienceService; competitors: CompetitorService; research: ResearchEngine; campaigns: CampaignService;
-  production: ProductionService; publishing: PublishingService; reports: ReportService; crew: Crew; brands: BrandService; studio: CreativeStudio; generator: MediaGenerator;
+  production: ProductionService; publishing: PublishingService; reports: ReportService; crew: Crew; brands: BrandService; studio: CreativeStudio; generator: MediaGenerator; xray: BrandXray;
   feedback: FeedbackService; history: HistoryService; references: ReferenceService; prompts: PromptVariantService; semantic: SemanticIndex; watches: WatchService; planner: PlannerService; studioEval: StudioEvalService;
   private watchTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
@@ -98,6 +99,7 @@ export class Intel {
       comments: this.comments, competitors: this.competitors, media: this.media, crew: this.crew, generator: this.generator, dataDir: d.dataDir, hasModel,
       feedback: this.feedback, history: this.history, references: this.references, prompts: this.prompts, spend: d.spend });
     this.watches = new WatchService(d.db, d.bus, this.research);
+    this.xray = new BrandXray({ db: d.db, bus: d.bus, jobs: this.jobs, web: this.web, brands: d.brands, evidence: this.evidence, gateway: d.gateway, crew: this.crew, hasModel });
     this.planner = new PlannerService({ db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, workflows: d.workflows, studio: this.studio, feedback: this.feedback, history: this.history, crew: this.crew, hasModel });
     this.studioEval = new StudioEvalService(d.db, d.bus, this.jobs, this.studio, this.prompts);
     // After a post goes out, collect its results automatically (metrics sync → normalise against the brand's history → learnings).
