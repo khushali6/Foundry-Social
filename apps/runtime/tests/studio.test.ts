@@ -144,11 +144,16 @@ describe('creative studio', () => {
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1); // the second click is refused, not queued
     await run();
     // a stray re-run of the production job (e.g. a crash after the asset was stored) must not regenerate it
+    const jobId = h.f.intel.studio.get(b.id, p0.id).jobId!;
     h.f.db.prepare("UPDATE creative_projects SET status='producing' WHERE id=?").run(p0.id);
-    h.f.intel.jobs.enqueue({ kind: 'studio.produce', brandId: b.id, payload: { projectId: p0.id }, idempotencyKey: `test-rerun-${p0.id}`, maxAttempts: 1, timeoutMs: 60_000 });
+    h.f.db.prepare("UPDATE jobs SET status='failed' WHERE id=?").run(jobId); h.f.intel.jobs.retry(jobId); // the same job runs again
     await run();
     const p = h.f.intel.studio.get(b.id, p0.id);
     expect(generated).toHaveLength(1); expect(p.assets).toHaveLength(1); expect(p.status).toBe('completed');
+    // a different, stray production job for the same project is ignored: only the project's current job may act on it
+    const stray = h.f.intel.jobs.enqueue({ kind: 'studio.produce', brandId: b.id, payload: { projectId: p0.id }, idempotencyKey: `test-stray-${p0.id}`, maxAttempts: 1, timeoutMs: 60_000 });
+    h.f.db.prepare("UPDATE creative_projects SET status='producing' WHERE id=?").run(p0.id); await run();
+    expect(h.f.intel.jobs.get(stray.id)!.result).toEqual({ stale: true }); expect(generated).toHaveLength(1);
   });
 
   it('concurrency: projects for different brands run side by side and keep their evidence separate', async () => {
@@ -166,7 +171,7 @@ describe('creative studio', () => {
     expect(() => h.f.intel.studio.get(b1.id, p2.id)).toThrow(/not found/); // a project is only reachable through its own brand
   });
 
-  it('checks every key the content needs before starting, and names what is missing', () => {
+  it('checks every key the content needs before starting, and names what is missing', async () => {
     const b = mkBrand();
     (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = () => null;
     const pf = h.f.intel.studio.preflight(b.id, req({ deliverables: ['image'] }));
@@ -186,6 +191,16 @@ describe('creative studio', () => {
     const ok = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
     expect(ok.ok).toBe(true);
     expect(ok.checks.find((c) => c.id === 'video')!.provider).toMatch(/Higgsfield/); expect(ok.checks.find((c) => c.id === 'audio')!.provider).toMatch(/ElevenLabs/);
+    // the live key check (free requests only): a key the provider rejects blocks Start; an outage never does
+    const seen: string[] = [];
+    h.f.intel.generator.verifyFetch = (async (u: string | URL) => { seen.push(String(u)); return String(u).includes('elevenlabs') ? new Response('{"detail":{"status":"invalid_api_key"}}', { status: 401 }) : new Response('{"detail":"not found"}', { status: 404 }); }) as typeof fetch;
+    const live = await h.f.intel.studio.preflightLive(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
+    expect(live.ok).toBe(false); expect(live.checks.find((c) => c.id === 'audio')).toMatchObject({ status: 'missing', detail: expect.stringMatching(/rejected the saved .*nothing has been spent/) });
+    expect(live.checks.find((c) => c.id === 'video')!.status).toBe('ok'); // Higgsfield: unknown job → 404 means the key was accepted
+    expect(seen.every((u) => !/generate|text-to-speech|seedance|soul/i.test(u))).toBe(true); // nothing billable was called
+    h.f.intel.generator.verifyFetch = (async () => { throw new Error('offline'); }) as typeof fetch;
+    (h.f.intel.generator as unknown as { keyCache: Map<string, unknown> }).keyCache.clear();
+    expect((await h.f.intel.studio.preflightLive(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }))).ok).toBe(true);
     // a video still needs FFmpeg to join clips and add the voice-over
     (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = false;
     expect(h.f.intel.studio.preflight(b.id, req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 })).checks.find((c) => c.id === 'ffmpeg')).toMatchObject({ status: 'missing' });

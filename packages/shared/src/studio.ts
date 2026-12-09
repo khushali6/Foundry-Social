@@ -26,12 +26,14 @@ export const creativeRequestSchema = z.object({
   musicAssetId: z.string().max(64).nullish(),
   /** Extra placements to resize the finished video/image to (e.g. one Reel also as a square post). */
   extraPresets: z.array(z.string().max(40)).max(4).optional(),
+  /** Provider chosen per media kind for this project (set when the owner retries failed parts with another provider). */
+  providerPrefs: z.object({ image: z.string().max(40), video: z.string().max(40), audio: z.string().max(40) }).partial().optional(),
   /** Client-supplied key so a double-click or retried request cannot create two projects. */
   idempotencyKey: z.string().max(80).optional(),
 });
 export type CreativeRequest = z.infer<typeof creativeRequestSchema>;
 
-export type ProjectStatus = 'queued' | 'gathering' | 'ideating' | 'scripting' | 'critiquing' | 'awaiting_approval' | 'producing' | 'qa' | 'completed' | 'failed' | 'cancelled' | 'rejected' | 'paused_budget';
+export type ProjectStatus = 'queued' | 'gathering' | 'ideating' | 'scripting' | 'critiquing' | 'awaiting_approval' | 'producing' | 'qa' | 'completed' | 'failed' | 'cancelled' | 'rejected' | 'paused_budget' | 'paused_confirm';
 export interface EvidenceRef { id: string; kind: 'fact' | 'trend' | 'theme' | 'competitor' | 'learning' | 'reference' | 'feedback' | 'pain' | 'question' | 'objection' | 'history'; label: string; url?: string | null; date?: string | null }
 /** One candidate opening line, scored by transparent rules plus the judge. */
 export interface HookOption { text: string; score: number; why: string; chosen: boolean }
@@ -93,6 +95,8 @@ export interface PreflightCheck {
   /** missing = the project cannot start until fixed; warn = it can start, but something will be skipped or limited. */
   status: 'ok' | 'missing' | 'warn';
   detail: string; provider?: string | null;
+  /** The key the chosen provider uses (checked live before Start). */
+  envKey?: string;
   /** Any ONE of these keys fixes a missing provider. */
   keys?: PreflightKey[];
 }

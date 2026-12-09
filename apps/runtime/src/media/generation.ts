@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,10 +30,19 @@ export interface MediaResult { bytes: Buffer; mime: string; ext: string; model: 
 export interface MediaCapabilities { kind: MediaKind; aspectRatios?: string[]; maxDurationSec?: number; minDurationSec?: number; voices?: string[]; maxChars?: number; /** accepts reference images for visual consistency */ references?: boolean }
 export interface MediaProviderInfo { id: string; label: string; kind: MediaKind; envKey: string; configured: boolean; enabled: boolean; note: string; capabilities: MediaCapabilities; estCostUsd: string }
 
+/**
+ * Per-call options that make paid generation safe to retry:
+ * - idempotencyKey: stable for one attempt of one slot, sent where the provider supports it, so a retried submit is not a second job.
+ * - onSubmitted: called with the provider's job id the moment it is known, so it can be stored before we wait for the result.
+ * - resumeId: a job id stored by an interrupted run; the adapter polls that job instead of submitting (and paying for) a new one.
+ */
+export interface GenerateOpts { idempotencyKey?: string; resumeId?: string | null; onSubmitted?: (providerRequestId: string) => void }
+
 export interface MediaAdapter {
   id: string; label: string; kind: MediaKind; envKey: string; capabilities: MediaCapabilities;
   /** false when the adapter exists only as an interface (API not verified in this build). */ enabled: boolean; note: string; estCostUsd: string;
-  generate(req: MediaRequest, key: string, signal?: AbortSignal): Promise<MediaResult>;
+  /** true when an interrupted generation can be picked up again by its provider job id (asynchronous APIs). */ resumable?: boolean;
+  generate(req: MediaRequest, key: string, signal?: AbortSignal, opts?: GenerateOpts): Promise<MediaResult>;
   /** Rough USD estimate of one call, used for budget caps (the provider's bill is authoritative). */
   estUsd?(req: MediaRequest): number;
 }
@@ -90,25 +100,28 @@ const geminiImagen: MediaAdapter = {
 
 export const veoPollMs = { value: 8000 };
 const geminiVeo: MediaAdapter = {
-  id: 'gemini-veo', label: 'Google Veo 3 (Gemini API)', kind: 'video', envKey: 'GEMINI_API_KEY', enabled: true, estCostUsd: 'Expensive: priced per second of video (check Google pricing)',
+  id: 'gemini-veo', label: 'Google Veo 3 (Gemini API)', kind: 'video', envKey: 'GEMINI_API_KEY', enabled: true, resumable: true, estCostUsd: 'Expensive: priced per second of video (check Google pricing)',
   note: 'Long-running generation (polled). Clips are short (about 8 s); longer scripts are produced as several clips or need a human edit.',
   capabilities: { kind: 'video', aspectRatios: ['16:9', '9:16'], maxDurationSec: 8, minDurationSec: 4, references: true },
   estUsd: () => 0.75 * 8,
-  async generate(req, key, signal) {
+  async generate(req, key, signal, opts) {
     const base = MEDIA_ENDPOINTS.gemini; const model = 'veo-3.0-generate-001';
     const aspectRatio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!);
-    const op = await httpJson(`${base}/models/${model}:predictLongRunning`, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ instances: [{ prompt: req.prompt, ...(req.references?.length ? { image: { bytesBase64Encoded: fs.readFileSync(req.references[0].path).toString('base64'), mimeType: req.references[0].mime } } : {}) }], parameters: { aspectRatio } }), signal, timeoutMs: 60_000, secrets: [key] });
+    const op = opts?.resumeId ? { json: { name: opts.resumeId } } : await httpJson(`${base}/models/${model}:predictLongRunning`, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ instances: [{ prompt: req.prompt, ...(req.references?.length ? { image: { bytesBase64Encoded: fs.readFileSync(req.references[0].path).toString('base64'), mimeType: req.references[0].mime } } : {}) }], parameters: { aspectRatio } }), signal, timeoutMs: 60_000, secrets: [key] });
     const name = op.json?.name; if (!name) throw new FoundryError('invalid_response', 'Veo did not return an operation name');
+    if (!opts?.resumeId) opts?.onSubmitted?.(name);
     const t0 = Date.now();
     for (;;) {
       if (Date.now() - t0 > 10 * 60_000) throw new FoundryError('timeout', 'Veo generation did not finish within 10 minutes');
       await sleep(veoPollMs.value, signal);
-      const st = await httpJson(`${base}/${name}`, { method: 'GET', headers: { 'x-goog-api-key': key }, signal, timeoutMs: 30_000, secrets: [key] });
+      let st;
+      try { st = await httpJson(`${base}/${name}`, { method: 'GET', headers: { 'x-goog-api-key': key }, signal, timeoutMs: 30_000, secrets: [key] }); }
+      catch (e) { if (e instanceof FoundryError && ['network', 'server', 'timeout', 'rate_limit'].includes(e.kind)) continue; throw e; } // status reads are safe to retry
       if (st.json?.error) throw new FoundryError('server', `Veo failed: ${redact(JSON.stringify(st.json.error).slice(0, 300), [key])}`);
       if (!st.json?.done) continue;
       const uri = st.json?.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri; if (!uri) throw new FoundryError('refusal', 'Veo finished without a video (it may have been filtered)');
-      const res = await fetch(uri, { headers: { 'x-goog-api-key': key }, signal }); if (!res.ok) throw new FoundryError('server', `Downloading the Veo clip failed (HTTP ${res.status})`);
-      return { bytes: Buffer.from(await res.arrayBuffer()), mime: 'video/mp4', ext: 'mp4', model, meta: { aspectRatio, operation: name } };
+      const bytes = await safeDownload(uri, signal, { 'x-goog-api-key': key }, 'the Veo clip', /^https:\/\/[^/]*googleapis\.com\//.test(uri) || uri.startsWith(`${base}/`));
+      return { bytes, mime: 'video/mp4', ext: 'mp4', model, meta: { aspectRatio, operation: name } };
     }
   },
 };
@@ -121,6 +134,55 @@ const geminiVeo: MediaAdapter = {
  * The key is sent exactly as pasted (the console issues "KEY_ID:KEY_SECRET").
  */
 export const hfPollMs = { value: 4000 };
+
+/* ───────── output safety ───────── */
+/** What a file really is, from its first bytes (never from the URL or the provider's claim). */
+export function sniff(b: Buffer): 'png' | 'jpeg' | 'webp' | 'gif' | 'mp4' | 'mp3' | 'wav' | 'ogg' | null {
+  if (b.length < 12) return null;
+  if (b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG') return 'png';
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg';
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WAVE') return 'wav';
+  if (b.toString('latin1', 0, 3) === 'GIF') return 'gif';
+  if (b.toString('latin1', 4, 8) === 'ftyp') return 'mp4';
+  if (b.toString('latin1', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'mp3';
+  if (b.toString('latin1', 0, 4) === 'OggS') return 'ogg';
+  return null;
+}
+const KIND_OF: Record<string, MediaKind> = { png: 'image', jpeg: 'image', webp: 'image', gif: 'image', mp4: 'video', mp3: 'audio', wav: 'audio', ogg: 'audio' };
+/** A provider can answer 200 with an empty file, an HTML error page or the wrong kind of media: refuse it before it is stored or paid for again. */
+export function assertMedia(bytes: Buffer, kind: MediaKind, provider: string) {
+  const t = sniff(bytes);
+  if (!t || KIND_OF[t] !== kind || bytes.length < 64) throw new FoundryError('invalid_response', `${provider} returned ${bytes.length ? `a file that is not a valid ${kind}${t ? ` (looks like ${t})` : ''}` : 'an empty file'}`, { detail: 'invalid_output' });
+  return t;
+}
+/** Hosts a download may never reach: loopback, private ranges, link-local (cloud metadata), and non-https URLs. */
+export function isPublicHttps(raw: string): boolean {
+  let u: URL; try { u = new URL(raw); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password) return false;
+  const h = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local') || !h.includes('.') && !h.includes(':')) return false;
+  const v4 = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) { const [a, b] = [Number(v4[1]), Number(v4[2])]; if (a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224) return false; }
+  if (h.includes(':') && (h === '::1' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80') || h.startsWith('::ffff:'))) return false;
+  return true;
+}
+/** Download a provider output: public https only (or the provider's own configured base), size-capped, retried once on a network blip. */
+export async function safeDownload(url: string, signal: AbortSignal | undefined, headers: Record<string, string>, what: string, trusted = false, maxBytes = 512 * 1024 * 1024): Promise<Buffer> {
+  if (!trusted && !isPublicHttps(url)) throw new FoundryError('invalid_response', `Refused to download ${what} from a non-public address`);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, { headers, signal, redirect: trusted ? 'follow' : 'error' });
+      if (!res.ok) throw new FoundryError(res.status === 403 || res.status === 404 || res.status === 410 ? 'invalid_response' : 'server', `Downloading ${what} failed (HTTP ${res.status}${res.status === 403 || res.status === 410 ? ': the link may have expired' : ''})`);
+      const len = Number(res.headers.get('content-length') ?? 0); if (len > maxBytes) throw new FoundryError('invalid_response', `${what} is too large (${Math.round(len / 1e6)} MB)`);
+      const buf = Buffer.from(await res.arrayBuffer()); if (buf.length > maxBytes) throw new FoundryError('invalid_response', `${what} is too large`);
+      return buf;
+    } catch (e) {
+      if (signal?.aborted || attempt >= 2 || (e instanceof FoundryError && e.kind !== 'server')) throw e instanceof FoundryError ? e : new FoundryError('network', `Downloading ${what} failed: ${(e as Error).message}`);
+      await sleep(500, signal);
+    }
+  }
+}
 const hfAuth = (key: string) => ({ authorization: `Key ${key.trim().replace(/^Key\s+/i, '')}` });
 async function hfUpload(key: string, file: { path: string; mime: string }, signal?: AbortSignal): Promise<string> {
   const mime = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'].includes(file.mime) ? file.mime : 'image/png';
@@ -132,9 +194,13 @@ async function hfUpload(key: string, file: { path: string; mime: string }, signa
   return String(pub);
 }
 /** Submit, poll to a terminal state, cancel on abort/timeout, return the first output URL. */
-async function hfRun(key: string, model: string, body: Record<string, unknown>, pick: (j: any) => string | undefined, label: string, signal?: AbortSignal, limitMs = 15 * 60_000): Promise<{ url: string; requestId: string }> {
-  const sub = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/${model}`, { method: 'POST', headers: { ...hfAuth(key), 'content-type': 'application/json', 'idempotency-key': `foundry-${Date.now()}-${Math.random().toString(36).slice(2)}` }, body: JSON.stringify(body), signal, timeoutMs: 60_000, secrets: [key] });
-  const id = sub.json?.request_id as string | undefined; if (!id) throw new FoundryError('invalid_response', `Higgsfield (${label}) did not return a request id`);
+async function hfRun(key: string, model: string, body: Record<string, unknown>, pick: (j: any) => string | undefined, label: string, signal?: AbortSignal, limitMs = 15 * 60_000, opts?: GenerateOpts): Promise<{ url: string; requestId: string }> {
+  let id = opts?.resumeId ?? undefined;
+  if (!id) {
+    const sub = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/${model}`, { method: 'POST', headers: { ...hfAuth(key), 'content-type': 'application/json', 'idempotency-key': opts?.idempotencyKey ?? `foundry-${Date.now()}-${Math.random().toString(36).slice(2)}` }, body: JSON.stringify(body), signal, timeoutMs: 60_000, secrets: [key] });
+    id = sub.json?.request_id as string | undefined; if (!id) throw new FoundryError('invalid_response', `Higgsfield (${label}) did not return a request id`);
+    opts?.onSubmitted?.(id); // stored before we wait: a crash from here on resumes this job instead of paying for a new one
+  }
   const cancel = () => fetch(`${MEDIA_ENDPOINTS.higgsfield}/requests/${id}/cancel`, { method: 'POST', headers: hfAuth(key) }).catch(() => undefined); // stopping polling alone does not stop a paid generation
   const t0 = Date.now(); let wait = hfPollMs.value;
   try {
@@ -143,48 +209,48 @@ async function hfRun(key: string, model: string, body: Record<string, unknown>, 
       await sleep(wait, signal); wait = Math.min(wait * 1.5, 15_000);
       let st;
       try { st = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/requests/${id}/status`, { method: 'GET', headers: hfAuth(key), signal, timeoutMs: 30_000, secrets: [key] }); }
-      catch (e) { if (e instanceof FoundryError && ['network', 'server', 'timeout'].includes(e.kind)) continue; throw e; } // status reads are safe to retry
+      catch (e) { if (e instanceof FoundryError && ['network', 'server', 'timeout', 'rate_limit'].includes(e.kind)) continue; throw e; } // status reads are safe to retry
       const s = st.json?.status;
       if (s === 'completed') { const url = pick(st.json); if (!url) throw new FoundryError('invalid_response', `Higgsfield ${label} finished without an output`); return { url, requestId: id }; }
-      if (s === 'nsfw') throw new FoundryError('refusal', `Higgsfield filtered the ${label} as unsafe (not charged). Try a different visual.`);
-      if (s === 'failed' || s === 'canceled') throw new FoundryError('server', `Higgsfield ${label} ${s}${st.json?.error ? `: ${redact(String(st.json.error).slice(0, 200), [key])}` : ''} (not charged)`);
+      if (s === 'nsfw') throw new FoundryError('refusal', `Higgsfield filtered the ${label} as unsafe (not charged). Try a different visual.`, { detail: 'not_charged' });
+      if (s === 'failed' || s === 'canceled') throw new FoundryError('server', `Higgsfield ${label} ${s}${st.json?.error ? `: ${redact(String(st.json.error).slice(0, 200), [key])}` : ''} (not charged)`, { detail: 'not_charged' });
     }
-  } catch (e) { if (signal?.aborted) await cancel(); throw e; }
+  } catch (e) {
+    // Cancelled by the owner: stop the paid job too. Shutting down: leave it running; the next start resumes it by id (no new charge).
+    if (signal?.aborted && (signal.reason as { message?: string } | undefined)?.message !== 'Shutting down') await cancel();
+    throw e;
+  }
 }
-async function hfDownload(url: string, signal?: AbortSignal) {
-  const res = await fetch(url, { signal }); // output URLs are public CDN links; no credentials
-  if (!res.ok) throw new FoundryError('server', `Downloading the Higgsfield output failed (HTTP ${res.status})`);
-  return Buffer.from(await res.arrayBuffer());
-}
+const hfDownload = (url: string, signal?: AbortSignal) => safeDownload(url, signal, {}, 'the Higgsfield output', url.startsWith(`${MEDIA_ENDPOINTS.higgsfield}/`)); // public CDN links; no credentials
 
 const higgsfield: MediaAdapter = {
-  id: 'higgsfield-video', label: 'Higgsfield video (Seedance 2.0)', kind: 'video', envKey: 'HIGGSFIELD_API_KEY', enabled: true,
+  id: 'higgsfield-video', label: 'Higgsfield video (Seedance 2.0)', kind: 'video', envKey: 'HIGGSFIELD_API_KEY', enabled: true, resumable: true,
   estCostUsd: 'Billed by Higgsfield per generation (check your plan). Budget estimate used here: ≈ $0.10 per second.',
   note: 'Text-to-video, or reference-to-video when your brand photos / key visual are attached. 4–15 s per clip; longer videos are made from several clips and joined with FFmpeg. Generated without audio, because the voice-over and music are added during assembly.',
   capabilities: { kind: 'video', aspectRatios: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'], maxDurationSec: 15, minDurationSec: 4, references: true },
   estUsd: (req) => 0.1 * Math.min(15, Math.max(4, req.durationSec ?? 5)),
-  async generate(req, key, signal) {
+  async generate(req, key, signal, opts) {
     const aspect_ratio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!);
     const duration = Math.round(Math.min(15, Math.max(4, req.durationSec ?? 5)));
-    const refs = (req.references ?? []).slice(0, 9);
+    const refs = opts?.resumeId ? [] : (req.references ?? []).slice(0, 9); // a resumed job already has its references
     const image_urls = refs.length ? await Promise.all(refs.map((r) => hfUpload(key, r, signal))) : [];
-    const model = image_urls.length ? 'bytedance/seedance-2.0/reference-to-video' : 'bytedance/seedance-2.0/text-to-video';
-    const { url, requestId } = await hfRun(key, model, { prompt: req.prompt.slice(0, 4000) || 'A calm product shot', duration, aspect_ratio, resolution: '1080p', generate_audio: false, ...(image_urls.length ? { image_urls } : {}) }, (j) => j?.video?.url, 'video', signal);
+    const model = image_urls.length || (opts?.resumeId && req.references?.length) ? 'bytedance/seedance-2.0/reference-to-video' : 'bytedance/seedance-2.0/text-to-video';
+    const { url, requestId } = await hfRun(key, model, { prompt: req.prompt.slice(0, 4000) || 'A calm product shot', duration, aspect_ratio, resolution: '1080p', generate_audio: false, ...(image_urls.length ? { image_urls } : {}) }, (j) => j?.video?.url, 'video', signal, 15 * 60_000, opts);
     return { bytes: await hfDownload(url, signal), mime: 'video/mp4', ext: 'mp4', model, durationSec: duration, meta: { aspectRatio: aspect_ratio, requestId, references: image_urls.length } };
   },
 };
 
 const higgsfieldImage: MediaAdapter = {
-  id: 'higgsfield-image', label: 'Higgsfield image (Soul V2)', kind: 'image', envKey: 'HIGGSFIELD_API_KEY', enabled: true,
+  id: 'higgsfield-image', label: 'Higgsfield image (Soul V2)', kind: 'image', envKey: 'HIGGSFIELD_API_KEY', enabled: true, resumable: true,
   estCostUsd: 'Billed by Higgsfield per image (check your plan). Budget estimate used here: ≈ $0.05 per image.',
   note: 'Photographic text-to-image at 1080p, then cropped to the exact placement size.',
   capabilities: { kind: 'image', aspectRatios: ['9:16', '16:9', '4:3', '3:4', '1:1', '2:3', '3:2'], references: false },
   estUsd: () => 0.05,
-  async generate(req, key, signal) {
+  async generate(req, key, signal, opts) {
     const aspect_ratio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!);
     const model = 'higgsfield-ai/soul/v2/standard';
-    const { url, requestId } = await hfRun(key, model, { prompt: req.prompt.slice(0, 4000) || 'A calm product photograph', aspect_ratio, resolution: '1080p', batch_size: 1 }, (j) => j?.images?.[0]?.url, 'image', signal, 5 * 60_000);
-    const bytes = await hfDownload(url, signal); const ext = /\.(jpe?g)(\?|$)/i.test(url) ? 'jpg' : /\.webp(\?|$)/i.test(url) ? 'webp' : 'png';
+    const { url, requestId } = await hfRun(key, model, { prompt: req.prompt.slice(0, 4000) || 'A calm product photograph', aspect_ratio, resolution: '1080p', batch_size: 1 }, (j) => j?.images?.[0]?.url, 'image', signal, 5 * 60_000, opts);
+    const bytes = await hfDownload(url, signal); const t = sniff(bytes); const ext = t === 'jpeg' ? 'jpg' : t === 'webp' ? 'webp' : 'png';
     return { bytes, mime: ext === 'jpg' ? 'image/jpeg' : `image/${ext}`, ext, model, meta: { aspectRatio: aspect_ratio, requestId } };
   },
 };
@@ -232,8 +298,38 @@ export async function fitToSize(input: string, output: string, width: number, he
 
 export interface Selection { adapter: MediaAdapter | null; missing: { envKey: string; label: string }[]; reason: string }
 
+/**
+ * Free "is this key accepted?" requests (list models / look up a non-existent job — nothing is generated or billed). Only a clear
+ * "invalid key" answer counts as bad; timeouts, outages and permission-scoped keys count as "not sure" and never block a start.
+ */
+export const KEY_CHECKS: Record<string, (key: string) => { url: string; headers: Record<string, string> }> = {
+  OPENAI_API_KEY: (k) => ({ url: `${MEDIA_ENDPOINTS.openai}/models`, headers: { authorization: `Bearer ${k}` } }),
+  GEMINI_API_KEY: (k) => ({ url: `${MEDIA_ENDPOINTS.gemini}/models?pageSize=1`, headers: { 'x-goog-api-key': k } }),
+  ELEVENLABS_API_KEY: (k) => ({ url: `${MEDIA_ENDPOINTS.elevenlabs}/models`, headers: { 'xi-api-key': k } }),
+  HIGGSFIELD_API_KEY: (k) => ({ url: `${MEDIA_ENDPOINTS.higgsfield}/requests/00000000-0000-0000-0000-000000000000/status`, headers: hfAuth(k) }),
+};
+export type KeyVerdict = { status: 'ok' | 'bad' | 'unknown'; detail: string };
+
 export class MediaGenerator {
   constructor(private keyOf: (envKey: string) => string | null, private hasFfmpeg: () => boolean, public adapters: MediaAdapter[] = MEDIA_ADAPTERS) {}
+  verifyFetch: typeof fetch = (...a) => fetch(...a);
+  private keyCache = new Map<string, { at: number; v: KeyVerdict }>();
+  async verifyKey(envKey: string): Promise<KeyVerdict> {
+    const key = this.keyOf(envKey); const check = KEY_CHECKS[envKey];
+    if (!key) return { status: 'bad', detail: 'no key saved' };
+    if (!check) return { status: 'unknown', detail: 'no free check for this provider' };
+    const id = `${envKey}:${createHash('sha256').update(key).digest('hex').slice(0, 16)}`; const hit = this.keyCache.get(id);
+    if (hit && Date.now() - hit.at < (hit.v.status === 'ok' ? 15 * 60_000 : 60_000)) return hit.v;
+    let v: KeyVerdict;
+    try {
+      const { url, headers } = check(key); const res = await this.verifyFetch(url, { headers, signal: AbortSignal.timeout(8_000) }); const text = (await res.text().catch(() => '')).slice(0, 2000);
+      if ((res.status === 401 || res.status === 403) && !/permission|scope/i.test(text)) v = { status: 'bad', detail: `HTTP ${res.status}: the key was not accepted` };
+      else if (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(text)) v = { status: 'bad', detail: 'the key is not valid' };
+      else if (res.ok || res.status === 404) v = { status: 'ok', detail: 'accepted' };
+      else v = { status: 'unknown', detail: `HTTP ${res.status}` };
+    } catch (e) { v = { status: 'unknown', detail: `could not reach the provider (${(e as Error).message.slice(0, 80)})` }; }
+    this.keyCache.set(id, { at: Date.now(), v }); return v;
+  }
   providers(): MediaProviderInfo[] {
     return this.adapters.map((a) => ({ id: a.id, label: a.label, kind: a.kind, envKey: a.envKey, configured: !!this.keyOf(a.envKey), enabled: a.enabled, note: a.note, capabilities: a.capabilities, estCostUsd: a.estCostUsd }));
   }
@@ -250,9 +346,10 @@ export class MediaGenerator {
     return { adapter: null, missing, reason: missing.length ? `No ${req.kind} provider is configured. Add ${missing.map((m) => m.envKey).join(' or ')} in Settings → Integrations.` : `No enabled ${req.kind} provider supports this request.` };
   }
   /** Generate, store and (for images/video) fit to the exact preset size. Returns the stored file and verified dimensions. */
-  async generate(adapter: MediaAdapter, req: MediaRequest, outDir: string, baseName: string, signal?: AbortSignal) {
+  async generate(adapter: MediaAdapter, req: MediaRequest, outDir: string, baseName: string, signal?: AbortSignal, opts?: GenerateOpts) {
     const key = this.keyOf(adapter.envKey); if (!key) throw new FoundryError('auth', `${adapter.envKey} is not set`);
-    const r = await adapter.generate(req, key, signal);
+    const r = await adapter.generate(req, key, signal, opts);
+    assertMedia(r.bytes, req.kind, adapter.label); // a 200 with an empty or wrong file is a failure, not an asset
     fs.mkdirSync(outDir, { recursive: true });
     const raw = path.join(os.tmpdir(), `foundry-gen-${baseName}.${r.ext}`); fs.writeFileSync(raw, r.bytes);
     const final = path.join(outDir, `${baseName}.${r.ext}`);
@@ -262,6 +359,10 @@ export class MediaGenerator {
       else fs.copyFileSync(raw, final);
     } finally { fs.rmSync(raw, { force: true }); }
     const dims = this.hasFfmpeg() ? await probe(final) : {};
+    if ((req.kind === 'audio' || req.kind === 'video') && this.hasFfmpeg() && !(Number(dims.durationSec) > 0.2)) {
+      fs.rmSync(final, { force: true });
+      throw new FoundryError('invalid_response', `${adapter.label} returned ${req.kind === 'audio' ? 'audio' : 'a video'} that does not play (no readable length)`, { detail: 'invalid_output' });
+    }
     return { file: final, mime: r.mime, model: r.model, fitted, width: dims.width ?? r.width, height: dims.height ?? r.height, durationSec: dims.durationSec ?? r.durationSec, meta: r.meta ?? {}, bytes: fs.statSync(final).size };
   }
 }

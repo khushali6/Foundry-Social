@@ -4,6 +4,17 @@ import { newId, nowIso } from '../util/ids.js';
 
 export const monthStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
 export interface CapHit { scope: 'project' | 'month'; message: string; spent: number; cap: number; projectId: string | null }
+/** reserved: estimate held before the call · charged: done · released: not charged (refused before acceptance) · unknown: may have been charged. */
+export type LedgerStatus = 'reserved' | 'charged' | 'released' | 'unknown';
+/** Ledger rows that count towards caps: everything except released reservations. */
+const COUNTS = "status IN ('reserved','charged','unknown')";
+/** Failure kinds that mean the provider refused the request before doing paid work. */
+const NOT_CHARGED_KINDS = new Set(['auth', 'quota', 'rate_limit', 'bad_request', 'context_overflow', 'permission', 'missing_input']);
+export function settleFor(e: unknown): 'released' | 'unknown' {
+  const k = (e as { kind?: string })?.kind; const d = (e as { opts?: { detail?: string } })?.opts?.detail;
+  if (d === 'not_charged' || (k && NOT_CHARGED_KINDS.has(k))) return 'released';
+  return 'unknown'; // network loss, timeout, cancel after sending, server error, bad output: assume it may have been billed
+}
 
 /**
  * Estimated spend: text-model calls (usage_records, priced from the model's configured per-token prices) plus media generation
@@ -15,18 +26,45 @@ export class SpendService {
   monthSpend(): { model: number; media: number; total: number } {
     const from = monthStart();
     const model = (this.db.prepare("SELECT COALESCE(SUM(est_cost_usd),0) c FROM usage_records WHERE status='ok' AND ts>=?").get(from) as { c: number }).c;
-    const media = (this.db.prepare('SELECT COALESCE(SUM(est_usd),0) c FROM spend_ledger WHERE ts>=?').get(from) as { c: number }).c;
+    const media = (this.db.prepare(`SELECT COALESCE(SUM(est_usd),0) c FROM spend_ledger WHERE ts>=? AND ${COUNTS}`).get(from) as { c: number }).c;
     return { model: +model.toFixed(4), media: +media.toFixed(4), total: +(model + media).toFixed(4) };
   }
   projectSpend(projectId: string): { model: number; media: number; total: number } {
     const p = this.db.prepare('SELECT workflow_id FROM creative_projects WHERE id=?').get(projectId) as { workflow_id: string | null } | undefined;
     const model = p?.workflow_id ? (this.db.prepare("SELECT COALESCE(SUM(est_cost_usd),0) c FROM usage_records WHERE status='ok' AND workflow_id=?").get(p.workflow_id) as { c: number }).c : 0;
-    const media = (this.db.prepare('SELECT COALESCE(SUM(est_usd),0) c FROM spend_ledger WHERE project_id=?').get(projectId) as { c: number }).c;
+    const media = (this.db.prepare(`SELECT COALESCE(SUM(est_usd),0) c FROM spend_ledger WHERE project_id=? AND ${COUNTS}`).get(projectId) as { c: number }).c;
     return { model: +model.toFixed(4), media: +media.toFixed(4), total: +(model + media).toFixed(4) };
   }
   record(i: { brandId?: string | null; projectId?: string | null; workflowId?: string | null; kind: string; provider: string; estUsd: number; note?: string }) {
     this.db.prepare('INSERT INTO spend_ledger (id,ts,brand_id,project_id,workflow_id,kind,provider,est_usd,note) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(newId('spd'), nowIso(), i.brandId ?? null, i.projectId ?? null, i.workflowId ?? null, i.kind, i.provider, Math.max(0, i.estUsd), i.note ?? null);
+  }
+  /**
+   * Check the caps and hold the estimate in one synchronous transaction, so two slots or two projects can never both pass the
+   * check for the same remaining budget. Returns the cap that would be crossed (nothing is held) or the reservation id.
+   */
+  reserve(i: { brandId?: string | null; projectId: string; workflowId?: string | null; kind: string; provider: string; estUsd: number; slot: string; attempt: number; note?: string }): { cap: CapHit } | { id: string } {
+    return this.db.transaction(() => {
+      const cap = this.check({ projectId: i.projectId, adding: i.estUsd }); if (cap) return { cap };
+      const id = newId('spd');
+      this.db.prepare("INSERT INTO spend_ledger (id,ts,brand_id,project_id,workflow_id,kind,provider,est_usd,note,status,slot,attempt,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'reserved',?,?,?)")
+        .run(id, nowIso(), i.brandId ?? null, i.projectId, i.workflowId ?? null, i.kind, i.provider, Math.max(0, i.estUsd), i.note ?? null, i.slot, i.attempt, nowIso());
+      return { id };
+    })();
+  }
+  settle(id: string, status: Exclude<LedgerStatus, 'reserved'>, o: { requestId?: string | null; note?: string } = {}) {
+    this.db.prepare('UPDATE spend_ledger SET status=?, request_id=COALESCE(?,request_id), note=COALESCE(?,note), updated_at=? WHERE id=?').run(status, o.requestId ?? null, o.note ?? null, nowIso(), id);
+  }
+  /** Store the provider's job id on a reservation as soon as it is known (used to resume instead of paying again). */
+  attachRequest(id: string, requestId: string) { this.db.prepare('UPDATE spend_ledger SET request_id=?, updated_at=? WHERE id=?').run(requestId, nowIso(), id); }
+  /** The open (reserved or unknown) reservation of a slot, if an earlier run left one. */
+  open(projectId: string, slot: string): { id: string; status: LedgerStatus; provider: string; estUsd: number; requestId: string | null; attempt: number } | null {
+    const r = this.db.prepare("SELECT id, status, provider, est_usd, request_id, attempt FROM spend_ledger WHERE project_id=? AND slot=? AND status IN ('reserved','unknown') ORDER BY ts DESC LIMIT 1").get(projectId, slot) as { id: string; status: LedgerStatus; provider: string; est_usd: number; request_id: string | null; attempt: number } | undefined;
+    return r ? { id: r.id, status: r.status, provider: r.provider, estUsd: r.est_usd, requestId: r.request_id, attempt: r.attempt ?? 1 } : null;
+  }
+  ledger(projectId: string) {
+    return (this.db.prepare('SELECT id, ts, kind, provider, est_usd, status, slot, attempt, request_id, note FROM spend_ledger WHERE project_id=? ORDER BY ts').all(projectId) as Record<string, any>[])
+      .map((r) => ({ id: r.id, ts: r.ts, kind: r.kind, provider: r.provider, estUsd: r.est_usd, status: r.status as LedgerStatus, slot: r.slot, attempt: r.attempt, requestId: r.request_id, note: r.note }));
   }
   /** The cap that spending `adding` more would cross (or that is already reached), or null. */
   check(o: { workflowId?: string | null; projectId?: string | null; adding?: number }): CapHit | null {
@@ -45,7 +83,7 @@ export class SpendService {
   }
   summary() {
     const s = this.settings.get(); const m = this.monthSpend();
-    const byKind = this.db.prepare('SELECT kind, provider, COUNT(*) n, ROUND(SUM(est_usd),4) usd FROM spend_ledger WHERE ts>=? GROUP BY kind, provider ORDER BY usd DESC').all(monthStart()) as { kind: string; provider: string; n: number; usd: number }[];
+    const byKind = this.db.prepare(`SELECT kind, provider, COUNT(*) n, ROUND(SUM(est_usd),4) usd FROM spend_ledger WHERE ts>=? AND ${COUNTS} GROUP BY kind, provider ORDER BY usd DESC`).all(monthStart()) as { kind: string; provider: string; n: number; usd: number }[];
     return { since: monthStart(), ...m, monthlyCap: s.monthlyBudgetUsd, defaultProjectCap: s.defaultProjectBudgetUsd, byKind, note: 'Estimates: model calls use the per-token prices you entered for each model; media uses each provider’s rough list price. Your provider’s bill is authoritative.' };
   }
 }

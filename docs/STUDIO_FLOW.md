@@ -103,6 +103,7 @@ What you see in the 3D office follows the real job. An agent walks to their desk
 | Video without voice-over | **Note**: "spoken lines will only be captions" |
 | Music file is not rights-confirmed | **Note**: it will be left out |
 | Estimated media cost is above your cap | **Note**: it will pause at the cap and ask |
+| A chosen provider **rejects its saved key** (checked with a free request: list models, or look up a job that doesn't exist) | **Missing**, plus a box for a working key. Only a clear "invalid key" answer blocks; an outage or timeout never does. Results are cached for 15 minutes. |
 
 **Which provider is picked** for each kind is the first one with a key, in this order:
 
@@ -292,7 +293,7 @@ Every decision is saved as **feedback**: approved, changes plus your note, switc
 
 ## Step 10 — Production (paid calls happen here)
 
-Status **`producing`**. **Leo** works through the plan. The approval is checked again, and if the script changed after you approved, production **refuses** to run.
+Status **`producing`**. **Leo** works through the plan. The approval is checked again: if the script or concept changed after you approved, production **refuses** to run. If a provider or its estimated price changed (for example you added a key, so a different provider would now be used), nothing is generated and you get a **new approval card** naming the change.
 
 **How the plan is built** (`productionPlan`):
 - **Single image** → 1 image slot.
@@ -307,14 +308,17 @@ Status **`producing`**. **Leo** works through the plan. The approval is checked 
 
 **For each slot, in order:**
 1. **Your own assets first.** If *use my assets* is on and a photo or video in your brand library matches the shot (by filename and tags), it's used **for free** and cropped to size.
-2. **Budget check before every paid call.** If the project or monthly cap would be crossed, Leo **pauses** (status `paused_budget`) and asks: approve to raise the cap and continue where it stopped, or reject to stop and keep what's made.
+2. **Money is reserved before every paid call.** The estimated cost is written to the spend ledger as a *reservation* in the same database step that checks the project and monthly caps, so two projects running at once can't both slip under the cap. If a cap would be crossed, Leo **pauses** (status `paused_budget`) and asks: approve to raise the cap and continue where it stopped, or reject to stop and keep what's made.
 3. **Generate** with the chosen provider.
    - **Reference images:** your reference photos plus the first generated key visual, so later shots keep the same look. These are sent to providers that support them.
    - The prompt is the beat's visual plus style, tone, "same look across every shot", **no text, logos or real people**, and your restrictions.
-   - **Higgsfield:** the request is submitted, then polled until done. It's cancelled if you cancel or it times out. Filtered or failed generations are reported and aren't charged.
+   - Every paid request carries an **idempotency key** (project + slot + attempt), and the provider's job id is saved the moment it's accepted.
+   - **Higgsfield / Veo:** the request is submitted, then polled until done. If Foundry stops mid-generation (closed, crashed, restarted), the next run **picks up the same provider job** instead of paying for a new one. A shutdown no longer cancels a paid job. Filtered or failed generations are reported and aren't charged.
+   - **Providers that give no job id** (OpenAI, Imagen, ElevenLabs): if Foundry stopped mid-call, we can't know whether it was billed. The project pauses (status `paused_confirm`) and asks *"Make this part again? It may already have been charged"*. Approve to pay again, reject to skip that part.
+   - The returned file is checked: an empty file, an error page or the wrong kind of file (an image where a video was promised) is a **failure**, not an asset. Audio and video must have a readable length. Downloads only come from public https addresses.
    - The result is **cropped to the exact placement size** with FFmpeg.
 4. **Vision check (Ava).** A vision model looks at the image, or 2 frames of a clip. It checks for unwanted text or logos, malformed hands or faces, recognisable real people, restricted topics, and whether the result matches the intent. If it fails, **only that slot is re-made**, with the problems added to the prompt (1 retry by default). If there's no vision model, the slot is marked **"not checked"**, never "passed".
-5. **Spend is recorded** per slot, and each slot is saved. On retry or resume, finished slots are **never paid for twice**.
+5. **The reservation is settled**: *charged* when the file is stored; *released* when the provider clearly refused (bad key, quota, rejected prompt, filtered); *unknown* when it's unclear (timeout, lost connection). Unknown still counts toward your caps, to be safe. On retry or resume, finished slots are **never paid for twice**.
 
 If a slot fails, Leo says why in the activity feed and moves on. The report shows it.
 
@@ -324,7 +328,7 @@ If a slot fails, Leo says why in the activity feed and moves on. The report show
 
 FFmpeg joins everything into **one video at the exact size**:
 - the clips (or your own photos as gentle zoom scenes), in beat order;
-- **scenes re-timed to the real voice-over length** (kept between 80 % and 115 % of the requested duration);
+- **scenes re-timed to the real voice-over length** (normally between 80 % and 115 % of the requested duration). **Speech is never cut off:** a voice-over that is too long is sped up by at most 12 %, and if it still doesn't fit, the video runs longer and the report says so (shorten the script for an exact length);
 - the **ElevenLabs voice-over**;
 - your **music**, if its rights are confirmed. It's ducked automatically under the voice;
 - **burned-in captions**: each beat's on-screen text, or its voice-over in chunks of up to 6 words.
@@ -383,6 +387,7 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
    - the draft **hasn't changed** since you approved it (by fingerprint);
    - the account is still authorised.
    It then calls Zernio with an idempotency key, so a retry can't double-post. Temporary errors are retried up to 4 times. Permanent ones (auth, bad request) stop immediately.
+   - If the connection drops or times out **after sending**, the post is marked **"Checking if it went out"** (`unknown`), not failed. The retry uses the **same** idempotency key; if Zernio answers "duplicate" with the original post id, Foundry records the post as scheduled (*the earlier attempt went through*) and never posts again. If it still can't confirm after 4 tries, it stays `unknown` and asks you to check the account before posting again.
 5. The result (scheduled, published, partial or failed) and the post link are saved, and result collection is scheduled.
 
 ---
@@ -391,7 +396,7 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
 
 - Metrics from connected accounts are stored as snapshots over time.
 - Each post is **normalised against its own account's baseline**, the median engagement rate. This makes accounts and platforms comparable.
-- **Learnings** are derived only with minimum sample sizes. For example: "carousel posts have a median engagement index of 1.35× their baseline (n=6)".
+- **Learnings** are derived only with at least **5 posts** per group, and are worded as correlations, not causes. For example: "carousel posts have a median engagement index of 1.35× their baseline (n=6; a correlation, not proof of cause)".
 - Learnings flow into the **next project's** evidence pack and history scoring. Turning one into a brand guideline needs **your approval**.
 
 ---
@@ -407,9 +412,10 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
 | `awaiting_approval` | Waiting for you; nothing paid yet |
 | `producing` | Generating media (paid) |
 | `paused_budget` | Hit a cap; waiting for your decision |
+| `paused_confirm` | Stopped mid-way through a paid call that may already have been charged; waiting for you to say make it again or skip it |
 | `qa` | Final checks |
-| `completed` | Done; the report is ready |
-| `failed` | Stopped with a readable reason. **Retry** re-runs only what failed and keeps the chosen concept. |
+| `completed` | Done; the report is ready. If some parts failed, **Retry failed parts** re-makes only those (optionally with another provider) after a new approval showing the cost. Declining keeps the project as it was. |
+| `failed` | Stopped with a readable reason. **Retry** continues where it stopped: if it failed during production, it carries on under the same approval and skips finished parts; otherwise it re-plans and keeps the chosen concept. A project left "working" by a crash is marked failed automatically within 2 minutes, so it never looks stuck. |
 | `rejected` | You rejected it, or the 3-round limit was reached with changes still needed |
 | `cancelled` | You cancelled it, or stopped at a budget cap |
 
@@ -427,7 +433,7 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
 | 11–13 Assembly, resize, QA, report | Free (local FFmpeg) |
 | 15 Publishing | Through your Zernio plan |
 
-Media cost figures are **estimates**. The Higgsfield numbers in particular are rough budget placeholders, so check your provider's actual pricing.
+Media cost figures are **estimates**. The Higgsfield numbers in particular are rough budget placeholders, so check your provider's actual pricing. Providers don't report the exact charge back, so the ledger records the estimate per call with its status (reserved, charged, released, unknown).
 
 ---
 
@@ -435,7 +441,7 @@ Media cost figures are **estimates**. The Higgsfield numbers in particular are r
 
 **Brief:** "A short Reel for Yuzu Morning: the 3 PM work break." Instagram Story/Reel (1080×1920), Short video + Voiceover, 20 s. Higgsfield and ElevenLabs keys are set.
 
-1. **Check:** "Will use Video: Higgsfield video · Voice-over: ElevenLabs · media ≈ $2.00".
+1. **Check:** "Will use Video: Higgsfield video · Voice-over: ElevenLabs · media ≈ $2.00". Both keys are checked with a free request; a rejected key blocks Start with a field to paste a working one.
 2. **Evidence:** facts from the site, for example zero sugar, 12 cal, 20 mg caffeine, 14-hour cold brew, ₹179 a can, "bright, citrusy". There are no comments or performance data yet, and that's listed as a gap.
 3. **Ideas:** about 20. Some are dropped (repeats, a third idea of the same archetype). The judge ranks the rest, and the top 3 are, for example, a *founder POV*, a *myth bust* ("afternoon slump = more coffee?") and a *day in the life*.
 4. **Hooks:** 10 each. The best is kept, for example "3 PM. Your second coffee isn't the only option."
@@ -450,7 +456,8 @@ Media cost figures are **estimates**. The Higgsfield numbers in particular are r
 
 ## Known limits (honest list)
 
-- The Higgsfield and ElevenLabs integrations have been tested against fake servers only. They haven't been run against the live APIs yet.
+- The Higgsfield and ElevenLabs integrations have been tested against fake servers only. They haven't been run against the live APIs yet. The same is true of the free key checks run before Start.
+- See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for what has and hasn't been verified.
 - Media cost estimates are approximations.
 - The vision check needs a vision-capable model. Without one, media is marked "not checked".
 - Publishing needs a public https URL for the media. Foundry doesn't host files publicly.

@@ -215,7 +215,7 @@ describe('golden research benchmark (fixture website, no model)', () => {
 
 /* ── Fake Zernio API (shapes from the official SDK) ── */
 function fakeZernio(log: { method: string; url: string; headers: Record<string, string>; body: any }[]) {
-  const posts = Array.from({ length: 6 }, (_, i) => ({ _id: `zp${i}`, content: i % 2 ? `Slow down with Fivestar #fivestar #doNothing ${i}` : `Why rush? ${i} #fivestar`, publishedAt: new Date(Date.UTC(2026, 9, 1 + i)).toISOString(), platformPostUrl: `https://instagram.com/p/${i}`, mediaType: i % 2 ? 'video' : 'image',
+  const posts = Array.from({ length: 10 }, (_, i) => ({ _id: `zp${i}`, content: i % 2 ? `Slow down with Fivestar #fivestar #doNothing ${i}` : `Why rush? ${i} #fivestar`, publishedAt: new Date(Date.UTC(2026, 9, 1 + i)).toISOString(), platformPostUrl: `https://instagram.com/p/${i}`, mediaType: i % 2 ? 'video' : 'image',
     platforms: [{ accountId: 'acc1', analytics: { views: 1000 + i * 100, likes: i % 2 ? 120 : 40, comments: 3, shares: i % 2 ? 10 : 2, saves: 5 } }] }));
   return (async (input: string | URL, init: RequestInit = {}) => {
     const url = String(input); const headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
@@ -223,7 +223,7 @@ function fakeZernio(log: { method: string; url: string; headers: Record<string, 
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
     if (headers.authorization !== 'Bearer sk_test_zernio_1234') return json(401, { error: 'bad key' });
     if (url.endsWith('/v1/accounts')) return json(200, { accounts: [{ _id: 'acc1', platform: 'instagram', username: 'fivestarchoc', displayName: 'Fivestar', followersCount: 12000, isActive: true }, { _id: 'acc2', platform: 'tiktok', username: 'other', isActive: true }], hasAnalyticsAccess: true });
-    if (url.includes('/v1/analytics?')) return json(200, { posts, pagination: { page: 1, pages: 1, total: 6 } });
+    if (url.includes('/v1/analytics?')) return json(200, { posts, pagination: { page: 1, pages: 1, total: posts.length } });
     if (url.includes('/v1/inbox/comments/')) return json(200, { comments: [
       { id: 'c1', message: 'Love the slow vibe, so relaxing 😍', from: { id: 'u1' }, likeCount: 4 }, { id: 'c2', message: 'Love the slow vibe, so relaxing 😍', from: { id: 'u1' } },
       { id: 'c3', message: 'Where can I buy the crunch bar? email me at me@x.com', from: { id: 'u2' } }, { id: 'c4', message: 'Where can I buy the crunch bar in Leeds?', from: { id: 'u3' } },
@@ -241,7 +241,7 @@ describe('social ingestion, comments, audience, campaigns, production and approv
     const acc = await h.f.intel.social.link(brand.id, 'acc1'); expect(acc).toMatchObject({ platform: 'instagram', handle: 'fivestarchoc', authorized: true, followers: 12000 });
     await expect(h.f.intel.social.link(other.id, 'acc1')).rejects.toThrow(/another brand/);
     h.f.intel.social.enqueueSync(brand.id); await h.f.intel.jobs.drain();
-    const lib = h.f.intel.social.library(brand.id, { sort: 'index' }); expect(lib.total).toBe(6);
+    const lib = h.f.intel.social.library(brand.id, { sort: 'index' }); expect(lib.total).toBe(10);
     expect(lib.items[0].normalized.engagementIndex).toBeGreaterThan(1); expect(lib.items[0].kind).toBe('short_video');
     expect(h.f.intel.social.library(other.id).total).toBe(0);
     const cs = h.f.intel.comments.summary(brand.id);
@@ -287,6 +287,30 @@ describe('social ingestion, comments, audience, campaigns, production and approv
     const pj2 = h.f.intel.publishing.request(brand.id, { draftId: d2.id, accountId: acc.id, scheduledFor: new Date(Date.now() + 2 * 86400_000).toISOString() });
     h.f.approvals.resolve(pj2.approvalId!, 'reject', 'not now'); await h.f.intel.jobs.drain();
     expect(h.f.intel.publishing.get(brand.id, pj2.id).status).toBe('rejected'); expect(log.filter((l) => l.method === 'POST')).toHaveLength(1);
+    // ST-015: an account disconnected after approval is never posted to
+    const pj4 = h.f.intel.publishing.request(brand.id, { draftId: d2.id, accountId: acc.id, scheduledFor: new Date(Date.now() + 4 * 86400_000).toISOString() });
+    h.f.approvals.resolve(pj4.approvalId!, 'approve', undefined); h.f.db.prepare('UPDATE social_accounts SET authorized=0 WHERE id=?').run(acc.id);
+    const before4 = log.filter((l) => l.method === 'POST').length; await h.f.intel.jobs.drain();
+    expect(h.f.intel.publishing.get(brand.id, pj4.id)).toMatchObject({ status: 'failed', error: expect.stringMatching(/no longer authorized/) });
+    expect(log.filter((l) => l.method === 'POST')).toHaveLength(before4);
+    h.f.db.prepare('UPDATE social_accounts SET authorized=1 WHERE id=?').run(acc.id);
+    // P0-D: Zernio receives the post but the connection drops before we hear back. The retry reuses the same Idempotency-Key,
+    // Zernio answers 409 with the original post, and Foundry records it as sent instead of failing or posting again.
+    h.f.intel.jobs.backoffBaseMs = 0; const base = h.f.intel.zernio.fetchImpl; let dropped = false;
+    h.f.intel.zernio.fetchImpl = (async (u: string | URL, init: RequestInit = {}) => {
+      if (String(u).endsWith('/v1/posts') && init.method === 'POST') {
+        await base(u, init);
+        if (!dropped) { dropped = true; throw new TypeError('socket hang up'); }
+        return new Response(JSON.stringify({ error: 'Duplicate request', existingPostId: 'zp_first' }), { status: 409, headers: { 'content-type': 'application/json' } });
+      }
+      return base(u, init);
+    }) as typeof fetch;
+    const pj3 = h.f.intel.publishing.request(brand.id, { draftId: d2.id, accountId: acc.id, scheduledFor: new Date(Date.now() + 3 * 86400_000).toISOString() });
+    h.f.approvals.resolve(pj3.approvalId!, 'approve', undefined); await h.f.intel.jobs.drain();
+    const sent3 = log.filter((l) => l.method === 'POST' && l.headers['idempotency-key'] === `foundry-${pj3.id}`);
+    expect(sent3.length).toBe(2); // the original + one safe re-check with the same key
+    expect(h.f.intel.publishing.get(brand.id, pj3.id)).toMatchObject({ status: 'scheduled', zernioPostId: 'zp_first' });
+    h.f.intel.zernio.fetchImpl = base;
     // learning loop: guideline changes need approval
     const learnings = h.f.intel.perf.learn(brand.id); const withG = learnings.find((l) => l.proposedGuideline);
     expect(withG).toBeTruthy();

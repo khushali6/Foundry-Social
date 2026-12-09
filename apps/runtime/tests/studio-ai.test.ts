@@ -12,7 +12,7 @@ import { SemanticIndex, localVector, cosine } from '../src/intel/semantic.js';
 import { hookStyle } from '../src/intel/history.js';
 import { editScope } from '../src/intel/studio-craft.js';
 import { summarize } from '../src/intel/studioEval.js';
-import { assemble, retime } from '../src/media/assembly.js';
+import { assemble, fitVoice, retime } from '../src/media/assembly.js';
 import { COLLECT_AFTER_DAYS } from '../src/intel/index.js';
 
 let h: Harness; let generated: string[] = [];
@@ -205,7 +205,19 @@ describe('real production', () => {
     const beats = [{ t0: 0, t1: 2, visual: 'a', voiceover: 'Two drops before coffee', onScreen: 'Calm skin' }, { t0: 2, t1: 4, visual: 'b', voiceover: 'Then get on with your day', onScreen: 'Try it' }];
     const res = await assemble({ scenes: [{ file: pngOf('red', '800x800'), kind: 'image' }, { file: pngOf('blue', '800x800'), kind: 'image' }], beats, width: 540, height: 960, durationSec: 4, voiceover: null, music: null, captions: true, out: path.join(dir, 'out.mp4') });
     expect(res).toMatchObject({ width: 540, height: 960 }); expect(res.durationSec).toBeGreaterThan(3.5); expect(res.captions.length).toBe(2);
-    expect(retime(beats, 4, 8).at(-1)!.t1).toBeCloseTo(4.6, 1); // a long voice-over stretches the cut by at most 15 %
+    expect(retime(beats, 4, 8).at(-1)!.t1).toBeCloseTo(4.6, 1); // without `fit`, the cut stretches by at most 15 %
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  it.skipIf(!hasFfmpeg)('never cuts a long voice-over off: speeds it up ≤ 12 %, then lets the video run longer and says so', async () => {
+    expect(fitVoice(8, 5)).toEqual({ tempo: 1, voDur: 5, extended: false });
+    expect(fitVoice(4, 4.6)).toMatchObject({ tempo: expect.any(Number), extended: false }); // a little long: a gentle speed-up is enough
+    const f = fitVoice(4, 8); expect(f.tempo).toBe(1.12); expect(f.extended).toBe(true);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asm-vo-')); const vo = path.join(dir, 'vo.wav');
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=8', vo]);
+    const beats = [{ t0: 0, t1: 2, visual: 'a', voiceover: 'one', onScreen: '' }, { t0: 2, t1: 4, visual: 'b', voiceover: 'two', onScreen: '' }];
+    const res = await assemble({ scenes: [{ file: pngOf('red', '400x400'), kind: 'image' }], beats, width: 360, height: 640, durationSec: 4, voiceover: vo, music: null, captions: false, out: path.join(dir, 'out.mp4') });
+    expect(res.durationSec).toBeGreaterThanOrEqual(8 / 1.12); // the whole voice-over is in the video
+    expect(res.notes.join(' ')).toMatch(/sped up 12%/); expect(res.notes.join(' ')).toMatch(/instead of 4s/);
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });

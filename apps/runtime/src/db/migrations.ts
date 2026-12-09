@@ -481,4 +481,17 @@ CREATE TABLE studio_eval_runs (
 );
 `,
   },
+  {
+    id: 12, name: 'production_safety',
+    sql: `
+-- Paid media as a ledger of reservations: a slot reserves its estimate before the call (atomic with the cap check), then the
+-- reservation is settled. 'unknown' = the call may have been charged (crash/timeout after sending) and still counts.
+ALTER TABLE spend_ledger ADD COLUMN status TEXT NOT NULL DEFAULT 'charged';
+ALTER TABLE spend_ledger ADD COLUMN slot TEXT;
+ALTER TABLE spend_ledger ADD COLUMN attempt INTEGER;
+ALTER TABLE spend_ledger ADD COLUMN request_id TEXT;
+ALTER TABLE spend_ledger ADD COLUMN updated_at TEXT;
+CREATE INDEX idx_spend_slot ON spend_ledger(project_id, slot);
+`,
+  },
 ];

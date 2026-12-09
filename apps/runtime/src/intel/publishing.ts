@@ -62,14 +62,15 @@ export class PublishingService {
     const p = this.get(brandId, id);
     if (p.status === 'awaiting_approval' && p.approvalId) { this.approvals.resolve(p.approvalId, 'reject', 'Cancelled by owner'); this.set(id, { status: 'cancelled' }); }
     else if (p.status === 'approved') { if (p.jobId) try { this.jobs.cancel(p.jobId); } catch { /* done */ } this.set(id, { status: 'cancelled' }); }
-    else throw new FoundryError('bad_request', p.status === 'scheduled' ? 'Already handed to Zernio — cancel it in Zernio' : `Cannot cancel a ${p.status} post`);
+    else throw new FoundryError('bad_request', p.status === 'unknown' || p.status === 'publishing' ? "We're still confirming whether this post reached Zernio — check the account in Zernio before cancelling" : p.status === 'scheduled' ? 'Already handed to Zernio — cancel it in Zernio' : `Cannot cancel a ${p.status} post`);
     return this.get(brandId, id);
   }
 
   /** Job handler — the only code path that calls Zernio createPost. */
   async execute(p: { publishJobId: string }, ctx: JobCtx) {
     const r = this.db.prepare('SELECT * FROM publishing_jobs WHERE id=?').get(p.publishJobId) as Record<string, any> | undefined;
-    if (!r || !['approved', 'publishing'].includes(r.status)) return { skipped: r?.status ?? 'missing' };
+    if (!r || !['approved', 'publishing', 'unknown'].includes(r.status)) return { skipped: r?.status ?? 'missing' };
+    const wasUncertain = r.status === 'unknown' || r.status === 'publishing'; // an earlier attempt may have reached Zernio
     const a = r.approval_id ? this.approvals.get(r.approval_id) : null;
     if (!a || a.status !== 'approved') { this.set(r.id, { status: 'failed', error: 'No valid approval on record — refusing to publish' }); return { refused: true }; }
     const d = this.production.get(r.brand_id, r.draft_id);
@@ -80,7 +81,11 @@ export class PublishingService {
     this.crew.work('leo', null, 'working', `Scheduling ${d.platform} post via Zernio`);
     try {
       const res = await this.zernio.createPost({ content: d.caption, platform: d.platform, accountId: acc.zernio_account_id, scheduledFor: r.scheduled_for, mediaUrls: d.mediaUrl ? [d.mediaUrl] : [], externalId: r.id }, `foundry-${r.id}`, r.brand_id, ctx.signal);
-      if (res.duplicate) { this.set(r.id, { status: 'failed', error: `Zernio rejected a duplicate of post ${res.postId ?? ''} (same content within 24 h)` }); return res; }
+      if (res.duplicate) {
+        // After an attempt we couldn't confirm, "duplicate" means that attempt DID go through: record it as sent, never post again.
+        if (wasUncertain && res.postId) { res.duplicate = false; res.status = res.status === 'duplicate' ? 'scheduled' : res.status; res.error = null; this.audit.log('leo', 'publish.reconciled', r.id, { zernioPostId: res.postId }); }
+        else { this.set(r.id, { status: 'failed', error: `Zernio rejected a duplicate of post ${res.postId ?? ''} (same content within 24 h)` }); return res; }
+      }
       const status = res.partial ? 'partial' : res.status === 'published' ? 'published' : res.status === 'failed' ? 'failed' : 'scheduled';
       this.set(r.id, { status, zernio_post_id: res.postId, platform_post_url: res.url, error: res.error ?? null });
       this.db.prepare("UPDATE content_drafts SET status=?, updated_at=? WHERE id=?").run(status === 'published' ? 'published' : status === 'failed' ? 'failed' : 'scheduled', nowIso(), d.id);
@@ -97,7 +102,11 @@ export class PublishingService {
       const fe = e instanceof FoundryError ? e : null;
       const permanent = !!fe && ['auth', 'bad_request', 'budget', 'permission', 'missing_input'].includes(fe.kind);
       const last = (this.db.prepare('SELECT attempts FROM jobs WHERE id=?').get(ctx.job?.id ?? '') as { attempts: number } | undefined)?.attempts ?? 1;
-      this.set(r.id, { status: permanent || last >= 4 ? 'failed' : 'approved', error: (e as Error).message.slice(0, 500) });
+      // A lost connection or timeout after sending is not proof the post failed: mark it "unknown" and retry with the same
+      // Idempotency-Key (Zernio returns the original post instead of creating a second one).
+      const uncertain = !permanent && !!fe && ['network', 'timeout', 'server'].includes(fe.kind);
+      const msg = uncertain ? `Couldn't confirm whether Zernio received this post (${fe!.kind}). ${last >= 4 ? 'Check the account or Zernio before posting it again.' : 'Checking again with the same request — it cannot be posted twice.'}` : (e as Error).message.slice(0, 500);
+      this.set(r.id, { status: permanent ? 'failed' : uncertain ? 'unknown' : last >= 4 ? 'failed' : 'approved', error: msg });
       throw e;
     }
   }

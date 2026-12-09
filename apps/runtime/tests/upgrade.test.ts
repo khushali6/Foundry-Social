@@ -22,7 +22,7 @@ describe('upgrading an existing (schema v1) database', () => {
 
     const f = new Foundry(loadConfig({ dataDir: dir, dbPath, workspaceDir: path.join(dir, 'ws'), masterKey: 'k', enableMockProvider: true }));
     try {
-      expect((f.db.prepare('SELECT id FROM schema_migrations ORDER BY id').all() as { id: number }[]).map((r) => r.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+      expect((f.db.prepare('SELECT id FROM schema_migrations ORDER BY id').all() as { id: number }[]).map((r) => r.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
       expect(f.workflows.list().map((w) => [w.id, w.status, w.summary])).toEqual([['wf_old', 'completed', 'It worked']]); // pre-existing workflow is "live" and untouched
       expect(f.memory.get('mem_old')).toMatchObject({ content: 'Owner prefers concise reports', trust: 'trusted' }); // existing memory is trusted, FTS still works
       expect(f.memory.retrieve({ agentId: 'noah', query: 'concise reports', limit: 3 }).map((m) => m.id)).toContain('mem_old');

@@ -7,7 +7,7 @@ import { redact } from '../security/redact.js';
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'dead' | 'cancelled';
 export interface JobDto {
   id: string; kind: string; brandId: string | null; payload: Record<string, unknown>; status: JobStatus; attempts: number; maxAttempts: number; timeoutMs: number;
-  idempotencyKey: string | null; runAfter: string; leaseUntil: string | null; heartbeatAt: string | null; checkpoint: unknown; result: unknown; error: string | null;
+  idempotencyKey: string | null; runAfter: string; leaseOwner?: string | null; leaseUntil: string | null; heartbeatAt: string | null; checkpoint: unknown; result: unknown; error: string | null;
   cancelRequested: boolean; createdAt: string; updatedAt: string; startedAt: string | null; endedAt: string | null;
 }
 export interface JobCtx {
@@ -37,7 +37,7 @@ export class JobQueue {
 
   private dto(r: Record<string, any>): JobDto {
     return { id: r.id, kind: r.kind, brandId: r.brand_id, payload: safeJson(r.payload, {}), status: r.status, attempts: r.attempts, maxAttempts: r.max_attempts, timeoutMs: r.timeout_ms,
-      idempotencyKey: r.idempotency_key, runAfter: r.run_after, leaseUntil: r.lease_until, heartbeatAt: r.heartbeat_at, checkpoint: safeJson(r.checkpoint, null), result: safeJson(r.result, null),
+      idempotencyKey: r.idempotency_key, runAfter: r.run_after, leaseOwner: r.lease_owner, leaseUntil: r.lease_until, heartbeatAt: r.heartbeat_at, checkpoint: safeJson(r.checkpoint, null), result: safeJson(r.result, null),
       error: r.error, cancelRequested: !!r.cancel_requested, createdAt: r.created_at, updatedAt: r.updated_at, startedAt: r.started_at, endedAt: r.ended_at };
   }
   get(id: string): JobDto | null { const r = this.db.prepare('SELECT * FROM jobs WHERE id=?').get(id) as Record<string, any> | undefined; return r ? this.dto(r) : null; }
@@ -87,6 +87,7 @@ export class JobQueue {
     return this.db.transaction(() => {
       const r = this.db.prepare(`SELECT * FROM jobs WHERE kind IN (${kinds.map(() => '?').join(',')}) AND ((status='queued' AND run_after<=?) OR (status='running' AND lease_until<?)) ORDER BY run_after LIMIT 1`).get(...kinds, now, now) as Record<string, any> | undefined;
       if (!r) return null;
+      if (this.running.has(r.id)) return null; // our own handler is still on it (e.g. a slow heartbeat); never run it twice
       const lease = new Date(Date.now() + this.leaseMs).toISOString();
       this.db.prepare('UPDATE jobs SET status=?, lease_owner=?, lease_until=?, heartbeat_at=?, attempts=attempts+1, started_at=COALESCE(started_at,?), updated_at=? WHERE id=?').run('running', this.owner, lease, now, now, now, r.id);
       return this.get(r.id);
@@ -117,21 +118,22 @@ export class JobQueue {
     };
     try {
       const result = await handler(j.payload, ctx);
-      this.finish(j.id, 'succeeded', { result });
+      this.finish(j.id, 'succeeded', { result }, true);
     } catch (e) {
       const cur = this.get(j.id);
       const reason = ctrl.signal.reason;
-      if (cur?.cancelRequested || (isAbort(e) && !(reason instanceof FoundryError && reason.kind === 'timeout') && !(reason instanceof FoundryError && reason.message === 'Shutting down'))) {
-        this.finish(j.id, 'cancelled', { error: 'Cancelled' });
-      } else if (reason instanceof FoundryError && reason.message === 'Shutting down') {
+      if (cur?.cancelRequested || (isAbort(e) && !(reason instanceof FoundryError && reason.kind === 'timeout') && !(reason instanceof FoundryError && (reason.message === 'Shutting down' || reason.message === 'Lease lost')))) {
+        this.finish(j.id, 'cancelled', { error: 'Cancelled' }, true);
+      } else if (reason instanceof FoundryError && (reason.message === 'Shutting down' || reason.message === 'Lease lost')) {
         // leave it running; the lease expires and the next process resumes it
       } else {
         const msg = redact(reason instanceof FoundryError && reason.kind === 'timeout' ? reason.message : (e as Error)?.message ?? String(e)).slice(0, 2000);
         const permanent = e instanceof FoundryError && ['bad_request', 'permission', 'auth', 'budget', 'missing_input'].includes(e.kind);
-        if (permanent || (cur?.attempts ?? 0) >= j.maxAttempts) this.finish(j.id, permanent ? 'failed' : 'dead', { error: msg });
+        if (cur?.leaseOwner !== undefined && cur.leaseOwner !== this.owner) { /* lost the lease: another worker owns it now */ }
+        else if (permanent || (cur?.attempts ?? 0) >= j.maxAttempts) this.finish(j.id, permanent ? 'failed' : 'dead', { error: msg }, true);
         else {
           const delay = this.backoffBaseMs * 2 ** Math.max(0, (cur?.attempts ?? 1) - 1);
-          this.db.prepare("UPDATE jobs SET status='queued', error=?, lease_owner=NULL, lease_until=NULL, run_after=?, updated_at=? WHERE id=?").run(msg, new Date(Date.now() + delay).toISOString(), nowIso(), j.id);
+          this.db.prepare("UPDATE jobs SET status='queued', error=?, lease_owner=NULL, lease_until=NULL, run_after=?, updated_at=? WHERE id=? AND lease_owner=?").run(msg, new Date(Date.now() + delay).toISOString(), nowIso(), j.id, this.owner);
           this.emit(this.get(j.id)!);
         }
       }
@@ -142,11 +144,13 @@ export class JobQueue {
   private beat(id: string, ctrl: AbortController) {
     const r = this.db.prepare('SELECT cancel_requested FROM jobs WHERE id=?').get(id) as { cancel_requested: number } | undefined;
     if (!r || r.cancel_requested) { ctrl.abort(); return; }
-    this.db.prepare('UPDATE jobs SET lease_until=?, heartbeat_at=? WHERE id=? AND lease_owner=?').run(new Date(Date.now() + this.leaseMs).toISOString(), nowIso(), id, this.owner);
+    const res = this.db.prepare('UPDATE jobs SET lease_until=?, heartbeat_at=? WHERE id=? AND lease_owner=?').run(new Date(Date.now() + this.leaseMs).toISOString(), nowIso(), id, this.owner);
+    if (!res.changes) ctrl.abort(new FoundryError('cancelled', 'Lease lost')); // someone else owns this job now: stop before doing more paid work
   }
-  private finish(id: string, status: JobStatus, o: { result?: unknown; error?: string }) {
-    this.db.prepare('UPDATE jobs SET status=?, result=?, error=?, lease_owner=NULL, lease_until=NULL, ended_at=?, updated_at=? WHERE id=?').run(status, o.result === undefined ? null : JSON.stringify(o.result), o.error ?? null, nowIso(), nowIso(), id);
-    this.emit(this.get(id)!);
+  /** `fenced`: only the worker that still holds the lease may record the outcome (a worker that lost its lease is stale). */
+  private finish(id: string, status: JobStatus, o: { result?: unknown; error?: string }, fenced = false) {
+    const res = this.db.prepare(`UPDATE jobs SET status=?, result=?, error=?, lease_owner=NULL, lease_until=NULL, ended_at=?, updated_at=? WHERE id=?${fenced ? ' AND lease_owner=?' : ''}`).run(status, o.result === undefined ? null : JSON.stringify(o.result), o.error ?? null, nowIso(), nowIso(), id, ...(fenced ? [this.owner] : []));
+    if (res.changes) this.emit(this.get(id)!);
   }
   private emit(j: JobDto) { this.bus.emit({ type: 'job.updated', payload: { id: j.id, kind: j.kind, brandId: j.brandId, status: j.status, attempts: j.attempts, error: j.error } }); }
 

@@ -4,7 +4,7 @@ import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, KeyFigures, Loading, Status, Tag, ago, askText, ask, money } from '../ui';
 import { AGENT_NAME, NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';
 import { BriefForm } from './BriefForm';
-import { studio, type PlanItem } from './api';
+import { studio, type MediaProvider, type PlanItem } from './api';
 
 const FLOW: { key: ProjectStatus; label: string }[] = [
   { key: 'gathering', label: 'Evidence' }, { key: 'ideating', label: 'Ideas' }, { key: 'scripting', label: 'Script' }, { key: 'critiquing', label: 'Critique' },
@@ -12,11 +12,11 @@ const FLOW: { key: ProjectStatus; label: string }[] = [
 ];
 const STATUS_COLOR: Record<ProjectStatus, string> = {
   queued: 'var(--dim)', gathering: 'var(--cyan)', ideating: 'var(--cyan)', scripting: 'var(--cyan)', critiquing: 'var(--cyan)', awaiting_approval: 'var(--amber)',
-  producing: 'var(--cyan)', qa: 'var(--cyan)', completed: 'var(--teal)', failed: 'var(--red)', cancelled: 'var(--dim)', rejected: 'var(--dim)', paused_budget: 'var(--amber)',
+  producing: 'var(--cyan)', qa: 'var(--cyan)', completed: 'var(--teal)', failed: 'var(--red)', cancelled: 'var(--dim)', rejected: 'var(--dim)', paused_budget: 'var(--amber)', paused_confirm: 'var(--amber)',
 };
 const STATUS_LABEL: Record<ProjectStatus, string> = {
-  queued: 'Queued', gathering: 'Gathering evidence', ideating: 'Ideating', scripting: 'Writing script', critiquing: 'In critique', awaiting_approval: 'Needs your approval',
-  producing: 'Producing', qa: 'Checking quality', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled', rejected: 'Rejected', paused_budget: 'Paused at budget cap',
+  queued: 'Waiting to start', gathering: 'Collecting facts', ideating: 'Coming up with ideas', scripting: 'Writing the script', critiquing: 'Reviewing the script', awaiting_approval: 'Needs your approval',
+  producing: 'Making the media', qa: 'Checking quality', completed: 'Done', failed: 'Stopped — can be retried', cancelled: 'Cancelled', rejected: 'Declined', paused_budget: 'Paused: budget limit reached', paused_confirm: 'Paused: needs your OK',
 };
 const LIVE = new Set<ProjectStatus>(['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'producing', 'qa']);
 const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#f07878', major: '#e3b45f', minor: '#8a99ab' };
@@ -67,7 +67,7 @@ function Steps({ p }: { p: CreativeProjectDto }) {
 function statusText(p: CreativeProjectDto) {
   if (p.status !== 'completed' || !p.assets.length) return STATUS_LABEL[p.status];
   const ready = p.assets.filter((a) => a.status === 'ready').length;
-  return ready === p.assets.length ? 'Completed' : ready === 0 ? 'Finished · nothing produced' : `Completed · ${ready}/${p.assets.length} assets`;
+  return ready === p.assets.length ? 'Done' : ready === 0 ? 'Finished · nothing could be made' : `Done · ${ready} of ${p.assets.length} parts made`;
 }
 function statusColor(p: CreativeProjectDto) { return p.status === 'completed' && p.assets.length && !p.assets.every((a) => a.status === 'ready') ? 'var(--amber)' : STATUS_COLOR[p.status]; }
 
@@ -76,23 +76,26 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
   const live = LIVE.has(p.status);
   const selected = p.concepts.find((c) => c.status === 'selected') ?? null;
   const retry = () => run('retry', () => studio.retry(b, p.id), 'Retrying — the chosen idea is kept').then(reload);
+  const broken = p.status === 'completed' ? p.assets.filter((a) => ['failed', 'missing_key', 'skipped'].includes(a.status)) : [];
   const cancel = async () => { if (await ask('Cancel this project?\n\nRunning work stops. Nothing already produced is deleted.')) await run('cancel', () => studio.cancel(b, p.id), 'Project cancelled').then(reload); };
   return (
     <>
-      <Card title={p.title} right={<span className="hstack" style={{ gap: 8 }}><Status color={statusColor(p)} live={live}>{statusText(p)}</Status>{(live || p.status === 'awaiting_approval') && <Btn small kind="ghost" onClick={() => void cancel()} disabled={busy === 'cancel'}>Cancel</Btn>}</span>}>
+      <Card title={p.title} right={<span className="hstack" style={{ gap: 8 }}><Status color={statusColor(p)} live={live}>{statusText(p)}</Status>{(live || ['awaiting_approval', 'paused_budget', 'paused_confirm'].includes(p.status)) && <Btn small kind="ghost" onClick={() => void cancel()} disabled={busy === 'cancel'}>Cancel</Btn>}</span>}>
         <div className="stack" style={{ gap: 12 }}>
           <Steps p={p} />
           <p style={{ margin: 0 }}>{p.request.brief}</p>
           <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}>
             <Tag>{p.request.platform}</Tag><Tag>{p.request.preset.replace(/_/g, ' ')}</Tag>{p.request.deliverables.map((d) => <Tag key={d}>{d}</Tag>)}
             {p.request.durationSec ? <Tag>{p.request.durationSec}s</Tag> : null}{p.request.goal ? <Tag>goal: {p.request.goal}</Tag> : null}
-            <Tag title="Estimated: model calls at your configured prices plus media at list prices">spent ≈ {money(p.spentUsd)}{p.budgetUsd ? ` of ${money(p.budgetUsd)} cap` : ''}</Tag>
+            <Tag title="An estimate: model calls at your configured prices plus media at the providers' list prices. Providers don't report exact charges — check their billing pages for the real amount.">estimated spend ≈ {money(p.spentUsd)}{p.budgetUsd ? ` of ${money(p.budgetUsd)} cap` : ''}</Tag>
             {(p.request.extraPresets ?? []).map((x) => <Tag key={x}>+ {x.replace(/_/g, ' ')}</Tag>)}
           </div>
           {p.error && <Banner kind="bad">{p.error}{/no_model|model/i.test(p.error) && <> · <a href="#" onClick={(e) => { e.preventDefault(); setTab('providers'); }}>Open Providers</a></>}{p.status === 'failed' && <> · <Btn small kind="ghost" onClick={() => void retry()} disabled={busy === 'retry'}>Retry</Btn></>}</Banner>}
           {live && <small className="muted">Live — this page updates as the team works. Stage: {p.stage ?? '—'}.</small>}
         </div>
       </Card>
+      {p.status === 'paused_confirm' && <Banner kind="warn">Paused before paying twice: Foundry stopped while a part was being made and can't tell whether that attempt was charged. Choose in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> whether to make it again or skip it — everything already made is kept.</Banner>}
+      {broken.length > 0 && <RetryParts b={b} p={p} broken={broken} reload={reload} />}
       {p.status === 'paused_budget' && <Banner kind="warn">Paused at the budget cap. Answer the budget request in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> to raise the cap and continue, or reject it to stop here — everything made so far is kept.</Banner>}
       {(p.claims.length > 0 || p.policy.length > 0) && <Checks claims={p.claims} policy={p.policy} />}
       {p.status === 'awaiting_approval' && <Approval b={b} p={p} reload={reload} />}
@@ -306,5 +309,28 @@ function Schedule({ b, p }: { b: string; p: CreativeProjectDto }) {
           <Btn kind="primary" onClick={() => void go()} disabled={busy === 'sched'}>Create draft</Btn></div>
       </div>
     </Card>
+  );
+}
+
+/** A finished project with parts that failed: re-make only those, optionally with another provider (asks approval first). */
+function RetryParts({ b, p, broken, reload }: { b: string; p: CreativeProjectDto; broken: AssetDto[]; reload: () => void }) {
+  const { busy, run } = useAct(); const [provs, setProvs] = useState<MediaProvider[]>([]); const [pick, setPick] = useState<Record<string, string>>({});
+  useEffect(() => { studio.mediaProviders().then(setProvs).catch(() => setProvs([])); }, []);
+  const kinds = [...new Set(broken.map((a) => a.kind))].filter((k): k is 'image' | 'video' | 'audio' => k === 'image' || k === 'video' || k === 'audio');
+  const go = () => run('retry-parts', () => studio.retryParts(b, p.id, Object.keys(pick).length ? pick : undefined), 'Approval requested — nothing is made until you approve').then(reload);
+  return (
+    <Banner kind="warn">
+      <div className="stack" style={{ gap: 8 }}>
+        <span>{broken.length} part{broken.length === 1 ? '' : 's'} didn't finish: {broken.map((a) => `${a.meta.slot ?? a.kind} (${a.error ?? (a.status === 'missing_key' ? 'no API key' : 'skipped')})`).join('; ')}. You can make just {broken.length === 1 ? 'that part' : 'those parts'} again — finished parts are kept and not paid for again. You'll see the cost and approve first.</span>
+        <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {kinds.map((k) => { const opts = provs.filter((x) => x.kind === k && x.enabled && x.configured); return opts.length > 1 ? (
+            <label key={k} className="hstack" style={{ gap: 6 }}><small>{k} with</small>
+              <select value={pick[k] ?? ''} onChange={(e) => setPick((s) => { const n = { ...s }; if (e.target.value) n[k] = e.target.value; else delete n[k]; return n; })}>
+                <option value="">same as before</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.label} ({o.estCostUsd})</option>)}
+              </select></label>) : null; })}
+          <Btn small kind="primary" onClick={() => void go()} disabled={busy === 'retry-parts'}>Retry failed parts</Btn>
+        </div>
+      </div>
+    </Banner>
   );
 }

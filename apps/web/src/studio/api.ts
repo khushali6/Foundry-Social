@@ -24,6 +24,7 @@ export const studio = {
   create: (b: string, r: CreativeRequest) => req<CreativeProjectDto>(`/studio/${b}/projects`, 'POST', r),
   preflight: (b: string, body: CreativeRequest) => req<PreflightDto>(`/studio/${b}/preflight`, 'POST', body),
   retry: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/retry`, 'POST'),
+  retryParts: (b: string, id: string, providers?: Partial<Record<'image' | 'video' | 'audio', string>>) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/retry-parts`, 'POST', { providers }),
   cancel: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/cancel`, 'POST'),
   decide: (b: string, id: string, decision: 'approve' | 'reject' | 'request_changes', comment?: string, conceptId?: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/decision`, 'POST', { decision, comment, conceptId }),
   diversity: (b: string) => req<{ used: { archetype: string; n: number }[]; unused: string[] }>(`/studio/${b}/diversity`),

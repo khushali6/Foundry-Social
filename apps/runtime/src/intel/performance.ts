@@ -94,16 +94,17 @@ export class PerformanceService {
   learn(brandId: string): LearningDto[] {
     const s = this.summary(brandId);
     const out: { statement: string; guideline: string | null; n: number; label: string }[] = [];
-    const formats = s.byFormat.filter((x) => x.n >= 3);
+    // Minimum samples: fewer than 5 posts per group is noise, not a pattern. Everything here is correlation in the brand's own posts, not cause.
+    const MIN_N = 5; const formats = s.byFormat.filter((x) => x.n >= MIN_N);
     for (const fm of formats) {
-      if (fm.medianIndex >= 1.2) out.push({ statement: `${fm.key} posts have a median engagement index of ${fm.medianIndex.toFixed(2)}× their account baseline (n=${fm.n}).`, guideline: `Prioritise ${fm.key} where it fits the concept (observed ${fm.medianIndex.toFixed(2)}× baseline, n=${fm.n}).`, n: fm.n, label: fm.key });
-      if (fm.medianIndex <= 0.8) out.push({ statement: `${fm.key} posts have a median engagement index of ${fm.medianIndex.toFixed(2)}× their account baseline (n=${fm.n}).`, guideline: `Use ${fm.key} sparingly unless the concept needs it (observed ${fm.medianIndex.toFixed(2)}× baseline, n=${fm.n}).`, n: fm.n, label: fm.key });
+      if (fm.medianIndex >= 1.2) out.push({ statement: `${fm.key} posts have a median engagement index of ${fm.medianIndex.toFixed(2)}× their account baseline (n=${fm.n}; a correlation, not proof of cause).`, guideline: `Prioritise ${fm.key} where it fits the concept (observed ${fm.medianIndex.toFixed(2)}× baseline, n=${fm.n}).`, n: fm.n, label: fm.key });
+      if (fm.medianIndex <= 0.8) out.push({ statement: `${fm.key} posts have a median engagement index of ${fm.medianIndex.toFixed(2)}× their account baseline (n=${fm.n}; a correlation, not proof of cause).`, guideline: `Use ${fm.key} sparingly unless the concept needs it (observed ${fm.medianIndex.toFixed(2)}× baseline, n=${fm.n}).`, n: fm.n, label: fm.key });
     }
-    for (const c of s.byCampaign.filter((x) => x.n >= 2)) {
+    for (const c of s.byCampaign.filter((x) => x.n >= MIN_N)) {
       const name = (this.db.prepare('SELECT name FROM campaigns WHERE id=?').get(c.key) as { name: string } | undefined)?.name ?? c.key;
       out.push({ statement: `Campaign "${name}" posts have a median engagement index of ${c.medianIndex.toFixed(2)}× baseline (n=${c.n}).`, guideline: null, n: c.n, label: `campaign ${name}` });
     }
-    const wd = s.byWeekday.filter((x) => x.n >= 3); if (wd.length >= 3) { const b = wd[0]; if (b.medianIndex >= 1.2) out.push({ statement: `Posts published on ${b.key} have a median engagement index of ${b.medianIndex.toFixed(2)}× baseline (n=${b.n}).`, guideline: null, n: b.n, label: b.key }); }
+    const wd = s.byWeekday.filter((x) => x.n >= MIN_N); if (wd.length >= 3) { const b = wd[0]; if (b.medianIndex >= 1.2) out.push({ statement: `Posts published on ${b.key} have a median engagement index of ${b.medianIndex.toFixed(2)}× baseline (n=${b.n}).`, guideline: null, n: b.n, label: b.key }); }
     if (!out.length) return this.learnings(brandId);
     const lines = out.map((o) => `SUMMARY: ${o.statement}`);
     const src = this.evidence.addSource({ brandId, url: `foundry://performance/${brandId}`, title: 'Normalised performance dataset', kind: 'metrics', fetchedVia: 'computed', status: 'ok', text: `${lines.join('\n')}\n${JSON.stringify(s.byFormat)}` });
