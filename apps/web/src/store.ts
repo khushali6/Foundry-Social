@@ -15,7 +15,7 @@ interface State {
   agents: Record<string, AgentDto>; order: string[]; presence: Record<string, AgentPresence>; workflows: Record<string, WorkflowDto>; approvals: ApprovalDto[];
   events: FoundryEvent[]; lastSeq: number; bubbles: Record<string, Bubble>; toasts: Toast[]; messages: MessageDto[];
   tab: Tab; selectedAgent: string | null; focusRequest: { agentId: string; n: number } | null; resetRequest: number; composeRequest: number; composeDraft: string | null; selectedWorkflow: string | null; selectedProject: string | null; openProject(id: string | null): void;
-  quality: 'high' | 'low'; muted: boolean; showLabels: boolean;
+  quality: 'high' | 'low'; muted: boolean; showLabels: boolean; simple: boolean; setSimple(v: boolean): void;
   init(): Promise<void>; applyEvent(e: FoundryEvent): void; refreshWorkflows(): Promise<void>; refreshAgents(): Promise<void>; refreshSnapshot(): Promise<void>;
   setTab(t: Tab): void; selectAgent(id: string | null, focus?: boolean): void; focus(id: string): void; resetCamera(): void; requestCompose(draft?: string): void; setQuality(q: 'high' | 'low'): void; zoomBy(f: number): void; zoomRequest: { f: number; n: number } | null; setMuted(m: boolean): void; selectWorkflow(id: string | null): void; openTrace(id: string): void;
   toast(t: Omit<Toast, 'id' | 'ts'>): void; dismissToast(id: number): void;
@@ -34,6 +34,7 @@ export const useStore = create<State>((set, get) => ({
   tab: 'home', selectedAgent: null, focusRequest: null, resetRequest: 0, composeRequest: 0, composeDraft: null, selectedWorkflow: null, selectedProject: null,
   openProject: (id) => set({ selectedProject: id, ...(id ? { tab: 'create' as Tab } : {}) }),
   quality: (ls.get('foundry.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), muted: ls.get('foundry.muted') !== '0', showLabels: true,
+  simple: ls.get('foundry.simple') !== '0', setSimple: (simple) => { ls.set('foundry.simple', simple ? '1' : '0'); set({ simple }); },
 
   async init() {
     try {
