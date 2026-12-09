@@ -3,14 +3,14 @@ import type { BrandDto, AgentDto, AgentPresence, ApprovalDto, FoundryEvent, Heal
 import { api } from './api';
 import { sfx } from './sound';
 
-export type Tab = 'office' | 'brands' | 'workflows' | 'approvals' | 'activity' | 'analytics' | 'memory' | 'harness' | 'traces' | 'evals' | 'improve' | 'env' | 'settings' | 'profiles' | 'skills'
+export type Tab = 'home' | 'xray' | 'opportunities' | 'office' | 'brands' | 'workflows' | 'approvals' | 'activity' | 'analytics' | 'memory' | 'harness' | 'traces' | 'evals' | 'improve' | 'env' | 'settings' | 'profiles' | 'skills'
   | 'onboarding' | 'intel' | 'research' | 'graph' | 'competitors' | 'audience' | 'social' | 'library' | 'analysis' | 'studio' | 'production' | 'calendar' | 'performance' | 'reports' | 'ops' | 'create' | 'providers' | 'plan' | 'taste' | 'signals' | 'promptlab';
 export interface Bubble { text: string; to: string; type: string; ts: number }
 export interface Toast { id: number; kind: 'info' | 'warn' | 'error' | 'success'; title: string; body?: string; ts: number }
 
 interface State {
   intelRev: number; seed: { page: Tab; q: string } | null;
-  brands: BrandDto[]; activeBrandId: string | null; refreshBrands(): Promise<void>; setActiveBrand(id: string | null): Promise<void>;
+  brands: BrandDto[]; brandsLoaded: boolean; activeBrandId: string | null; briefPending: boolean; startBrief(draft: string): void; refreshBrands(): Promise<void>; setActiveBrand(id: string | null): Promise<void>;
   killed: boolean; focusTrace: string | null; ready: boolean; connected: boolean; error: string | null; setupRequired: boolean; mode: 'live' | 'test'; health: HealthDto | null;
   agents: Record<string, AgentDto>; order: string[]; presence: Record<string, AgentPresence>; workflows: Record<string, WorkflowDto>; approvals: ApprovalDto[];
   events: FoundryEvent[]; lastSeq: number; bubbles: Record<string, Bubble>; toasts: Toast[]; messages: MessageDto[];
@@ -26,11 +26,12 @@ const debounce = (k: string, ms: number, fn: () => void) => { clearTimeout(timer
 const MAX_EVENTS = 500;
 
 export const useStore = create<State>((set, get) => ({
-  intelRev: 0, seed: null, brands: [], activeBrandId: null,
-  async refreshBrands() { try { const r = await api.brands(); set({ brands: r.brands, activeBrandId: r.activeBrandId }); } catch { /* connection banner covers it */ } },
-  async setActiveBrand(id) { try { const r = await api.setActiveBrand(id); set({ activeBrandId: r.activeBrandId, intelRev: get().intelRev + 1 }); } catch (e) { get().toast({ kind: 'error', title: 'Could not switch brand', body: (e as Error).message }); } },
+  intelRev: 0, seed: null, brands: [], brandsLoaded: false, activeBrandId: null, briefPending: false,
+  startBrief: (draft) => set({ composeDraft: draft, briefPending: true, selectedProject: null, tab: 'create' }),
+  async refreshBrands() { try { const r = await api.brands(); set({ brands: r.brands, brandsLoaded: true, activeBrandId: r.activeBrandId }); } catch { /* connection banner covers it */ } },
+  async setActiveBrand(id) { try { const r = await api.setActiveBrand(id); set({ activeBrandId: r.activeBrandId, intelRev: get().intelRev + 1 }); void get().refreshBrands(); } catch (e) { get().toast({ kind: 'error', title: 'Could not switch brand', body: (e as Error).message }); } },
   killed: false, focusTrace: null, ready: false, connected: false, error: null, setupRequired: false, mode: 'live', health: null, agents: {}, order: [], presence: {}, workflows: {}, approvals: [], events: [], lastSeq: 0, bubbles: {}, toasts: [], messages: [],
-  tab: 'office', selectedAgent: null, focusRequest: null, resetRequest: 0, composeRequest: 0, composeDraft: null, selectedWorkflow: null, selectedProject: null,
+  tab: 'home', selectedAgent: null, focusRequest: null, resetRequest: 0, composeRequest: 0, composeDraft: null, selectedWorkflow: null, selectedProject: null,
   openProject: (id) => set({ selectedProject: id, ...(id ? { tab: 'create' as Tab } : {}) }),
   quality: (ls.get('foundry.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), muted: ls.get('foundry.muted') !== '0', showLabels: true,
 
@@ -84,6 +85,11 @@ export const useStore = create<State>((set, get) => ({
       case 'research.updated': case 'intel.updated': case 'job.updated': case 'studio.updated': debounce('intel', 350, () => set({ intelRev: get().intelRev + 1 }));
         if (e.type === 'research.updated' && (p.status === 'completed' || p.status === 'needs_input')) get().toast({ kind: p.status === 'completed' ? 'success' : 'warn', title: p.status === 'completed' ? 'Research run complete' : 'Research needs your input', body: p.status === 'needs_input' ? 'Confirm the suggested competitors to continue.' : undefined });
         if (e.type === 'job.updated' && p.status === 'dead') get().toast({ kind: 'error', title: 'Background job failed', body: `${p.kind}: ${String(p.error ?? '').slice(0, 120)}` });
+        break;
+      case 'xray.updated': case 'localai.updated': case 'localai.pull': debounce('intel', e.type === 'xray.updated' ? 120 : 350, () => set({ intelRev: get().intelRev + 1 }));
+        if (e.type === 'xray.updated' && p.status === 'completed') { void get().refreshBrands(); get().toast({ kind: 'success', title: 'Your Brand X-Ray is ready' }); if (!s.muted) sfx.success(); }
+        if (e.type === 'xray.updated' && p.status === 'failed') get().toast({ kind: 'error', title: 'The X-Ray could not finish', body: 'Open Brand X-Ray to see why.' });
+        if (e.type === 'localai.updated' && p.connected) void get().refreshSnapshot();
         break;
       case 'budget.exceeded': get().toast({ kind: 'error', title: 'Budget limit reached', body: String(p.message) }); break;
     }

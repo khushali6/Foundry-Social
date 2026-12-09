@@ -1,5 +1,7 @@
 # ◆ Foundry — Autonomous work. Human control.
 
+**Free forever. No subscription, no mandatory API keys.** Open Foundry, enter your website, and in about a minute get a **Brand X-Ray**: what your brand is missing, five things worth posting, ten hooks, three ready-to-make concepts, who to talk to, and a seven-day plan — every point tied to a real line from your site or marked as a suggestion. It works with no AI at all (built-in rules); with **Ollama** installed (free, on your computer) Foundry connects it automatically and the ideas are written by that model. Paid services (Claude, OpenAI, Firecrawl, Zernio, media generators) are optional extras. Share the result as a self-contained HTML report or a PNG card, with an option to hide the brand name. No website handy? Open the built-in demo (a made-up coffee brand).
+
 Foundry is a **local-first AI marketing studio**. You write a short creative brief; a small team of AI colleagues gathers evidence about your brand, pitches original concepts, writes a script timed to your duration, critiques it (at most three rounds, each with a stated reason), and asks for your approval before anything paid is generated. Then it produces images, video and voice-over at the exact platform size, checks them, and hands you a report with real file links. You watch it happen in a casual 3D startup office. Anything externally visible or paid waits for your approval, enforced by the backend.
 
 * **Real execution, not a demo.** Every caption, animation, speech bubble and screen in the office is derived from backend events. If an agent is idle, it looks idle.
@@ -19,7 +21,9 @@ npm run build
 npm start            # → http://127.0.0.1:4777
 ```
 
-Open the URL, then open the **Env** tab: paste your provider key(s) (and optional Brave/Tavily search keys or SMTP settings), pick a model, and press **▶ Save & run** — Foundry verifies the model with a real call and drops you in the office with the New mission box open. (The first-run wizard does the same for a single provider; Ollama needs no key.)
+Open the URL. On a fresh install you land on **Brand X-Ray**: three fields (website, what you sell, where you post), no keys. For better-written ideas, install [Ollama](https://ollama.com/download); Foundry finds it, recommends a model for your computer's memory, downloads it with a progress bar and uses it — no key, no cost per use (AI models page).
+
+To use a paid provider instead, open **More tools → Connections & keys**: paste your provider key(s) (and optional Brave/Tavily search keys or SMTP settings), pick a model, and press **▶ Save & run** — Foundry verifies the model with a real call and drops you in the office with the New mission box open. (The first-run wizard does the same for a single provider; Ollama needs no key.)
 
 Development (hot reload): `npm run dev` → UI on <http://127.0.0.1:5173> (proxies `/api` to the runtime on :4777).
 

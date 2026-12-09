@@ -17,8 +17,8 @@ export function activeWorkflow(workflows: Record<string, WorkflowDto>): Workflow
 export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolean; onToggle: () => void; onNavigate: () => void }) {
   const tab = useStore((s) => s.tab); const setTab = useStore((s) => s.setTab); const pending = useStore((s) => s.approvals.length);
   const initial = Object.fromEntries(DEFAULT_SHUT.map((g) => [g, true]));
-  const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return { ...initial, ...JSON.parse(localStorage.getItem('foundry.navGroups2') ?? '{}') }; } catch { return initial; } });
-  const flip = (g: string) => setShut((o) => { const n = { ...o, [g]: !o[g] }; try { localStorage.setItem('foundry.navGroups2', JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return { ...initial, ...JSON.parse(localStorage.getItem('foundry.navGroups3') ?? '{}') }; } catch { return initial; } });
+  const flip = (g: string) => setShut((o) => { const n = { ...o, [g]: !o[g] }; try { localStorage.setItem('foundry.navGroups3', JSON.stringify(n)); } catch { /* ignore */ } return n; });
   const item = (n: (typeof NAV)[number]['items'][number]) => (
     <button key={n.id} className={cx('sb-item', tab === n.id && 'on')} data-tip={n.label} aria-current={tab === n.id ? 'page' : undefined} onClick={() => { setTab(n.id as Tab); onNavigate(); }}>
       <I n={n.icon} /><span className="t">{n.label}</span>{n.id === 'approvals' && pending > 0 && <span className="count" aria-label={`${pending} pending`}>{pending}</span>}
@@ -27,13 +27,13 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
   return (
     <aside className="sidebar" aria-label="Primary">
       <div className="sb-head">
-        <button className="sb-logo" onClick={() => { setTab('office'); onNavigate(); }} aria-label="Foundry home"><Logo /><span>Foundry</span></button>
+        <button className="sb-logo" onClick={() => { setTab('home'); onNavigate(); }} aria-label="Foundry home"><Logo /><span>Foundry</span></button>
         <button className="iconbtn sb-toggle" onClick={onToggle} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}><I n="chevl" /></button>
       </div>
       <nav className="sb-nav" aria-label="Sections">
         {main.map((g) => { const closed = !!shut[g.group] && !collapsed; return (
           <div className={cx('sb-group', closed && 'shut')} key={g.group} role="group" aria-label={g.group}>
-            <button className="sb-label btn-l" onClick={() => flip(g.group)} aria-expanded={!closed} tabIndex={collapsed ? -1 : 0}><span>{g.group}</span><I n="chev" size={12} /></button>
+            {g.group !== 'Main' && <button className="sb-label btn-l" onClick={() => flip(g.group)} aria-expanded={!closed} tabIndex={collapsed ? -1 : 0}><span>{g.group}</span><I n="chev" size={12} /></button>}
             {g.items.map(item)}
           </div>); })}
         {collapsed && <button className="sb-item" data-tip="Expand navigation" onClick={onToggle} aria-label="Expand navigation" style={{ marginTop: 16 }}><I n="chev" /></button>}

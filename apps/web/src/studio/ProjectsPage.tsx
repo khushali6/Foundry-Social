@@ -28,7 +28,7 @@ export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /
 function Inner({ b }: { b: string }) {
   const sel = useStore((s) => s.selectedProject); const open = useStore((s) => s.openProject);
   const list = useLoad(() => studio.projects(b), [b]);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(() => { const pending = useStore.getState().briefPending; if (pending) useStore.setState({ briefPending: false }); return pending; });
   const rows = list.data ?? [];
   useEffect(() => { if (sel && list.data && !list.data.some((p) => p.id === sel)) list.reload(); }, [sel, list.data]); // a just-created project
   const current = rows.find((p) => p.id === sel) ?? null;

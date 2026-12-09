@@ -25,6 +25,21 @@ export interface XrayDeps { db: DB; bus: EventBus; jobs: JobQueue; web: WebConne
 
 const SOCIAL: [string, RegExp][] = [['instagram', /instagram\.com\//i], ['tiktok', /tiktok\.com\//i], ['youtube', /youtube\.com\/|youtu\.be\//i], ['linkedin', /linkedin\.com\//i], ['facebook', /facebook\.com\//i], ['x', /(twitter|x)\.com\//i], ['pinterest', /pinterest\./i]];
 const PAGE_HINTS = /\/(about|our-story|story|faq|faqs|help|shop|products?|collections?|store|menu|services|pricing|reviews|testimonials|blog|journal)(\/|$|\.)/i;
+/** Bundled pages for the demo workspace: a fictional roaster on a reserved, never-real domain (.example). Deliberately missing a few basics so the demo shows gaps. */
+const DEMO = {
+  name: 'Juniper Coffee (demo)', domain: 'juniper-coffee.example', sells: 'Small-batch single-origin coffee beans for home brewers',
+  pages: [
+    { url: 'https://juniper-coffee.example/', ok: true, title: 'Juniper Coffee — small-batch beans, roasted on Mondays', description: 'Single-origin coffee roasted every Monday and shipped within 48 hours.',
+      text: 'Juniper Coffee. Small-batch single-origin coffee, roasted every Monday and shipped within 48 hours. We buy directly from three farms in Ethiopia, Colombia and Guatemala. Every bag lists the farm, the altitude and the roast date. Shop now. Free shipping on orders over $40. Whole bean or ground for your brewer: V60, AeroPress, French press or espresso. Our Ethiopia Guji tastes of blueberry and jasmine. Our Colombia Huila tastes of caramel and red apple. Subscribe and save 10% on every bag. 250g bags from $16.',
+      links: ['https://juniper-coffee.example/shop', 'https://juniper-coffee.example/about', 'https://www.instagram.com/juniper.coffee.example'] },
+    { url: 'https://juniper-coffee.example/about', ok: true, title: 'Our story — Juniper Coffee', description: '',
+      text: 'Our story. Juniper started in 2019 in a garage with a 1kg roaster, because we could not find fresh coffee in our town. We still roast every batch by hand. We visit each farm we buy from and we pay above Fairtrade minimum prices. Our mission is simple: fresh coffee, honest prices, and knowing who grew it.',
+      links: [] },
+    { url: 'https://juniper-coffee.example/shop', ok: true, title: 'Shop — Juniper Coffee', description: '',
+      text: 'Shop. Ethiopia Guji, 250g, $18. Colombia Huila, 250g, $16. Guatemala Huehuetenango, 250g, $17. The Trio sampler, 3 x 100g, $22. Add to cart. Choose whole bean or a grind for your brewer.',
+      links: [] },
+  ] as Page[],
+};
 const FORMAT: Record<string, string[]> = { instagram: ['Reel', 'Carousel', 'Reel', 'Story', 'Reel', 'Carousel', 'Post'], tiktok: ['Video', 'Video', 'Photo carousel', 'Video', 'Video', 'Video', 'Live/Q&A'], linkedin: ['Post', 'Carousel (PDF)', 'Post', 'Video', 'Post', 'Poll', 'Article'], youtube: ['Short', 'Short', 'Long video', 'Short', 'Community post', 'Short', 'Short'] };
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const CTA: Record<string, string> = { instagram: 'Save this and follow for more', tiktok: 'Follow for part 2', linkedin: 'Tell us in the comments', youtube: 'Subscribe for more' };
@@ -78,11 +93,14 @@ export function signalsOf(pages: Page[], platform: string): XraySignal[] {
   return out;
 }
 
+/** Words that repeat on any shop site without saying anything about the brand (days, quantities, filler). */
+const FILLER = new Set(['every', 'each', 'also', 'just', 'than', 'then', 'them', 'they', 'this', 'that', 'these', 'those', 'with', 'from', 'into', 'over', 'only', 'very', 'much', 'many', 'some', 'what', 'when', 'where', 'which', 'while', 'will', 'would', 'could', 'should', 'have', 'here', 'there', 'about', 'after', 'before', 'still', 'because', 'simple', 'today', 'week', 'weeks', 'month', 'year', 'years', 'days',
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'order', 'orders', 'shipping', 'delivery', 'price', 'prices', 'bags', 'choose', 'cart', 'checkout', 'subscribe', 'save', 'sale', 'learn', 'discover', 'explore', 'welcome', 'started', 'story', 'within', 'hours', 'hour', 'minutes', 'shipped', 'ships', 'free', 'online', 'available', 'need', 'make', 'made', 'like', 'love', 'want', 'know', 'best', 'great']);
 /** The most repeated meaningful words across the pages (what the site keeps talking about). */
 export function keyTermsOf(pages: Page[], exclude: string[] = [], n = 8) {
   const bad = new Set([...exclude.flatMap((x) => tokens(x)), 'shop', 'cart', 'menu', 'search', 'account', 'login', 'home', 'cookies', 'privacy', 'policy', 'terms', 'rights', 'reserved', 'copyright', 'skip', 'content', 'close', 'open', 'view', 'more', 'read', 'click', 'here', 'new', 'free', 'buy', 'add', 'item', 'items', 'page', 'pages', 'site', 'website', 'email', 'contact', 'us', 'our', 'your', 'you', 'we']);
   const c = new Map<string, number>();
-  for (const p of pages.filter((x) => x.ok)) for (const t of tokens(`${p.title} ${p.description} ${p.text}`)) if (t.length > 3 && !STOP.has(t) && !bad.has(t) && !/^\d+$/.test(t)) c.set(t, (c.get(t) ?? 0) + 1);
+  for (const p of pages.filter((x) => x.ok)) for (const t of tokens(`${p.title} ${p.description} ${p.text}`)) if (t.length > 3 && !STOP.has(t) && !bad.has(t) && !FILLER.has(t) && !/\d/.test(t)) c.set(t, (c.get(t) ?? 0) + 1);
   return [...c.entries()].filter(([, k]) => k >= 2).sort((a, b) => b[1] - a[1]).slice(0, n).map(([t]) => t);
 }
 
@@ -170,6 +188,16 @@ const FIX: Record<string, string> = {
   email: 'Offer something useful for an email address (a guide, early access).', claims: 'State one specific, checkable fact (a material, a number, a certification you hold).',
 };
 
+/** Network errors in words an owner understands (the raw message is kept at the end for whoever debugs it). */
+export function friendly(m: string) {
+  const why = /ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(m) ? 'that address could not be found — check the spelling and that this computer is online'
+    : /ECONNREFUSED|ECONNRESET|ETIMEDOUT|timed? ?out|socket hang up/i.test(m) ? 'the site did not answer in time'
+    : /robots/i.test(m) ? 'the site asks automated readers not to read this page (robots.txt)'
+    : /\b(401|403|429)\b/.test(m) ? 'the site turned away automated visitors'
+    : /\b404\b/.test(m) ? 'that page does not exist'
+    : /private|internal|not allowed/i.test(m) ? 'that address points inside a private network, which Foundry does not read' : null;
+  return why ? `${why} (${m.slice(0, 80)})` : m;
+}
 export class BrandXray {
   constructor(private d: XrayDeps) { d.jobs.register('xray.run', (p, ctx) => this.execute(p as { id: string }, ctx)); }
 
@@ -190,7 +218,7 @@ export class BrandXray {
     if (i.brandId) brand = this.d.brands.require(i.brandId);
     else {
       const existing = this.d.brands.list().find((b) => b.domain && domainOf(b.domain) === domain && b.status === 'active');
-      brand = existing ?? this.d.brands.create({ name: i.brandName?.trim() || cap(domain.split('.')[0].replace(/[-_]+/g, ' ')), domain, website: url, description: i.sells, products: [productPhrase(i.sells)] } as never);
+      brand = existing ?? this.d.brands.create({ name: i.brandName?.trim() || cap(domain.split('.')[0].replace(/[-_]+/g, ' ')), domain, description: i.sells, products: [productPhrase(i.sells)] } as never);
     }
     const id = newId('xr'); const now = nowIso(); const input = { ...i, url, brandId: brand.id };
     const job = this.d.db.transaction(() => {
@@ -202,9 +230,23 @@ export class BrandXray {
     return this.get(brand.id, id);
   }
 
+  /** A finished X-Ray for a made-up brand, built from bundled pages: no network, no keys, no model. Clearly labelled as a demo. */
+  demo(): XrayDto {
+    const url = `https://${DEMO.domain}/`; const existing = this.d.brands.list().find((b) => b.domain === DEMO.domain && b.status === 'active');
+    if (existing) { const done = this.latest(existing.id); if (done) return done; }
+    const brand = existing ?? this.d.brands.create({ name: DEMO.name, domain: DEMO.domain, description: DEMO.sells, products: ['single-origin coffee beans'] } as never);
+    const input = { url, sells: DEMO.sells, platform: 'instagram' as const, brandId: brand.id };
+    const report = rulesReport(input, brand.name, DEMO.pages, []);
+    report.caveats.unshift('DEMO: this X-Ray is for a made-up coffee brand on a placeholder website. Nothing in it describes a real business. Enter your own website to get yours.');
+    const id = newId('xr'); const now = nowIso();
+    this.d.db.prepare('INSERT INTO xray_reports (id,brand_id,url,input,status,stage,progress,report,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, brand.id, url, JSON.stringify(input), 'completed', null, 100, JSON.stringify(report), now, now);
+    this.d.bus.emit({ type: 'xray.updated', payload: { id, brandId: brand.id, status: 'completed', stage: null, progress: 100 } });
+    return this.get(brand.id, id);
+  }
+
   private async read(url: string, brandId: string, signal: AbortSignal): Promise<Page> {
     try { const p: FetchedPage = await this.d.web.scrape(url, brandId, signal); return { url: p.url, title: p.title, description: p.description, text: p.text, links: p.links, ok: p.text.trim().length > 40 || !!p.title, error: p.text.trim().length > 40 || p.title ? undefined : 'The page had almost no readable text (it may need JavaScript)' }; }
-    catch (e) { if (signal.aborted) throw e; return { url, title: '', description: '', text: '', links: [], ok: false, error: (e as Error).message.slice(0, 200) }; }
+    catch (e) { if (signal.aborted) throw e; return { url, title: '', description: '', text: '', links: [], ok: false, error: friendly((e as Error).message).slice(0, 200) }; }
   }
 
   async execute(p: { id: string }, ctx: JobCtx) {

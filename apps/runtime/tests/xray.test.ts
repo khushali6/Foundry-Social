@@ -5,7 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, J, type Harness } from './helpers.js';
-import { productPhrase, audienceOf } from '../src/intel/xray.js';
+import { productPhrase, audienceOf, friendly } from '../src/intel/xray.js';
 import { xrayHtml, xraySvg } from '../src/intel/xrayExport.js';
 import { createApp } from '../src/api/server.js';
 
@@ -67,6 +67,15 @@ describe('Brand X-Ray works with no AI and no keys', () => {
     expect(() => h.f.intel.xray.get(other.id, a.id)).toThrow(); expect(h.f.intel.xray.list(other.id)).toHaveLength(0);
   });
 
+  it('demo workspace: a labelled fictional brand, ready instantly, with no network', async () => {
+    const before = hits.length; const x = h.f.intel.xray.demo();
+    expect(x.status).toBe('completed'); expect(hits.length).toBe(before);
+    expect(x.report!.caveats[0]).toMatch(/^DEMO: .*made-up/); expect(x.report!.brand.domain).toBe('juniper-coffee.example');
+    expect(x.report!.opportunities).toHaveLength(5); expect(x.report!.hooks).toHaveLength(10); expect(x.report!.plan).toHaveLength(7);
+    expect(x.report!.signals.find((s) => s.key === 'faq')!.found).toBe(false); expect(x.report!.signals.find((s) => s.key === 'story')!.found).toBe(true);
+    expect(h.f.intel.xray.demo().id).toBe(x.id); // opening it twice does not duplicate it
+    const anon = xrayHtml(x.report!, { anonymous: true }); expect(anon).not.toMatch(/juniper|\(demo\)/i); expect(anon).toContain('the brand started in 2019'); expect(anon).toMatch(/coffee/i);
+  });
   it('says plainly when the site cannot be read', async () => {
     h.f.intel.hasModel = () => false;
     const x = h.f.intel.xray.start({ url: `${base}/empty`, sells: 'Apps', platform: 'linkedin' }); await run();
@@ -137,6 +146,7 @@ describe('sharing', () => {
     } finally { srv.close(); }
   });
   it('turns the owner’s words into usable phrases', () => {
+    expect(friendly('Fetch failed for www.x.org: getaddrinfo ENOTFOUND www.x.org')).toMatch(/^that address could not be found/); expect(friendly('weird')).toBe('weird');
     expect(productPhrase('Skincare products for young adults')).toBe('skincare products'); expect(audienceOf('Skincare products for young adults')).toBe('young adults');
     expect(productPhrase('We sell handmade candles, shipped across India')).toBe('handmade candles');
   });

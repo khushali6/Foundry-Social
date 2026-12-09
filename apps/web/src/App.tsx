@@ -40,8 +40,12 @@ const TasteView = lz(() => import('./studio/TastePage'), 'TasteView');
 const SignalsView = lz(() => import('./studio/SignalsPage'), 'SignalsView');
 const PromptLabView = lz(() => import('./studio/PromptLabPage'), 'PromptLabView');
 const ProvidersView = lz(() => import('./studio/ProvidersPage'), 'ProvidersView');
+const HomeView = lz(() => import('./xray/Home'), 'HomeView');
+const XrayView = lz(() => import('./xray/XrayPage'), 'XrayView');
+const OpportunitiesView = lz(() => import('./xray/XrayPage'), 'OpportunitiesView');
 
 const PAGES: Partial<Record<Tab, React.ComponentType<any>>> = {
+  home: HomeView, xray: XrayView, opportunities: OpportunitiesView,
   office: OfficePage, onboarding: GetStarted, workflows: WorkflowsView, approvals: ApprovalsView, activity: ActivityView, analytics: AnalyticsView, memory: MemoryView, settings: SettingsView, harness: HarnessLab, traces: TraceExplorer,
   evals: EvalLab, improve: ImprovementLab, env: EnvView, profiles: ProfilesView, brands: BrandsView, skills: SkillsView, research: ResearchView, intel: IntelView, social: SocialView, library: LibraryView, analysis: AnalysisView,
   audience: AudienceView, competitors: CompetitorsView, studio: StudioView, production: ProductionView, calendar: CalendarView, performance: PerformanceView, reports: ReportsView, graph: GraphView, ops: OpsView, create: ProjectsView, providers: ProvidersView, plan: PlanView, taste: TasteView, signals: SignalsView, promptlab: PromptLabView,
@@ -65,7 +69,7 @@ export function App() {
   }, []);
   useEffect(() => { setNavOpen(false); document.getElementById('canvas')?.scrollTo({ top: 0 }); }, [tab]);
   const toggle = () => setCollapsed((v) => { try { localStorage.setItem('foundry.nav', v ? 'o' : 'c'); } catch { /* ignore */ } return !v; });
-  const Page = PAGES[tab] ?? OfficePage;
+  const Page = PAGES[tab] ?? HomeView;
   return (
     <div className={cx('app', collapsed && 'collapsed', navOpen && 'nav-open')}>
       <a href="#canvas" className="sr-only">Skip to content</a>
