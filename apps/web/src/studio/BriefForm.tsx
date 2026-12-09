@@ -115,7 +115,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact }: { brandId: 
       </details>
       <p className="muted" style={{ fontSize: 13, margin: 0 }}>Text work (research, ideas, scripts, critique) uses your configured models. Images, video and audio are only generated after you approve the plan, and the plan shows the provider and estimated cost first.</p>
       {pf && <PreflightPanel pf={pf} onSaved={() => setPfTick((x) => x + 1)} onOpenSettings={() => { onCancel?.(); setTab('env'); }} />}
-      {err && <div className="banner bad"><span className="grow">{err.msg}</span>{err.kind === 'no_model' && <Btn small onClick={() => { onCancel?.(); setTab('providers'); }}>Set up models</Btn>}</div>}
+      {err && <div className="banner bad"><span className="grow">{err.msg}</span>{err.kind === 'no_model' && <Btn small onClick={() => { onCancel?.(); setTab('setup'); }}>Set up AI (free)</Btn>}</div>}
       <div className="modal-f" style={{ padding: 0 }}>{onCancel && <Btn onClick={onCancel}>Cancel</Btn>}<Btn kind="primary" onClick={() => void go()} disabled={busy || !valid || (pf != null && !pf.ok)} title={pf && !pf.ok ? 'Add the missing keys above first' : undefined}>{busy ? 'Checking…' : 'Start project'}</Btn></div>
     </div>
   );

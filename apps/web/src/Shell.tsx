@@ -74,7 +74,7 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
       {run ? <button className="chip" onClick={() => setTab('research')} title="Open Research Center"><span className="status live" style={{ ['--c' as string]: 'var(--cyan)' }}><i />Research · {run.status === 'needs_input' ? 'needs input' : `${run.stages.filter((s) => !['pending', 'running'].includes(s.status)).length}/${run.stages.length}`}</span></button>
         : wf ? <button className="chip" onClick={() => setTab('workflows')} title={wf.title}><span className="status live" style={{ ['--c' as string]: 'var(--cyan)' }}><i />Mission · {Math.round(wf.progress * 100)}%</span></button> : null}
       <button className="iconbtn" onClick={() => setTab('approvals')} aria-label={pending ? `${pending} pending approvals` : 'Approvals'} title="Approvals"><I n="bell" />{pending > 0 && <span className="dot">{pending}</span>}</button>
-      <button className="chip hide-md" onClick={() => setTab('env')} title="Provider status — open Integrations">
+      <button className="chip hide-md" onClick={() => setTab('setup')} title="AI status — open Settings">
         <span className="status" style={{ ['--c' as string]: setupRequired ? 'var(--amber)' : 'var(--teal)' }}><i /></span>
         {setupRequired ? <span>No model</span> : <span className="mono">{model?.model ?? 'model'}</span>}{mode === 'test' && <span className="dim">· test</span>}
       </button>

@@ -43,7 +43,7 @@ export function ProvidersView() {
   const workspaceDefault = models.find((m) => m.id === settings?.defaultModelConfigId);
 
   return (
-    <Page title="AI models" sub="Free local AI first (Ollama on this computer). Paid services are optional; their keys are stored in Connections and are never shown here."
+    <Page title="AI (advanced)" sub="Free local AI first (Ollama on this computer). Paid services are optional; their keys are stored in Connections and are never shown here."
       right={<Btn onClick={() => setTab('env')}>Optional: paid services</Btn>}>
       <LocalAiCard />
       {prov.error && <Banner kind="bad">{prov.error}</Banner>}
@@ -79,14 +79,6 @@ export function ProvidersView() {
           </div>}
           <small className="muted">Reaching a cap pauses the work and asks you in Approvals whether to raise it; nothing is lost. {spend.data.note}</small>
         </div> : <Banner kind="bad">{spend.error}</Banner>}
-      </Card>
-
-      <Card title="Local models (Ollama)" right={<Btn small kind="ghost" onClick={() => ollama.reload()}>Check again</Btn>}>
-        {ollama.loading && !ollama.data ? <Loading /> : ollama.data ? <div className="stack" style={{ gap: 8 }}>
-          <Status color={ollama.data.running ? 'var(--teal)' : 'var(--dim)'}>{ollama.data.running ? `Running at ${ollama.data.baseUrl}` : 'Not running'}</Status>
-          {ollama.data.models.length > 0 && <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}>{ollama.data.models.map((m) => <Tag key={m.name}>{m.name}{m.sizeGb ? ` · ${m.sizeGb} GB` : ''}</Tag>)}</div>}
-          <small className="muted">{ollama.data.note} Local runs are free and private; they are slower and usually weaker than hosted models, so “Auto” only sends cheap jobs there.</small>
-        </div> : null}
       </Card>
 
       <Card title="Media providers" right={<small className="muted">Used only after you approve a project's production plan</small>}>
