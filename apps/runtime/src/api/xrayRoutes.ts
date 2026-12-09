@@ -13,6 +13,7 @@ export function registerXrayRoutes(app: Express, f: Foundry) {
   const X = () => f.intel.xray;
   const brand = (req: Request) => { const id = P(req, 'b'); f.brands.require(id); return id; };
   app.post('/api/xray', wrap((req) => { const x = zod(() => X().start(req.body)); f.brands.setActive(x.brandId); return x; }));
+  app.post('/api/xray/demo', wrap(() => { const x = X().demo(); f.brands.setActive(x.brandId); return x; }));
   app.get('/api/xray/:b', wrap((req) => X().list(brand(req))));
   app.get('/api/xray/:b/latest', wrap((req) => X().latest(brand(req))));
   app.get('/api/xray/:b/:id', wrap((req) => X().get(brand(req), P(req, 'id'))));

@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import { Banner, Btn, Card, DataTable, Empty, KeyFigures, Loading, Status, Tag, ago, money } from '../ui';
 import { Page, useAct, useLoad } from '../intel/common';
 import { studio } from './api';
+import { LocalAiCard } from '../xray/LocalAi';
 
 type Job = keyof SettingsDto['jobModelDefaults'];
 const TEXT_JOBS: { id: Job; label: string; who: string; uses: string }[] = [
@@ -42,10 +43,11 @@ export function ProvidersView() {
   const workspaceDefault = models.find((m) => m.id === settings?.defaultModelConfigId);
 
   return (
-    <Page title="Providers" sub="Which model or media service does each job. Keys are stored in Integrations and are never shown here."
-      right={<Btn onClick={() => setTab('env')}>Manage keys</Btn>}>
+    <Page title="AI models" sub="Free local AI first (Ollama on this computer). Paid services are optional; their keys are stored in Connections and are never shown here."
+      right={<Btn onClick={() => setTab('env')}>Optional: paid services</Btn>}>
+      <LocalAiCard />
       {prov.error && <Banner kind="bad">{prov.error}</Banner>}
-      {!prov.loading && !models.length && <Banner kind="warn" action={<Btn small kind="primary" onClick={() => setTab('env')}>Add a model</Btn>}>No text model is configured. Research, ideas, scripts and critique cannot run until you add one.</Banner>}
+      {!prov.loading && !models.length && <Banner kind="warn" action={<Btn small onClick={() => setTab('env')}>Use a paid key instead</Btn>}>No AI model yet. Brand X-Ray still works on built-in rules; Creative Studio projects (ideas, scripts, critique) need a model — the free local one above is enough.</Banner>}
 
       <Card title="Default model per job" right={workspaceDefault ? <small className="muted">Unset jobs use the workspace default: <b>{workspaceDefault.label || workspaceDefault.model}</b></small> : undefined}>
         <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>The job default is tried first; the agent's own model and the workspace default stay as fallbacks if it is unavailable or its circuit is open.</p>

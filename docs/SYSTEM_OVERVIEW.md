@@ -70,14 +70,35 @@ What you see in the office (who's working, talking, waiting or celebrating) come
 
 ## 3. What you can do (navigation)
 
-| Group | Pages | Purpose |
-|---|---|---|
-| **Studio** | Office · Projects · Weekly plan · Approvals | Create projects, watch the team, approve or reject |
-| **Content** | Library · Drafts · Calendar · Performance · Reports | Your posts, drafts, schedule, results |
-| **Research** | Research · Knowledge Graph · Competitors · Audience · Video Analysis · Signals | What Foundry knows and how it knows it |
-| **Brand** | Brands · Brand Profile · Social Accounts · Brand taste · Get Started | Set up brands, connect accounts, teach taste |
-| **Advanced** (collapsed) | Team · Skills & Teams · Harness Lab · Evaluations · Prompt lab · Traces · Memory · Activity · Campaign scoring · Missions (legacy) | Inspect and tune the AI |
-| **Settings** | Providers · Integrations · Settings | Keys, default providers, budgets, backups |
+The sidebar shows eight things. Everything else is folded away.
+
+| Item | What it is |
+|---|---|
+| **Home** | Five questions: what the brand needs, opportunities, what the team is working on, what needs your approval, what we learned. On a fresh install it is the first-run screen instead (three fields + meet the team + free local AI). |
+| **Brand X-Ray** | Enter a website → report in about a minute. Free, no keys. Share as HTML or PNG card, optionally anonymous. |
+| **Opportunities** | The X-Ray's five opportunities and three concepts, each with **Create this** (opens Creative Studio with the brief filled in). |
+| **Creative Studio** | Projects: brief → evidence → concepts → script → critique → your approval → production → report. Needs an AI model (the free local one is enough). |
+| **Campaigns** | The weekly content plan: batch, approve, schedule. |
+| **Growth & Learnings** | Performance of published posts and the learnings drawn from them. |
+| **My AI Team** | The 3D office (optional — nothing requires it). |
+| **More tools** (collapsed) | Approvals · Library · Drafts · Calendar · Reports · Research · Competitors · Audience · Signals · Video Analysis · Knowledge Graph · Brands · Brand Profile · Brand taste · Social Accounts · Connections & keys · Setup checklist |
+| **Advanced** (collapsed) | Team settings · Skills & Teams · Harness Lab · Evaluations · Prompt lab · Traces · Memory · Activity · Campaign scoring · Missions (legacy) |
+| **AI models · Settings** (pinned) | Free local AI (Ollama) first, then optional paid providers; budgets, backups |
+
+### Brand X-Ray — how it works
+
+1. **Noah reads the site**: the homepage plus up to four pages on the same site whose address looks useful (about, FAQ, shop, reviews, blog…). robots.txt is respected; nothing behind a login; no social-media scraping. Pages read are kept as evidence for later studio projects.
+2. **Nia compares** with up to three competitor sites, if given: which basics they have that you don't, and the reverse.
+3. **Eleven basics are checked** with plain rules (description, clear next step, social links, your main platform linked, FAQ, reviews/proof, story, educational content, prices, email sign-up, specific proof points). Each "found" carries the sentence it was found in.
+4. **Bobo writes the ideas.** Without a model: built-in rules turn what was found and missing into 5 opportunities, 10 hooks, 3 concepts, audience angles and a 7-day plan. With a model (local or paid): the model writes them from the same numbered site sentences; any citation that is not a real sentence is dropped and the idea is marked **Suggestion**. Sentences that look like instructions to an AI are never shown to the model. If the model fails or returns too little, the rules report is used and the report says so.
+5. **Labels on every idea**: *From your site* (quoted), *Fills a gap* (based on something missing), *Suggestion* (reasoned, not from a specific line). No view, sales or virality predictions.
+6. **Sharing** happens on your computer: a self-contained HTML file (no scripts, no external requests) and a 1200×630 card. "Hide brand name and links" replaces the name, the domain and the brand's distinctive first word with "the brand" and removes every link.
+
+**Demo workspace**: "See a demo" opens a finished X-Ray of *Juniper Coffee*, a made-up brand on a reserved `.example` address, built from bundled pages (no network). It is labelled as a demo everywhere.
+
+### Free local AI
+
+On start, if no model is configured and Ollama is running with a model, Foundry connects it as the default automatically. The AI models page and the first-run screen show the state in plain words: not installed (with a link) · installed (pick a model or download the recommended one: `qwen2.5:7b` with ≥15 GB of memory, else `llama3.2:3b`) · downloading (progress) · connected.
 
 ---
 
@@ -314,6 +335,11 @@ Media files live under the data directory: `media/generated/<brand>/<project>/`.
 ---
 
 ## 11. What is not proven yet
+
+**Brand X-Ray and local AI (new):**
+- **Real websites**: tested against a local test site and the bundled demo only. From the build machine, live sites could not be reached (no direct DNS there), so the X-Ray has not run against a real brand site yet. Sites that need JavaScript to show text will read as empty and the X-Ray says so.
+- **Real Ollama**: detection, download, connect and auto-connect are tested against a simulated Ollama. They have not run against a real Ollama install, and the quality of local models on the X-Ray prompt has not been measured.
+- **The rules report** is generic by design: it is useful for small shops with plain websites; it cannot judge visuals, tone or product quality.
 
 **Live use and scale:**
 - **Live provider runs**: Higgsfield, ElevenLabs, Veo, Imagen, OpenAI and Zernio have never been called for real by these tests.

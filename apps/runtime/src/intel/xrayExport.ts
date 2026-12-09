@@ -8,10 +8,15 @@ import type { XrayReport } from '@foundry/shared';
 export interface ShareOpts { anonymous?: boolean }
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
+/** First words too common to hide (hiding “The” or “Coffee” would wreck the text and hide nothing). */
+const GENERIC = new Set(['the', 'shop', 'store', 'studio', 'coffee', 'beauty', 'skin', 'home', 'house', 'brand', 'company', 'official', 'online', 'little', 'good', 'best', 'pure', 'true', 'simply', 'natural', 'organic']);
 export function anonymize(r: XrayReport, o: ShareOpts = {}): XrayReport {
   if (!o.anonymous) return r;
-  const names = [r.brand.name, r.brand.domain, r.brand.domain.split('.')[0]].filter((x) => x && x.length > 2).sort((a, b) => b.length - a.length);
-  const re = new RegExp(names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
+  // The full name, the domain, and the distinctive first word people actually write (“Juniper started in 2019…”).
+  const bare = r.brand.name.replace(/\s*\([^)]*\)\s*/g, ' ').trim(); const label = r.brand.domain.split('.')[0];
+  const first = [bare.split(/[\s&+,]+/)[0], label.split(/[-_]/)[0]].filter((w) => w && w.length >= 4 && !GENERIC.has(w.toLowerCase()));
+  const names = [...new Set([r.brand.name, bare, r.brand.domain, label, ...first])].filter((x) => x && x.length > 2).sort((a, b) => b.length - a.length);
+  const re = new RegExp(names.map((n) => `${/^\w/.test(n) ? '\\b' : ''}${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${/\w$/.test(n) ? '\\b' : ''}`).join('|'), 'gi');
   const walk = (v: unknown): unknown => typeof v === 'string' ? v.replace(re, 'the brand') : Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? '' : walk(x)])) : v;
   const out = walk(r) as XrayReport;
   return { ...out, brand: { ...out.brand, name: 'A brand', domain: 'hidden', tagline: null }, pages: [], competitors: out.competitors.map((c, k) => ({ ...c, url: '', domain: `Competitor ${k + 1}`, title: null })) };
