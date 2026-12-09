@@ -89,7 +89,7 @@ describe('media adapters (request shape against a local fake server — not the 
         return json(res, 200, { status: 'completed', video: { url: `${base}/cdn/clip.mp4` }, images: [{ url: `${base}/cdn/img.jpg` }] });
       }
       if (r.url === '/requests/req-1/cancel') return json(res, 200, {});
-      res.writeHead(200); res.end(Buffer.from(r.url.endsWith('.mp4') ? 'fake-mp4' : 'fake-jpg'));
+      res.writeHead(200); res.end(r.url.endsWith('.mp4') ? Buffer.from('fake-mp4') : Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100)]));
     }); MEDIA_ENDPOINTS.higgsfield = srv.url;
     // text-to-video
     const v = await adapter('higgsfield-video').generate({ kind: 'video', prompt: 'a calm pour', width: 1080, height: 1920, durationSec: 10 }, `Key ${KEY}`);

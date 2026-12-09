@@ -23,10 +23,21 @@ export interface Caption { t0: number; t1: number; text: string }
 export interface AssemblyInput { scenes: SceneInput[]; beats: Beat[]; width: number; height: number; durationSec: number; voiceover?: string | null; music?: string | null; captions?: boolean; out: string; signal?: AbortSignal }
 export interface AssemblyResult { file: string; durationSec: number; width: number; height: number; timing: { t0: number; t1: number }[]; captions: Caption[]; notes: string[] }
 
-/** Scene boundaries scaled so the video ends just after the real voice-over (within −20 % / +15 % of the requested length). */
-export function retime(beats: Beat[], requested: number, voDur: number | null): { t0: number; t1: number }[] {
-  const end = beats.at(-1)?.t1 || requested; const target = voDur ? Math.min(requested * 1.15, Math.max(requested * 0.8, voDur + 0.5)) : requested;
+/** Scene boundaries scaled so the video ends just after the voice-over (within −20 % / +15 % of the requested length, or longer when `fit`). */
+export function retime(beats: Beat[], requested: number, voDur: number | null, fit = false): { t0: number; t1: number }[] {
+  const end = beats.at(-1)?.t1 || requested; const lo = Math.max(requested * 0.8, (voDur ?? 0) + 0.5);
+  const target = voDur ? (fit ? lo : Math.min(requested * 1.15, lo)) : requested;
   const k = target / end; return beats.map((b) => ({ t0: +(b.t0 * k).toFixed(2), t1: +(b.t1 * k).toFixed(2) }));
+}
+/**
+ * How to fit a voice-over that is longer than the video may run: speed it up slightly (≤ 12 %, still natural), and if it is still
+ * too long, let the video run longer. Speech is never cut off.
+ */
+export function fitVoice(requested: number, voDur: number | null): { tempo: number; voDur: number | null; extended: boolean } {
+  if (!voDur) return { tempo: 1, voDur, extended: false };
+  const room = requested * 1.15 - 0.5; if (voDur <= room) return { tempo: 1, voDur, extended: false };
+  const tempo = +Math.min(1.12, voDur / room).toFixed(3); const eff = voDur / tempo;
+  return { tempo, voDur: eff, extended: eff > room + 0.01 };
 }
 /** Captions: the on-screen text of a scene, or its voice-over in chunks of ≤ 6 words spread over the scene. */
 export function captionsFor(beats: Beat[], timing: { t0: number; t1: number }[]): Caption[] {
@@ -50,8 +61,12 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
   try {
     const voDur = i.voiceover ? (await probe(i.voiceover)).durationSec ?? null : null;
     const beats = i.beats.length ? i.beats : [{ t0: 0, t1: i.durationSec, visual: '', voiceover: '', onScreen: '' }];
-    const timing = retime(beats, i.durationSec, voDur);
+    const fit = fitVoice(i.durationSec, voDur);
+    const timing = retime(beats, i.durationSec, fit.voDur, fit.extended);
     if (voDur) notes.push(`Scenes re-timed to the ${voDur.toFixed(1)}s voice-over`);
+    if (fit.tempo > 1) notes.push(`Voice-over sped up ${Math.round((fit.tempo - 1) * 100)}% to fit`);
+    if (fit.extended) notes.push(`The voice-over is long, so the video runs ${timing.at(-1)!.t1.toFixed(1)}s instead of ${i.durationSec}s rather than cutting the speech off — shorten the script for an exact length`);
+    const at = fit.tempo > 1 ? `,atempo=${fit.tempo}` : '';
     // 1. One normalised segment per scene (scenes reuse clips round-robin when there are fewer clips than scenes).
     const list: string[] = [];
     for (const [k, t] of timing.entries()) {
@@ -73,8 +88,8 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
     }
     // 3. Audio: voice-over, music ducked under it, or silence.
     const args = ['-i', 'video.mp4']; let amap: string[] = []; let fc = '';
-    if (i.voiceover && i.music) { args.push('-i', i.voiceover, '-stream_loop', '-1', '-i', i.music); fc = `[1:a]aresample=44100,apad,asplit=2[vo][sc];[2:a]aresample=44100,volume=0.25[mu];[mu][sc]sidechaincompress=threshold=0.04:ratio=10:attack=15:release=350[duck];[duck][vo]amix=inputs=2:duration=first:dropout_transition=0,volume=1.6[a]`; amap = ['-map', '[a]']; notes.push('Music ducked under the voice-over'); }
-    else if (i.voiceover) { args.push('-i', i.voiceover); fc = '[1:a]aresample=44100,apad[a]'; amap = ['-map', '[a]']; }
+    if (i.voiceover && i.music) { args.push('-i', i.voiceover, '-stream_loop', '-1', '-i', i.music); fc = `[1:a]aresample=44100${at},apad,asplit=2[vo][sc];[2:a]aresample=44100,volume=0.25[mu];[mu][sc]sidechaincompress=threshold=0.04:ratio=10:attack=15:release=350[duck];[duck][vo]amix=inputs=2:duration=first:dropout_transition=0,volume=1.6[a]`; amap = ['-map', '[a]']; notes.push('Music ducked under the voice-over'); }
+    else if (i.voiceover) { args.push('-i', i.voiceover); fc = `[1:a]aresample=44100${at},apad[a]`; amap = ['-map', '[a]']; }
     else if (i.music) { args.push('-stream_loop', '-1', '-i', i.music); fc = `[1:a]aresample=44100,volume=0.8,afade=t=out:st=${Math.max(0, total - 1).toFixed(2)}:d=1[a]`; amap = ['-map', '[a]']; }
     const vfFull = vf === 'null' ? '[0:v]null[v]' : `[0:v]${vf}[v]`;
     await run([...args, '-filter_complex', fc ? `${vfFull};${fc}` : vfFull, '-map', '[v]', ...amap, '-t', total.toFixed(2), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', ...(amap.length ? ['-c:a', 'aac', '-b:a', '160k'] : []), '-movflags', '+faststart', 'final.mp4'], work, i.signal);

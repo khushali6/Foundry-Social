@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { PreflightCheck, PreflightDto, PreflightKey } from '@foundry/shared';
@@ -23,6 +24,7 @@ import type { FeedbackService } from './feedback.js';
 import type { HistoryService } from './history.js';
 import type { ReferenceService } from './references.js';
 import type { PromptVariantService } from './promptVariants.js';
+import { settleFor } from '../services/spend.js';
 import { MediaGenerator, presetOf, type MediaAdapter, type MediaKind } from '../media/generation.js';
 import { assemble, resizeTo } from '../media/assembly.js';
 import { visionCheck } from '../media/vision.js';
@@ -35,6 +37,30 @@ import { SemanticIndex } from './semantic.js';
 import { type CraftCtx, type Pack, type RoughConcept, type ScriptDraft, combined, critiqueDraft, developShortlist, judgeConcepts, partialEdit, ruleCheck, shortlist, wideIdeas, writeScriptDraft, words, WORDS_PER_SEC as WPS } from './studio-craft.js';
 /** The provider used for each kind when its key is set (mirrors the adapter order); a fallback is called out before a project starts. */
 const PREFERRED: Partial<Record<MediaKind, string>> = { image: 'higgsfield-image', video: 'higgsfield-video', audio: 'elevenlabs-tts' };
+/** Allowed project status changes. Anything else is refused (stale workers, replays, races). */
+const PLANNING: ProjectStatus[] = ['queued', 'gathering', 'ideating', 'scripting', 'critiquing'];
+const MOVES: Record<ProjectStatus, ProjectStatus[]> = {
+  queued: [...PLANNING, 'awaiting_approval', 'paused_budget', 'failed', 'cancelled'],
+  gathering: [...PLANNING, 'awaiting_approval', 'paused_budget', 'failed', 'cancelled'],
+  ideating: [...PLANNING, 'awaiting_approval', 'paused_budget', 'failed', 'cancelled'],
+  scripting: [...PLANNING, 'awaiting_approval', 'paused_budget', 'failed', 'cancelled'],
+  critiquing: [...PLANNING, 'awaiting_approval', 'paused_budget', 'failed', 'cancelled'],
+  awaiting_approval: ['producing', 'scripting', 'rejected', 'cancelled', 'failed', 'completed'], // completed: a re-make of parts was declined
+  producing: ['qa', 'completed', 'awaiting_approval', 'paused_budget', 'paused_confirm', 'failed', 'cancelled'],
+  qa: ['completed', 'failed', 'cancelled'],
+  paused_budget: ['producing', 'scripting', 'cancelled', 'failed'],
+  paused_confirm: ['producing', 'cancelled', 'failed'],
+  completed: ['awaiting_approval'], // an edit or a retry of failed parts asks again before anything is re-made
+  failed: ['queued', 'producing'], // Retry
+  rejected: [], cancelled: [],
+};
+export const canMove = (from: ProjectStatus, to: ProjectStatus) => from === to || (MOVES[from] ?? []).includes(to);
+/** Plain words for every status, used in messages the owner reads. */
+export const STATUS_WORDS: Record<ProjectStatus, string> = {
+  queued: 'waiting to start', gathering: 'collecting evidence', ideating: 'coming up with ideas', scripting: 'writing the script', critiquing: 'reviewing the script',
+  awaiting_approval: 'waiting for your approval', producing: 'making the media', qa: 'checking quality', completed: 'finished', failed: 'stopped with a problem',
+  cancelled: 'cancelled', rejected: 'rejected', paused_budget: 'paused at the budget limit', paused_confirm: 'waiting for your OK',
+};
 /** "a; a; a; b" → "3 × a; b" so the approval stays readable. */
 const groupLines = (xs: string[]) => { const out: { t: string; n: number }[] = []; for (const t of xs) { const l = out.find((o) => o.t === t); if (l) l.n++; else out.push({ t, n: 1 }); } return out.map((o) => (o.n > 1 ? `${o.n} × ${o.t}` : o.t)); };
 
@@ -74,6 +100,11 @@ export class CreativeStudio {
   /* ───────── persistence ───────── */
   private set(id: string, patch: Record<string, unknown>) {
     const keys = Object.keys(patch); if (!keys.length) return;
+    if (typeof patch.status === 'string') {
+      const cur = (this.d.db.prepare('SELECT status FROM creative_projects WHERE id=?').get(id) as { status: ProjectStatus } | undefined)?.status;
+      // A stale worker, a replayed approval or a double click must never move a project somewhere it cannot go (e.g. cancelled → producing).
+      if (cur && cur !== patch.status && !canMove(cur, patch.status as ProjectStatus)) throw new FoundryError('bad_request', `This project is ${STATUS_WORDS[cur] ?? cur} and can't move to “${STATUS_WORDS[patch.status as ProjectStatus] ?? patch.status}”`, { detail: 'invalid_transition' });
+    }
     this.d.db.prepare(`UPDATE creative_projects SET ${keys.map((k) => `${k}=?`).join(', ')}, updated_at=? WHERE id=?`).run(...keys.map((k) => { const v = patch[k]; return v !== null && typeof v === 'object' ? JSON.stringify(v) : v; }), nowIso(), id);
     const r = this.d.db.prepare('SELECT brand_id FROM creative_projects WHERE id=?').get(id) as { brand_id: string } | undefined;
     this.d.bus.emit({ type: 'studio.updated', payload: { projectId: id, brandId: r?.brand_id, ...('status' in patch ? { status: patch.status } : {}), ...('stage' in patch ? { stage: patch.stage } : {}) } });
@@ -110,12 +141,16 @@ export class CreativeStudio {
     const pf = this.preflight(brandId, req);
     if (!pf.ok) { const miss = pf.checks.filter((c) => c.status === 'missing'); throw new FoundryError('missing_input', `This project can't start yet. ${miss.map((c) => `${c.label}: ${c.detail}`).join(' ')}`, { detail: 'preflight' }); }
     const id = newId('proj'); const title = shortTitle(req.brief);
-    const wf = this.d.workflows.create(`Studio: ${title}`, null, 'intel', 'running', brandId);
     const budget = req.budgetUsd ?? this.d.settings.get().defaultProjectBudgetUsd ?? null;
-    this.d.db.prepare('INSERT INTO creative_projects (id,brand_id,title,request,status,stage,workflow_id,idempotency_key,budget_usd,plan_item_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id, brandId, title, JSON.stringify(req), 'queued', 'brief', wf.id, req.idempotencyKey ? `${brandId}:${req.idempotencyKey}` : null, budget, opts.planItemId ?? null, nowIso(), nowIso());
-    const job = this.d.jobs.enqueue({ kind: 'studio.plan', brandId, payload: { projectId: id }, idempotencyKey: `studio:${id}:plan`, maxAttempts: 2, timeoutMs: 20 * 60_000 });
-    this.set(id, { job_id: job.id });
+    // Project row and its first job are written together: a project can never exist without the job that runs it.
+    const wf = this.d.db.transaction(() => {
+      const w = this.d.workflows.create(`Studio: ${title}`, null, 'intel', 'running', brandId);
+      this.d.db.prepare('INSERT INTO creative_projects (id,brand_id,title,request,status,stage,workflow_id,idempotency_key,budget_usd,plan_item_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(id, brandId, title, JSON.stringify(req), 'queued', 'brief', w.id, req.idempotencyKey ? `${brandId}:${req.idempotencyKey}` : null, budget, opts.planItemId ?? null, nowIso(), nowIso());
+      const job = this.d.jobs.enqueue({ kind: 'studio.plan', brandId, payload: { projectId: id }, idempotencyKey: `studio:${id}:plan`, maxAttempts: 2, timeoutMs: 20 * 60_000 });
+      this.d.db.prepare('UPDATE creative_projects SET job_id=? WHERE id=?').run(job.id, id);
+      return w;
+    })();
     this.d.crew.work('mira', wf.id, 'thinking', `New brief from you · ${brand.name}`);
     return this.get(brandId, id);
   }
@@ -138,9 +173,9 @@ export class CreativeStudio {
     else if (req.deliverables.includes('video')) checks.push({ id: 'voice', label: 'No voice-over selected', status: 'warn', detail: 'The script’s spoken lines will only appear as captions. Tick Voice-over to have them read aloud (ElevenLabs when its key is set).' });
     for (const n of need) {
       if ((n.kind === 'video' || n.kind === 'audio') && !req.durationSec) { checks.push({ id: n.kind, label: n.label, status: 'missing', detail: 'Set a duration in seconds.' }); continue; }
-      const sel = this.d.generator.select({ kind: n.kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, defaults[n.kind] ?? null);
+      const sel = this.d.generator.select({ kind: n.kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, req.providerPrefs?.[n.kind as 'image' | 'video' | 'audio'] ?? defaults[n.kind] ?? null);
       if (sel.adapter) {
-        checks.push({ id: n.kind, label: n.label, status: 'ok', provider: sel.adapter.label, detail: `Will use ${sel.adapter.label}. ${sel.adapter.estCostUsd}` });
+        checks.push({ id: n.kind, label: n.label, status: 'ok', provider: sel.adapter.label, envKey: sel.adapter.envKey, detail: `Will use ${sel.adapter.label}. ${sel.adapter.estCostUsd}` });
         // A fallback was picked only because the preferred provider has no key: say so before anything is spent, with a field for that key.
         const pref = PREFERRED[n.kind]; const info = pref ? this.d.generator.providers().find((x) => x.id === pref) : null;
         if (info && info.enabled && !info.configured && sel.adapter.id !== pref && !defaults[n.kind]) checks.push({ id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not set up`, status: 'warn', detail: `Without a ${info.label.split(' (')[0]} key this uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). Add the key below to use ${info.label} instead.`, keys: [keyInfo(info.envKey, info.label)] });
@@ -158,26 +193,92 @@ export class CreativeStudio {
     return { ok: !checks.some((c) => c.status === 'missing'), checks, estUsd };
   }
   /** Re-run a failed project. Evidence is gathered again; a concept already chosen is kept, so only the failed steps re-run. */
+  /** Preflight plus a live, free check that each chosen provider's key is accepted (a rejected key blocks Start with a plain fix). */
+  async preflightLive(brandId: string, input: unknown): Promise<PreflightDto> {
+    const pf = this.preflight(brandId, input);
+    for (const c of pf.checks) {
+      if (c.status !== 'ok' || !c.envKey) continue;
+      const v = await this.d.generator.verifyKey(c.envKey);
+      if (v.status === 'bad') {
+        const e = ENV_CATALOG.find((x) => x.name === c.envKey);
+        Object.assign(c, { status: 'missing', detail: `${c.provider} rejected the saved ${e?.label ?? c.envKey} (${v.detail}). Paste a working key below — nothing has been spent.`, keys: [{ envKey: c.envKey, label: e?.label ?? c.envKey, keyUrl: e?.keyUrl ?? null, help: e?.help ?? null }] });
+      }
+    }
+    pf.ok = !pf.checks.some((c) => c.status === 'missing');
+    return pf;
+  }
   retry(brandId: string, id: string): CreativeProjectDto {
     const p = this.get(brandId, id);
     if (p.status !== 'failed') throw new FoundryError('bad_request', 'Only a failed project can be retried');
     if (!this.d.hasModel()) throw new FoundryError('no_model', 'The studio needs an AI model for ideas, scripts and critique. Add one in Settings → Providers.');
-    this.set(id, { status: 'queued', stage: 'retry', error: null, completed_at: null });
+    const r = this.row(id)!; const appr = r.approval_id ? this.d.approvals.get(r.approval_id) : null;
+    const inProduction = appr?.status === 'approved' && (appr.proposedAction as { scriptId?: string }).scriptId === r.current_script_id;
     if (p.workflowId) this.d.workflows.setStatus(p.workflowId, 'running', { error: null, completed: false });
+    if (inProduction) {
+      // It stopped while making media: carry on under the same approval. Finished parts are skipped; caps still apply.
+      this.set(id, { status: 'producing', stage: 'retry', error: null, completed_at: null });
+      const job = this.d.jobs.enqueue({ kind: 'studio.produce', brandId, payload: { projectId: id, resume: true }, idempotencyKey: `studio:${id}:retry-produce:${newId('r')}`, maxAttempts: 2, timeoutMs: 45 * 60_000 });
+      this.set(id, { job_id: job.id }); this.d.crew.work('leo', p.workflowId, 'working', `Retrying production of “${p.title}”`);
+      return this.get(brandId, id);
+    }
+    this.set(id, { status: 'queued', stage: 'retry', error: null, completed_at: null });
     const job = this.d.jobs.enqueue({ kind: 'studio.plan', brandId, payload: { projectId: id, retry: true }, idempotencyKey: `studio:${id}:retry:${newId('r')}`, maxAttempts: 2, timeoutMs: 20 * 60_000 });
     this.set(id, { job_id: job.id });
     this.d.crew.work('mira', p.workflowId, 'thinking', `Retrying “${p.title}”`);
     return this.get(brandId, id);
   }
+  /**
+   * A finished project with parts that failed or were skipped: re-make only those parts (and whatever is built from them, like the
+   * assembled video), optionally with another provider. Always asks for approval first because it costs money again.
+   */
+  retryParts(brandId: string, id: string, o: { providers?: Partial<Record<'image' | 'video' | 'audio', string>> } = {}): CreativeProjectDto {
+    const p = this.get(brandId, id);
+    if (p.status !== 'completed') throw new FoundryError('bad_request', `Only a finished project can retry parts (this one is ${STATUS_WORDS[p.status] ?? p.status})`);
+    const bad = p.assets.filter((a) => ['failed', 'missing_key', 'skipped'].includes(a.status));
+    if (!bad.length) throw new FoundryError('bad_request', 'Nothing to retry — every part finished');
+    const req: CreativeRequest = { ...p.request };
+    for (const [kind, pid] of Object.entries(o.providers ?? {})) {
+      if (!pid) continue;
+      const ad = this.d.generator.adapters.find((x) => x.id === pid && x.kind === kind);
+      if (!ad) throw new FoundryError('bad_request', `“${pid}” can't make ${kind}`);
+      if (!ad.enabled) throw new FoundryError('bad_request', `${ad.label} is turned off in Settings → Providers`);
+      req.providerPrefs = { ...req.providerPrefs, [kind]: pid };
+    }
+    if (o.providers) this.d.db.prepare('UPDATE creative_projects SET request=?, updated_at=? WHERE id=?').run(JSON.stringify(req), nowIso(), id);
+    const slots = bad.map((a) => String(a.meta.slot)); const brand = this.d.brands.require(brandId);
+    const after = this.productionPlan(req, brandId, p.script).filter((x) => x.source === 'assemble' || x.source === 'resize').map((x) => x.slot)
+      .filter((s) => slots.includes(s) || (s === 'video' && slots.some((x) => LIVE_SLOT.test(x) || x === 'voiceover')) || slots.some((x) => s.startsWith(`${x}@`)) || (s.startsWith('video@') && slots.some((x) => LIVE_SLOT.test(x))));
+    const why = bad.map((a) => `${a.meta.slot}: ${a.error ?? a.status}`.slice(0, 160)).join('; ');
+    this.requestApproval(id, brand, req, { restage: [...new Set([...slots, ...after])], note: `Retry the ${bad.length} part${bad.length === 1 ? '' : 's'} that didn't finish (${why}). Finished parts are kept and not paid for again.` });
+    return this.get(brandId, id);
+  }
   cancel(brandId: string, id: string): CreativeProjectDto {
     const p = this.get(brandId, id);
     if (['completed', 'failed', 'cancelled', 'rejected'].includes(p.status)) return p;
+    this.set(id, { status: 'cancelled', stage: null, completed_at: nowIso() }); // first, so nothing that reacts below can move it on
     if (p.jobId) try { this.d.jobs.cancel(p.jobId); } catch { /* already finished */ }
-    if (p.approvalId && this.d.approvals.get(p.approvalId)?.status === 'pending') this.d.approvals.resolve(p.approvalId, 'reject', 'Project cancelled by owner');
-    this.set(id, { status: 'cancelled', stage: null, completed_at: nowIso() });
+    for (const a of this.d.approvals.list('pending')) { const pa = a.proposedAction as { studioProjectId?: string; projectId?: string }; if (pa.studioProjectId === id || pa.projectId === id) this.d.approvals.resolve(a.id, 'reject', 'Project cancelled by owner', 'system'); }
     if (p.workflowId) this.d.workflows.setStatus(p.workflowId, 'cancelled', { completed: true });
     for (const a of ['mira', 'noah', 'pip', 'bobo', 'nia', 'ava', 'leo']) this.d.crew.idle(a);
     return this.get(brandId, id);
+  }
+  /**
+   * Projects whose background job ended (crashed past its retries, killed, or finished without moving the project on) would
+   * otherwise sit in "producing" forever. Mark them failed with a plain explanation; Retry continues from what is done.
+   */
+  recoverStuck(): number {
+    const active = ['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'producing', 'qa'];
+    const rows = this.d.db.prepare(`SELECT id, status, stage, job_id, workflow_id, title FROM creative_projects WHERE status IN (${active.map(() => '?').join(',')})`).all(...active) as { id: string; status: ProjectStatus; stage: string | null; job_id: string | null; workflow_id: string | null; title: string }[];
+    let n = 0;
+    for (const r of rows) {
+      const j = r.job_id ? this.d.jobs.get(r.job_id) : null;
+      if (j && (j.status === 'queued' || j.status === 'running')) continue;
+      const why = !j ? 'its background job is missing' : j.status === 'succeeded' ? 'its background job ended early' : `its background job ${j.status === 'cancelled' ? 'was cancelled' : 'kept failing'}${j.error ? ` (${j.error.slice(0, 160)})` : ''}`;
+      try { this.set(r.id, { status: 'failed', stage: null, error: `Stopped while ${STATUS_WORDS[r.status]}: ${why}. Press Retry — everything already finished is kept and won't be paid for again.`, completed_at: nowIso() }); n++; }
+      catch { /* moved on concurrently */ }
+      if (r.workflow_id) this.d.workflows.setStatus(r.workflow_id, 'failed', { error: why, completed: true });
+    }
+    return n;
   }
   /** Owner decision on the approval card, optionally switching to another concept (counts as an iteration). */
   decide(brandId: string, id: string, decision: 'approve' | 'reject' | 'request_changes', comment?: string, conceptId?: string): CreativeProjectDto {
@@ -195,6 +296,7 @@ export class CreativeStudio {
   private onApproval(a: ApprovalDto) {
     const pa = a.proposedAction as { studioProjectId?: string; type?: string };
     if (pa?.type === 'studio.budget') return this.onBudgetApproval(a);
+    if (pa?.type === 'studio.uncertain') return this.onUncertainApproval(a);
     if (!pa?.studioProjectId) return;
     const r = this.row(pa.studioProjectId); if (!r || r.approval_id !== a.id || r.status !== 'awaiting_approval') return;
     this.d.crew.idle('mira'); // the owner answered: Mira is no longer waiting, whatever the decision
@@ -205,6 +307,9 @@ export class CreativeStudio {
       const blocked = safeJson<ClaimFinding[]>(r.claims, []).filter((c) => !c.supported);
       if (blocked.length) { this.revise(r, `Remove or support these claims before production: ${blocked.map((c) => `“${c.sentence.slice(0, 80)}”`).join('; ')}`, a.id, true); return; }
       this.d.feedback.record(r.brand_id, { projectId: r.id, conceptId: r.selected_concept_id, kind: 'approved', note: a.decisionComment ?? 'Approved for production', context: ctx });
+      // A re-make of parts: those parts (and what is built from them) are made again; everything else is kept.
+      const restage = (a.proposedAction as { restage?: string[] | null }).restage;
+      if (restage?.length) this.d.db.prepare(`UPDATE creative_assets SET status='stale' WHERE project_id=? AND slot IN (${restage.map(() => '?').join(',')})`).run(r.id, ...restage);
       const job = this.d.jobs.enqueue({ kind: 'studio.produce', brandId: r.brand_id, payload: { projectId: r.id }, idempotencyKey: `studio:${r.id}:produce:${a.id}`, maxAttempts: 2, timeoutMs: 45 * 60_000 });
       this.set(r.id, { status: 'producing', stage: 'production', job_id: job.id });
       this.d.crew.say(r.workflow_id, 'mira', 'leo', 'task_assignment', `Approved by the owner. Leo, please produce “${r.title}”.`);
@@ -213,6 +318,10 @@ export class CreativeStudio {
       const switched = /^Use concept “|^Switch to concept:/.test(comment);
       this.d.feedback.record(r.brand_id, { projectId: r.id, conceptId: r.selected_concept_id, kind: switched ? 'switched' : 'changes', note: comment, context: switched ? ctx : {} });
       this.revise(r, comment, a.id, false);
+    } else if ((a.proposedAction as { restage?: string[] | null }).restage && r.completed_at) {
+      // Declining a re-make of parts keeps the finished project as it was.
+      this.set(r.id, { status: 'completed', stage: null, approval_id: null, report: this.buildReport(r.id) });
+      this.d.crew.say(r.workflow_id, 'mira', 'leo', 'info', `The owner declined re-making parts of “${r.title}”. The finished project is unchanged.`);
     } else {
       this.d.feedback.record(r.brand_id, { projectId: r.id, conceptId: r.selected_concept_id, kind: 'rejected', note: a.decisionComment ?? 'Rejected without a comment', context: ctx });
       this.set(r.id, { status: 'rejected', stage: null, completed_at: nowIso(), error: null });
@@ -243,6 +352,25 @@ export class CreativeStudio {
     this.d.crew.work('leo', r.workflow_id, 'waiting_approval', `Budget cap · ${r.title}`);
     this.d.crew.say(r.workflow_id, 'leo', 'mira', 'escalation', `Paused “${r.title}”: ${cap.message}. Asked the owner whether to raise the cap.`);
     return { paused: a.id };
+  }
+  /** A paid call was interrupted without a provider job id: we cannot tell whether it was billed, so the owner decides. */
+  private pauseForUncertain(projectId: string, slot: string, prior: { estUsd: number; provider: string }) {
+    const r = this.row(projectId)!;
+    const a = this.d.approvals.request({ workflowId: r.workflow_id, agentId: 'leo', kind: 'escalation', dedupeKey: `studio-uncertain:${projectId}:${slot}:${newId('u')}`,
+      title: `Make ${slot} again? It may already have been charged`,
+      description: `Foundry stopped while ${prior.provider} was making ${slot} (for example the app was closed or lost its connection). That provider gives no job id to check, so we can't tell whether this attempt was billed (≈ $${prior.estUsd.toFixed(2)}). It is counted in the project's spend to be safe.\n\nApprove to generate ${slot} again (≈ $${prior.estUsd.toFixed(2)} more). Reject to skip it and finish with the rest; you can retry it later. Everything already made is kept.`,
+      proposedAction: { type: 'studio.uncertain', projectId, slot } });
+    this.set(projectId, { status: 'paused_confirm', stage: `confirm · ${slot}`, error: `${slot} may already have been charged. Waiting for your decision before paying again.` });
+    this.d.crew.work('leo', r.workflow_id, 'waiting_approval', `Asking before re-making ${slot}`);
+    return { paused: a.id };
+  }
+  private onUncertainApproval(a: ApprovalDto) {
+    const pa = a.proposedAction as { projectId: string; slot: string };
+    const r = this.row(pa.projectId); if (!r || r.status !== 'paused_confirm') return;
+    this.d.crew.idle('leo');
+    if (a.status !== 'approved') this.d.db.prepare("UPDATE creative_assets SET status='skipped', error='Not generated again (your choice) after an interrupted attempt that may have been charged', updated_at=? WHERE project_id=? AND slot=?").run(nowIso(), r.id, pa.slot);
+    const job = this.d.jobs.enqueue({ kind: 'studio.produce', brandId: r.brand_id, payload: { projectId: r.id, resume: true, confirmUncertain: a.status === 'approved' ? [pa.slot] : [] }, idempotencyKey: `studio:${r.id}:uncertain:${a.id}`, maxAttempts: 2, timeoutMs: 45 * 60_000 });
+    this.set(r.id, { status: 'producing', stage: 'resumed', error: null, job_id: job.id });
   }
   private onBudgetApproval(a: ApprovalDto) {
     const pa = a.proposedAction as { projectId: string; scope: 'project' | 'month'; newCap: number; resume: { kind: string; payload: Record<string, unknown> } };
@@ -279,6 +407,7 @@ export class CreativeStudio {
   async plan(p: { projectId: string; revision?: { comment: string }; resume?: boolean; retry?: boolean }, ctx: JobCtx) {
     const r0 = this.row(p.projectId); if (!r0) return { missing: true };
     if (['cancelled', 'completed', 'rejected'].includes(r0.status)) return { skipped: r0.status };
+    if (r0.job_id && ctx.job?.id && r0.job_id !== ctx.job.id) return { stale: true }; // a newer job owns this project now
     const brand = this.d.brands.require(r0.brand_id); const req = safeJson<CreativeRequest>(r0.request, {} as CreativeRequest); const wf = r0.workflow_id as string;
     const cp = ctx.checkpoint<PlanCheckpoint>() ?? {};
     try {
@@ -488,23 +617,24 @@ export class CreativeStudio {
     return (p.iterations.at(-1)?.issues ?? []).filter((x) => x.severity !== 'minor');
   }
 
-  private requestApproval(projectId: string, brand: BrandDto, req: CreativeRequest, opts: { restage?: string[] } = {}) {
+  private requestApproval(projectId: string, brand: BrandDto, req: CreativeRequest, opts: { restage?: string[]; note?: string } = {}) {
     const p = this.get(brand.id, projectId); const preset = presetOf(req.preset)!;
     const plan = this.productionPlan(req, brand.id, p.script).filter((x) => !opts.restage || opts.restage.includes(x.slot));
     const unresolved = this.openIssues(p, brand); const blocked = p.claims.filter((c) => !c.supported);
     const paid = plan.filter((x) => x.source === 'generate' && x.adapter); const est = paid.reduce((a, x) => a + x.estUsd, 0); const regen = this.d.settings.get().visionRegenerations;
     const line = (x: PlanSlot) => x.source === 'brand' ? `${x.slot}: your asset “${x.brandAsset!.filename}” (free)` : x.source === 'assemble' ? (x.adapter === null && x.reason.startsWith('SKIP') ? `${x.kind}: SKIPPED — ${x.reason.slice(5)}` : `${x.slot}: assembled locally with FFmpeg from the clips${req.deliverables.includes('voiceover') ? ', voice-over' : ''}${req.musicAssetId ? ', your music' : ''} and burned-in captions (free)`)
       : x.source === 'resize' ? `${x.slot}: resized locally (free)` : x.adapter ? `${x.kind} via ${x.adapter.label} (${x.adapter.estCostUsd})` : `${x.kind}: SKIPPED — ${x.reason}`;
-    const a = this.d.approvals.request({ workflowId: p.workflowId, agentId: 'mira', kind: 'tool_action', dedupeKey: `studio:${projectId}:${p.script?.id ?? p.iterations.length}${opts.restage ? ':restage' : ''}`,
+    const planKey = createHash('sha256').update(JSON.stringify([p.script?.id, p.concepts.find((c) => c.status === 'selected')?.id, opts.restage ?? null, plan.map((x) => [x.slot, x.source, x.adapter?.id ?? null, +x.estUsd.toFixed(4), x.brandAsset?.id ?? null])])).digest('hex').slice(0, 16);
+    const a = this.d.approvals.request({ workflowId: p.workflowId, agentId: 'mira', kind: 'tool_action', dedupeKey: `studio:${projectId}:${p.script?.id ?? p.iterations.length}${opts.restage ? ':restage' : ''}:${planKey}`,
       title: `${blocked.length ? 'BLOCKED claims — ' : ''}${opts.restage ? 'Re-produce changed parts of' : 'Produce'} “${p.title}” for ${req.platform} (${preset.width}×${preset.height})`,
-      description: [`Concept: ${p.concepts.find((c) => c.status === 'selected')?.title ?? '—'}`, `Script v${p.script?.iteration ?? '?'}${p.script?.origin === 'edit' ? ' (your edit)' : ''} after ${p.iterations.length} critique round(s).`,
+      description: [opts.note ?? '', `Concept: ${p.concepts.find((c) => c.status === 'selected')?.title ?? '—'}`, `Script v${p.script?.iteration ?? '?'}${p.script?.origin === 'edit' ? ' (your edit)' : ''} after ${p.iterations.length} critique round(s).`,
         `${opts.restage ? 'Only these parts are re-made' : 'Paid generation on approval'}: ${groupLines(plan.map(line)).join('; ') || 'nothing (text-only change)'}.`,
         req.deliverables.includes('video') && !req.deliverables.includes('voiceover') && p.script?.beats.some((b) => b.voiceover.trim()) ? 'No voice-over: Voice-over was not selected, so the script’s spoken lines appear only as captions.' : '',
         paid.length ? `Estimated media cost ≈ $${est.toFixed(2)}${regen ? `, plus up to ${regen} automatic re-generation(s) per slot that fails the vision check` : ''}. Spent so far ≈ $${p.spentUsd.toFixed(2)}${p.budgetUsd ? ` of the $${p.budgetUsd.toFixed(2)} project cap` : ''}.` : '',
         blocked.length ? `Production is blocked until these claims are removed or supported by evidence (approving sends the script back for revision): ${blocked.map((c) => `[${c.category}] “${c.sentence.slice(0, 100)}”`).join('; ')}` : '',
         unresolved.length ? `Unresolved issues: ${unresolved.map((x) => x.detail).join('; ')}` : 'No open blocker or major issues.',
         p.policy.length ? `Policy: ${p.policy.map((f) => `${f.detail} ${f.fix}`).join(' ')}` : ''].filter(Boolean).join('\n'),
-      proposedAction: { studioProjectId: projectId, scriptId: p.script?.id ?? null, deliverables: req.deliverables, restage: opts.restage ?? null, providers: plan.map((x) => ({ kind: x.kind, slot: x.slot, source: x.source, provider: x.adapter?.id ?? null, estUsd: x.estUsd, missing: x.missing.map((m) => m.envKey) })) } });
+      proposedAction: { studioProjectId: projectId, scriptId: p.script?.id ?? null, conceptId: p.concepts.find((c) => c.status === 'selected')?.id ?? null, planKey, deliverables: req.deliverables, restage: opts.restage ?? null, providers: plan.map((x) => ({ kind: x.kind, slot: x.slot, source: x.source, provider: x.adapter?.id ?? null, estUsd: x.estUsd, missing: x.missing.map((m) => m.envKey) })) } });
     this.set(projectId, { status: 'awaiting_approval', stage: 'approval', approval_id: a.id });
     this.d.crew.work('mira', p.workflowId, 'waiting_approval', `Waiting for your approval · ${p.title}`);
   }
@@ -521,7 +651,7 @@ export class CreativeStudio {
   /** Which source makes each deliverable — your asset, a paid provider, local assembly or a resize — decided before approval. */
   productionPlan(req: CreativeRequest, brandId?: string, script?: ScriptDto | null): PlanSlot[] {
     const preset = presetOf(req.preset)!; const defaults = this.d.settings.get().jobModelDefaults ?? {}; const own = req.useBrandAssets !== false && !!brandId; const used = new Set<string>();
-    const sel = (kind: MediaKind) => this.d.generator.select({ kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, defaults[kind] ?? null);
+    const sel = (kind: MediaKind) => this.d.generator.select({ kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, req.providerPrefs?.[kind as 'image' | 'video' | 'audio'] ?? defaults[kind] ?? null);
     const gen = (kind: MediaKind, slot: string, deliverable: string, extra: Partial<PlanSlot> = {}): PlanSlot => { const s = sel(kind); return { kind, slot, deliverable, source: 'generate', ...s, estUsd: s.adapter?.estUsd?.({ kind, prompt: '', durationSec: req.durationSec ?? undefined, text: script?.beats.map((b) => b.voiceover).join(' ') }) ?? 0, ...extra }; };
     const ownOr = (kind: 'image' | 'video', slot: string, deliverable: string, visual: string, kinds: ('image' | 'video')[], beat?: number): PlanSlot => {
       const m = own ? this.brandMatch(brandId!, visual, kinds, used) : null;
@@ -554,12 +684,14 @@ export class CreativeStudio {
   }
 
   /* ───────── produce job: own assets → paid media (+vision QA, targeted re-generation) → assembly → resizes → QA → report ───────── */
-  async produce(p: { projectId: string; resume?: boolean }, ctx: JobCtx) {
+  async produce(p: { projectId: string; resume?: boolean; confirmUncertain?: string[] }, ctx: JobCtx) {
     const r = this.row(p.projectId); if (!r) return { missing: true };
     if (r.status !== 'producing' && r.status !== 'qa') return { skipped: r.status };
+    if (r.job_id && ctx.job?.id && r.job_id !== ctx.job.id) return { stale: true }; // a newer job owns this project now
     const a = r.approval_id ? this.d.approvals.get(r.approval_id) : null;
     if (!a || a.status !== 'approved') { this.set(p.projectId, { status: 'failed', error: 'No valid approval on record — refusing to generate paid media' }); return { refused: true }; }
-    if ((a.proposedAction as { scriptId?: string }).scriptId !== r.current_script_id) { this.set(p.projectId, { status: 'failed', error: 'The script changed after approval — request approval again' }); return { refused: 'changed' }; }
+    const pa = a.proposedAction as { scriptId?: string; conceptId?: string | null; restage?: string[] | null; providers?: { slot: string; source: string; provider: string | null; estUsd: number }[] };
+    if (pa.scriptId !== r.current_script_id || (pa.conceptId !== undefined && pa.conceptId !== r.selected_concept_id)) { this.set(p.projectId, { status: 'failed', error: 'The script or concept changed after approval, so nothing was generated. Press Retry to ask for approval again.' }); return { refused: 'changed' }; }
     const brand = this.d.brands.require(r.brand_id); const req = safeJson<CreativeRequest>(r.request, {} as CreativeRequest); const preset = presetOf(req.preset)!; const wf = r.workflow_id as string;
     const proj = this.get(brand.id, p.projectId); const script = proj.script!; const concept = proj.concepts.find((c) => c.id === r.selected_concept_id)!;
     const outDir = path.join(this.d.dataDir, 'media', 'generated', brand.id, p.projectId);
@@ -567,6 +699,16 @@ export class CreativeStudio {
     const refs = (req.referenceAssetIds ?? []).map((id) => { try { const x = this.d.media.asset(brand.id, id); return x.mime.startsWith('image/') ? { path: x.path, mime: x.mime } : null; } catch { return null; } }).filter((x): x is { path: string; mime: string } => !!x);
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
     const plan = this.productionPlan(req, brand.id, script);
+    // Only what was approved may be paid for: the same provider per slot and no higher estimate. A key added or a default changed
+    // since then means a different (possibly pricier) provider, so the owner is asked again first. A removed key needs no new OK.
+    const approved = new Map((pa.providers ?? []).map((x) => [x.slot, x]));
+    const drift = plan.filter((x) => x.source === 'generate' && x.adapter && (!pa.restage || pa.restage.includes(x.slot))).filter((x) => { const ok = approved.get(x.slot); return !ok || ok.provider !== x.adapter!.id || x.estUsd > ok.estUsd + 1e-6; });
+    if (drift.length) {
+      const was = (slot: string) => approved.get(slot)?.provider ?? 'nothing';
+      this.set(p.projectId, { status: 'awaiting_approval', stage: 'approval', approval_id: null });
+      this.requestApproval(p.projectId, brand, req, { restage: pa.restage ?? undefined, note: `Your providers changed since you approved: ${drift.map((x) => `${x.slot} ${was(x.slot)} → ${x.adapter!.id}`).join('; ')}. Nothing was generated; please approve the updated plan.` });
+      return { reapproval: drift.map((x) => x.slot) };
+    }
     // Each clip gets its share of the total (a 20 s Reel from 2 clips = 2 × 10 s), within the provider's limits, so no paid footage is wasted.
     const clips = Math.max(1, plan.filter((x) => x.slot.startsWith('clip-') && x.source === 'generate').length + plan.filter((x) => x.slot.startsWith('clip-') && x.source === 'brand').length);
     const clipSec = (a: { capabilities: { maxDurationSec?: number; minDurationSec?: number } }) => { const total = req.durationSec ?? 8; const per = Math.ceil(total / clips); return Math.max(a.capabilities.minDurationSec ?? 1, Math.min(a.capabilities.maxDurationSec ?? per, per)); };
@@ -578,7 +720,10 @@ export class CreativeStudio {
       for (const item of plan.filter((x) => x.source === 'brand' || x.source === 'generate')) {
         ctx.signal.throwIfAborted();
         const ex = assetRow(item.slot);
-        if (ex && ['ready', 'missing_key', 'skipped'].includes(ex.status)) continue; // idempotent on retry/resume: never pay twice for a finished slot
+        if (ex && ['ready', 'missing_key', 'skipped'].includes(ex.status)) { // idempotent on retry/resume: never pay twice for a finished slot
+          const left = this.d.spend.open(p.projectId, item.slot); if (left && ex.status === 'ready') this.d.spend.settle(left.id, 'charged'); // crashed between "stored" and "settled"
+          continue;
+        }
         const basePrompt = this.mediaPrompt(item.kind, item.slot, brand, concept, script, item.beat);
         const id = ensure(item, basePrompt);
         if (item.source === 'brand') {
@@ -591,23 +736,42 @@ export class CreativeStudio {
         }
         if (!item.adapter) { upd(id, { status: item.missing.length ? 'missing_key' : 'skipped', error: item.reason, meta: { missing: item.missing.map((m) => m.envKey) } }); this.d.crew.say(wf, 'leo', 'mira', 'info', `Skipped ${item.slot}: ${item.reason}`); continue; }
         let prompt = basePrompt; let attempts = ex?.attempts ?? 0; let verdict: VisionVerdict | null = null;
+        // An earlier run stopped in the middle of a paid call for this slot. If the provider gave us a job id, pick that job up again
+        // (no new charge). If not, we cannot know whether it was billed: ask the owner before paying again.
+        let resume: { reservation: string; requestId: string } | null = null;
+        const prior = this.d.spend.open(p.projectId, item.slot);
+        if (prior) {
+          if (prior.requestId && prior.provider === item.adapter.id && item.adapter.resumable) { resume = { reservation: prior.id, requestId: prior.requestId }; this.d.crew.say(wf, 'leo', 'mira', 'info', `${item.slot}: picking up the ${item.adapter.label} job that was already running (no new charge).`); }
+          else if (!(p.confirmUncertain ?? []).includes(item.slot)) { this.d.spend.settle(prior.id, 'unknown'); upd(id, { status: 'pending' }); this.d.crew.idle('leo'); return this.pauseForUncertain(p.projectId, item.slot, prior); }
+          else this.d.spend.settle(prior.id, 'unknown', { note: `${item.slot}: may have been charged; the owner chose to generate again` });
+        }
         while (true) {
-          const cap = this.d.spend.check({ projectId: p.projectId, adding: item.estUsd });
-          if (cap) { upd(id, { status: 'pending' }); this.d.crew.idle('leo'); return this.pauseForBudget(p.projectId, cap, { kind: 'studio.produce', payload: { projectId: p.projectId } }); }
+          let reservation: string;
+          if (resume) reservation = resume.reservation;
+          else {
+            // Cap check and hold are one atomic step, so parallel slots or projects cannot both spend the same remaining budget.
+            const held = this.d.spend.reserve({ brandId: brand.id, projectId: p.projectId, workflowId: wf, kind: item.kind, provider: item.adapter.id, estUsd: item.estUsd, slot: item.slot, attempt: attempts + 1, note: `${item.slot} attempt ${attempts + 1}` });
+            if ('cap' in held) { upd(id, { status: 'pending' }); this.d.crew.idle('leo'); return this.pauseForBudget(p.projectId, held.cap, { kind: 'studio.produce', payload: { projectId: p.projectId } }); }
+            reservation = held.id;
+          }
           upd(id, { status: 'generating', provider: item.adapter.id, error: null, prompt });
           const refList = item.kind !== 'audio' && item.adapter.capabilities.references ? [...refs, ...(keyVisual() ? [keyVisual()!] : [])].slice(0, 4) : [];
           let res;
-          try { res = await this.d.generator.generate(item.adapter, { kind: item.kind, prompt, width: preset.width, height: preset.height, durationSec: item.kind === 'video' ? clipSec(item.adapter) : req.durationSec ?? undefined, text: item.kind === 'audio' ? script.beats.map((b) => b.voiceover).filter(Boolean).join(' ') : undefined, references: refList.length ? refList : undefined }, outDir, `${item.slot}-${id}${attempts ? `-r${attempts}` : ''}`, ctx.signal); }
-          catch (e) {
+          try {
+            res = await this.d.generator.generate(item.adapter, { kind: item.kind, prompt, width: preset.width, height: preset.height, durationSec: item.kind === 'video' ? clipSec(item.adapter) : req.durationSec ?? undefined, text: item.kind === 'audio' ? script.beats.map((b) => b.voiceover).filter(Boolean).join(' ') : undefined, references: refList.length ? refList : undefined }, outDir, `${item.slot}-${id}${attempts ? `-r${attempts}` : ''}`, ctx.signal,
+              { idempotencyKey: `foundry:${p.projectId}:${item.slot}:${attempts + 1}`, resumeId: resume?.requestId ?? null, onSubmitted: (rid) => this.d.spend.attachRequest(reservation, rid) });
+          } catch (e) {
+            // Interrupted (cancel or shutdown): the reservation stays open, with the provider job id if we have one, for the next run to settle.
             if (isAbort(e) || ctx.signal.aborted) { upd(id, { status: 'pending' }); throw e; }
-            const fe = e instanceof FoundryError ? e : null;
-            upd(id, { status: fe?.kind === 'auth' ? 'missing_key' : 'failed', error: `${fe?.kind ?? 'error'}: ${(e as Error).message}`.slice(0, 500), attempts: attempts + 1 });
+            const fe = e instanceof FoundryError ? e : null; const billed = settleFor(e);
+            this.d.spend.settle(reservation, billed, { note: `${item.slot}: ${fe?.kind ?? 'error'}${billed === 'unknown' ? ' (may have been charged)' : ' (not charged)'}` });
+            upd(id, { status: fe?.kind === 'auth' ? 'missing_key' : 'failed', error: `${fe?.kind ?? 'error'}: ${(e as Error).message}${billed === 'unknown' ? ' — this attempt may have been charged and is counted in the spend' : ''}`.slice(0, 500), attempts: attempts + 1, meta: { failedProvider: item.adapter.id, failureKind: fe?.kind ?? 'error' } });
             this.d.crew.say(wf, 'leo', 'mira', 'escalation', `${item.slot} failed on ${item.adapter.label}: ${(e as Error).message.slice(0, 200)}`);
             break;
           }
-          attempts++;
-          this.d.spend.record({ brandId: brand.id, projectId: p.projectId, workflowId: wf, kind: item.kind, provider: item.adapter.id, estUsd: item.estUsd, note: `${item.slot} attempt ${attempts}` });
-          upd(id, { status: 'ready', model: res.model, path: res.file, mime: res.mime, width: res.width ?? null, height: res.height ?? null, duration_sec: res.durationSec ?? null, bytes: res.bytes, attempts, meta: { ...res.meta, fitted: res.fitted, preset: req.preset, references: refList.length, estUsd: item.estUsd } });
+          attempts++; resume = null;
+          this.d.spend.settle(reservation, 'charged');
+          upd(id, { status: 'ready', model: res.model, path: res.file, mime: res.mime, width: res.width ?? null, height: res.height ?? null, duration_sec: res.durationSec ?? null, bytes: res.bytes, attempts, error: null, meta: { ...res.meta, fitted: res.fitted, preset: req.preset, references: refList.length, estUsd: item.estUsd } });
           ctx.heartbeat();
           if (item.kind === 'audio') break;
           // Vision QA: only this slot is re-generated if the check fails (each re-generation is paid and counted against the cap).
@@ -662,7 +826,15 @@ export class CreativeStudio {
       const checks: { label: string; ok: boolean; detail: string }[] = []; const target = String(ar.slot).includes('@') ? presetOf(String(ar.slot).split('@')[1])! : preset;
       const exists = !!ar.path && fs.existsSync(ar.path) && fs.statSync(ar.path).size > 0; checks.push({ label: 'File stored', ok: exists, detail: exists ? `${ar.bytes} bytes` : 'File missing or empty' });
       if (ar.kind !== 'audio' && !LIVE_SLOT.test(ar.slot)) checks.push({ label: 'Exact size', ok: ar.width === target.width && ar.height === target.height, detail: `${ar.width ?? '?'}×${ar.height ?? '?'} (needs ${target.width}×${target.height})` });
-      if (ar.kind !== 'image' && req.durationSec && !LIVE_SLOT.test(ar.slot)) { const dur = Number(ar.duration_sec ?? 0); const ok = ar.kind === 'audio' ? dur > 0 && dur <= req.durationSec * 1.1 : dur > 0; checks.push({ label: 'Duration', ok, detail: dur ? `${dur.toFixed(1)}s vs ${req.durationSec}s requested${ar.kind === 'video' && dur < req.durationSec * 0.75 ? ' — shorter than the script; more clips or an edit would be needed' : ''}` : 'Could not read duration' }); }
+      if (ar.kind !== 'image' && req.durationSec && !LIVE_SLOT.test(ar.slot)) {
+        // Final videos must land within 80–120 % of the asked length; the one allowed exception is a video lengthened on purpose so
+        // the voice-over is not cut off (the note says so). A voice-over only has to be real audio: assembly fits it to the video.
+        const dur = Number(ar.duration_sec ?? 0); const want = req.durationSec; const meta = safeJson<{ notes?: string[] }>(ar.meta, {});
+        const lengthened = (meta.notes ?? []).some((n) => /rather than cutting the speech/.test(n));
+        const ok = ar.kind === 'audio' ? dur >= 0.5 : dur >= want * 0.8 && (dur <= want * 1.2 || lengthened);
+        const why = !dur ? 'Could not read the length' : ar.kind === 'audio' ? `${dur.toFixed(1)}s of speech${dur > want * 1.15 ? ' — long for the video; it was sped up slightly or the video runs longer' : ''}` : `${dur.toFixed(1)}s vs ${want}s asked${dur < want * 0.8 ? ' — too short: fewer clips came back than planned' : dur > want * 1.2 ? (lengthened ? ' — longer on purpose so the voice-over is not cut off' : ' — too long') : ''}`;
+        checks.push({ label: 'Length', ok, detail: why });
+      }
       const v = safeJson<VisionVerdict | null>(ar.vision, null); if (v && !v.skipped) checks.push({ label: 'Vision check', ok: v.ok, detail: v.ok ? `Matches the intent${v.matches !== null ? ` (${Math.round(v.matches * 100)}%)` : ''}` : v.issues.map((x) => x.detail).join('; ').slice(0, 300) });
       this.d.db.prepare('UPDATE creative_assets SET qa=? WHERE id=?').run(JSON.stringify({ ok: checks.every((c) => c.ok), checks }), ar.id);
     }

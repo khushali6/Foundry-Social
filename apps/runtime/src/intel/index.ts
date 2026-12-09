@@ -61,6 +61,7 @@ export class Intel {
   feedback: FeedbackService; history: HistoryService; references: ReferenceService; prompts: PromptVariantService; semantic: SemanticIndex; watches: WatchService; planner: PlannerService; studioEval: StudioEvalService;
   private watchTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
+  private stuckTimer: NodeJS.Timeout | null = null;
   /** Overridable (tests): whether a model is configured for extraction/generation. */
   hasModel: () => boolean;
 
@@ -113,6 +114,10 @@ export class Intel {
   }
   start() {
     this.jobs.start();
+    // Watchdog: a project whose job died (crash past its retries, killed process) is marked failed with a Retry path, never left "producing".
+    try { this.studio.recoverStuck(); } catch { /* never block startup */ }
+    this.stuckTimer = setInterval(() => { try { this.studio.recoverStuck(); } catch { /* next round */ } }, 2 * 60_000); this.stuckTimer.unref();
+    this.d.bus.subscribe((e) => { if (e.type === 'job.updated' && ['dead', 'failed', 'cancelled'].includes(String((e.payload as { status?: string }).status)) && String((e.payload as { kind?: string }).kind).startsWith('studio.')) setImmediate(() => { try { this.studio.recoverStuck(); } catch { /* next round */ } }); });
     // Keep metrics of authorized accounts fresh (every 6 h) so the learning loop sees post-publication performance.
     this.timer = setInterval(() => {
       if (!this.zernio.configured()) return;
@@ -122,7 +127,7 @@ export class Intel {
     // Scheduled research watches (trends / competitors): check every 15 minutes which are due.
     this.watchTimer = setInterval(() => { try { this.watches.tick(); } catch { /* logged per watch */ } }, 15 * 60_000); this.watchTimer.unref();
   }
-  stop() { if (this.timer) clearInterval(this.timer); if (this.watchTimer) clearInterval(this.watchTimer); this.jobs.stop(); }
+  stop() { if (this.stuckTimer) clearInterval(this.stuckTimer); if (this.timer) clearInterval(this.timer); if (this.watchTimer) clearInterval(this.watchTimer); this.jobs.stop(); }
   /** Job: pull fresh metrics for one account (when Zernio is connected), then re-normalise and update learnings. */
   async collect(p: { brandId: string; accountId: string; day: number }, ctx: JobCtx) {
     let synced = false; let note = '';

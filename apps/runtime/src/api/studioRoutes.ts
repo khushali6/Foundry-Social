@@ -34,8 +34,15 @@ export function registerStudioRoutes(app: Express, f: Foundry) {
     if (!b.data.accountId || !b.data.scheduledFor) return { draftId, review, publish: null };
     return { draftId, review, publish: f.intel.publishing.request(bid, { draftId, accountId: b.data.accountId, scheduledFor: b.data.scheduledFor }) };
   }));
-  app.post('/api/studio/:b/preflight', wrap((req) => S().preflight(brand(req), req.body)));
+  app.post('/api/studio/:b/preflight', wrap((req) => S().preflightLive(brand(req), req.body)));
   app.post('/api/studio/:b/projects/:id/retry', wrap((req) => S().retry(brand(req), P(req, 'id'))));
+  // Re-make only the parts of a finished project that failed or were skipped (optionally with another provider); asks approval first.
+  app.post('/api/studio/:b/projects/:id/retry-parts', wrap((req) => {
+    const id = z.string().max(40).optional();
+    const b = z.object({ providers: z.object({ image: id, video: id, audio: id }).optional() }).safeParse(req.body ?? {});
+    if (!b.success) throw new FoundryError('bad_request', 'providers must name a provider per kind (image, video, audio)');
+    return S().retryParts(brand(req), P(req, 'id'), { providers: b.data.providers });
+  }));
   app.post('/api/studio/:b/projects/:id/cancel', wrap((req) => S().cancel(brand(req), P(req, 'id'))));
   app.post('/api/studio/:b/projects/:id/decision', wrap((req) => {
     const b = z.object({ decision: z.enum(['approve', 'reject', 'request_changes']), comment: z.string().max(2000).optional(), conceptId: z.string().max(64).optional() }).safeParse(req.body);

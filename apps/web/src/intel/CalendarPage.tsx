@@ -8,8 +8,8 @@ import { ScheduleModal } from './Production';
 
 type View = 'month' | 'week' | 'day' | 'list';
 interface Item { id: string; kind: 'post' | 'draft' | 'content'; at: string | null; platform: string; status: string; title: string; job?: PublishJobDto; draft?: DraftDto; url?: string | null }
-const COLOR: Record<string, string> = { awaiting_approval: '#e3b45f', approved: '#8fb4d6', publishing: '#74c7e6', scheduled: '#74c7e6', published: '#5fc9b8', partial: '#e3b45f', failed: '#e57f78', rejected: '#8a99ab', cancelled: '#8a99ab', draft: '#8a99ab', qa_failed: '#e57f78', qa_passed: '#5fc9b8' };
-const LABEL: Record<string, string> = { awaiting_approval: 'Awaiting approval', approved: 'Approved', scheduled: 'Scheduled', published: 'Published', failed: 'Failed', draft: 'Draft', qa_failed: 'Draft · needs changes', qa_passed: 'Draft · ready', partial: 'Partly published', rejected: 'Rejected', cancelled: 'Cancelled', publishing: 'Publishing' };
+const COLOR: Record<string, string> = { awaiting_approval: '#e3b45f', approved: '#8fb4d6', publishing: '#74c7e6', unknown: '#e3b45f', scheduled: '#74c7e6', published: '#5fc9b8', partial: '#e3b45f', failed: '#e57f78', rejected: '#8a99ab', cancelled: '#8a99ab', draft: '#8a99ab', qa_failed: '#e57f78', qa_passed: '#5fc9b8' };
+const LABEL: Record<string, string> = { unknown: 'Checking if it went out', publishing: 'Sending', partial: 'Partly published', awaiting_approval: 'Awaiting approval', approved: 'Approved', scheduled: 'Scheduled', published: 'Published', failed: 'Failed', draft: 'Draft', qa_failed: 'Draft · needs changes', qa_passed: 'Draft · ready', rejected: 'Rejected', cancelled: 'Cancelled' };
 const startOfWeek = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
