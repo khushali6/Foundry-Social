@@ -8,6 +8,7 @@ import { SecretBox } from './security/crypto.js';
 import { AuditLog } from './services/audit.js';
 import { SettingsService } from './services/settings.js';
 import { ProviderService } from './services/providerService.js';
+import { LocalAiService } from './services/localAi.js';
 import { AgentStore } from './agents/agentStore.js';
 import { UsageService } from './services/usage.js';
 import { SpendService } from './services/spend.js';
@@ -54,7 +55,7 @@ const OWNER_ID = 'owner';
 /** Composition root. Every service is constructed once here and shared. */
 export class Foundry {
   readonly startedAt = Date.now();
-  db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; agents!: AgentStore; usage!: UsageService; spend!: SpendService; recovery!: RecoveryService;
+  db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; localAi!: LocalAiService; agents!: AgentStore; usage!: UsageService; spend!: SpendService; recovery!: RecoveryService;
   improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
   gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
   mood!: MoodEngine; banter!: BanterService;
@@ -115,6 +116,7 @@ export class Foundry {
     this.evals = new EvalService(db, this.bus, this.traces, this.sessions, this.runner, this.tasks, this.workflows, this.agents, this.gateway, this.executor, this.security, cfg.dataDir); this.evals.seedBuiltin();
     this.improvement = new ImprovementService(db, this.bus, this.versions, this.approvals, this.evals, this.sessions, this.traces, this.agents, this.audit);
     this.chat = new ChatService(this.agents, this.gateway, this.memory, this.messages, this.presence, this.workflows, this.tasks, this.engine);
+    this.localAi = new LocalAiService(this.providers, this.settings, this.bus);
     this.intel = new Intel({ db, bus: this.bus, env: this.env, brands: this.brands, approvals: this.approvals, audit: this.audit, presence: this.presence, messages: this.messages, traces: this.traces, agents: this.agents,
       gateway: this.gateway, search: this.search, workflows: this.workflows, settings: this.settings, dataDir: cfg.dataDir, allowPrivateNetworks: cfg.allowPrivateNetworks, hasModel: () => !this.setupRequired(), security: this.security, spend: this.spend, providers: this.providers });
     const addendum = (id: string) => { try { return String((this.versions.active('profile', id)?.content as { instructionsAddendum?: string } | undefined)?.instructionsAddendum ?? ''); } catch { return ''; } };
@@ -132,6 +134,8 @@ export class Foundry {
   /** Boot: seed providers from env, prune memory, resume interrupted work. */
   start(opts: { recover?: boolean; presenceTimer?: boolean } = {}) {
     this.providers.seedFromEnv();
+    // Free by default: a model already in Ollama is connected without any setup.
+    if (opts.recover !== false) void this.localAi.autoConnect().then((m) => { if (m) this.bus.emit({ type: 'localai.updated', payload: { connected: m, auto: true } }); }).catch(() => undefined);
     this.memory.prune(this.settings.get().memoryRetentionDays);
     if (opts.presenceTimer !== false) { this.presence.start(); this.banter.start(); }
     if (opts.recover !== false) { this.evals.recoverOnBoot(); this.engine.recoverOnBoot(); }

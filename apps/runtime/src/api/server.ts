@@ -14,6 +14,7 @@ import { registerHarnessRoutes } from './harnessRoutes.js';
 import { registerEnvRoutes } from './envRoutes.js';
 import { registerBrandRoutes } from './brandRoutes.js';
 import { registerStudioRoutes } from './studioRoutes.js';
+import { registerXrayRoutes } from './xrayRoutes.js';
 import { registerIntelRoutes } from './intelRoutes.js';
 
 const STATUS_BY_KIND: Record<string, number> = { missing_input: 404, bad_request: 400, no_model: 409, budget: 429, permission: 403, auth: 401 };
@@ -167,6 +168,7 @@ export function createApp(f: Foundry) {
   registerBrandRoutes(app, f);
   registerIntelRoutes(app, f);
   registerStudioRoutes(app, f);
+  registerXrayRoutes(app, f);
 
   /* ── static web app ── */
   if (f.cfg.webDist) {
