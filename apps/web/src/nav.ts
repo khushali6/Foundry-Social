@@ -27,8 +27,9 @@ export const NAV: NavGroup[] = [
     { id: 'evals', label: 'Evaluations', icon: 'eval', keywords: 'benchmark' }, { id: 'promptlab', label: 'Prompt lab', icon: 'lab', keywords: 'prompt variants ab test studio eval' }, { id: 'traces', label: 'Traces', icon: 'trace', keywords: 'observability' }, { id: 'improve', label: 'Improvement', icon: 'up' },
     { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'activity', label: 'Activity', icon: 'pulse', keywords: 'events log' }] },
   { group: 'Settings', items: [
-    { id: 'providers', label: 'AI models', icon: 'lab', keywords: 'models image video audio defaults gateway circuit ollama local' },
-    { id: 'settings', label: 'Settings', icon: 'gear', keywords: 'budgets backup permissions' }] },
+    { id: 'setup', label: 'Settings', icon: 'gear', keywords: 'ai key ollama brand budget backup' },
+    { id: 'providers', label: 'AI (advanced)', icon: 'lab', keywords: 'models image video audio defaults gateway circuit ollama local' },
+    { id: 'settings', label: 'All settings', icon: 'gear', keywords: 'budgets backup permissions' }] },
 ];
 /** Groups collapsed until the owner opens them (power-user tools). */
 export const DEFAULT_SHUT = ['More tools', 'Advanced'];
@@ -42,4 +43,4 @@ export const SIMPLE: NavItem[] = [
   { id: 'create', label: 'Create', icon: 'pen' },
   { id: 'office', label: 'My AI team', icon: 'agents' },
 ];
-export const SIMPLE_PINNED: NavItem[] = [{ id: 'providers', label: 'AI setup', icon: 'gear' }];
+export const SIMPLE_PINNED: NavItem[] = [{ id: 'setup', label: 'Settings', icon: 'gear', keywords: 'ai key ollama brand budget backup' }];
