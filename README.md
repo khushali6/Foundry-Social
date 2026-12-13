@@ -7,7 +7,7 @@ Foundry is a **local-first AI marketing studio**. You write a short creative bri
 * **Real execution, not a demo.** Every caption, animation, speech bubble and screen in the office is derived from backend events. If an agent is idle, it looks idle.
 * **Bring your own key.** OpenAI, Gemini, Groq, OpenRouter, Anthropic, local Ollama, or any OpenAI-compatible endpoint. No Foundry account, no paid infrastructure; keys stay on your machine, encrypted.
 * **An agent harness you can inspect and improve.** Every run has a trace (prompt, context sources, tool I/O), a pinned versioned configuration, deterministic output checks, replay without side effects, an evaluation lab and a human-gated improvement loop — see [`docs/HARNESS.md`](docs/HARNESS.md).
-* **A seven-person studio team.** Mira (Creative Director), Noah (Research Lead), Bobo (Ideation), Ava (Critic & QA), Nia (Strategist), Leo (Production) and Pip (intern: read-only research tools, no publishing or dangerous permissions). All are configurable, and you can add your own.
+* **A four-person studio team.** Mira (Creative Lead: strategy, ideas, writing), Noah (Research Lead: evidence and references), Ava (Critic & QA) and Leo (Production & Publishing).
 * **Honest by construction.** Concept scores are a transparent weighted rubric, not a prediction of reach or virality. Evidence is cited or the gap is shown. A missing key is reported by name, never faked.
 
 ## Quick start
@@ -51,7 +51,7 @@ Optional configuration lives in `.env` (see [`.env.example`](.env.example)); not
 ## Creative studio (Studio → Projects)
 
 1. **Brief.** Choose a platform and placement (Instagram 1080×1350 / 1080×1080 / 1080×1920, LinkedIn 1200×627 / 1200×1200 / 1080×1350, TikTok, YouTube Shorts), the deliverables (image, carousel, video, voice-over) and, for timed work, a duration.
-2. **Evidence.** Pip and Noah assemble the evidence pack. Each item keeps its source and date:
+2. **Evidence.** Noah assembles the evidence pack. Each item keeps its source and date:
    * grounded facts;
    * dated trends with links;
    * comment themes, plus mined audience pains, questions and objections;
@@ -60,7 +60,7 @@ Optional configuration lives in `.env` (see [`.env.example`](.env.example)); not
 
    No model call is made here, gaps are listed, and instruction-like text is withheld.
 3. **Ideas.** The idea stage has four steps:
-   * **Wide pass:** Bobo writes ~20 rough ideas on a cheap model.
+   * **Wide pass:** Mira writes ~20 rough ideas on a cheap model.
    * **Rule filter:** transparent rules drop repeats, restricted topics, copies of your creative references and ideas you turned down before.
    * **Judge:** Ava scores the survivors on a rubric.
    * **Development:** only the top 3 (distinct archetypes) are developed, each with 10 candidate hooks; the best hook is kept.
@@ -102,7 +102,7 @@ Owner objective ─► Mira plans (JSON DAG, validated + auto-repaired) ─► t
    │                                                                         │
    │   ┌───────────── parallel where independent ─────────────┐              │
    │   ▼                       ▼                       ▼      ▼              │
-   │ Noah (tools)           Bobo (ideas)            Nia (drafts)             │
+   │ Noah (tools)           Mira (ideas, drafts)                            │
    │   └───────────────┬───────┴───────────────────────┘                     │
    │                   ▼                                                      │
    │              Ava reviews ──revise──► owner agent fixes ──► re-review    │

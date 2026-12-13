@@ -37,8 +37,9 @@ describe('policy engine', () => {
     }
   });
   it('simulates an agent\'s effective permissions for every tool before any workflow runs', () => {
-    const sim = h.f.policy.simulate(agent('nia'), h.f.profiles.resolveFor(agent('nia')).config);
-    expect(sim).toHaveLength(h.f.registry.all().length); expect(Object.fromEntries(sim.map((d) => [d.tool, d.decision]))).toMatchObject({ draft_email: 'allow', send_email: 'approval', delete_file: 'approval', create_task: 'deny' });
+    const sim = h.f.policy.simulate(agent('mira'), h.f.profiles.resolveFor(agent('mira')).config);
+    expect(sim).toHaveLength(h.f.registry.all().length); expect(Object.fromEntries(sim.map((d) => [d.tool, d.decision]))).toMatchObject({ draft_email: 'allow', send_email: 'approval', delete_file: 'approval', create_task: 'allow' }); // Mira leads the team, so she may add tasks
+    expect(h.f.policy.simulate(agent('ava'), h.f.profiles.resolveFor(agent('ava')).config).find((d) => d.tool === 'create_task')!.decision).toBe('deny');
     const coding = h.f.policy.simulate(agent('noah'), cfg({ tools: { allow: ['read_file', 'write_file'] } })); expect(coding.filter((d) => d.decision !== 'deny').map((d) => d.tool).sort()).toEqual(['read_file', 'write_file']);
   });
 });

@@ -94,8 +94,8 @@ describe('provider service, model config & gateway policy', () => {
     expect(await h.f.providers.test('prov_missing')).toMatchObject({ ok: false });
     const m1 = h.f.providers.createModelConfig({ providerId: good.id, model: 'llama-x', temperature: 0.5, maxTokens: 1000, inputPricePerM: 0.1, outputPricePerM: 0.2 });
     const m2 = h.f.providers.createModelConfig({ providerId: good.id, model: 'llama-y' });
-    h.f.settings.patch({ defaultModelConfigId: m1.id, fallbackModelConfigIds: [m2.id] }); h.f.agents.updateConfig('bobo', { modelConfigId: m2.id });
-    expect(h.f.gateway.chainFor('noah')).toEqual([m1.id, m2.id]); expect(h.f.gateway.chainFor('bobo')).toEqual([m2.id, m1.id]);
+    h.f.settings.patch({ defaultModelConfigId: m1.id, fallbackModelConfigIds: [m2.id] }); h.f.agents.updateConfig('ava', { modelConfigId: m2.id });
+    expect(h.f.gateway.chainFor('noah')).toEqual([m1.id, m2.id]); expect(h.f.gateway.chainFor('ava')).toEqual([m2.id, m1.id]);
     expect(h.f.providers.listModelConfigs().find((m) => m.id === m1.id)!.isDefault).toBe(true);
     h.f.providers.remove(good.id); expect(h.f.providers.listModelConfigs().find((m) => m.id === m1.id)).toBeUndefined();
     await srv.close();

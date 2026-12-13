@@ -6,7 +6,7 @@ Every asset is self-hosted under `apps/web/public/site/assets/`. The app reuses 
 
 | File | What it is | Used by | Size |
 |---|---|---|---|
-| `avatars-flat.webp` | 1680 × 240 sprite of the seven teammates, in this order: Mira, Noah, Nia, Bobo, Ava, Leo, Pip. Flat pastel portraits drawn in code by `scripts/assets/flat-avatars.py`. **Placeholder** until the Gemini portraits exist | Landing chips and steps; app `Avatar` component (`.av-face`, `background-size: 700% 100%`) | 20 KB |
+| `avatars-flat.webp` | 960 × 240 sprite of the four teammates, in this order: Mira, Noah, Ava, Leo. Flat pastel portraits drawn in code by `scripts/assets/flat-avatars.py`. **Placeholder** until the Gemini portraits exist | Landing chips and steps; app `Avatar` component (`.av-face`, `background-size: 700% 100%`) | 20 KB |
 | `shots/home.webp`, `xray.webp`, `ideas.webp`, `settings.webp`, `team.webp` | 1440 × 900 screenshots of the running app with the demo brand Juniper Coffee (demo) | Landing hero (home), team section (team), product screenshots section | 48–96 KB each |
 | `shots/create.webp` | Create project waiting for approval. Captured from a local test server running the real studio pipeline with the scripted test model, so no paid AI was used | Landing product screenshots | 48 KB |
 | `og.png` | 1200 × 630 light social preview | Landing `og:image` | 140 KB |
@@ -59,14 +59,11 @@ House styles:
 
 | File | Style | Aspect / width | Intended use | Prompt (lead line) |
 |---|---|---|---|---|
-| `gen/office-overview.webp` | flatEditorial | 16:9 · 2400 px | My AI Team loading backdrop and landing 'Meet the team' poster | A bright flat isometric illustration of a friendly startup office where a seven-person creative team works and plays. |
+| `gen/office-overview.webp` | flatEditorial | 16:9 · 2400 px | My AI Team loading backdrop and landing 'Meet the team' poster | A bright flat isometric illustration of a friendly startup office where a four-person creative team works and plays. |
 | `gen/portrait-mira.webp` | flatEditorial | 1:1 · 1024 px · cut-out | Agent inspector header and landing team chips (Mira, Creative Director) | Portrait of Mira, the team's creative director. |
 | `gen/portrait-noah.webp` | flatEditorial | 1:1 · 1024 px · cut-out | Agent inspector header (Noah, Researcher) | Portrait of Noah, the team's researcher. |
-| `gen/portrait-nia.webp` | flatEditorial | 1:1 · 1024 px · cut-out | Agent inspector header (Nia, Strategist) | Portrait of Nia, the team's strategist. |
-| `gen/portrait-bobo.webp` | flatEditorial | 1:1 · 1024 px · cut-out | Agent inspector header (Bobo, Ideation) | Portrait of Bobo, the team's ideas person. |
 | `gen/portrait-ava.webp` | flatEditorial | 1:1 · 1024 px · cut-out | Agent inspector header (Ava, Critic and QA) | Portrait of Ava, the team's critic and quality reviewer. |
 | `gen/portrait-leo.webp` | flatEditorial | 1:1 · 1024 px · cut-out | Agent inspector header (Leo, Production) | Portrait of Leo, the team's production specialist. |
-| `gen/portrait-pip.webp` | flatEditorial | 1:1 · 1024 px · cut-out | Agent inspector header (Pip, Intern) | Portrait of Pip, the team's intern. |
 | `gen/office-props.webp` | flatEditorial | 1:1 · 1600 px | Empty states (no activity yet, no team tasks) | A tidy flat editorial knolling of friendly startup-office props. |
 ### C. Juniper Coffee (demo)
 
@@ -95,11 +92,11 @@ Rules for every generated image:
 
 - Demo-brand images (Juniper Coffee) are labelled **demo** wherever they appear. They show no real brand, logo, readable text, customer, metric or testimonial.
 - Titles and UI text are never baked into images; they are rendered in code on top.
-- The portraits sit on flat pastel backgrounds that match the sprite (Mira thistle, Noah sky, Nia gold, Bobo mint, Ava royal, Leo peach, Pip smoke). This lets them replace `avatars-flat.webp` one for one in round frames.
+- The portraits sit on flat pastel backgrounds that match the sprite (Mira thistle, Noah sky, Ava mint, Leo peach). This lets them replace `avatars-flat.webp` one for one in round frames.
 
 ## Character art
 
-The seven teammates appear in two forms:
+The four teammates appear in two forms:
 
 - in the 3D office, as GLB characters (licences in `docs/DESIGN.md`);
 - in 2D, as the faces in the flat `avatars-flat.webp` sprite.

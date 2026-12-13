@@ -57,7 +57,7 @@ A session (`harness_sessions`) is created when an agent starts a task and surviv
 
 ## 4. Harness profiles (what you can configure)
 
-Built-ins: **General**, **Research** (Noah), **Content** (Bobo, Nia), **Data**, **Coding (workspace only)**. Any agent can use any profile; you can create your own. One profile version is a JSON document:
+Built-ins: **General**, **Research** (Noah), **Content** (Mira), **Data**, **Coding (workspace only)**. Any agent can use any profile; you can create your own. One profile version is a JSON document:
 
 | Section | Controls |
 |---|---|

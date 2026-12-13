@@ -267,26 +267,26 @@ export class BrandXray {
       const competitors: XrayCompetitor[] = [];
       for (const raw of i.competitors ?? []) {
         ctx.signal.throwIfAborted(); let cu: string; try { cu = normalizeUrl(raw); } catch { continue; }
-        this.set(p.id, { stage: `Nia is looking at ${domainOf(cu)}`, progress: 50 }); this.d.crew.work('nia', null, 'working', `Comparing with ${domainOf(cu)}`);
+        this.set(p.id, { stage: `Mira is looking at ${domainOf(cu)}`, progress: 50 }); this.d.crew.work('mira', null, 'working', `Comparing with ${domainOf(cu)}`);
         const cp = await this.read(cu, brand.id, ctx.signal); const cs = signalsOf([cp], i.platform); const mine = signalsOf(pages, i.platform);
         competitors.push({ url: cu, domain: domainOf(cu), ok: cp.ok, error: cp.error ?? null, title: cp.title || null, keyTerms: cp.ok ? keyTermsOf([cp], [domainOf(cu).split('.')[0]], 6) : [],
           signals: Object.fromEntries(cs.map((s) => [s.key, s.found])),
           theyDo: cp.ok ? cs.filter((s) => s.found && !mine.find((m) => m.key === s.key)?.found).map((s) => s.label) : [],
           youDo: cp.ok ? mine.filter((s) => s.found && !cs.find((c) => c.key === s.key)?.found).map((s) => s.label) : [] });
       }
-      this.set(p.id, { stage: 'Bobo is brainstorming opportunities', progress: 60 }); this.d.crew.work('bobo', null, 'thinking', `Brainstorming for ${brand.name}`);
+      this.set(p.id, { stage: 'Mira is brainstorming opportunities', progress: 60 }); this.d.crew.work('mira', null, 'thinking', `Brainstorming for ${brand.name}`);
       let report = rulesReport(i, brand.name, pages, competitors);
       if (this.d.hasModel()) {
-        this.set(p.id, { stage: 'Bobo and Nia are writing ideas from the evidence', progress: 70 });
+        this.set(p.id, { stage: 'Mira is writing ideas from the evidence', progress: 70 });
         try { report = await this.withModel(report, pages, i, ctx); }
         catch (e) { if (ctx.signal.aborted) throw e; report.caveats.unshift(`The AI model couldn't finish (${(e as Error).message.slice(0, 120)}), so this report uses the built-in rules.`); }
       }
       this.set(p.id, { stage: 'Ava is checking every claim against the site', progress: 90 }); this.d.crew.work('ava', null, 'reading', 'Checking the X-Ray against the site');
       this.set(p.id, { status: 'completed', stage: null, progress: 100, report });
-      this.d.crew.celebrate('mira', `${brand.name}'s X-Ray is ready`); for (const a of ['noah', 'bobo', 'ava', 'nia']) this.d.crew.idle(a);
+      this.d.crew.celebrate('mira', `${brand.name}'s X-Ray is ready`); for (const a of ['noah', 'ava']) this.d.crew.idle(a);
       return { ok: true, method: report.method };
     } catch (e) {
-      for (const a of ['noah', 'bobo', 'ava', 'nia']) this.d.crew.idle(a);
+      for (const a of ['noah', 'mira', 'ava']) this.d.crew.idle(a);
       if (ctx.signal.aborted) throw e;
       this.set(p.id, { status: 'failed', stage: null, error: (e as Error).message.slice(0, 400) });
       return { failed: true };
@@ -298,8 +298,8 @@ export class BrandXray {
     const pool: Sent[] = []; const seen = new Set<string>();
     for (const pg of pages.filter((x) => x.ok)) for (const s of sentences(pg.text)) { if (s.length < 25 || s.length > 260 || /cookie|privacy|javascript|copyright/i.test(s) || screen(s).length) continue; const k = norm(s).slice(0, 60); if (seen.has(k)) continue; seen.add(k); pool.push({ s, url: pg.url }); if (pool.length >= 40) break; }
     const evidence = pool.map((x, k) => `[${k}] ${x.s}`).join('\n');
-    const res = await this.d.gateway.call({ agentId: 'bobo', workflowId: null, purpose: 'research.opportunities', json: true, signal: ctx.signal, messages: [
-      { role: 'system', content: `You are Bobo, Foundry's ideas lead, writing a Brand X-Ray for a small business together with Nia (strategy). ${UNTRUSTED_RULE}\nRules:\n- Use ONLY the brand inputs and the numbered website sentences. Never invent facts, numbers, reviews, awards or results.\n- When an idea is based on the website, cite sentence numbers in "cites". Ideas without a citation must have "basis":"suggestion".\n- No view, sales or virality predictions.\n- Plain, specific language a busy owner can act on today.\nReturn JSON only: {"summary": string, "opportunities": [{"title","why","idea","format","basis":"site"|"gap"|"suggestion","cites":[number]}] (exactly 5), "hooks": [{"text","why"}] (exactly 10), "concepts": [{"title","angle","hook","beats":[string],"cta"}] (exactly 3), "audienceAngles": [{"segment","angle","why"}] (3-5), "plan": [{"day","format","idea","hook"}] (exactly 7, Monday to Sunday)}` },
+    const res = await this.d.gateway.call({ agentId: 'mira', workflowId: null, purpose: 'research.opportunities', json: true, signal: ctx.signal, messages: [
+      { role: 'system', content: `You are Mira, Foundry's creative lead, writing a Brand X-Ray for a small business. ${UNTRUSTED_RULE}\nRules:\n- Use ONLY the brand inputs and the numbered website sentences. Never invent facts, numbers, reviews, awards or results.\n- When an idea is based on the website, cite sentence numbers in "cites". Ideas without a citation must have "basis":"suggestion".\n- No view, sales or virality predictions.\n- Plain, specific language a busy owner can act on today.\nReturn JSON only: {"summary": string, "opportunities": [{"title","why","idea","format","basis":"site"|"gap"|"suggestion","cites":[number]}] (exactly 5), "hooks": [{"text","why"}] (exactly 10), "concepts": [{"title","angle","hook","beats":[string],"cta"}] (exactly 3), "audienceAngles": [{"segment","angle","why"}] (3-5), "plan": [{"day","format","idea","hook"}] (exactly 7, Monday to Sunday)}` },
       { role: 'user', content: `Brand: ${base.brand.name} (${base.brand.domain})\nWhat they sell (owner's words): ${i.sells}\nPlatform to grow: ${i.platform}\nWebsite checks — missing: ${base.gaps.map((g) => g.title).join('; ') || 'none'}; present: ${base.signals.filter((s) => s.found).map((s) => s.label).join('; ')}\n${base.competitors.length ? `Competitors: ${base.competitors.map((c) => `${c.domain} (they have: ${c.theyDo.join(', ') || 'nothing you lack'})`).join('; ')}\n` : ''}Website sentences:\n${fence(base.brand.domain, evidence)}` },
     ] });
     const j = parseJson<any>(res.text);

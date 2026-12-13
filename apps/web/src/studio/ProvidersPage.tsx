@@ -10,10 +10,10 @@ import { LocalAiCard } from '../xray/LocalAi';
 type Job = keyof SettingsDto['jobModelDefaults'];
 const TEXT_JOBS: { id: Job; label: string; who: string; uses: string }[] = [
   { id: 'research', label: 'Research & extraction', who: 'Noah', uses: 'Research stages, fact extraction, competitor identification' },
-  { id: 'ideation', label: 'Ideation', who: 'Bobo', uses: 'Studio concepts, campaign concepts' },
+  { id: 'ideation', label: 'Ideation', who: 'Mira', uses: 'Studio concepts, campaign concepts' },
   { id: 'scripting', label: 'Scripting', who: 'Mira', uses: 'Studio scripts, production drafts' },
   { id: 'critique', label: 'Critique', who: 'Ava', uses: 'Studio script review' },
-  { id: 'strategy', label: 'Strategy & planning', who: 'Nia', uses: 'Opportunities, mission planning, failure diagnosis' },
+  { id: 'strategy', label: 'Strategy & planning', who: 'Mira', uses: 'Opportunities, mission planning, failure diagnosis' },
   { id: 'chat', label: 'Chat', who: 'Everyone', uses: 'Talking to an agent in the office' },
   { id: 'vision', label: 'Vision QA', who: 'Ava', uses: 'Looks at generated images and video frames; only vision-capable models are used' },
 ];

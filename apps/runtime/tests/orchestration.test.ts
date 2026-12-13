@@ -8,11 +8,11 @@ afterEach(async () => { await h.cleanup(); });
 
 const diamond = plan([
   { key: 'a', title: 'Research competitors', description: 'Research the competitors and list sources.', agent: 'Noah', dependsOn: [], kind: 'work' },
-  { key: 'b', title: 'Brainstorm angles', description: 'Brainstorm creative campaign angles for us.', agent: 'Bobo', dependsOn: [], kind: 'work' },
+  { key: 'b', title: 'Brainstorm angles', description: 'Brainstorm creative campaign angles for us.', agent: 'Mira', dependsOn: [], kind: 'work' },
   { key: 'c', title: 'Review all work', description: 'Review the research and ideas for quality.', agent: 'Ava', dependsOn: ['a', 'b'], kind: 'review' },
   { key: 'd', title: 'Deliver', description: 'Prepare the final deliverable for the owner.', agent: 'Leo', dependsOn: ['c'], kind: 'deliver' },
 ]);
-const script = () => h.script.on('plan', diamond).on('noah', final(LONG('NOAH-RESEARCH-RESULT with sources'), 'research done')).on('bobo', final(LONG('BOBO-IDEAS-RESULT three concepts'), 'ideas done'))
+const script = () => h.script.on('plan', diamond).on('noah', final(LONG('NOAH-RESEARCH-RESULT with sources'), 'research done')).on('mira', final(LONG('BOBO-IDEAS-RESULT three concepts'), 'ideas done'))
   .on('ava', final('Everything is accurate and complete.', 'passed', { verdict: 'pass', issues: [] })).on('leo', final(LONG('Final deliverable'), 'delivered'));
 const order = () => h.events.filter((e) => e.type === 'agent.task_started' || e.type === 'agent.task_completed').map((e) => `${e.type === 'agent.task_started' ? 'start' : 'done'}:${e.payload.key}`);
 
@@ -73,13 +73,13 @@ describe('agent-to-agent communication', () => {
   it('ask_agent persists a request + reply, gives the answer to the asker as an observation, and enforces limits', async () => {
     h.f.settings.patch({ maxHelpRequestsPerTask: 1 });
     h.script.on('plan', plan([{ key: 'a', title: 'Research with help', description: 'Research, asking a colleague if blocked.', agent: 'Noah', dependsOn: [] }, { key: 'd', title: 'Deliver', description: 'Deliver the final results for owner.', agent: 'Leo', dependsOn: ['a'], kind: 'deliver' }]))
-      .on('noah', tool('ask_agent', { agent: 'Bobo', question: 'What angle should the pricing research take?' }), tool('ask_agent', { agent: 'Bobo', question: 'And one more question please?' }), final(LONG('Research using the creative angle'), 'ok'))
-      .on('consult:bobo', 'Focus on value-based pricing tiers.').on('leo', final(LONG('delivered'), 'z'));
+      .on('noah', tool('ask_agent', { agent: 'Ava', question: 'What angle should the pricing research take?' }), tool('ask_agent', { agent: 'Ava', question: 'And one more question please?' }), final(LONG('Research using the creative angle'), 'ok'))
+      .on('consult:ava', 'Focus on value-based pricing tiers.').on('leo', final(LONG('delivered'), 'z'));
     const wf = h.f.engine.createWorkflow('Research with a colleague consultation');
     await waitWorkflow(h, wf.id, ['completed', 'failed']);
     const msgs = h.f.messages.list({ workflowId: wf.id });
     const req = msgs.find((m) => m.type === 'help_request')!; const rep = msgs.find((m) => m.type === 'help_response')!;
-    expect([req.from, req.to, rep.from, rep.to]).toEqual(['noah', 'bobo', 'bobo', 'noah']); expect(rep.inReplyTo).toBe(req.id); expect(req.taskId).toBeTruthy();
+    expect([req.from, req.to, rep.from, rep.to]).toEqual(['noah', 'ava', 'ava', 'noah']); expect(rep.inReplyTo).toBe(req.id); expect(req.taskId).toBeTruthy();
     const seen = h.mock.calls.flatMap((c) => c.messages).map((m) => m.content);
     expect(seen.some((c) => c.includes('Focus on value-based pricing tiers'))).toBe(true);
     expect(seen.some((c) => c.includes('Help-request limit reached'))).toBe(true); // second ask refused → no unbounded chatter
@@ -89,8 +89,8 @@ describe('agent-to-agent communication', () => {
   it('caps agent chatter per workflow (loop protection)', async () => {
     h.f.settings.patch({ maxMessagesPerWorkflow: 10 });
     const wf = h.f.workflows.create('x', null).id;
-    for (let i = 0; i < 10; i++) h.f.messages.send({ workflowId: wf, from: 'noah', to: 'bobo', type: 'info', content: `m${i}` });
-    expect(() => h.f.messages.send({ workflowId: wf, from: 'noah', to: 'bobo', type: 'info', content: 'one too many' })).toThrow(/message limit/);
+    for (let i = 0; i < 10; i++) h.f.messages.send({ workflowId: wf, from: 'noah', to: 'ava', type: 'info', content: `m${i}` });
+    expect(() => h.f.messages.send({ workflowId: wf, from: 'noah', to: 'ava', type: 'info', content: 'one too many' })).toThrow(/message limit/);
     expect(() => h.f.messages.send({ workflowId: wf, from: 'ava', to: 'noah', type: 'feedback', content: 'workflow-critical messages still flow' })).not.toThrow();
   });
   it('messages sent to an agent become context for its running task', async () => {
@@ -115,20 +115,20 @@ describe('talking to the coordinator', () => {
   it('"Mira, help Noah" is interpreted by Mira, who adds a real task to the live workflow', async () => {
     h.script.on('plan', plan([{ key: 'a', title: 'Big research job', description: 'A big research job for Noah to complete.', agent: 'Noah', dependsOn: [] }, { key: 'd', title: 'Deliver', description: 'Deliver the final results for owner.', agent: 'Leo', dependsOn: ['a'], kind: 'deliver' }]))
       .on('noah', hang)
-      .on('chat:mira', J({ reply: "On it — I've asked Bobo to take the second half of Noah's research.", actions: [{ type: 'create_task', title: 'Assist Noah with research', description: 'Research the second half of the competitor list, with source URLs.', agent: 'Bobo', dependsOn: [] }] }))
-      .on('bobo', final(LONG('Second half researched'), 'helped'));
+      .on('chat:mira', J({ reply: "On it — I've asked Ava to take the second half of Noah's research.", actions: [{ type: 'create_task', title: 'Assist Noah with research', description: 'Research the second half of the competitor list, with source URLs.', agent: 'Ava', dependsOn: [] }] }))
+      .on('ava', final(LONG('Second half researched'), 'helped'));
     const wf = h.f.engine.createWorkflow('Research many competitors thoroughly');
     await waitFor(() => h.f.tasks.byKey(wf.id, 'a')?.status === 'running', 10_000);
     const r = await h.f.chat.chat('mira', 'Mira, help Noah with the research.', wf.id);
     expect(r.actions).toEqual([{ type: 'create_task', ok: true, detail: expect.stringContaining('created task') }]);
     const added = h.f.workflows.dto(wf.id).tasks.find((t) => t.title === 'Assist Noah with research')!;
-    expect(added.agentId).toBe('bobo');
+    expect(added.agentId).toBe('ava');
     await waitFor(() => h.f.tasks.require(added.id).status === 'done', 10_000);
     h.f.engine.stop(wf.id);
     expect(h.f.audit.list().some((a: any) => a.action === 'task.added')).toBe(true);
   });
   it('is honest when an agent cannot do what was asked', async () => {
-    h.script.on('chat:noah', J({ reply: 'Sure!', actions: [{ type: 'create_task', title: 'x', description: 'yyyyyyyyyyyyyy', agent: 'Bobo' }, { type: 'remember', content: 'Owner prefers concise bullet-point reports', kind: 'preference', scope: 'shared' }] }));
+    h.script.on('chat:noah', J({ reply: 'Sure!', actions: [{ type: 'create_task', title: 'x', description: 'yyyyyyyyyyyyyy', agent: 'Ava' }, { type: 'remember', content: 'Owner prefers concise bullet-point reports', kind: 'preference', scope: 'shared' }] }));
     const r = await h.f.chat.chat('noah', 'add a task please');
     expect(r.actions.map((a) => [a.type, a.ok])).toEqual([['create_task', false], ['remember', true]]);
     expect(r.reply).toContain("couldn't do");
@@ -139,25 +139,25 @@ describe('talking to the coordinator', () => {
 describe('agent management', () => {
   it('creates, configures, assigns and deletes custom agents; enforces unique names and desk capacity', async () => {
     const zed = h.f.agents.create({ name: 'Zed', role: 'Data Analyst', personality: 'Precise', instructions: 'Analyse data.', config: { temperature: 0.2, maxRetries: 2 } });
-    expect(zed.deskSlot).toBe(7); expect(zed.builtin).toBe(false); expect(zed.config.temperature).toBe(0.2);
+    expect(zed.deskSlot).toBe(4); expect(zed.builtin).toBe(false); expect(zed.config.temperature).toBe(0.2);
     expect(() => h.f.agents.create({ name: 'zed', role: 'x y' })).toThrow(/already exists/);
-    const eli = h.f.agents.create({ name: 'Eli', role: 'Support' }); expect(eli.deskSlot).toBe(8);
-    h.f.agents.create({ name: 'Ola', role: 'Ops' });
+    const eli = h.f.agents.create({ name: 'Eli', role: 'Support' }); expect(eli.deskSlot).toBe(5);
+    for (const name of ['Ola', 'Pia', 'Rex', 'Sol']) h.f.agents.create({ name, role: 'Ops' });
     expect(() => h.f.agents.create({ name: 'Third', role: 'Overflow' })).toThrow(/workstations/);
-    h.f.presence.init(); expect(h.f.presence.get('zed').location).toBe('desk:7');
+    h.f.presence.init(); expect(h.f.presence.get('zed').location).toBe('desk:4');
     h.script.on('plan', plan([{ key: 'a', title: 'Analyse the data', description: 'Analyse the dataset and report the trends.', agent: 'Zed', dependsOn: [] }, { key: 'd', title: 'Deliver', description: 'Deliver the final results for owner.', agent: 'Leo', dependsOn: ['a'], kind: 'deliver' }]))
       .on('zed', final(LONG('Trend analysis complete'), 'analysed')).on('leo', final(LONG('delivered'), 'z'));
     const wf = h.f.engine.createWorkflow('Analyse the dataset with the new analyst');
     expect((await waitWorkflow(h, wf.id, ['completed', 'failed'])).tasks.find((t) => t.key === 'a')!.agentId).toBe('zed');
     expect(() => h.f.agents.remove('zed')).toThrow(/work history/); // history is kept; disable instead
     expect(() => h.f.agents.remove('eli')).not.toThrow(); expect(h.f.agents.get('eli')).toBeNull(); expect(() => h.f.agents.remove('mira')).toThrow(/Built-in/);
-    h.f.agents.update('bobo', { enabled: false });
-    expect(validatePlan({ tasks: [{ key: 'a', title: 'T', description: 'A sufficiently detailed description.', agent: 'Bobo' }] }, h.f.agents.list(), 5, h.f.agents.get('mira')!).errors.join()).toMatch(/unknown agent/);
+    h.f.agents.update('ava', { enabled: false });
+    expect(validatePlan({ tasks: [{ key: 'a', title: 'T', description: 'A sufficiently detailed description.', agent: 'Ava' }] }, h.f.agents.list(), 5, h.f.agents.get('mira')!).errors.join()).toMatch(/unknown agent/);
   });
-  it('the seven built-in agents exist with distinct roles and desks', () => {
-    const a = h.f.agents.list(); expect(a.map((x) => x.name)).toEqual(['Mira', 'Noah', 'Bobo', 'Ava', 'Nia', 'Leo', 'Pip']);
-    expect(new Set(a.map((x) => x.deskSlot)).size).toBe(7);
-    expect(h.f.agents.get('pip')!.config.allowedTools).toEqual(['web_search', 'fetch_url', 'read_file', 'list_files']); expect(a.filter((x) => x.canPlan).map((x) => x.name)).toEqual(['Mira']);
+  it('the four built-in agents exist with distinct roles and desks', () => {
+    const a = h.f.agents.list(); expect(a.map((x) => x.name)).toEqual(['Mira', 'Noah', 'Ava', 'Leo']);
+    expect(new Set(a.map((x) => x.deskSlot)).size).toBe(4);
+    expect(a.filter((x) => x.canPlan).map((x) => x.name)).toEqual(['Mira']);
     expect(h.f.presence.all().every((p) => p.status === 'idle')).toBe(true);
   });
   it('different agents can use different models', async () => {

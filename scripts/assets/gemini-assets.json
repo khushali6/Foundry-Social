@@ -11,9 +11,9 @@
       "aspect": "16:10",
       "width": 2400,
       "use": "Landing hero focal point (right column), apps/web/public/site/index.html",
-      "composition": "Front view of a simple storefront drawn as flat shapes, filling 70% of the frame: a large window shows seven friendly people — one briefing at a board of pastel sticky notes, others at simple desks with laptops, one on a beanbag. Blank awning and blank sign panel, a potted plant, a bicycle. Cream background with a gold sun circle.",
+      "composition": "Front view of a simple storefront drawn as flat shapes, filling 70% of the frame: a large window shows four friendly people — one briefing at a board of pastel sticky notes, others at simple desks with laptops, one on a beanbag. Blank awning and blank sign panel, a potted plant, a bicycle. Cream background with a gold sun circle.",
       "lighting": "Flat daytime colour, no shadows.",
-      "prompt": "A bright flat editorial illustration of a friendly small creative studio seen through a big shop window, where a seven-person marketing team works together."
+      "prompt": "A bright flat editorial illustration of a friendly small creative studio seen through a big shop window, where a four-person marketing team works together."
     },
     {
       "id": "hero-backdrop",
@@ -44,9 +44,9 @@
       "aspect": "16:9",
       "width": 2400,
       "use": "My AI Team loading backdrop and landing 'Meet the team' poster",
-      "composition": "Isometric cutaway on a cream floor plate: four light-wood desks with laptops, a board with pastel sticky notes, a meeting nook with a gold sofa, a sky-blue ping-pong table, plants, a beanbag, big daylight windows. Seven people: briefing, typing, sketching, playing ping-pong.",
+      "composition": "Isometric cutaway on a cream floor plate: four light-wood desks with laptops, a board with pastel sticky notes, a meeting nook with a gold sofa, a sky-blue ping-pong table, plants, a beanbag, big daylight windows. Four people: briefing, typing, sketching, playing ping-pong.",
       "lighting": "Flat daylight colour, no shadows, no night.",
-      "prompt": "A bright flat isometric illustration of a friendly startup office where a seven-person creative team works and plays."
+      "prompt": "A bright flat isometric illustration of a friendly startup office where a four-person creative team works and plays."
     },
     {
       "id": "portrait-mira",
@@ -55,7 +55,7 @@
       "aspect": "1:1",
       "width": 1024,
       "cutout": true,
-      "use": "Agent inspector header and landing team chips (Mira, Creative Director)",
+      "use": "Agent inspector header and landing team chips (Mira, Creative lead)",
       "composition": "Head-and-shoulders, front-facing, centred, flat editorial avatar on a plain flat thistle #E3C7DE circle-friendly background. Mira: woman in her thirties, warm brown skin, chin-length dark bob, thistle cardigan, holding a marker. Simple shapes, washed-black outline, warm friendly expression. Must match the six sibling portraits exactly in style, framing and line weight.",
       "lighting": "Flat colour, no shadows.",
       "prompt": "Portrait of Mira, the team's creative director."
@@ -73,30 +73,6 @@
       "prompt": "Portrait of Noah, the team's researcher."
     },
     {
-      "id": "portrait-nia",
-      "group": "B. AI office",
-      "style": "flatEditorial",
-      "aspect": "1:1",
-      "width": 1024,
-      "cutout": true,
-      "use": "Agent inspector header (Nia, Strategist)",
-      "composition": "Head-and-shoulders, front-facing, centred, flat editorial avatar on a plain flat gold #FFBA09 circle-friendly background. Nia: woman in her twenties, dark skin, hair in a top bun, gold blazer, holding a tablet. Simple shapes, washed-black outline, warm friendly expression. Must match the six sibling portraits exactly in style, framing and line weight.",
-      "lighting": "Flat colour, no shadows.",
-      "prompt": "Portrait of Nia, the team's strategist."
-    },
-    {
-      "id": "portrait-bobo",
-      "group": "B. AI office",
-      "style": "flatEditorial",
-      "aspect": "1:1",
-      "width": 1024,
-      "cutout": true,
-      "use": "Agent inspector header (Bobo, Ideation)",
-      "composition": "Head-and-shoulders, front-facing, centred, flat editorial avatar on a plain flat mint #C9F5E6 circle-friendly background. Bobo: man in his twenties, tan skin, curly black hair, mint hoodie, pencil behind one ear, playful grin. Simple shapes, washed-black outline, warm friendly expression. Must match the six sibling portraits exactly in style, framing and line weight.",
-      "lighting": "Flat colour, no shadows.",
-      "prompt": "Portrait of Bobo, the team's ideas person."
-    },
-    {
       "id": "portrait-ava",
       "group": "B. AI office",
       "style": "flatEditorial",
@@ -104,7 +80,7 @@
       "width": 1024,
       "cutout": true,
       "use": "Agent inspector header (Ava, Critic and QA)",
-      "composition": "Head-and-shoulders, front-facing, centred, flat editorial avatar on a plain flat royal #505CF9 circle-friendly background. Ava: woman in her thirties, East Asian, long straight black hair, royal-blue sweater, holding a printed page and a pen. Simple shapes, washed-black outline, warm friendly expression. Must match the six sibling portraits exactly in style, framing and line weight.",
+      "composition": "Head-and-shoulders, front-facing, centred, flat editorial avatar on a plain flat mint #C9F5E6 circle-friendly background. Ava: woman in her thirties, East Asian, long straight black hair, royal-blue sweater, holding a printed page and a pen. Simple shapes, washed-black outline, warm friendly expression. Must match the six sibling portraits exactly in style, framing and line weight.",
       "lighting": "Flat colour, no shadows.",
       "prompt": "Portrait of Ava, the team's critic and quality reviewer."
     },
@@ -115,22 +91,10 @@
       "aspect": "1:1",
       "width": 1024,
       "cutout": true,
-      "use": "Agent inspector header (Leo, Production)",
+      "use": "Agent inspector header (Leo, Production and publishing)",
       "composition": "Head-and-shoulders, front-facing, centred, flat editorial avatar on a plain flat peach #FFD6AA circle-friendly background. Leo: man in his thirties, olive skin, short beard, peach overshirt, headphones around his neck. Simple shapes, washed-black outline, warm friendly expression. Must match the six sibling portraits exactly in style, framing and line weight.",
       "lighting": "Flat colour, no shadows.",
       "prompt": "Portrait of Leo, the team's production specialist."
-    },
-    {
-      "id": "portrait-pip",
-      "group": "B. AI office",
-      "style": "flatEditorial",
-      "aspect": "1:1",
-      "width": 1024,
-      "cutout": true,
-      "use": "Agent inspector header (Pip, Intern)",
-      "composition": "Head-and-shoulders, front-facing, centred, flat editorial avatar on a plain flat smoke #D4D4D0 circle-friendly background. Pip: young adult, light-brown skin, short hair under a cap, smoke-grey sweater, lanyard badge. Simple shapes, washed-black outline, warm friendly expression. Must match the six sibling portraits exactly in style, framing and line weight.",
-      "lighting": "Flat colour, no shadows.",
-      "prompt": "Portrait of Pip, the team's intern."
     },
     {
       "id": "office-props",

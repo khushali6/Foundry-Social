@@ -14,10 +14,10 @@ function Inner({ b }: { b: string }) {
   const { busy, run } = useAct();
   const plans = useLoad(() => studio.plans(b), [b]);
   const [posts, setPosts] = useState('5'); const [platforms, setPlatforms] = useState<string[]>(['instagram']); const [focus, setFocus] = useState(''); const [budget, setBudget] = useState('');
-  const draft = () => run('draft', () => studio.draftPlan(b, { posts: Number(posts), platforms, focus: focus.trim() || undefined, budgetUsd: budget.trim() ? Number(budget) : null }), 'Nia is planning the week').then(() => plans.reload());
+  const draft = () => run('draft', () => studio.draftPlan(b, { posts: Number(posts), platforms, focus: focus.trim() || undefined, budgetUsd: budget.trim() ? Number(budget) : null }), 'Mira is planning the week').then(() => plans.reload());
   const list = plans.data ?? [];
   return (
-    <Page title="Weekly plan" sub="Nia proposes a week of posts from your evidence, history and feedback. You approve the whole plan once; each post then runs as a project and still stops for your approval of its exact script before anything paid is made.">
+    <Page title="Weekly plan" sub="Mira proposes a week of posts from your evidence, history and feedback. You approve the whole plan once; each post then runs as a project and still stops for your approval of its exact script before anything paid is made.">
       <Card title="Plan next week">
         <div className="stack" style={{ gap: 12 }}>
           <div className="grid3">

@@ -54,13 +54,13 @@ describe('moods come from real events', () => {
     const b = h.f.approvals.request({ agentId: 'leo', kind: 'escalation', title: 'Second', description: 'x', proposedAction: {} } as never);
     h.f.approvals.resolve(b.id, 'reject', 'no'); await tick();
     expect(h.f.presence.get('leo').mood).toBe('disappointed');
-    h.f.presence.celebrate('bobo', 'Delivered 2 assets'); await tick();
-    expect(h.f.presence.get('bobo')).toMatchObject({ mood: 'proud', moodReason: 'Delivered 2 assets' });
+    h.f.presence.celebrate('ava', 'Delivered 2 assets'); await tick();
+    expect(h.f.presence.get('ava')).toMatchObject({ mood: 'proud', moodReason: 'Delivered 2 assets' });
   });
   it('moods fade on their own', async () => {
-    h.f.presence.setMood('nia', 'focused', 'Feedback from Ava', 20);
+    h.f.presence.setMood('leo', 'focused', 'Feedback from Ava', 20);
     await new Promise((r) => setTimeout(r, 60));
-    expect(h.f.presence.get('nia')).toMatchObject({ mood: null, moodReason: null });
+    expect(h.f.presence.get('leo')).toMatchObject({ mood: null, moodReason: null });
   });
 });
 
@@ -83,14 +83,14 @@ describe('conversations', () => {
   });
   it('is a real back-and-forth in each person\'s own voice', () => {
     const { b, advance } = mk(); const { seen, off } = listen();
-    h.f.presence.move('bobo', 'lounge:6'); h.f.presence.move('noah', 'lounge:3');
+    h.f.presence.move('ava', 'lounge:6'); h.f.presence.move('noah', 'lounge:3');
     b.tick(); advance(b.lineGapMs * 3); off();
     expect(seen.length).toBe(2);
     expect(seen[0].from).not.toBe(seen[1].from); // A asks, B answers
     const [a, r] = [seen[0].from, seen[1].from];
     const all = (id: string) => JSON.stringify(PERSONAS[id]);
-    for (const l of seen) expect(all(l.from)).toContain(l.text.replace(/(Bobo|Noah)/g, '{other}').slice(0, 12)); // every line comes from the speaker's own persona
-    expect([a, r].sort()).toEqual(['bobo', 'noah']);
+    for (const l of seen) expect(all(l.from)).toContain(l.text.replace(/(Ava|Noah)/g, '{other}').slice(0, 12)); // every line comes from the speaker's own persona
+    expect([a, r].sort()).toEqual(['ava', 'noah']);
   });
   it('players trash-talk during a game and someone waiting alone invites a colleague over', () => {
     const { b, advance } = mk(NONE, () => 0.1); const { seen, off } = listen();
@@ -116,9 +116,9 @@ describe('conversations', () => {
   });
   it('stays quiet and keeps everyone at their desks while the team is working', () => {
     const { b } = mk();
-    h.f.presence.move('mira', 'lounge:0'); h.f.presence.move('noah', 'lounge:1'); h.f.presence.move('bobo', 'lounge:2');
-    new Crew(h.f.presence, h.f.messages, h.f.agents).work('bobo', null, 'thinking', 'Rough ideas');
-    expect(h.f.presence.get('bobo').location).toBe(h.f.presence.deskOf('bobo')); // called to work: back at the desk
+    h.f.presence.move('mira', 'lounge:0'); h.f.presence.move('noah', 'lounge:1'); h.f.presence.move('ava', 'lounge:2');
+    new Crew(h.f.presence, h.f.messages, h.f.agents).work('ava', null, 'thinking', 'Rough ideas');
+    expect(h.f.presence.get('ava').location).toBe(h.f.presence.deskOf('ava')); // called to work: back at the desk
     expect(b.tick()).toBeNull(); // no small talk while someone works
   });
   it('stops mid-conversation when someone is called to work, and stays silent under the emergency stop', () => {
@@ -132,7 +132,7 @@ describe('conversations', () => {
 
 describe('personalities', () => {
   it('every teammate has a distinct voice, a favourite spot and lines for every topic', () => {
-    for (const id of ['mira', 'noah', 'bobo', 'ava', 'nia', 'leo', 'pip']) {
+    for (const id of ['mira', 'noah', 'ava', 'leo']) {
       const p = PERSONAS[id]; expect(p.traits.length).toBeGreaterThan(1);
       for (const t of SMALL_TALK_TOPICS) { expect(p.ask[t].length).toBeGreaterThan(0); expect(p.answer[t].length).toBeGreaterThan(0); }
     }
@@ -141,7 +141,7 @@ describe('personalities', () => {
   it('idle agents head for the places they like', () => {
     const p = h.f.presence; p.rand = () => 0.99; // not in the mood for a game
     expect(LOUNGE_SPOT_KIND[Number(p.freeLoungeSpot('noah').split(':')[1])]).toBe('shelves');
-    expect(LOUNGE_SPOT_KIND[Number(p.freeLoungeSpot('bobo').split(':')[1])]).toBe('beanbag');
-    p.rand = () => 0.01; expect(p.freeLoungeSpot('bobo')).toBe('play:2'); expect(p.freeLoungeSpot('leo')).toBe('play:0'); // foosball vs ping-pong fans
+    expect(LOUNGE_SPOT_KIND[Number(p.freeLoungeSpot('leo').split(':')[1])]).toBe('beanbag');
+    p.rand = () => 0.01; expect(p.freeLoungeSpot('noah')).toBe('play:2'); expect(p.freeLoungeSpot('leo')).toBe('play:0'); // foosball vs ping-pong fans
   });
 });

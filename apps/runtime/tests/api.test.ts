@@ -15,20 +15,20 @@ const api = async (path: string, init: RequestInit = {}) => { const r = await fe
 const post = (p: string, body: unknown, method = 'POST') => api(p, { method, body: body as never });
 
 describe('HTTP API', () => {
-  it('serves a snapshot with all seven agents and typed presence', async () => {
+  it('serves a snapshot with all four agents and typed presence', async () => {
     const r = await api('/api/snapshot');
-    expect(r.status).toBe(200); expect(r.body.agents.map((a: any) => a.name)).toEqual(['Mira', 'Noah', 'Bobo', 'Ava', 'Nia', 'Leo', 'Pip']);
-    expect(r.body.presence).toHaveLength(7); expect(r.body).toMatchObject({ setupRequired: false, mode: 'test' }); expect(typeof r.body.seq).toBe('number');
+    expect(r.status).toBe(200); expect(r.body.agents.map((a: any) => a.name)).toEqual(['Mira', 'Noah', 'Ava', 'Leo']);
+    expect(r.body.presence).toHaveLength(4); expect(r.body).toMatchObject({ setupRequired: false, mode: 'test' }); expect(typeof r.body.seq).toBe('number');
     expect((await api('/api/health')).body).toMatchObject({ status: 'ok', dbOk: true });
   });
   it('drives a workflow through the API incl. approval decision, profile, analytics and deliverable download', async () => {
-    h.script.on('plan', plan([{ key: 'a', title: 'Email the founder', description: 'Draft and send an email to the founder.', agent: 'Nia', dependsOn: [] }, { key: 'd', title: 'Deliver', description: 'Deliver the final results for owner.', agent: 'Leo', dependsOn: ['a'], kind: 'deliver' }]))
-      .on('nia', tool('send_email', { to: 'a@b.test', subject: 'Hi', body: 'Hello there, nice to meet you.' }), final(LONG('Email sent after approval'), 'sent')).on('leo', tool('generate_report', { title: 'Outcome', sections: [{ heading: 'Result', body: 'The email was sent.' }] }), final(LONG('Delivered'), 'ok'));
+    h.script.on('plan', plan([{ key: 'a', title: 'Email the founder', description: 'Draft and send an email to the founder.', agent: 'Mira', dependsOn: [] }, { key: 'd', title: 'Deliver', description: 'Deliver the final results for owner.', agent: 'Leo', dependsOn: ['a'], kind: 'deliver' }]))
+      .on('mira', tool('send_email', { to: 'a@b.test', subject: 'Hi', body: 'Hello there, nice to meet you.' }), final(LONG('Email sent after approval'), 'sent')).on('leo', tool('generate_report', { title: 'Outcome', sections: [{ heading: 'Result', body: 'The email was sent.' }] }), final(LONG('Delivered'), 'ok'));
     expect((await post('/api/workflows', { objective: 'short' })).status).toBe(400);
     const created = await post('/api/workflows', { objective: 'Email the founder and ask me first' }); expect(created.status).toBe(201);
     const id = created.body.id;
     const ap = await waitFor(async () => undefined as never, 1).catch(() => null) ?? await (async () => { for (let i = 0; i < 300; i++) { const l = (await api('/api/approvals?status=pending')).body; if (l.length) return l[0]; await new Promise((r) => setTimeout(r, 20)); } throw new Error('no approval'); })();
-    expect((await api('/api/agents/nia/profile')).body).toMatchObject({ presence: { status: 'waiting_approval' }, currentObjective: expect.stringContaining('Email the founder'), tools: expect.any(Array) });
+    expect((await api('/api/agents/mira/profile')).body).toMatchObject({ presence: { status: 'waiting_approval' }, currentObjective: expect.stringContaining('Email the founder'), tools: expect.any(Array) });
     expect((await post(`/api/approvals/${ap.id}/decision`, { decision: 'maybe' })).status).toBe(400);
     expect((await post(`/api/approvals/${ap.id}/decision`, { decision: 'approve' })).body.status).toBe('approved');
     expect((await post(`/api/approvals/${ap.id}/decision`, { decision: 'approve' })).status).toBe(400); // already resolved
@@ -37,7 +37,7 @@ describe('HTTP API', () => {
     const dl = await fetch(`${base}/api/deliverables/${wf.deliverables.find((d: any) => d.kind === 'report').id}/download`); expect(dl.headers.get('content-disposition')).toContain('attachment'); expect(await dl.text()).toContain('The email was sent');
     expect((await api('/api/analytics')).body.tasks).toMatchObject({ done: 3, failed: 0, successRate: 1 });
     expect((await api(`/api/workflows/${id}/messages`)).body.length).toBeGreaterThan(3);
-    expect((await api('/api/tool-executions?agentId=nia')).body[0]).toMatchObject({ tool: 'send_email', status: 'ok' });
+    expect((await api('/api/tool-executions?agentId=mira')).body[0]).toMatchObject({ tool: 'send_email', status: 'ok' });
   });
   it('returns 409 no_model when nothing is configured', async () => {
     await api(`/api/models/${h.modelId}`, { method: 'DELETE' });

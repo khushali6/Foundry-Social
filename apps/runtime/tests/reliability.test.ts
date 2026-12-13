@@ -73,7 +73,7 @@ describe('invalid model output', () => {
     expect(s).toContain('repair_prompt:succeeded'); expect(s).toContain('repair_deliverable:succeeded');
   });
   it('repairs an invalid plan (unknown agent + cycle) before executing anything', async () => {
-    h.script.on('plan', plan([{ key: 'a', title: 'Alpha', description: 'Do alpha work thoroughly please.', agent: 'Zed', dependsOn: [] }]), plan([{ key: 'a', title: 'Alpha', description: 'Do alpha work thoroughly please.', agent: 'Noah', dependsOn: ['b'] }, { key: 'b', title: 'Beta', description: 'Do beta work thoroughly please.', agent: 'Bobo', dependsOn: ['a'] }]), onePlan());
+    h.script.on('plan', plan([{ key: 'a', title: 'Alpha', description: 'Do alpha work thoroughly please.', agent: 'Zed', dependsOn: [] }]), plan([{ key: 'a', title: 'Alpha', description: 'Do alpha work thoroughly please.', agent: 'Noah', dependsOn: ['b'] }, { key: 'b', title: 'Beta', description: 'Do beta work thoroughly please.', agent: 'Ava', dependsOn: ['a'] }]), onePlan());
     h.script.on('noah', final(LONG('Findings'), 'ok')); leoOk();
     const wf = h.f.engine.createWorkflow('Make a plan that needs two repairs');
     expect((await waitWorkflow(h, wf.id, ['completed', 'failed'])).status).toBe('completed');
@@ -85,14 +85,14 @@ describe('task failure → diagnosis → reassignment / escalation', () => {
   it('reassigns a persistently failing task to another agent after another agent diagnoses it', async () => {
     h.f.agents.updateConfig('noah', { maxRetries: 1 });
     h.script.on('plan', onePlan());
-    h.script.on('diagnose', JSON.stringify({ action: 'reassign', agent: 'Bobo', diagnosis: 'Noah keeps returning malformed output; Bobo can take it.' }));
-    h.script.on('bobo', final(LONG('Bobo completed the task'), 'Bobo did it')); leoOk();
+    h.script.on('diagnose', JSON.stringify({ action: 'reassign', agent: 'Ava', diagnosis: 'Noah keeps returning malformed output; Ava can take it.' }));
+    h.script.on('ava', final(LONG('Ava completed the task'), 'Ava did it')); leoOk();
     h.script.fallback = (_r, key) => { if (key === 'noah') return 'this is never valid json'; throw new Error(`unscripted ${key}`); };
     const wf = h.f.engine.createWorkflow('Do research even if Noah is struggling today');
     const done = await waitWorkflow(h, wf.id, ['completed', 'failed'], 20_000);
     expect(done.status).toBe('completed');
     const t1 = done.tasks.find((t) => t.key === 't1')!;
-    expect(t1.agentId).toBe('bobo'); expect(t1.originalAgentId).toBe('noah');
+    expect(t1.agentId).toBe('ava'); expect(t1.originalAgentId).toBe('noah');
     const s = strategies(wf.id);
     expect(s.some((x) => x.startsWith('retry_task'))).toBe(true); expect(s).toContain('diagnose:succeeded'); expect(s.some((x) => x.startsWith('reassign'))).toBe(true);
     expect(h.events.some((e) => e.type === 'agent.task_failed' && e.agentId === 'noah')).toBe(true);
@@ -194,16 +194,16 @@ describe('restart persistence & recovery', () => {
   });
 
   it('keeps pending approvals across a restart and still executes exactly once after approval', async () => {
-    h.script.on('plan', plan([{ key: 't1', title: 'Email the founder', description: 'Send the introduction email to the founder.', agent: 'Nia', dependsOn: [], kind: 'work' }, { key: 'd', title: 'Deliver', description: 'Deliver the final outcome to the owner.', agent: 'Leo', dependsOn: ['t1'], kind: 'deliver' }]))
-      .on('nia', tool('send_email', { to: 'a@b.test', subject: 'Hi', body: 'Hello there, nice to meet you.' }));
+    h.script.on('plan', plan([{ key: 't1', title: 'Email the founder', description: 'Send the introduction email to the founder.', agent: 'Mira', dependsOn: [], kind: 'work' }, { key: 'd', title: 'Deliver', description: 'Deliver the final outcome to the owner.', agent: 'Leo', dependsOn: ['t1'], kind: 'deliver' }]))
+      .on('mira', tool('send_email', { to: 'a@b.test', subject: 'Hi', body: 'Hello there, nice to meet you.' }));
     const wf = h.f.engine.createWorkflow('Email the founder but only after I approve');
     const ap = await waitFor(() => h.f.approvals.list('pending')[0], 10_000);
     await h.f.stop();
     const h2 = reopen(h);
     expect(h2.f.approvals.list('pending').map((a) => a.id)).toEqual([ap.id]);
     // The checkpoint already holds the send_email step, so the resumed agent goes straight to waiting for approval, then to its next model call.
-    h2.script.on('nia', final(LONG('Email sent to the founder after approval'), 'sent')).on('leo', final(LONG('Delivered'), 'ok'));
-    await waitFor(() => h2.f.presence.get('nia').status === 'waiting_approval', 10_000, 'nia waiting again');
+    h2.script.on('mira', final(LONG('Email sent to the founder after approval'), 'sent')).on('leo', final(LONG('Delivered'), 'ok'));
+    await waitFor(() => h2.f.presence.get('mira').status === 'waiting_approval', 10_000, 'mira waiting again');
     expect(h2.f.approvals.list('pending').length).toBe(1); // deduped, not duplicated
     expect(h.sentMail).toHaveLength(0);
     h2.f.approvals.resolve(ap.id, 'approve');

@@ -56,11 +56,11 @@ const SHAPES: Record<Variant, JSX.Element> = {
     <path d="M44 72V44h28M276 72V44h-28M44 168v28h28M276 168v28h-28" fill="none" stroke={C.ink} strokeWidth="5" strokeLinecap="round" />
     <circle cx="246" cy="196" r="18" fill={C.gold} />
   </g>),
-  // Seven circles around a table — the team.
+  // Four teammates around a table.
   team: (<g>
     <ellipse cx="160" cy="150" rx="104" ry="42" fill={C.pearl} stroke={C.ink} strokeWidth="3" />
-    {[C.sky, C.thistle, C.gold, C.mint, C.royal, C.tangerine, C.forest].map((f, i) => {
-      const a = Math.PI + (i / 6) * Math.PI; const x = 160 + Math.cos(a) * 120; const y = 128 + Math.sin(a) * 70;
+    {[C.thistle, C.sky, C.royal, C.gold].map((f, i) => {
+      const a = Math.PI + ((i + 0.5) / 4) * Math.PI; const x = 160 + Math.cos(a) * 120; const y = 128 + Math.sin(a) * 70;
       return <circle key={i} cx={x} cy={y} r="20" fill={f} />;
     })}
   </g>),

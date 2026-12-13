@@ -27,9 +27,9 @@ describe('harness HTTP API', () => {
     expect((await api(`/api/harness/versions/diff?a=${versions[1].id}&b=${versions[0].id}`)).body.map((d: any) => d.path)).toContain('instructionsAddendum');
     expect((await api(`/api/harness/versions/${versions[1].id}/activate`, 'POST')).body.active).toBe(true); expect(h.f.versions.active('profile', 'research')!.id).toBe(versions[1].id);
     expect((await api('/api/harness/profiles', 'POST', { name: 'My profile', config: edited })).status).toBe(201); expect((await api('/api/harness/profiles/research', 'DELETE')).status).toBe(400);
-    expect((await api('/api/agents/bobo', 'PATCH', { config: { profileId: 'data' } })).body.config.profileId).toBe('data'); expect(h.f.security.list().some((e) => e.kind === 'policy_changed' && e.agentId === 'bobo')).toBe(true);
+    expect((await api('/api/agents/ava', 'PATCH', { config: { profileId: 'data' } })).body.config.profileId).toBe('data'); expect(h.f.security.list().some((e) => e.kind === 'policy_changed' && e.agentId === 'ava')).toBe(true);
     const skill = (await api('/api/harness/skills', 'POST', { name: 'Brand voice', description: 'x', content: { instructions: 'Write in a warm, concise voice.' } })).body; expect(skill.activeVersion.version).toBe(1);
-    expect((await api(`/api/harness/skills/${skill.id}/agents`, 'PUT', { agentIds: ['nia'] })).body.agents).toEqual(['nia']); expect((await api(`/api/harness/skills/${skill.id}`, 'PUT', { content: { instructions: 'Too short' } })).status).toBe(400);
+    expect((await api(`/api/harness/skills/${skill.id}/agents`, 'PUT', { agentIds: ['mira'] })).body.agents).toEqual(['mira']); expect((await api(`/api/harness/skills/${skill.id}`, 'PUT', { content: { instructions: 'Too short' } })).status).toBe(400);
     // agent-instruction rollback applies to the agent itself
     h.f.sessions.ensureAgentVersion(h.f.agents.get('mira')!); h.f.agents.update('mira', { instructions: 'EDITED' }); h.f.sessions.ensureAgentVersion(h.f.agents.get('mira')!);
     const av = (await api('/api/harness/versions?kind=agent_instructions&ref=mira')).body; await api(`/api/harness/versions/${av[1].id}/activate`, 'POST'); expect(h.f.agents.get('mira')!.instructions).not.toBe('EDITED');
@@ -43,8 +43,8 @@ describe('harness HTTP API', () => {
     expect((await api(`/api/sessions/${noahSes.id}/replay`, 'POST', { mode: 'sideways' })).status).toBe(400);
   });
   it('policy simulation, security status/timeline and the kill switch work over HTTP', async () => {
-    const sim = (await api('/api/policy/simulate?agentId=nia')).body; expect(sim.find((d: any) => d.tool === 'send_email')).toMatchObject({ decision: 'approval', sideEffect: 'external_effect' }); expect((await api('/api/policy/simulate?agentId=nia&mode=eval')).body.find((d: any) => d.tool === 'send_email').decision).toBe('deny');
-    const matrix = (await api('/api/policy/matrix')).body; expect(matrix).toHaveLength(7); expect(matrix.find((m: any) => m.agentId === 'noah').profileId).toBe('research');
+    const sim = (await api('/api/policy/simulate?agentId=mira')).body; expect(sim.find((d: any) => d.tool === 'send_email')).toMatchObject({ decision: 'approval', sideEffect: 'external_effect' }); expect((await api('/api/policy/simulate?agentId=mira&mode=eval')).body.find((d: any) => d.tool === 'send_email').decision).toBe('deny');
+    const matrix = (await api('/api/policy/matrix')).body; expect(matrix).toHaveLength(4); expect(matrix.find((m: any) => m.agentId === 'noah').profileId).toBe('research');
     expect((await api('/api/security/status')).body.killed).toBe(false); const k = (await api('/api/security/kill', 'POST', { reason: 'api test' })).body; expect(k).toMatchObject({ workflows: 0 });
     expect((await api('/api/snapshot')).body.killed).toBe(true); expect((await api('/api/workflows', 'POST', { objective: 'Try to start work while the switch is engaged' })).status).toBe(403);
     expect((await api('/api/security/events')).body.map((e: any) => e.kind)).toContain('kill_switch_engaged'); expect((await api('/api/security/release', 'POST')).body.killed).toBe(false); expect((await api('/api/security/credential-use')).status).toBe(200);
