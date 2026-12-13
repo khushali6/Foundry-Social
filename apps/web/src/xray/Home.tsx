@@ -1,11 +1,12 @@
 import type { CreativeProjectDto, LearningDto } from '@foundry/shared';
 import { useStore } from '../store';
-import { Btn, Card, Empty, Loading, Status, Tag, ago } from '../ui';
+import { Btn, Card, Loading, Status, ago } from '../ui';
 import { NeedBrand, Page, useBrand, useLoad } from '../intel/common';
 import { intel } from '../intel/api';
 import { studio } from '../studio/api';
 import { XrayForm, XrayProgress, useXray } from './XrayPage';
 import { LocalAiCard } from './LocalAi';
+import { Avatar, Ring, greeting } from './brand';
 
 /** What each teammate does, in one line, for people meeting the team for the first time. */
 const ROLE_LINE: Record<string, string> = {
@@ -27,7 +28,7 @@ export function FirstRun() {
         <Card><XrayForm big /></Card>
         <div className="stack">
           <Card title="Meet your team">
-            <ul className="xr-team">{agents.map((a) => <li key={a.id}><span className="xr-av" aria-hidden>{a.name[0]}</span><div><b>{a.name}</b> <span className="dim">· {a.role}</span><small className="muted">{ROLE_LINE[a.id] ?? a.title}</small></div></li>)}</ul>
+            <ul className="xr-team">{agents.map((a) => <li key={a.id}><Avatar id={a.id} name={a.name} size={36} /><div><b>{a.name}</b> <span className="dim">· {a.role}</span><small className="muted">{ROLE_LINE[a.id] ?? a.title}</small></div></li>)}</ul>
           </Card>
           <LocalAiCard />
         </div>
@@ -72,60 +73,85 @@ export function HomeView() {
 
 function HomeInner({ b }: { b: string }) {
   const setTab = useStore((s) => s.setTab); const brand = useStore((s) => s.brands.find((x) => x.id === b)); const approvals = useStore((s) => s.approvals);
-  const presence = useStore((s) => s.presence); const agents = useStore((s) => s.agents);
+  const presence = useStore((s) => s.presence); const agents = useStore((s) => s.agents); const order = useStore((s) => s.order); const start = useStore((s) => s.startBrief);
   const x = useXray(b); const r = x.done?.report ?? null;
   const projects = useLoad(() => studio.projects(b).catch(() => [] as CreativeProjectDto[]), [b]);
   const learnings = useLoad(() => intel.learnings(b).catch(() => [] as LearningDto[]), [b]);
   const lessons = useLoad(() => studio.feedback(b).then((f) => f.lessons).catch(() => []), [b]);
-  const live = (projects.data ?? []).filter((p) => LIVE.has(p.status));
-  const waiting = (projects.data ?? []).filter((p) => p.status === 'awaiting_approval' || p.status === 'paused_budget' || p.status === 'paused_confirm');
+  const all = projects.data ?? [];
+  const live = all.filter((p) => LIVE.has(p.status));
+  const waiting = all.filter((p) => p.status === 'awaiting_approval' || p.status === 'paused_budget' || p.status === 'paused_confirm');
   const busy = Object.values(presence).filter((p) => BUSY.has(p.status) && p.caption).slice(0, 5);
+  const found = r ? r.signals.filter((s) => s.found).length : 0;
   const missing = r ? r.signals.filter((s) => !s.found) : [];
   const learned = (learnings.data ?? []).filter((l) => l.status === 'accepted' || l.status === 'proposed').slice(0, 3);
+  const needs = approvals.length + waiting.length;
+  const day = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
-    <Page eyebrow={brand?.domain ?? undefined} title={brand?.name ?? 'Home'}>
-      {x.running && x.cur ? <div style={{ marginBottom: 16 }}><XrayProgress x={x.cur} /></div>
-        : <NextStep hasXray={!!r} projects={projects.data ?? []} waiting={waiting} live={live} />}
-      <h3 className="xr-subhead">At a glance</h3>
-      <div className="xr-home">
-        <Card title="1 · What your brand needs" right={r && <Tag color={missing.length ? 'var(--amber)' : 'var(--teal)'}>{r.signals.length - missing.length}/{r.signals.length} basics</Tag>}>
-          {!r ? <Empty compact title="Not checked yet" action={<Btn small kind="primary" onClick={() => setTab('xray')}>Run a free Brand X-Ray</Btn>}>About a minute. No keys needed.</Empty>
-            : missing.length === 0 ? <p className="muted" style={{ margin: 0 }}>The basics are in place on the pages read. Focus on the opportunities.</p>
-              : <ul className="xr-list">{r.gaps.slice(0, 3).map((g) => <li key={g.title}><b>{g.title}</b><p className="muted">{g.fix}</p></li>)}</ul>}
-          {r && <button className="linkbtn" onClick={() => setTab('xray')}>Open the X-Ray</button>}
-        </Card>
+    <div className="view"><div className="view-inner hm">
+      <header className="hm-hello">
+        <span className="hm-eyebrow mono">{day}{brand?.domain ? ` · ${brand.domain}` : ''}</span>
+        <h1>{greeting()}.<br /><em>Here’s where {brand?.name ?? 'your brand'} stands.</em></h1>
+      </header>
 
-        <Card title="2 · Ideas" right={r && <Tag>{r.opportunities.length}</Tag>}>
-          {!r ? <p className="muted" style={{ margin: 0 }}>Ideas appear after your first X-Ray.</p>
-            : <ul className="xr-list">{r.opportunities.slice(0, 3).map((o) => <li key={o.title}><b>{o.title}</b><p className="muted">{o.idea}</p></li>)}</ul>}
-          {r && <button className="linkbtn" onClick={() => setTab('opportunities')}>See all and create one</button>}
-        </Card>
+      <div className="hm-top">
+        {x.running && x.cur ? <XrayProgress x={x.cur} /> : <NextStep hasXray={!!r} projects={all} waiting={waiting} live={live} />}
+        <section className="hm-health" aria-label="Brand health">
+          <span className="hm-k mono">Brand basics</span>
+          {r ? <>
+            <Ring value={found} total={r.signals.length} label="in place" />
+            <ul className="hm-miss">{missing.slice(0, 3).map((m) => <li key={m.key}><i />{m.label}</li>)}{missing.length === 0 && <li className="ok"><i />Nothing obvious missing</li>}</ul>
+            <button className="linkbtn" onClick={() => setTab('xray')}>Open the X-Ray →</button>
+          </> : <div className="hm-empty"><p>Not checked yet. The Brand X-Ray reads your site and counts the 11 basics — free, about a minute.</p><Btn kind="primary" small onClick={() => setTab('xray')}>Run a free Brand X-Ray</Btn></div>}
+        </section>
+      </div>
 
-        <Card title="3 · What the team is working on">
-          {live.length === 0 && busy.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nobody is working on anything right now. Pick an idea and press “Create this”.</p> : <ul className="xr-list">
-            {live.map((p) => <li key={p.id}><button className="linkbtn" onClick={() => useStore.getState().openProject(p.id)}><b>{p.title}</b></button><p><Status color="var(--cyan)" live>{STAGE[p.status] ?? p.status}</Status></p></li>)}
-            {busy.filter((p) => !live.length || !p.workflowId).map((p) => <li key={p.agentId}><b>{agents[p.agentId]?.name ?? p.agentId}</b> <span className="muted">— {p.caption}</span></li>)}
+      <section className="hm-sec">
+        <div className="hm-sec-h"><h2>Ideas worth making</h2>{r && <button className="linkbtn" onClick={() => setTab('opportunities')}>All {r.opportunities.length} ideas →</button>}</div>
+        {!r ? <p className="hm-note">Ideas appear after your first X-Ray. Each one says where it came from: your site, a gap, or a suggestion.</p>
+          : <div className="hm-ideas">{r.opportunities.slice(0, 3).map((o, i) => (
+            <article key={o.title} className={`hm-idea b-${o.basis}`}>
+              <span className="hm-idea-n">{String(i + 1).padStart(2, '0')}</span>
+              <span className="hm-basis">{o.basis === 'site' ? 'From your site' : o.basis === 'gap' ? 'Fills a gap' : 'Suggestion'}</span>
+              <h3>{o.title}</h3>
+              <p>{o.idea}</p>
+              <footer><span className="mono">{o.format}</span><Btn small kind="primary" onClick={() => start(`${o.title}\n\n${o.idea}\n\nFormat: ${o.format}\nWhy: ${o.why}\nBrand: ${r.brand.name} — ${r.brand.sells}`.slice(0, 3900))}>Create this</Btn></footer>
+            </article>))}</div>}
+      </section>
+
+      <div className="hm-two">
+        <section className="hm-panel">
+          <div className="hm-sec-h"><h2>In progress</h2>{all.length > 0 && <button className="linkbtn" onClick={() => setTab('create')}>All projects →</button>}</div>
+          {live.length === 0 && busy.length === 0 ? <p className="hm-note">Nobody is working on anything right now. Pick an idea and press “Create this”.</p> : <ul className="hm-rows">
+            {live.map((p) => <li key={p.id}><button className="hm-row" onClick={() => useStore.getState().openProject(p.id)}><b>{p.title}</b><Status color="var(--cyan)" live>{STAGE[p.status] ?? p.status}</Status></button></li>)}
+            {busy.filter((p) => !live.length || !p.workflowId).map((p) => <li key={p.agentId} className="hm-row"><Avatar id={p.agentId} name={agents[p.agentId]?.name} size={28} /><span><b>{agents[p.agentId]?.name ?? p.agentId}</b> <span className="muted">— {p.caption}</span></span></li>)}
           </ul>}
-        </Card>
-
-        <Card title="4 · Needs your approval" right={(approvals.length + waiting.length) > 0 && <Tag color="var(--amber)">{approvals.length + waiting.length}</Tag>}>
-          {approvals.length + waiting.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nothing is waiting for you. Nothing is paid for or posted without your OK.</p> : <ul className="xr-list">
-            {waiting.map((p) => <li key={p.id}><button className="linkbtn" onClick={() => useStore.getState().openProject(p.id)}><b>{p.title}</b></button><p className="muted">{p.status === 'awaiting_approval' ? 'Pick a concept and approve before anything is made' : 'Paused — needs your OK to continue'}</p></li>)}
-            {approvals.filter((a) => !waiting.some((p) => p.approvalId === a.id)).slice(0, 4).map((a) => <li key={a.id}><button className="linkbtn" onClick={() => setTab('approvals')}><b>{a.title}</b></button></li>)}
+        </section>
+        <section className="hm-panel">
+          <div className="hm-sec-h"><h2>Needs you {needs > 0 && <span className="hm-count">{needs}</span>}</h2></div>
+          {needs === 0 ? <p className="hm-note">Nothing is waiting for you. Nothing is paid for or posted without your OK.</p> : <ul className="hm-rows">
+            {waiting.map((p) => <li key={p.id}><button className="hm-row" onClick={() => useStore.getState().openProject(p.id)}><b>{p.title}</b><span className="muted">{p.status === 'awaiting_approval' ? 'Pick a concept and approve' : 'Paused — needs your OK'}</span></button></li>)}
+            {approvals.filter((a) => !waiting.some((p) => p.approvalId === a.id)).slice(0, 4).map((a) => <li key={a.id}><button className="hm-row" onClick={() => setTab('approvals')}><b>{a.title}</b><span className="muted">Approval</span></button></li>)}
           </ul>}
-        </Card>
+        </section>
+      </div>
 
-        <Card title="5 · What we learned">
-          {learned.length === 0 && !(lessons.data ?? []).length ? <p className="muted" style={{ margin: 0 }}>Nothing yet, and Foundry won’t make it up. Learnings come from how your published posts actually perform and from the feedback you give on drafts.</p> : <ul className="xr-list">
-            {learned.map((l) => <li key={l.id}><b>{l.statement}</b><p className="dim">Based on {l.sampleSize} post{l.sampleSize === 1 ? '' : 's'}{l.status === 'proposed' ? ' · not confirmed yet' : ''}</p></li>)}
-            {(lessons.data ?? []).slice(0, 3).map((f) => <li key={f.area}><b>Your feedback on {f.area}</b><p className="muted">{f.latest}</p><p className="dim">{f.count} note{f.count === 1 ? '' : 's'}</p></li>)}
+      <div className="hm-three">
+        <section className="hm-panel">
+          <div className="hm-sec-h"><h2>What we learned</h2></div>
+          {learned.length === 0 && !(lessons.data ?? []).length ? <p className="hm-note">Nothing yet, and Foundry won’t make it up. Learnings come from how your published posts actually perform and from your feedback on drafts.</p> : <ul className="hm-rows">
+            {learned.map((l) => <li key={l.id} className="hm-row col"><b>{l.statement}</b><span className="dim">Based on {l.sampleSize} post{l.sampleSize === 1 ? '' : 's'}{l.status === 'proposed' ? ' · not confirmed yet' : ''}</span></li>)}
+            {(lessons.data ?? []).slice(0, 3).map((f) => <li key={f.area} className="hm-row col"><b>Your feedback on {f.area}</b><span className="muted">{f.latest}</span></li>)}
           </ul>}
-          <button className="linkbtn" onClick={() => setTab('performance')}>Growth & learnings</button>
-        </Card>
-
+        </section>
+        <section className="hm-panel">
+          <div className="hm-sec-h"><h2>Your team</h2><button className="linkbtn" onClick={() => setTab('office')}>Visit the office →</button></div>
+          <ul className="hm-team">{order.map((id) => { const a = agents[id]; if (!a) return null; const p = presence[id]; const on = p && BUSY.has(p.status);
+            return <li key={id} title={p?.caption ?? 'Idle'}><Avatar id={id} name={a.name} size={40} ring={on ? 'var(--teal)' : undefined} /><b>{a.name}</b><small>{on ? 'working' : 'idle'}</small></li>; })}</ul>
+        </section>
         <LocalAiCard />
       </div>
-      {r && <small className="dim" style={{ display: 'block', marginTop: 16 }}>Last X-Ray {ago(r.generatedAt)}.</small>}
-    </Page>
+      {r && <small className="dim" style={{ display: 'block', marginTop: 20 }}>Last X-Ray {ago(r.generatedAt)}.</small>}
+    </div></div>
   );
 }

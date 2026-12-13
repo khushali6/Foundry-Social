@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AssetDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CritiqueIssue, EvidenceRef, PolicyFinding, ProjectStatus } from '@foundry/shared';
 import { useStore } from '../store';
-import { Banner, Btn, Card, Empty, KeyFigures, Loading, Status, Tag, ago, askText, ask, money } from '../ui';
+import { Banner, Btn, Card, Empty, KeyFigures, Loading, Status, Tag, ago, askText, ask, cx, money } from '../ui';
 import { AGENT_NAME, NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';
 import { BriefForm } from './BriefForm';
 import { studio, type MediaProvider, type PlanItem } from './api';
@@ -23,44 +23,74 @@ const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#f07878', maj
 const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history' };
 const POL: Record<PolicyFinding['severity'], string> = { blocker: '#f07878', major: '#e3b45f', minor: '#8a99ab', info: '#7fb2d9' };
 
-export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Projects" sub="Brief → research → ideas → script → critique → your approval → production → report."><NeedBrand what="creative projects" /></Page>; }
+export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" eyebrow="Creative studio" sub="Brief → research → ideas → script → critique → your approval → production → report."><NeedBrand what="creative projects" /></Page>; }
 
 function Inner({ b }: { b: string }) {
-  const sel = useStore((s) => s.selectedProject); const open = useStore((s) => s.openProject);
+  const sel = useStore((s) => s.selectedProject); const open = useStore((s) => s.openProject); const setTab = useStore((s) => s.setTab);
   const list = useLoad(() => studio.projects(b), [b]);
   const [creating, setCreating] = useState(() => { const pending = useStore.getState().briefPending; if (pending) useStore.setState({ briefPending: false }); return pending; });
   const rows = list.data ?? [];
   useEffect(() => { if (sel && list.data && !list.data.some((p) => p.id === sel)) list.reload(); }, [sel, list.data]); // a just-created project
   const current = rows.find((p) => p.id === sel) ?? null;
+  const showForm = creating || (!current && !rows.length && !list.loading);
+  const waiting = rows.filter((p) => p.status === 'awaiting_approval').length; const running = rows.filter((p) => LIVE.has(p.status)).length;
   return (
-    <Page title="Projects" sub="Each project goes brief → evidence → original concepts → a timed script → up to 3 critique rounds → your approval → production → QA → report. Nothing paid is generated before you approve."
-      right={<Btn kind="primary" onClick={() => { setCreating(true); open(null); }}>New project</Btn>}>
+    <div className="view"><div className="view-inner cs">
+      <header className="cs-head">
+        <div><span className="ig-eyebrow mono">Creative studio</span><h1>Create</h1>
+          <p>Every project goes brief → evidence → original concepts → a timed script → up to 3 critique rounds → <b>your approval</b> → production → QA → report. Nothing paid is generated before you approve.</p></div>
+        <div className="cs-head-r">
+          {rows.length > 0 && <div className="cs-counts"><span><b>{rows.length}</b> project{rows.length === 1 ? '' : 's'}</span><span><b>{running}</b> in progress</span><span className={waiting ? 'warn' : ''}><b>{waiting}</b> need you</span></div>}
+          <Btn kind="primary" onClick={() => { setCreating(true); open(null); }}>New project</Btn>
+        </div>
+      </header>
       {list.error && !list.data && <Banner kind="bad">{list.error}</Banner>}
-      <div className="projgrid">
-        <Card title="Projects" flush>
-          {list.loading && !list.data ? <Loading /> : !rows.length ? <div style={{ padding: 16 }}><Empty compact title="No projects yet">Start one with a short brief.</Empty></div> :
+      <div className="cs-grid">
+        <nav className="cs-rail" aria-label="Projects">
+          <span className="cs-rail-h mono">Projects</span>
+          {list.loading && !list.data ? <Loading /> : !rows.length ? <p className="cs-rail-empty">No projects yet. Start one with a short brief — or pick an idea from <button className="linkbtn" onClick={() => setTab('opportunities')}>Ideas</button>.</p> :
             <div className="plist" role="list">{rows.map((p) => (
-              <button key={p.id} role="listitem" className={p.id === sel ? 'on' : ''} onClick={() => { setCreating(false); open(p.id); }}>
-                <b style={{ fontWeight: 600 }}>{p.title}</b>
-                <span className="hstack" style={{ gap: 8 }}><Status color={statusColor(p)} live={LIVE.has(p.status)}>{statusText(p)}</Status></span>
+              <button key={p.id} role="listitem" className={p.id === sel && !showForm ? 'on' : ''} onClick={() => { setCreating(false); open(p.id); }}>
+                <b>{p.title}</b>
+                <Status color={statusColor(p)} live={LIVE.has(p.status)}>{statusText(p)}</Status>
                 <small>{p.request.platform} · {p.request.deliverables.join(', ')} · {ago(p.createdAt)}</small>
               </button>))}</div>}
-        </Card>
-        <div className="stack" style={{ gap: 16, minWidth: 0 }}>
-          {creating || (!current && !rows.length && !list.loading) ? <Card title="New creative project"><BriefForm brandId={b} onCreated={(p) => { setCreating(false); list.reload(); open(p.id); }} onCancel={rows.length ? () => setCreating(false) : undefined} /></Card>
+        </nav>
+        <div className="cs-main">
+          {showForm ? <section className="cs-new">
+              <div className="cs-new-h"><span className="mono">New project</span><h2>What should your team make?</h2><p className="muted">A sentence is enough. Your team gathers evidence from your brand first, so ideas are grounded in what is true — then you approve before anything is produced.</p></div>
+              <BriefForm brandId={b} onCreated={(p) => { setCreating(false); list.reload(); open(p.id); }} onCancel={rows.length ? () => setCreating(false) : undefined} />
+            </section>
             : current ? <Detail b={b} p={current} reload={list.reload} />
             : <Card><Empty title="Pick a project" action={<Btn kind="primary" onClick={() => setCreating(true)}>New project</Btn>}>Select a project on the left to see its evidence, concepts, script, critique and assets.</Empty></Card>}
         </div>
       </div>
-    </Page>
+    </div></div>
   );
 }
 
 function Steps({ p }: { p: CreativeProjectDto }) {
+  const ref = useRef<HTMLOListElement>(null);
+  useEffect(() => { const ol = ref.current; const now = ol?.querySelector<HTMLElement>('.now, .bad'); if (ol && now && ol.scrollWidth > ol.clientWidth) ol.scrollLeft = now.offsetLeft - ol.clientWidth / 2 + now.offsetWidth / 2; }, [p.status]);
   const idx = FLOW.findIndex((s) => s.key === p.status); const terminalBad = ['failed', 'cancelled', 'rejected'].includes(p.status);
   const reached = (i: number) => (p.status === 'completed' ? true : idx >= 0 ? i < idx : false);
-  return <ol className="steps" aria-label="Project progress">{FLOW.map((s, i) => <li key={s.key} className={p.status === s.key && s.key !== 'completed' ? 'now' : reached(i) ? 'done' : ''}>{s.label}</li>)}
-    {terminalBad && <li className="bad">{STATUS_LABEL[p.status]}</li>}</ol>;
+  return <ol ref={ref} className="pipe" aria-label="Project progress">
+    <li className="done"><i aria-hidden>✓</i><span>Brief</span></li>
+    {FLOW.map((s, i) => { const st = p.status === s.key && s.key !== 'completed' ? 'now' : reached(i) ? 'done' : ''; return <li key={s.key} className={cx(st, s.key === 'awaiting_approval' && 'gate')} aria-current={st === 'now' ? 'step' : undefined}><i aria-hidden>{st === 'done' ? '✓' : i + 2}</i><span>{s.label}</span></li>; })}
+    {terminalBad && <li className="bad"><i aria-hidden>!</i><span>{STATUS_LABEL[p.status]}</span></li>}</ol>;
+}
+
+/** One line telling the owner what happens next, so the long project page has a clear focus. */
+function NextUp({ p }: { p: CreativeProjectDto }) {
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const m: [string, string, string?] | null =
+    p.status === 'awaiting_approval' ? ['Your turn', 'The script is ready. Review the plan and approve, ask for changes, or reject.', 'cs-approval']
+    : LIVE.has(p.status) ? ['Your team is working', `${STATUS_LABEL[p.status]}. You can leave this page — the project keeps going.`]
+    : p.status === 'completed' ? ['Finished', 'Read the report, download the parts, or schedule it.', p.report ? 'cs-report' : 'cs-assets']
+    : p.status === 'paused_budget' || p.status === 'paused_confirm' ? ['Paused for you', 'Answer the request in Approvals to continue — everything made so far is kept.']
+    : null;
+  if (!m) return null;
+  return <div className={cx('cs-next', p.status === 'awaiting_approval' && 'warn')}><span className="mono">{m[0]}</span><p>{m[1]}</p>{m[2] && <button className="linkbtn" onClick={() => jump(m[2]!)}>Go there →</button>}</div>;
 }
 
 /** "Completed" alone would overstate a run where keys were missing; say how much was actually produced. */
@@ -80,32 +110,40 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
   const cancel = async () => { if (await ask('Cancel this project?\n\nRunning work stops. Nothing already produced is deleted.')) await run('cancel', () => studio.cancel(b, p.id), 'Project cancelled').then(reload); };
   return (
     <>
-      <Card title={p.title} right={<span className="hstack" style={{ gap: 8 }}><Status color={statusColor(p)} live={live}>{statusText(p)}</Status>{(live || ['awaiting_approval', 'paused_budget', 'paused_confirm'].includes(p.status)) && <Btn small kind="ghost" onClick={() => void cancel()} disabled={busy === 'cancel'}>Cancel</Btn>}</span>}>
-        <div className="stack" style={{ gap: 12 }}>
-          <Steps p={p} />
-          <p style={{ margin: 0 }}>{p.request.brief}</p>
-          <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}>
-            <Tag>{p.request.platform}</Tag><Tag>{p.request.preset.replace(/_/g, ' ')}</Tag>{p.request.deliverables.map((d) => <Tag key={d}>{d}</Tag>)}
-            {p.request.durationSec ? <Tag>{p.request.durationSec}s</Tag> : null}{p.request.goal ? <Tag>goal: {p.request.goal}</Tag> : null}
-            <Tag title="An estimate: model calls at your configured prices plus media at the providers' list prices. Providers don't report exact charges — check their billing pages for the real amount.">estimated spend ≈ {money(p.spentUsd)}{p.budgetUsd ? ` of ${money(p.budgetUsd)} cap` : ''}</Tag>
-            {(p.request.extraPresets ?? []).map((x) => <Tag key={x}>+ {x.replace(/_/g, ' ')}</Tag>)}
-          </div>
-          {p.error && <Banner kind="bad">{p.error}{/no_model|model/i.test(p.error) && <> · <a href="#" onClick={(e) => { e.preventDefault(); setTab('providers'); }}>Open Providers</a></>}{p.status === 'failed' && <> · <Btn small kind="ghost" onClick={() => void retry()} disabled={busy === 'retry'}>Retry</Btn></>}</Banner>}
-          {live && <small className="muted">Live — this page updates as the team works. Stage: {p.stage ?? '—'}.</small>}
+      <section className="cs-proj">
+        <div className="cs-proj-top">
+          <div><span className="mono cs-meta">{p.request.platform} · {p.request.preset.replace(/_/g, ' ')} · started {ago(p.createdAt)}</span><h2>{p.title}</h2></div>
+          <span className="hstack" style={{ gap: 8 }}><Status color={statusColor(p)} live={live}>{statusText(p)}</Status>{(live || ['awaiting_approval', 'paused_budget', 'paused_confirm'].includes(p.status)) && <Btn small kind="ghost" onClick={() => void cancel()} disabled={busy === 'cancel'}>Cancel</Btn>}</span>
         </div>
-      </Card>
+        <Steps p={p} />
+        <blockquote className="cs-brief">{p.request.brief}</blockquote>
+        <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}>
+          {p.request.deliverables.map((d) => <Tag key={d}>{d}</Tag>)}
+          {p.request.durationSec ? <Tag>{p.request.durationSec}s</Tag> : null}{p.request.goal ? <Tag>goal: {p.request.goal}</Tag> : null}
+          <Tag title="An estimate: model calls at your configured prices plus media at the providers' list prices. Providers don't report exact charges — check their billing pages for the real amount.">estimated spend ≈ {money(p.spentUsd)}{p.budgetUsd ? ` of ${money(p.budgetUsd)} cap` : ''}</Tag>
+          {(p.request.extraPresets ?? []).map((x) => <Tag key={x}>+ {x.replace(/_/g, ' ')}</Tag>)}
+        </div>
+        {p.error && <Banner kind="bad">{p.error}{/no_model|model/i.test(p.error) && <> · <a href="#" onClick={(e) => { e.preventDefault(); setTab('providers'); }}>Open Providers</a></>}{p.status === 'failed' && <> · <Btn small kind="ghost" onClick={() => void retry()} disabled={busy === 'retry'}>Retry</Btn></>}</Banner>}
+        <NextUp p={p} />
+        {live && <small className="muted">Live — this page updates as the team works. Stage: {p.stage ?? '—'}.</small>}
+      </section>
       {p.status === 'paused_confirm' && <Banner kind="warn">Paused before paying twice: Foundry stopped while a part was being made and can't tell whether that attempt was charged. Choose in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> whether to make it again or skip it — everything already made is kept.</Banner>}
       {broken.length > 0 && <RetryParts b={b} p={p} broken={broken} reload={reload} />}
       {p.status === 'paused_budget' && <Banner kind="warn">Paused at the budget cap. Answer the budget request in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> to raise the cap and continue, or reject it to stop here — everything made so far is kept.</Banner>}
       {(p.claims.length > 0 || p.policy.length > 0) && <Checks claims={p.claims} policy={p.policy} />}
-      {p.status === 'awaiting_approval' && <Approval b={b} p={p} reload={reload} />}
+      {p.status === 'awaiting_approval' && <div id="cs-approval" className="cs-anchor"><Approval b={b} p={p} reload={reload} /></div>}
       {(p.status === 'awaiting_approval' || p.status === 'completed') && p.script && <EditBox b={b} p={p} reload={reload} />}
       {p.status === 'completed' && <Schedule b={b} p={p} />}
-      {p.report && <Report p={p} />}
-      {p.assets.length > 0 && <Assets assets={p.assets} />}
+      {p.report && <div id="cs-report" className="cs-anchor"><Report p={p} /></div>}
+      {p.assets.length > 0 && <div id="cs-assets" className="cs-anchor"><Assets assets={p.assets} /></div>}
       {p.script && <Script p={p} />}
-      {p.iterations.length > 0 && <Iterations p={p} />}
-      {p.concepts.length > 0 && <Concepts p={p} selected={selected} />}
+      {(p.iterations.length > 0 || p.concepts.length > 0) && <details className="cs-more" open={!p.script}>
+        <summary><span className="mono">Behind the scenes</span><b>How your team got here</b><small>{[p.concepts.length && `${p.concepts.length} ideas considered`, p.iterations.length && `${p.iterations.length} critique round${p.iterations.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small></summary>
+        <div className="stack" style={{ gap: 16, marginTop: 14 }}>
+          {p.iterations.length > 0 && <Iterations p={p} />}
+          {p.concepts.length > 0 && <Concepts p={p} selected={selected} />}
+        </div>
+      </details>}
       <EvidenceCard p={p} />
     </>
   );

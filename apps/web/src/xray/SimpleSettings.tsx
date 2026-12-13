@@ -3,7 +3,7 @@ import type { SettingsDto } from '@foundry/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Modal, Status, ago } from '../ui';
-import { Page, useLoad } from '../intel/common';
+import { useLoad } from '../intel/common';
 import { LocalAiCard } from './LocalAi';
 import { XrayForm } from './XrayPage';
 
@@ -18,21 +18,43 @@ const PAID = [
 const pickModel = (list: string[], prefer: readonly RegExp[]) => { const chat = list.filter((m) => !/embed|whisper|tts|audio|image|vision-only|moderation|dall-e|realtime/i.test(m)).sort().reverse(); for (const r of prefer) { const m = chat.find((x) => r.test(x)); if (m) return m; } return chat[0] ?? null; };
 
 /** Settings for people who are not technical: AI, brand, spending, backup. The full pages are one link away. */
+const SECTIONS = [['st-ai', 'AI', 'Who writes for your team'], ['st-brand', 'Your brand', 'Name, website, voice'], ['st-spend', 'Spending', 'Caps and limits'], ['st-backup', 'Backup', 'Your data, safe'], ['st-adv', 'Advanced', 'For power users']] as const;
 export function SimpleSettingsView() {
   const setTab = useStore((s) => s.setTab); const setSimple = useStore((s) => s.setSimple);
+  const [on, setOn] = useState<string>('st-ai');
+  useEffect(() => {
+    const root = document.getElementById('canvas'); if (!root || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => { const v = es.filter((e) => e.isIntersecting).sort((x, y) => x.boundingClientRect.top - y.boundingClientRect.top)[0]; if (v) setOn(v.target.id); }, { root, rootMargin: '0px 0px -65% 0px' });
+    SECTIONS.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); }); return () => io.disconnect();
+  }, []);
+  const jump = (id: string) => { setOn(id); document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
   return (
-    <Page title="Settings" sub="Just the essentials. Everything is stored on this computer.">
-      <div className="stack lg">
-        <AiSection />
-        <BrandSection />
-        <SpendSection />
-        <BackupSection />
-        <Card title="Advanced">
-          <p className="muted" style={{ marginTop: 0 }}>Model per job, usage logs, permissions, agents, connections (Firecrawl, Zernio, media generators) and more. You don’t need any of it to use Foundry.</p>
-          <div className="hstack"><Btn small onClick={() => setTab('providers')}>Advanced AI settings</Btn><Btn small onClick={() => setTab('settings')}>All settings</Btn><Btn small kind="ghost" onClick={() => setSimple(false)}>Show all tools in the sidebar</Btn></div>
-        </Card>
+    <div className="view"><div className="view-inner st">
+      <header className="st-head">
+        <span className="ig-eyebrow mono">Control room</span><h1>Settings</h1>
+        <p>Just the essentials. Everything is stored on this computer.</p>
+        <ul className="st-facts" aria-label="Always on">
+          <li><i className="ok" />Data stays on this computer</li><li><i className="ok" />Nothing paid without your approval</li><li><i className="ok" />Nothing posts without your OK</li>
+        </ul>
+      </header>
+      <div className="st-grid">
+        <nav className="st-rail" aria-label="Settings sections">{SECTIONS.map(([id, label, sub], i) => (
+          <button key={id} className={on === id ? 'on' : ''} aria-current={on === id ? 'true' : undefined} onClick={() => jump(id)}><span className="mono">{String(i + 1).padStart(2, '0')}</span><b>{label}</b><small>{sub}</small></button>))}</nav>
+        <div className="st-body">
+          <div id="st-ai" className="st-sec"><AiSection /></div>
+          <div id="st-brand" className="st-sec"><BrandSection /></div>
+          <div id="st-spend" className="st-sec"><SpendSection /></div>
+          <div id="st-backup" className="st-sec"><BackupSection /></div>
+          <section id="st-adv" className="st-sec stack sm">
+            <h3 className="xr-subhead">5 · Advanced</h3>
+            <Card>
+              <p className="muted" style={{ marginTop: 0 }}>Model per job, usage logs, permissions, agents, connections (Firecrawl, Zernio, media generators) and more. You don’t need any of it to use Foundry.</p>
+              <div className="hstack" style={{ flexWrap: 'wrap' }}><Btn small onClick={() => setTab('providers')}>Advanced AI settings</Btn><Btn small onClick={() => setTab('settings')}>All settings</Btn><Btn small onClick={() => setTab('env')}>Connections &amp; keys</Btn><Btn small kind="ghost" onClick={() => setSimple(false)}>Show all tools in the sidebar</Btn></div>
+            </Card>
+          </section>
+        </div>
       </div>
-    </Page>
+    </div></div>
   );
 }
 

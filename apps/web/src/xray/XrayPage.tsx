@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, Loading, Progress, Tag, ago, cx } from '../ui';
 import { Page, useBrand, useLoad } from '../intel/common';
 import { downloadCardPng, xray, type XrayStart } from './api';
+import { Ring } from './brand';
 
 const PLATFORMS: XrayStart['platform'][] = ['instagram', 'tiktok', 'linkedin', 'youtube'];
 const BASIS: Record<XrayOpportunity['basis'], { label: string; color: string; tip: string }> = {
@@ -95,89 +96,112 @@ export function OpportunityCard({ o, r, n }: { o: XrayOpportunity; r: XrayReport
   );
 }
 
-/** The full report. */
+/** The full report — laid out like a research document: index on the left, evidence always one click away. */
 export function XrayReportView({ x, onRerun }: { x: XrayDto; onRerun?: () => void }) {
   const r = x.report!; const start = useStore((s) => s.startBrief); const [anon, setAnon] = useState(false);
   const found = r.signals.filter((s) => s.found).length; const demo = r.brand.domain.endsWith('.example');
+  const [sel, setSel] = useState(() => Math.max(0, r.signals.findIndex((s) => !s.found)));
+  const sig = r.signals[sel];
+  const okPages = r.pages.filter((p) => p.ok).length;
+  const sections: [string, string][] = [['xr-overview', 'Overview'], ['xr-basics', 'The 11 basics'], ['xr-missing', 'What’s missing'], ['xr-ideas', 'Ideas'], ['xr-hooks', 'Hooks'], ['xr-concepts', 'Concepts'], ['xr-audience', 'Audience & plan'], ...(r.competitors.length ? [['xr-rivals', 'Competitors'] as [string, string]] : []), ['xr-method', 'How it was made']];
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
-    <div className="stack lg">
-      {demo && <Banner kind="warn">This is a <b>demo</b> for a made-up brand. <span className="muted">Run the X-Ray on your own website to get yours.</span></Banner>}
-      <Card>
-        <div className="xr-hero">
-          <div className="stack sm">
-            <span className="eyebrow">Brand X-Ray · {r.brand.domain} · {ago(r.generatedAt)}</span>
-            <h3 className="xr-title">{r.brand.name}</h3>
-            <p className="xr-summary">{r.positioning.summary}</p>
-            <div className="pills">{r.positioning.keyTerms.map((t) => <Tag key={t}>{t}</Tag>)}</div>
+    <div className="xl">
+      <nav className="xl-index" aria-label="Report sections">
+        <span className="mono">Contents</span>
+        <ol>{sections.map(([id, t], i) => <li key={id}><button onClick={() => jump(id)}><span className="mono">{String(i + 1).padStart(2, '0')}</span>{t}</button></li>)}</ol>
+      </nav>
+      <div className="xl-body">
+        {demo && <Banner kind="warn">This is a <b>demo</b> for a made-up brand. <span className="muted">Run the X-Ray on your own website to get yours.</span></Banner>}
+
+        <section id="xr-overview" className="xl-hero">
+          <div className="xl-hero-l">
+            <span className="xl-meta mono">BRAND X-RAY · {r.brand.domain.toUpperCase()} · {ago(r.generatedAt).toUpperCase()}</span>
+            <h2>{r.brand.name}</h2>
+            <p className="xl-summary">{r.positioning.summary}</p>
+            <div className="xl-terms">{r.positioning.keyTerms.map((t) => <span key={t}>{t}</span>)}</div>
+            <div className="xl-facts">
+              <span><i className={r.method === 'model' ? 'c' : 's'} />{r.method === 'model' ? `Ideas written by ${r.model ?? 'an AI model'}` : 'Built-in rules · no AI used'}</span>
+              <span><i className="t" />{okPages} page{okPages === 1 ? '' : 's'} read</span>
+              <span><i className="a" />{r.signals.length - found} basics missing</span>
+            </div>
           </div>
-          <div className="xr-score" aria-label={`${found} of ${r.signals.length} basics in place`}><b>{found}<span>/{r.signals.length}</span></b><small>basics in place</small></div>
-        </div>
-        <div className="hstack" style={{ marginTop: 12 }}>
-          <Tag color={r.method === 'model' ? 'var(--cyan)' : 'var(--steel)'} title={r.method === 'model' ? 'An AI model wrote the ideas from the same evidence. Every “From your site” idea cites a real line from your website.' : 'Written by Foundry’s built-in rules — no AI model was used.'}>
-            {r.method === 'model' ? `Ideas written by ${r.model ?? 'an AI model'}` : 'Built-in rules · no AI used'}</Tag>
-          <Tag>{r.pages.filter((p) => p.ok).length} page{r.pages.filter((p) => p.ok).length === 1 ? '' : 's'} read</Tag>
-        </div>
-      </Card>
+          <div className="xl-hero-r">
+            <Ring value={found} total={r.signals.length} size={170} label="basics in place" />
+            <div className="xl-share">
+              <a className="btn primary small" href={xray.htmlUrl(x.brandId, x.id, anon)} download>Download report</a>
+              <Btn small onClick={() => void downloadCardPng(xray.cardUrl(x.brandId, x.id, anon), `xray-${anon ? 'brand' : r.brand.domain}.png`).catch((e) => useStore.getState().toast({ kind: 'error', title: 'Card', body: (e as Error).message }))}>Share card (PNG)</Btn>
+              <label className="hstack xl-anon"><input type="checkbox" checked={anon} onChange={(e) => setAnon(e.target.checked)} /> Hide brand name and links</label>
+              {onRerun && <button className="linkbtn" onClick={onRerun}>Run a new X-Ray</button>}
+            </div>
+          </div>
+        </section>
+        {r.positioning.promises.length > 0 && <div className="xl-promises">{r.positioning.promises.slice(0, 3).map((e) => <figure key={e.quote}><span className="mono">From your site</span><blockquote><mark>“{e.quote}”</mark></blockquote>{e.url && <a href={e.url} target="_blank" rel="noreferrer" className="dim">source ↗</a>}</figure>)}</div>}
 
-      <Card title="Share it" right={<label className="hstack" style={{ fontSize: 13 }}><input type="checkbox" checked={anon} onChange={(e) => setAnon(e.target.checked)} /> Hide brand name and links</label>}>
-        <div className="hstack">
-          <a className="btn primary small" href={xray.htmlUrl(x.brandId, x.id, anon)} download>Download report (HTML)</a>
-          <Btn small onClick={() => void downloadCardPng(xray.cardUrl(x.brandId, x.id, anon), `xray-${anon ? 'brand' : r.brand.domain}.png`).catch((e) => useStore.getState().toast({ kind: 'error', title: 'Card', body: (e as Error).message }))}>Download share card (PNG)</Btn>
-          {onRerun && <Btn small kind="ghost" onClick={onRerun}>Run a new X-Ray</Btn>}
-        </div>
-        <small className="dim" style={{ display: 'block', marginTop: 8 }}>The files are made on your computer and nothing is uploaded. You decide where to send them.</small>
-      </Card>
+        <XlSection id="xr-basics" n={2} title="The 11 basics" sub="What a visitor expects to find. Click one to see the evidence.">
+          <div className="xl-matrix">
+            <div className="xl-cells" role="listbox" aria-label="Basics">{r.signals.map((s, i) => (
+              <button key={s.key} role="option" aria-selected={i === sel} className={cx('xl-cell', s.found ? 'ok' : 'no', i === sel && 'on')} onClick={() => setSel(i)}>
+                <span className="xl-dot" aria-hidden>{s.found ? '✓' : '—'}</span><b>{s.label}</b><small>{s.found ? 'Found' : 'Missing'}</small>
+              </button>))}</div>
+            {sig && <aside className={cx('xl-evidence', sig.found ? 'ok' : 'no')} aria-live="polite">
+              <span className="mono">{sig.found ? 'FOUND ON YOUR SITE' : 'NOT FOUND ON THE PAGES READ'}</span>
+              <h4>{sig.label}</h4>
+              <p>{sig.detail}</p>
+              {sig.evidence ? <blockquote><mark>“{sig.evidence.quote}”</mark>{sig.evidence.url && <a href={sig.evidence.url} target="_blank" rel="noreferrer" className="dim"> source ↗</a>}</blockquote>
+                : <p className="dim">No sentence to quote{sig.found ? '' : ' — that is what makes it a gap'}.</p>}
+            </aside>}
+          </div>
+        </XlSection>
 
-      <Section title="5 opportunities" sub="Things worth posting, each tied to what your site says or is missing.">
-        <div className="xr-grid">{r.opportunities.map((o, i) => <OpportunityCard key={o.title} o={o} r={r} n={i + 1} />)}</div>
-      </Section>
+        <XlSection id="xr-missing" n={3} title="What’s missing" sub={r.gaps.length ? `${r.gaps.length} fixes, most useful first.` : undefined}>
+          {r.gaps.length ? <ol className="xl-gaps">{r.gaps.map((g) => <li key={g.title}><div><b>{g.title}</b><p className="muted">{g.detail}</p></div><p className="xl-fix"><span className="mono">FIX</span>{g.fix}</p></li>)}</ol> : <p className="muted">Nothing obvious is missing from the pages read.</p>}
+        </XlSection>
 
-      <div className="row2">
-        <Card title="What’s missing" right={<Tag color="var(--amber)">{r.gaps.length}</Tag>}>
-          {r.gaps.length ? <ul className="xr-list">{r.gaps.map((g) => <li key={g.title}><b>{g.title}</b><p className="muted">{g.detail}</p><p><b>Fix:</b> {g.fix}</p></li>)}</ul> : <p className="muted" style={{ margin: 0 }}>Nothing obvious is missing from the pages read.</p>}
-        </Card>
-        <Card title="The basics">
-          <ul className="xr-checks">{r.signals.map((s) => <li key={s.key} className={s.found ? 'ok' : 'no'}><span aria-hidden>{s.found ? '✓' : '✗'}</span><div><b>{s.label}</b><p className="muted">{s.detail}</p>{s.evidence && <Quote q={s.evidence.quote} url={s.evidence.url} />}</div></li>)}</ul>
-        </Card>
+        <XlSection id="xr-ideas" n={4} title={`${r.opportunities.length} ideas worth posting`} sub="Each says where it came from. Teal = a real line from your site · amber = fills a gap · grey = a suggestion.">
+          <div className="xr-grid">{r.opportunities.map((o, i) => <OpportunityCard key={o.title} o={o} r={r} n={i + 1} />)}</div>
+        </XlSection>
+
+        <XlSection id="xr-hooks" n={5} title="10 hooks" right={<Btn small kind="ghost" onClick={() => void copy(r.hooks.map((h) => h.text).join('\n'))}>Copy all</Btn>}>
+          <ol className="xr-hooks">{r.hooks.map((h) => <li key={h.text}><div><b>{h.text}</b><small className="dim">{h.why}</small></div><Btn small kind="ghost" onClick={() => void copy(h.text)}>Copy</Btn></li>)}</ol>
+        </XlSection>
+
+        <XlSection id="xr-concepts" n={6} title="3 ready-to-make concepts">
+          <div className="xr-grid three">{r.concepts.map((c) => (
+            <article className="xr-opp" key={c.title}>
+              <header><h4>{c.title}</h4></header><p className="muted">{c.angle}</p><p><b>Open with:</b> “{c.hook}”</p>
+              <ol className="xr-beats">{c.beats.map((b) => <li key={b}>{b}</li>)}</ol><p><b>End with:</b> {c.cta}</p>
+              <footer className="hstack"><span className="spacer" /><Btn small kind="primary" onClick={() => start(briefOfConcept(c, r))}>Create this</Btn></footer>
+            </article>))}</div>
+        </XlSection>
+
+        <XlSection id="xr-audience" n={7} title="Who to talk to, and your next 7 days">
+          <div className="row2">
+            <ul className="xr-list">{r.audienceAngles.map((a) => <li key={a.segment}><b>{a.segment}</b><p>{a.angle}</p><p className="dim">{a.why}</p></li>)}</ul>
+            <ol className="xr-plan">{r.plan.map((d) => <li key={d.day}><span className="xr-day">{d.day}</span><div><b>{d.idea}</b><small className="muted">{d.format} · “{d.hook}”</small></div></li>)}</ol>
+          </div>
+        </XlSection>
+
+        {r.competitors.length > 0 && <XlSection id="xr-rivals" n={8} title="Compared with competitors">
+          <div className="xr-grid">{r.competitors.map((c) => <article className="xr-opp" key={c.url}><header><h4>{c.domain}</h4></header>
+            {!c.ok ? <p className="muted">Couldn’t read it: {c.error}</p> : <>
+              {c.keyTerms.length > 0 && <div className="pills">{c.keyTerms.map((t) => <Tag key={t}>{t}</Tag>)}</div>}
+              <p><b>They have, you don’t:</b> {c.theyDo.length ? c.theyDo.join(', ') : 'nothing from the checklist'}</p>
+              <p><b>You have, they don’t:</b> {c.youDo.length ? c.youDo.join(', ') : 'nothing from the checklist'}</p></>}
+          </article>)}</div>
+        </XlSection>}
+
+        <XlSection id="xr-method" n={sections.length} title="How this was made">
+          <ul className="xr-list">{r.caveats.map((c) => <li key={c} className="muted">{c}</li>)}</ul>
+          <details><summary className="muted">Pages read ({r.pages.length})</summary><ul className="xr-list">{r.pages.map((p) => <li key={p.url}><span className="mono">{p.url}</span>{!p.ok && <span className="dim"> — not read: {p.error}</span>}</li>)}</ul></details>
+        </XlSection>
       </div>
-
-      <Card title="10 hooks" right={<Btn small kind="ghost" onClick={() => void copy(r.hooks.map((h) => h.text).join('\n'))}>Copy all</Btn>}>
-        <ol className="xr-hooks">{r.hooks.map((h) => <li key={h.text}><div><b>{h.text}</b><small className="dim">{h.why}</small></div><Btn small kind="ghost" onClick={() => void copy(h.text)}>Copy</Btn></li>)}</ol>
-      </Card>
-
-      <Section title="3 ready-to-make concepts">
-        <div className="xr-grid three">{r.concepts.map((c) => (
-          <article className="xr-opp" key={c.title}>
-            <header><h4>{c.title}</h4></header><p className="muted">{c.angle}</p><p><b>Open with:</b> “{c.hook}”</p>
-            <ol className="xr-beats">{c.beats.map((b) => <li key={b}>{b}</li>)}</ol><p><b>End with:</b> {c.cta}</p>
-            <footer className="hstack"><span className="spacer" /><Btn small kind="primary" onClick={() => start(briefOfConcept(c, r))}>Create this</Btn></footer>
-          </article>))}</div>
-      </Section>
-
-      <div className="row2">
-        <Card title="Who to talk to">
-          <ul className="xr-list">{r.audienceAngles.map((a) => <li key={a.segment}><b>{a.segment}</b><p>{a.angle}</p><p className="dim">{a.why}</p></li>)}</ul>
-        </Card>
-        <Card title="Your next 7 days">
-          <ol className="xr-plan">{r.plan.map((d) => <li key={d.day}><span className="xr-day">{d.day}</span><div><b>{d.idea}</b><small className="muted">{d.format} · “{d.hook}”</small></div></li>)}</ol>
-        </Card>
-      </div>
-
-      {r.competitors.length > 0 && <Card title="Compared with competitors">
-        <div className="xr-grid">{r.competitors.map((c) => <article className="xr-opp" key={c.url}><header><h4>{c.domain}</h4></header>
-          {!c.ok ? <p className="muted">Couldn’t read it: {c.error}</p> : <>
-            {c.keyTerms.length > 0 && <div className="pills">{c.keyTerms.map((t) => <Tag key={t}>{t}</Tag>)}</div>}
-            <p><b>They have, you don’t:</b> {c.theyDo.length ? c.theyDo.join(', ') : 'nothing from the checklist'}</p>
-            <p><b>You have, they don’t:</b> {c.youDo.length ? c.youDo.join(', ') : 'nothing from the checklist'}</p></>}
-        </article>)}</div>
-      </Card>}
-
-      <Card title="How this was made">
-        <ul className="xr-list">{r.caveats.map((c) => <li key={c} className="muted">{c}</li>)}</ul>
-        <details><summary className="muted">Pages read ({r.pages.length})</summary><ul className="xr-list">{r.pages.map((p) => <li key={p.url}><span className="mono">{p.url}</span>{!p.ok && <span className="dim"> — not read: {p.error}</span>}</li>)}</ul></details>
-      </Card>
     </div>
   );
+}
+
+function XlSection({ id, n, title, sub, right, children }: { id: string; n: number; title: string; sub?: string; right?: ReactNode; children: ReactNode }) {
+  return <section id={id} className="xl-sec"><header><span className="mono">{String(n).padStart(2, '0')}</span><div><h3>{title}</h3>{sub && <p className="muted">{sub}</p>}</div>{right && <div className="xl-sec-r">{right}</div>}</header>{children}</section>;
 }
 
 function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) { return <section className="stack sm"><div><h3 style={{ margin: 0 }}>{title}</h3>{sub && <p className="muted" style={{ margin: '4px 0 0' }}>{sub}</p>}</div>{children}</section>; }
@@ -196,17 +220,66 @@ export function XrayView() {
   );
 }
 
-/** Opportunities: the latest X-Ray's ideas, ready to turn into projects. */
+type IdeaFilter = 'all' | XrayOpportunity['basis'];
+/** Ideas: a gallery of the latest X-Ray's ideas. Every tile says where it came from; open one to see the evidence and send it to Create. */
 export function OpportunitiesView() {
   const b = useBrand(); const x = useXray(b); const setTab = useStore((s) => s.setTab); const start = useStore((s) => s.startBrief);
   const r = x.done?.report ?? null;
+  const [f, setF] = useState<IdeaFilter>('all'); const [q, setQ] = useState(''); const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => { if (open === null) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
+  if (x.loading) return <Page title="Ideas"><Loading /></Page>;
+  if (!r) return <Page title="Ideas" sub="Things worth posting, found in your Brand X-Ray."><Card><Empty title={x.running ? 'Your first X-Ray is running' : 'No ideas yet'} action={<Btn kind="primary" onClick={() => setTab('xray')}>{x.running ? 'Watch it' : 'Run a free Brand X-Ray'}</Btn>}>Ideas come from your Brand X-Ray. It takes about a minute.</Empty></Card></Page>;
+  const ops = r.opportunities.map((o, i) => ({ o, i }));
+  const count = (k: IdeaFilter) => (k === 'all' ? ops.length : ops.filter(({ o }) => o.basis === k).length);
+  const shown = ops.filter(({ o }) => (f === 'all' || o.basis === f) && (!q.trim() || `${o.title} ${o.idea} ${o.format}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const cur = open !== null ? r.opportunities[open] : null;
   return (
-    <Page title="Ideas" sub="Things worth posting, found in your Brand X-Ray. Pick one and press “Create this” — your team writes it and asks you before anything is made.">
-      {x.loading ? <Loading /> : !r ? <Card><Empty title={x.running ? 'Your first X-Ray is running' : 'No ideas yet'} action={<Btn kind="primary" onClick={() => setTab('xray')}>{x.running ? 'Watch it' : 'Run a free Brand X-Ray'}</Btn>}>Ideas come from your Brand X-Ray. It takes about a minute.</Empty></Card> : <div className="stack lg">
-        <div className="xr-grid">{r.opportunities.map((o, i) => <OpportunityCard key={o.title} o={o} r={r} n={i + 1} />)}</div>
-        <Card title="Ready-to-make concepts"><div className="xr-grid three">{r.concepts.map((c) => <article className="xr-opp" key={c.title}><header><h4>{c.title}</h4></header><p className="muted">{c.angle}</p><p>“{c.hook}”</p><footer className="hstack"><span className="spacer" /><Btn small kind="primary" onClick={() => start(briefOfConcept(c, r))}>Create this</Btn></footer></article>)}</div></Card>
-        <small className="dim">From the X-Ray of {ago(r.generatedAt)}. <button className="linkbtn" onClick={() => setTab('xray')}>Open the full X-Ray</button></small>
-      </div>}
-    </Page>
+    <div className="view"><div className="view-inner ig">
+      <header className="ig-head">
+        <div><span className="ig-eyebrow mono">Creative discovery · {r.brand.name}</span><h1>Ideas</h1><p>Things worth posting, found in your Brand X-Ray. Open one to see why — then press <b>Create this</b> and your team writes it.</p></div>
+        <input className="ig-search" type="search" placeholder="Search ideas…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search ideas" />
+      </header>
+      <div className="ig-filters" role="tablist" aria-label="Filter ideas">{(['all', 'site', 'gap', 'suggestion'] as IdeaFilter[]).map((k) => (
+        <button key={k} role="tab" aria-selected={f === k} className={cx(f === k && 'on', k !== 'all' && `b-${k}`)} onClick={() => setF(k)}>{k === 'all' ? 'All' : BASIS[k].label}<span>{count(k)}</span></button>))}</div>
+      {shown.length === 0 ? <p className="hm-note">No ideas match. <button className="linkbtn" onClick={() => { setF('all'); setQ(''); }}>Clear filters</button></p> :
+        <div className="ig-grid">{shown.map(({ o, i }) => (
+          <article key={o.title} className={`ig-tile b-${o.basis}`}>
+            <button className="ig-cover" onClick={() => setOpen(i)} aria-label={`Open idea: ${o.title}`}>
+              <span className="ig-n">{String(i + 1).padStart(2, '0')}</span>
+              <span className="ig-fmt mono">{o.format}</span>
+              {o.evidence[0] ? <q>{o.evidence[0].quote}</q> : <q className="ig-q-dim">{o.basis === 'gap' ? 'Your site doesn’t say this yet.' : 'A reasoned idea for this kind of brand.'}</q>}
+            </button>
+            <div className="ig-body">
+              <span className="ig-basis mono">{BASIS[o.basis].label}</span>
+              <h3>{o.title}</h3>
+              <p>{o.why}</p>
+              <footer><button className="linkbtn" onClick={() => setOpen(i)}>Why this idea</button><Btn small kind="primary" onClick={() => start(briefOfOpp(o, r))}>Create this</Btn></footer>
+            </div>
+          </article>))}</div>}
+
+      <section className="ig-concepts">
+        <div className="hm-sec-h"><h2>Ready-to-make concepts</h2><button className="linkbtn" onClick={() => setTab('xray')}>Open the full X-Ray →</button></div>
+        <div className="ig-clist">{r.concepts.map((c, k) => (
+          <article key={c.title} className="ig-concept">
+            <span className="ig-n">{String.fromCharCode(65 + k)}</span>
+            <div><h3>{c.title}</h3><p className="muted">{c.angle}</p><p className="ig-hook">“{c.hook}”</p>
+              <ol className="xr-beats">{c.beats.map((bt) => <li key={bt}>{bt}</li>)}</ol></div>
+            <Btn small kind="primary" onClick={() => start(briefOfConcept(c, r))}>Create this</Btn>
+          </article>))}</div>
+      </section>
+      <small className="dim" style={{ display: 'block', marginTop: 20 }}>From the X-Ray of {ago(r.generatedAt)}.</small>
+
+      {cur && <>
+        <div className="ig-scrim" onClick={() => setOpen(null)} />
+        <aside className={`ig-drawer b-${cur.basis}`} role="dialog" aria-modal="true" aria-label={cur.title}>
+          <header><span className="ig-basis mono">{BASIS[cur.basis].label}</span><button className="iconbtn" onClick={() => setOpen(null)} aria-label="Close">✕</button></header>
+          <h2>{cur.title}</h2>
+          <p className="ig-d-idea">{cur.idea}</p>
+          <dl className="ig-dl"><dt>Why it matters</dt><dd>{cur.why}</dd><dt>Format</dt><dd>{cur.format}</dd><dt>Where it came from</dt><dd>{BASIS[cur.basis].tip}</dd></dl>
+          {cur.evidence.length > 0 && <div className="ig-ev"><span className="mono">Evidence from your site</span>{cur.evidence.map((e) => <blockquote key={e.quote}><mark>“{e.quote}”</mark>{e.url && <a href={e.url} target="_blank" rel="noreferrer" className="dim"> source ↗</a>}</blockquote>)}</div>}
+          <footer><Btn kind="primary" onClick={() => { setOpen(null); start(briefOfOpp(cur, r)); }}>Create this</Btn><Btn kind="ghost" onClick={() => void copy(`${cur.title}\n${cur.idea}`)}>Copy</Btn></footer>
+        </aside>
+      </>}
+    </div></div>
   );
 }

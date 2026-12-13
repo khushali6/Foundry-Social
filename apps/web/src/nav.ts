@@ -6,8 +6,8 @@ export const NAV: NavGroup[] = [
   { group: 'Main', items: [
     { id: 'home', label: 'Home', icon: 'home', keywords: 'today overview start dashboard' },
     { id: 'xray', label: 'Brand X-Ray', icon: 'search', keywords: 'xray audit website analyse free report share' },
-    { id: 'opportunities', label: 'Opportunities', icon: 'bulb', keywords: 'ideas hooks concepts what to post' },
-    { id: 'create', label: 'Creative Studio', icon: 'pen', keywords: 'studio new project brief concepts script create' },
+    { id: 'opportunities', label: 'Ideas', icon: 'bulb', keywords: 'ideas hooks concepts what to post' },
+    { id: 'create', label: 'Create', icon: 'pen', keywords: 'studio new project brief concepts script create' },
     { id: 'plan', label: 'Campaigns', icon: 'cal', keywords: 'week plan schedule batch approve campaign' },
     { id: 'performance', label: 'Growth & Learnings', icon: 'trend', keywords: 'analytics metrics learnings results' },
     { id: 'office', label: 'My AI Team', icon: 'agents', keywords: 'office 3d team agents' }] },
