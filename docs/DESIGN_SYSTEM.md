@@ -148,7 +148,7 @@ The app uses Inter only (`@fontsource-variable/inter`, bundled). The landing pag
 | Idea covers, X-Ray categories | Pastel blocks with ink text: sky = from your site, thistle = fills a gap, `#c9f5e6` = suggestion |
 | `.paper`, `.doc` | Pearl or white sheets for content you will publish |
 | Illustrations | `apps/web/src/illo.tsx`: flat geometric SVG from the palette (next, xray, ideas, create, team, growth, empty, settings), `aria-hidden` |
-| Avatars | `/site/assets/avatars-flat.webp`, a 7-face sprite (Mira, Noah, Nia, Bobo, Ava, Leo, Pip) on pastel backgrounds |
+| Avatars | `/site/assets/avatars-flat.webp`, a 4-face sprite (Mira, Noah, Ava, Leo) on pastel backgrounds |
 
 ## 7. Accessibility (applied)
 

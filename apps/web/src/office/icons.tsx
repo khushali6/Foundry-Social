@@ -26,11 +26,11 @@ export const Icon: Record<string, () => JSX.Element> = {
   target: () => S(<><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" /></>),
 };
 const BADGE: Record<string, { icon: string; color: string }> = {
-  mira: { icon: 'sparkle', color: '#a78bfa' }, noah: { icon: 'doc', color: '#34d399' }, bobo: { icon: 'palette', color: '#facc15' },
-  ava: { icon: 'gear', color: '#2dd4bf' }, nia: { icon: 'shield', color: '#f472b6' }, leo: { icon: 'bars', color: '#3b82f6' },
+  mira: { icon: 'sparkle', color: '#a78bfa' }, noah: { icon: 'doc', color: '#34d399' },
+  ava: { icon: 'gear', color: '#2dd4bf' }, leo: { icon: 'bars', color: '#3b82f6' },
 };
 export const badgeFor = (a: AgentDto) => BADGE[a.id] ?? { icon: 'person', color: a.appearance.accent };
-export const WORK_ICON: Record<string, string> = { mira: 'chart', noah: 'pencil', bobo: 'image', ava: 'check', nia: 'search', leo: 'rocket' };
+export const WORK_ICON: Record<string, string> = { mira: 'chart', noah: 'pencil', ava: 'check', leo: 'rocket' };
 /** The speech-bubble glyph for what the agent is really doing right now (derived from backend status only; idle shows none). */
 export function statusIcon(agent: AgentDto, status: AgentStatus): string | null {
   switch (status) {

@@ -9,7 +9,7 @@ All screenshots come from a fresh install opened with the demo brand (**Juniper 
 Foundry is a **free, local AI marketing team** that runs on your own computer.
 
 1. You type your website.
-2. Seven AI teammates read it, find what your brand is missing and suggest ideas worth posting. Every idea is tied to a real line from your site, or clearly labelled "Suggestion".
+2. Four AI teammates read it, find what your brand is missing and suggest ideas worth posting. Every idea is tied to a real line from your site, or clearly labelled "Suggestion".
 3. The team writes and produces the content you choose.
 4. Nothing is paid for or published until you approve it, and the backend enforces that.
 
@@ -23,13 +23,10 @@ Foundry is a **free, local AI marketing team** that runs on your own computer.
 
 | Teammate | Role | What they do |
 |---|---|---|
-| Mira | Creative Director | Runs the team and decides what is worth making |
+| Mira | Creative Lead | Runs the team, picks the angle, writes ideas, hooks and scripts |
 | Noah | Research | Reads your website and the evidence |
-| Nia | Strategy | Compares you with competitors and picks the angle |
-| Bobo | Ideas | Comes up with ideas and hooks |
 | Ava | Critic & QA | Checks every claim and catches mistakes |
-| Leo | Production | Turns approved ideas into posts and videos |
-| Pip | Intern | Small, read-only jobs; can't publish |
+| Leo | Production & Publishing | Turns approved ideas into posts and videos |
 
 ### How it's built
 
@@ -190,7 +187,7 @@ It is one HTML file with vanilla JavaScript and one WebGL shader, and no librari
 
 ![Approve and post](tour/23-landing-approve.webp)
 
-**Meet your team:** the office video and seven teammate chips.
+**Meet your team:** the office video and four teammate chips.
 
 ![Team](tour/24-landing-team.webp)
 

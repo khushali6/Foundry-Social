@@ -18,17 +18,17 @@ Throughout, a **Lumen & Leaf 20-second Instagram Reel** (video and voice-over) i
  1. Project created (status: queued) ──► background job "studio.plan"
         │
         ▼
- 2. Evidence pack            Pip + Noah     no AI call       status: gathering
+ 2. Evidence pack            Noah           no AI call       status: gathering
         ▼
- 3. Wide ideas (≈20)         Bobo           1 AI call        status: ideating
+ 3. Wide ideas (≈20)         Mira           1 AI call        status: ideating
         ▼
  4. Rule scoring + filters   (code)         no AI call
         ▼
  5. Rubric judge             Ava            1 AI call
         ▼
- 6. Top 3 → 10 hooks each    Bobo           1 AI call
+ 6. Top 3 → 10 hooks each    Mira           1 AI call
         ▼
- 7. Pick the concept         Nia            no AI call
+ 7. Pick the concept         Mira           no AI call
         ▼
  8. Script ⇄ critique        Mira ⇄ Ava     2 AI calls per round, max 3 rounds     status: scripting / critiquing
         ▼
@@ -59,12 +59,9 @@ There are **two human gates where money or publishing is involved**: the product
 
 | Agent | Job in a project |
 |---|---|
-| **Pip** | Collects references for the brief (evidence, trends, comments, competitors, your history) |
-| **Noah** | Checks what is actually known, lists gaps, and withholds suspicious source text |
-| **Bobo** | Brainstorms the wide set of ideas, then writes 10 hooks for each shortlisted idea |
+| **Noah** | Collects references for the brief, checks what is actually known, lists gaps, and withholds suspicious source text |
 | **Ava** | Critic. Judges ideas against a rubric, critiques each script, and runs the vision check on generated media |
-| **Nia** | Picks the final concept from the top 3 |
-| **Mira** | Creative director. Writes and revises the script, and asks you for approval |
+| **Mira** | Creative lead. Brainstorms the wide ideas, writes 10 hooks per shortlisted idea, picks the final concept, writes and revises the script, and asks you for approval |
 | **Leo** | Producer. Generates media, assembles the video, handles budget pauses and publishing |
 
 What you see in the 3D office follows the real job. An agent walks to their desk when they start a step ("Writing the script · …") and goes idle when it ends. The chat lines in the activity feed are written by the code at each step, so they describe what really happened (counts, titles, issues). They aren't made up.
@@ -137,7 +134,7 @@ The job queue saves **checkpoints**. If the app restarts mid-way, the job carrie
 
 ## Step 2 — Evidence pack (no AI call)
 
-Status **`gathering`**. Pip collects and Noah checks (`gather()`). This step makes no AI call. It only reads what Foundry already knows about the brand:
+Status **`gathering`**. Noah collects and checks (`gather()`). This step makes no AI call. It only reads what Foundry already knows about the brand:
 
 | Source | What's taken |
 |---|---|
@@ -159,7 +156,7 @@ Each item gets an id (`F1`, `F2`, …) so ideas and scripts can **cite** it.
 
 ## Step 3 — Wide ideas (1 AI call)
 
-Status **`ideating`**, stage `concepts · wide`. **Bobo** asks the model for about 20 rough concepts. Each has:
+Status **`ideating`**, stage `concepts · wide`. **Mira** asks the model for about 20 rough concepts. Each has:
 - a title;
 - an angle;
 - a hook (the first line or first 2 seconds);
@@ -217,7 +214,7 @@ The final score is **60 % rules + 40 % judge**. If the judge call fails, ranking
 
 ## Step 6 — Develop the top 3: 10 hooks each (1 AI call)
 
-Stage `concepts · hooks`. **Bobo** tightens the angle and visual of each shortlisted idea and writes **10 different openings**: a question, a number, a bold statement, POV, myth, mini-story and direct address.
+Stage `concepts · hooks`. **Mira** tightens the angle and visual of each shortlisted idea and writes **10 different openings**: a question, a number, a bold statement, POV, myth, mini-story and direct address.
 
 Each hook is scored by rules:
 - length (4–12 words is best);
@@ -232,7 +229,7 @@ Hooks with unsupported claims are heavily penalised. The best hook is kept. If t
 
 ## Step 7 — Pick the concept (no AI call)
 
-**Nia** selects the highest-scoring shortlisted concept (the hook score breaks ties), records it in the **knowledge graph**, and hands it to Mira.
+**Mira** selects the highest-scoring shortlisted concept (the hook score breaks ties), records it in the **knowledge graph**, and moves on to the script.
 
 ---
 

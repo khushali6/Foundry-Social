@@ -18,7 +18,7 @@ function Inner({ b }: { b: string }) {
   return (
     <Page title="Production" sub="A focused editor for each draft. Ava checks platform limits, restrictions and claims before anything can be scheduled."
       right={<select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Campaign" style={{ width: 'auto' }}><option value="">All campaigns</option>{(camps.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}>
-      {drafts.loading && !drafts.data ? <Loading /> : !all.length ? <Empty title="No drafts yet" action={<Btn kind="primary" onClick={() => setTab('studio')}>Open Campaign Studio</Btn>}>Approve a concept in Campaign Studio and choose “Produce drafts”. Nia writes the first version for each platform and Bobo adds an alternative.</Empty> : (
+      {drafts.loading && !drafts.data ? <Loading /> : !all.length ? <Empty title="No drafts yet" action={<Btn kind="primary" onClick={() => setTab('studio')}>Open Campaign Studio</Btn>}>Approve a concept in Campaign Studio and choose “Produce drafts”. Mira writes the first version for each platform plus an alternative.</Empty> : (
         <div className="prod">
           <nav className="plist" aria-label="Drafts">{all.map((d) => <button key={d.id} className={d.id === cur?.id ? 'on' : ''} onClick={() => setSel(d.id)}><Plat p={d.platform} /><span><b>{(d.caption || 'Untitled').slice(0, 44)}</b><small><span style={{ color: STATUS[d.status]?.[0] }}>● </span>{STATUS[d.status]?.[1] ?? d.status}{d.variantOf ? ' · alternative' : ''}</small></span></button>)}</nav>
           {cur && <Editor key={cur.id} b={b} d={cur} campaign={(camps.data ?? []).find((c) => c.id === cur.campaignId)} reload={drafts.reload} />}

@@ -259,7 +259,7 @@ export class CreativeStudio {
     if (p.jobId) try { this.d.jobs.cancel(p.jobId); } catch { /* already finished */ }
     for (const a of this.d.approvals.list('pending')) { const pa = a.proposedAction as { studioProjectId?: string; projectId?: string }; if (pa.studioProjectId === id || pa.projectId === id) this.d.approvals.resolve(a.id, 'reject', 'Project cancelled by owner', 'system'); }
     if (p.workflowId) this.d.workflows.setStatus(p.workflowId, 'cancelled', { completed: true });
-    for (const a of ['mira', 'noah', 'pip', 'bobo', 'nia', 'ava', 'leo']) this.d.crew.idle(a);
+    for (const a of ['mira', 'noah', 'ava', 'leo']) this.d.crew.idle(a);
     return this.get(brandId, id);
   }
   /**
@@ -395,7 +395,7 @@ export class CreativeStudio {
       blocks: { feedback: this.d.feedback.promptBlock(brand.id), history: this.d.history.promptBlock(hist), voice: voiceBlock, references: refs.text }, refs: refs.refs,
       addendum: (s) => overrides[s] ?? this.d.prompts.addendum(s), scoreFeedback: (c) => this.d.feedback.scoreLine(brand.id, c), scoreHistory: (a, h) => this.d.history.scoreLine(hist, a, h),
       copyCheck: (fp) => this.d.references.copyCheck(brand.id, fp), voiceFit: (l) => this.d.history.voiceFit(voice, l), competitors: this.d.competitors.list(brand.id, 'confirmed').map((c) => c.name),
-      onInjection: (where, detail) => this.d.security?.record('injection_suspected', 'warn', { where, ...detail }, { workflowId: wf, agentId: 'bobo' }),
+      onInjection: (where, detail) => this.d.security?.record('injection_suspected', 'warn', { where, ...detail }, { workflowId: wf, agentId: 'mira' }),
     };
   }
   private past(brandId: string, excludeProject: string | null) {
@@ -411,17 +411,16 @@ export class CreativeStudio {
     const brand = this.d.brands.require(r0.brand_id); const req = safeJson<CreativeRequest>(r0.request, {} as CreativeRequest); const wf = r0.workflow_id as string;
     const cp = ctx.checkpoint<PlanCheckpoint>() ?? {};
     try {
-      // 1. Evidence pack (no model call): Pip assembles references, Noah checks what is actually known.
+      // 1. Evidence pack (no model call): Noah assembles the references and checks what is actually known.
       if (!cp.pack) {
         this.set(p.projectId, { status: 'gathering', stage: 'evidence' });
-        this.d.crew.work('pip', wf, 'reading', `Collecting references · ${brand.name}`);
         this.d.crew.work('noah', wf, 'reading', `Checking evidence for “${r0.title}”`);
         cp.pack = this.gather(brand, req); ctx.saveCheckpoint(cp);
         if (cp.pack.withheld?.length) this.d.security?.record('injection_suspected', 'warn', { where: 'studio evidence pack', projectId: p.projectId, withheld: cp.pack.withheld.slice(0, 10), mitigations: ['items withheld from every prompt', 'remaining evidence fenced as untrusted data'] }, { workflowId: wf, agentId: 'noah' });
         this.set(p.projectId, { evidence_pack: { evidence: cp.pack.evidence, gaps: cp.pack.gaps } });
-        this.d.crew.say(wf, 'pip', 'noah', 'info', `Pulled ${cp.pack.evidence.length} references for this brief (facts, trends, audience pains and questions, competitors, your history).`);
-        this.d.crew.say(wf, 'noah', 'bobo', 'task_completed', cp.pack.evidence.length ? `Evidence pack ready: ${cp.pack.evidence.length} items.${cp.pack.gaps.length ? ` Gaps: ${cp.pack.gaps.map((g) => g.label).join('; ')}.` : ''}` : `We have no research evidence for ${brand.name} yet — ideas will rest on the brand profile only, and I'll say so in the report.`);
-        this.d.crew.idle('pip'); this.d.crew.idle('noah');
+        this.d.crew.say(wf, 'noah', 'mira', 'info', `Pulled ${cp.pack.evidence.length} references for this brief (facts, trends, audience pains and questions, competitors, your history).`);
+        this.d.crew.say(wf, 'noah', 'mira', 'task_completed', cp.pack.evidence.length ? `Evidence pack ready: ${cp.pack.evidence.length} items.${cp.pack.gaps.length ? ` Gaps: ${cp.pack.gaps.map((g) => g.label).join('; ')}.` : ''}` : `We have no research evidence for ${brand.name} yet — ideas will rest on the brand profile only, and I'll say so in the report.`);
+        this.d.crew.idle('noah');
       }
       const pack = cp.pack; const craft = this.craft(brand, req, pack, wf, ctx.signal, p.projectId);
       // 2. Concepts: wide pass → judge → develop the top 3 (each step skipped when its result is already stored, so resumes are cheap).
@@ -439,12 +438,12 @@ export class CreativeStudio {
     } catch (e) {
       if (isAbort(e) || ctx.signal.aborted) throw e;
       const cap = this.capOf(e);
-      if (cap) { for (const a of ['pip', 'noah', 'bobo', 'nia', 'mira', 'ava']) this.d.crew.idle(a); return this.pauseForBudget(p.projectId, { ...cap, ...this.capNumbers(p.projectId, cap.scope) }, { kind: 'studio.plan', payload: { projectId: p.projectId, ...(p.revision ? { revision: p.revision } : {}) } }); }
+      if (cap) { for (const a of ['noah', 'mira', 'ava']) this.d.crew.idle(a); return this.pauseForBudget(p.projectId, { ...cap, ...this.capNumbers(p.projectId, cap.scope) }, { kind: 'studio.plan', payload: { projectId: p.projectId, ...(p.revision ? { revision: p.revision } : {}) } }); }
       const fe = e instanceof FoundryError ? e : null;
       const msg = fe?.kind === 'no_model' || fe?.kind === 'invalid_json' ? e instanceof Error ? e.message : String(e) : `${fe?.kind ? `${fe.kind}: ` : ''}${(e as Error).message}`.slice(0, 600);
       this.set(p.projectId, { status: 'failed', stage: null, error: msg, completed_at: nowIso() });
       this.d.crew.say(wf, 'mira', 'ava', 'escalation', `“${r0.title}” stopped: ${msg}`);
-      for (const a of ['pip', 'noah', 'bobo', 'nia', 'mira', 'ava']) this.d.crew.idle(a);
+      for (const a of ['noah', 'mira', 'ava']) this.d.crew.idle(a);
       if (wf) this.d.workflows.setStatus(wf, 'failed', { error: msg, completed: true });
       return { failed: msg };
     }
@@ -493,12 +492,12 @@ export class CreativeStudio {
     if (!stored().length) {
       this.set(projectId, { status: 'ideating', stage: 'concepts · wide' });
       const n = req.conceptCount ?? WIDE_DEFAULT;
-      this.d.crew.work('bobo', wf, 'thinking', `${n} rough ideas for “${shortTitle(req.brief, 40)}”`);
+      this.d.crew.work('mira', wf, 'thinking', `${n} rough ideas for “${shortTitle(req.brief, 40)}”`);
       const rough = await wideIdeas(craft, n);
       this.d.db.transaction(() => { for (const c of rough) ins.run(newId('cpt'), projectId, brand.id, c.title, c.angle, c.hook, c.archetype, c.tone, c.visual, JSON.stringify(c.evidence), JSON.stringify(c.score), JSON.stringify(c.novelty), JSON.stringify(c.fp), c.status, c.reason, 'rough', nowIso()); })();
-      this.d.crew.idle('bobo');
+      this.d.crew.idle('mira');
       const ok = rough.filter((c) => c.status === 'candidate').length;
-      this.d.crew.say(wf, 'bobo', 'ava', 'task_completed', `${rough.length} rough ideas; ${ok} survived the checks (${rough.length - ok} dropped: repeats, restricted topics, copies of references or ideas you turned down). Ava, can you judge them?`);
+      this.d.crew.say(wf, 'mira', 'ava', 'task_completed', `${rough.length} rough ideas; ${ok} survived the checks (${rough.length - ok} dropped: repeats, restricted topics, copies of references or ideas you turned down). Ava, can you judge them?`);
       if (!ok) throw new FoundryError('invalid_deliverable', 'Every proposed concept was rejected (restricted topics, repeats of earlier ideas or ideas you turned down). Try a different brief.');
       ctx.heartbeat();
     }
@@ -517,34 +516,34 @@ export class CreativeStudio {
       const ranked = rows.map((r, i) => { const j = judged.get(`C${i + 1}`); const s = safeJson<{ total: number; lines: unknown[]; note: string }>(r.score, { total: 0, lines: [], note: '' }); const total = combined(s.total, j); upd.run(j ? JSON.stringify(j) : null, JSON.stringify({ ...s, ruleTotal: s.total, total }), r.id); return { id: r.id, archetype: r.archetype, total, title: r.title }; });
       const top = shortlist(ranked);
       this.d.db.prepare(`UPDATE creative_concepts SET status='shortlisted' WHERE id IN (${top.map(() => '?').join(',')})`).run(...top.map((t) => t.id));
-      this.d.crew.say(wf, 'ava', 'bobo', 'feedback', `${judged.size ? `Judged ${judged.size} ideas on hook, originality, brand fit, evidence, feasibility and audience.` : note || 'Ranked by the rules.'} Top ${top.length}: ${top.map((t) => `“${t.title}” (${t.total})`).join(', ')}.`);
+      this.d.crew.say(wf, 'ava', 'mira', 'feedback', `${judged.size ? `Judged ${judged.size} ideas on hook, originality, brand fit, evidence, feasibility and audience.` : note || 'Ranked by the rules.'} Top ${top.length}: ${top.map((t) => `“${t.title}” (${t.total})`).join(', ')}.`);
       ctx.heartbeat();
     }
     // 2c. Develop the shortlist: sharper angle and visual, 10 hooks each, the best hook kept (scored by rules + your history + voice).
     rows = stored().filter((r) => ['shortlisted', 'selected'].includes(r.status));
     if (rows.some((r) => safeJson<unknown[]>(r.hooks, []).length === 0)) {
       this.set(projectId, { status: 'ideating', stage: 'concepts · hooks' });
-      this.d.crew.work('bobo', wf, 'working', `Writing 10 openings for each of the top ${rows.length}`);
+      this.d.crew.work('mira', wf, 'working', `Writing 10 openings for each of the top ${rows.length}`);
       try {
         const dev = await developShortlist(craft, rows.map((r, i) => ({ localId: r.id, title: r.title, angle: r.angle, hook: r.hook, archetype: r.archetype, visual: r.visual, n: i })));
         const upd = this.d.db.prepare("UPDATE creative_concepts SET hooks=?, hook=?, angle=COALESCE(?,angle), visual=COALESCE(?,visual), stage='developed' WHERE id=?");
         for (const r of rows) { const d = dev.get(r.id); if (!d) continue; const best = d.hooks.find((h) => h.chosen); upd.run(JSON.stringify(d.hooks), best?.text ?? r.hook, d.angle, d.visual, r.id); }
-        this.d.crew.say(wf, 'bobo', 'nia', 'task_completed', `Ten openings for each shortlisted idea; kept the strongest by the rules (length, specificity, novelty, your voice and your history).`);
+        this.d.crew.say(wf, 'mira', 'ava', 'info', `Ten openings for each shortlisted idea; kept the strongest by the rules (length, specificity, novelty, your voice and your history).`);
       } catch (e) {
         if (isAbort(e) || ctx.signal.aborted || this.capOf(e)) throw e;
         this.d.db.prepare("UPDATE creative_concepts SET stage='developed', hooks=? WHERE project_id=? AND status='shortlisted'").run(JSON.stringify([{ text: '(hook step unavailable — original hook kept)', score: 0, why: (e as Error).message.slice(0, 160), chosen: false }]), projectId);
-        this.d.crew.say(wf, 'bobo', 'nia', 'info', `Couldn't write extra hooks (${(e as Error).message.slice(0, 120)}); keeping the original openings.`);
+        this.d.crew.say(wf, 'mira', 'ava', 'info', `Couldn't write extra hooks (${(e as Error).message.slice(0, 120)}); keeping the original openings.`);
       }
-      this.d.crew.idle('bobo'); ctx.heartbeat();
+      this.d.crew.idle('mira'); ctx.heartbeat();
     }
-    // 2d. Nia picks the best of the developed three.
+    // 2d. Mira picks the best of the developed three.
     if (!stored().some((r) => r.status === 'selected')) {
-      this.d.crew.work('nia', wf, 'reading', 'Picking the concept');
+      this.d.crew.work('mira', wf, 'reading', 'Picking the concept');
       const best = this.select(projectId); const r0 = this.row(projectId)!;
       try { this.d.graph.recordProject(brand.id, brand.name, { projectId, title: r0.title, platform: req.platform, products: req.products?.length ? req.products : brand.products, concept: { title: best.title, archetype: best.archetype, hook: best.hook, evidence: best.evidence } }); }
-      catch (e) { this.d.crew.say(wf, 'noah', 'nia', 'info', `Could not add this project to the knowledge graph: ${(e as Error).message.slice(0, 160)}`); }
-      this.d.crew.say(wf, 'nia', 'mira', 'task_completed', `Picked “${best.title}” (${best.score.total}/100: transparent rules${best.judge ? ' + Ava\'s rubric' : ''}; ${best.archetype.replace(/_/g, ' ')}). Opening: “${best.hook.slice(0, 120)}”. Mira, over to you for the script.`);
-      this.d.crew.idle('nia');
+      catch (e) { this.d.crew.say(wf, 'noah', 'mira', 'info', `Could not add this project to the knowledge graph: ${(e as Error).message.slice(0, 160)}`); }
+      this.d.crew.say(wf, 'mira', 'ava', 'info', `Picked “${best.title}” (${best.score.total}/100: transparent rules${best.judge ? ' + Ava\'s rubric' : ''}; ${best.archetype.replace(/_/g, ' ')}). Opening: “${best.hook.slice(0, 120)}”. Writing the script next.`);
+      this.d.crew.idle('mira');
     }
   }
   private asRough(r: Record<string, any>, localId: string): RoughConcept {

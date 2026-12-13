@@ -131,7 +131,7 @@ export function listOf(out: unknown, key: string, looksLike: string[] = []): Rec
   return [];
 }
 const stringList = (v: unknown): string[] => Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split(/[\s,]+/).filter(Boolean) : [];
-const STEP_NAME: Record<string, string> = { 'studio.ideation.wide': 'Ideas (Bobo)', 'studio.judge': 'Judging (Ava)', 'studio.hooks': 'Hooks (Bobo)', 'studio.scripting': 'Script (Mira)', 'studio.critique': 'Critique (Ava)', 'studio.edit': 'Edit (Mira)' };
+const STEP_NAME: Record<string, string> = { 'studio.ideation.wide': 'Ideas (Mira)', 'studio.judge': 'Judging (Ava)', 'studio.hooks': 'Hooks (Mira)', 'studio.scripting': 'Script (Mira)', 'studio.critique': 'Critique (Ava)', 'studio.edit': 'Edit (Mira)' };
 export async function ask<T>(ctx: Pick<CraftCtx, 'gateway' | 'wf' | 'signal'>, agentId: string, purpose: string, system0: string, user: string): Promise<T> {
   const system = `${system0}\n- ${UNTRUSTED_RULE}`;
   const res = await ctx.gateway.call({ agentId, workflowId: ctx.wf, purpose, json: true, signal: ctx.signal, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
@@ -162,7 +162,7 @@ const extras = (ctx: CraftCtx, keys: (keyof CraftCtx['blocks'])[]) => keys.map((
 /* ───────── 1. wide pass: many rough ideas, scored and filtered by rules ───────── */
 export async function wideIdeas(ctx: CraftCtx, n: number): Promise<RoughConcept[]> {
   const { brand, req, pack } = ctx; const recentArch = [...new Set(ctx.past.slice(0, 15).map((h) => h.archetype))];
-  const sys = withAddendum(`You are Bobo, the ideation lead at an independent creative studio. Brainstorm ${n} ROUGH, ORIGINAL social content concepts for the brief — quantity and range first; the team judges them afterwards and develops only the best three.
+  const sys = withAddendum(`You are Mira, the creative lead at an independent creative studio. Brainstorm ${n} ROUGH, ORIGINAL social content concepts for the brief — quantity and range first; the team judges them afterwards and develops only the best three.
 Rules:
 - Spread them across these archetypes (at most ${MAX_PER_ARCHETYPE} per archetype): ${ARCHETYPES.join(', ')}.${recentArch.length ? `\n- This brand recently used: ${recentArch.join(', ')}. Lean towards others unless the brief demands one.` : ''}
 - Ground each concept in the numbered evidence: cite the ids that support it in "evidence" (e.g. ["F2","F5"]). Cite nothing you are not using. If the evidence is empty or irrelevant, return an empty list for that concept — do not invent data, statistics, quotes, customers or results.${ctx.refs.length ? '\n- If an owner reference inspired the structure, cite it in "references" (e.g. ["R1"]) — never copy its wording, characters or footage.' : ''}
@@ -170,7 +170,7 @@ Rules:
 Return JSON {"concepts":[{"title":"","angle":"one sentence: the idea","hook":"the first line/first 2 seconds","archetype":"","tone":"","visual":"what we see","evidence":["F1"],"references":[]}]}`, ctx.addendum('ideation'));
   const user = [`${brandBlock(brand, req)}\n\nBRIEF: ${req.brief}\nGoal: ${req.goal ?? 'not stated'}\nPlatform: ${req.platform} · Placement: ${presetOf(req.preset)?.label} · Deliverables: ${req.deliverables.join(', ')}${req.durationSec ? ` · Duration: ${req.durationSec}s` : ''}`,
     pack.brandAssets.length ? `Brand assets on file: ${pack.brandAssets.join(', ')}` : '', extras(ctx, ['feedback', 'history', 'references']), evidenceSection(pack)].filter(Boolean).join('\n\n');
-  const out = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'bobo', 'studio.ideation.wide', sys, user);
+  const out = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'mira', 'studio.ideation.wide', sys, user);
   const raw = listOf(out, 'concepts', ['title', 'hook', 'angle']).slice(0, Math.max(n, 8) + 4);
   if (!raw.length) throw new FoundryError('invalid_response', 'The ideation model returned no concepts');
   return scoreConcepts(ctx, raw);
@@ -264,13 +264,13 @@ export function scoreHook(ctx: CraftCtx, h: string, pastHooks: string[][]): { sc
   return { score: +score.toFixed(3), why: [`${n} words${len < 1 ? ' (aim for 4–12)' : ''}`, spec === 1 ? 'specific' : 'generic', sim > 0.3 ? `${Math.round(sim * 100)}% like an earlier hook` : null, `${hookStyle(h).replace('_', ' ')} style`, risky ? 'unsupported claim' : null].filter(Boolean).join(' · ') };
 }
 export async function developShortlist(ctx: CraftCtx, list: { localId: string; title: string; angle: string; hook: string; archetype: string; visual: string }[]): Promise<Map<string, { angle: string | null; visual: string | null; hooks: HookOption[] }>> {
-  const sys = withAddendum(`You are Bobo, the ideation lead, now working as HOOK WRITER on the three shortlisted concepts. For EACH concept: tighten the angle and the visual direction, and write 10 different opening lines (the first 2–3 seconds or the first line of the caption).
+  const sys = withAddendum(`You are Mira, the creative lead, now working as HOOK WRITER on the three shortlisted concepts. For EACH concept: tighten the angle and the visual direction, and write 10 different opening lines (the first 2–3 seconds or the first line of the caption).
 - Vary the style across the 10: a question, a number, a bold statement, a POV, a myth to bust, a tiny story, direct address.
 - Each hook under 14 words, in the brand's voice, true to the evidence. No promises of reach, virality or results; no unsupported health, money or comparison claims.
 Return JSON {"concepts":[{"id":"S1","angle":"","visual":"","hooks":["opening 1","opening 2"]}]} with exactly 10 openings per concept, each written in full.`, ctx.addendum('hooks'));
   const ids = list.map((c, i) => ({ c, id: `S${i + 1}` }));
   const user = [`${brandBlock(ctx.brand, ctx.req)}\n\nBRIEF: ${ctx.req.brief}\nPlatform: ${ctx.req.platform}`, extras(ctx, ['voice', 'feedback', 'history']), `SHORTLIST:\n${ids.map(({ c, id }) => `[${id}] ${c.title} — ${c.angle} | ${c.archetype.replace(/_/g, ' ')} | current hook: “${c.hook}” | visual: ${c.visual}`).join('\n')}`, evidenceSection(ctx.pack)].filter(Boolean).join('\n\n');
-  const out = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'bobo', 'studio.hooks', sys, user);
+  const out = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'mira', 'studio.hooks', sys, user);
   const pastHooks = ctx.past.map((p) => tokens(p.hook)); const res = new Map<string, { angle: string | null; visual: string | null; hooks: HookOption[] }>();
   for (const { c, id } of ids) {
     const got = listOf(out, 'concepts', ['hooks']);

@@ -11,8 +11,8 @@ import { Illo } from '../illo';
 
 /** What each teammate does, in one line, for people meeting the team for the first time. */
 const ROLE_LINE: Record<string, string> = {
-  mira: 'Runs the team and decides what is worth making', noah: 'Reads your website and the evidence', nia: 'Compares you with competitors and picks the angle',
-  bobo: 'Comes up with ideas and hooks', ava: 'Checks every claim and catches mistakes', leo: 'Turns approved ideas into posts and videos', pip: 'Helps with the small jobs',
+  mira: 'Leads the team, finds the angle and writes the ideas and scripts', noah: 'Reads your website, the evidence and your competitors',
+  ava: 'Checks every claim and catches mistakes', leo: 'Turns approved ideas into posts and videos, and publishes them',
 };
 
 /** First run: three fields, meet the team, get a result. Shown when there is no brand yet. */

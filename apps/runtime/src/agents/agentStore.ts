@@ -3,7 +3,7 @@ import { DESK_SLOTS, DEFAULT_PERMISSIONS } from '@foundry/shared';
 import type { DB } from '../db/database.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
-import { DEFAULT_AGENTS, LEGACY_ROLES } from './defaults.js';
+import { DEFAULT_AGENTS, LEGACY_ROLES, PREVIOUS_DEFAULT_ROLES, RETIRED_AGENTS } from './defaults.js';
 
 const PALETTE_SKIN = ['#f2c9a5', '#e8b88f', '#d9a37a', '#c68d6a', '#a9744f'];
 const PALETTE_OUTFIT = ['#0ea5e9', '#f97316', '#10b981', '#e11d48', '#8b5cf6', '#14b8a6'];
@@ -42,9 +42,14 @@ export class AgentStore {
           this.db.prepare('INSERT INTO agent_configs (agent_id, allowed_tools) VALUES (?,?)').run(a.id, a.allowedTools ? JSON.stringify(a.allowedTools) : null);
         } else if (row && row.builtin && LEGACY_ROLES[a.id] === row.role) {
           this.db.prepare('UPDATE agents SET role=?, title=?, personality=?, updated_at=? WHERE id=?').run(a.role, a.title, a.personality, now, a.id);
+        } else if (row && row.builtin && PREVIOUS_DEFAULT_ROLES[a.id] === row.role) {
+          this.db.prepare('UPDATE agents SET role=?, title=?, personality=?, instructions=?, updated_at=? WHERE id=?').run(a.role, a.title, a.personality, a.instructions, now, a.id);
         }
         seeded.add(a.id);
       }
+      // The team is four people now: built-in teammates whose work moved to Mira or Noah are disabled. Their rows stay so old tasks,
+      // messages and approvals still resolve; list() hides them.
+      for (const id of RETIRED_AGENTS) this.db.prepare('UPDATE agents SET enabled=0, updated_at=? WHERE id=? AND builtin=1 AND enabled=1').run(now, id);
       this.db.prepare("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('agents_seeded',?,?)").run(JSON.stringify([...seeded]), now);
     })();
   }
@@ -58,7 +63,10 @@ export class AgentStore {
     };
     return { id: r.id, name: r.name, role: r.role, title: r.title, personality: r.personality, instructions: r.instructions, appearance: safeJson<Appearance>(r.appearance, DEFAULT_AGENTS[0].appearance), deskSlot: r.desk_slot, enabled: !!r.enabled, builtin: !!r.builtin, canPlan: !!r.can_plan, config };
   }
-  list(): AgentDto[] { return (this.db.prepare('SELECT id FROM agents ORDER BY desk_slot, created_at').all() as { id: string }[]).map((r) => this.toDto(this.row(r.id)!)); }
+  list(): AgentDto[] {
+    const retired = RETIRED_AGENTS.map(() => '?').join(',');
+    return (this.db.prepare(`SELECT id FROM agents WHERE NOT (builtin=1 AND id IN (${retired})) ORDER BY desk_slot, created_at`).all(...RETIRED_AGENTS) as { id: string }[]).map((r) => this.toDto(this.row(r.id)!));
+  }
   get(id: string): AgentDto | null { const r = this.row(id); return r ? this.toDto(r) : null; }
   require(id: string): AgentDto { const a = this.get(id); if (!a) throw new FoundryError('missing_input', `Unknown agent "${id}"`); return a; }
   findByNameOrId(x: string): AgentDto | null {

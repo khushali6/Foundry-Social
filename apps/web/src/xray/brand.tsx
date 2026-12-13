@@ -1,18 +1,19 @@
 import type { CSSProperties } from 'react';
 
 /** Order of portraits in /site/assets/avatars-flat.webp (drawn by scripts/assets/flat-avatars.py). */
-const FACE: Record<string, number> = { mira: 0, noah: 1, nia: 2, bobo: 3, ava: 4, leo: 5, pip: 6 };
+const FACE: Record<string, number> = { mira: 0, noah: 1, ava: 2, leo: 3 };
 /** One colour per teammate, used for small accents only. */
-export const TEAM_COLOR: Record<string, string> = { mira: '#e3c7de', noah: '#add3e5', nia: '#ffba09', bobo: '#c9f5e6', ava: '#505cf9', leo: '#ffd6aa', pip: '#d4d4d0' };
+export const TEAM_COLOR: Record<string, string> = { mira: '#e3c7de', noah: '#add3e5', ava: '#505cf9', leo: '#ffd6aa' };
 
-/** True for the seven built-in teammates whose portraits are in avatars-flat.webp. */
+/** True for the four built-in teammates whose portraits are in avatars-flat.webp. */
 export const hasFace = (id: string) => id in FACE;
+const FACES = Object.keys(FACE).length;
 
 export function Avatar({ id, name, size = 32, ring }: { id: string; name?: string; size?: number; ring?: string }) {
   const i = FACE[id];
   const st: CSSProperties = { width: size, height: size, boxShadow: ring ? `0 0 0 2px var(--bg), 0 0 0 4px ${ring}` : undefined };
   if (i === undefined) return <span className="av-face av-letter" style={st} aria-hidden>{(name ?? id)[0]?.toUpperCase()}</span>;
-  return <span className="av-face" style={{ ...st, backgroundPositionX: `${(i * 100) / 6}%` }} role="img" aria-label={name ?? id} />;
+  return <span className="av-face" style={{ ...st, backgroundPositionX: `${(i * 100) / (FACES - 1)}%` }} role="img" aria-label={name ?? id} />;
 }
 
 /** A score ring. Shows only real counts — never a made-up percentage. */

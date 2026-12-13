@@ -21,7 +21,7 @@ const CLAIM = /\b(best[- ](selling|tasting|in (the )?(world|country|class|uk|ind
 const VIRAL = /\b(will go viral|guaranteed (reach|views|results)|go viral guaranteed|instant(ly)? viral)\b/i;
 
 /**
- * Content production: Nia drafts platform-specific copy from an approved concept, Bobo writes alternatives, and Ava runs QA
+ * Content production: Mira drafts platform-specific copy from an approved concept plus one alternative, and Ava runs QA
  * (platform specs, brand restrictions, unsubstantiated claims, virality promises, competitor mentions). Drafts that fail a
  * blocking check cannot be scheduled.
  */
@@ -84,38 +84,38 @@ export class ProductionService {
     return this.get(brandId, id);
   }
 
-  /** Nia drafts copy for each platform of an approved concept; Bobo adds one alternative. */
+  /** Mira drafts copy for each platform of an approved concept, plus one alternative. */
   async produce(brandId: string, conceptId: string, signal?: AbortSignal): Promise<DraftDto[]> {
     const r = this.db.prepare('SELECT campaign_id FROM campaign_concepts WHERE id=? AND brand_id=?').get(conceptId, brandId) as { campaign_id: string } | undefined; if (!r) throw new FoundryError('missing_input', 'Concept not found');
     const camp = this.campaigns.get(brandId, r.campaign_id); const k = camp.concepts.find((x) => x.id === conceptId)!;
     if (k.status !== 'approved') throw new FoundryError('permission', 'Only concepts you have approved can go into production');
     const brand = this.brands.require(brandId); const out: DraftDto[] = []; const wf = camp.workflowId;
-    if (wf) { this.crew.say(wf, 'mira', 'nia', 'task_assignment', `Concept "${k.title}" is approved. Please draft ${k.platforms.join(', ')} copy.`); this.crew.work('nia', wf, 'working', `Drafting “${k.title}”`); }
+    if (wf) { this.crew.work('mira', wf, 'working', `Drafting “${k.title}”`); }
     try {
       for (const platform of k.platforms.length ? k.platforms : ['instagram']) {
-        let draft = this.hasModel() ? await this.modelDraft(brand, k, platform, 'nia', wf, signal).catch((e) => { if (isAbort(e)) throw e; return null; }) : null;
+        let draft = this.hasModel() ? await this.modelDraft(brand, k, platform, wf, signal).catch((e) => { if (isAbort(e)) throw e; return null; }) : null;
         draft ??= this.templateDraft(brand, k, platform);
         const main = this.insert(brandId, { campaignId: camp.id, conceptId, platform, format: k.format, ...draft, mediaUrl: null, variantOf: null });
         out.push(main);
-        if (wf) this.crew.work('bobo', wf, 'thinking', `Alternative for ${platform}`);
-        let alt = this.hasModel() ? await this.modelDraft(brand, k, platform, 'bobo', wf, signal, main.caption).catch((e) => { if (isAbort(e)) throw e; return null; }) : null;
+        if (wf) this.crew.work('mira', wf, 'thinking', `Alternative for ${platform}`);
+        let alt = this.hasModel() ? await this.modelDraft(brand, k, platform, wf, signal, main.caption).catch((e) => { if (isAbort(e)) throw e; return null; }) : null;
         alt ??= this.templateDraft(brand, k, platform, true);
         out.push(this.insert(brandId, { campaignId: camp.id, conceptId, platform, format: k.format, ...alt, mediaUrl: null, variantOf: main.id }));
       }
       this.db.prepare("UPDATE campaigns SET status='in_production', updated_at=? WHERE id=? AND status IN ('approved','concepts_ready')").run(nowIso(), camp.id);
     } finally {
-      if (wf) { this.crew.idle('nia'); this.crew.idle('bobo'); this.crew.say(wf, 'nia', 'ava', 'review_request', `${out.length} draft(s) for "${k.title}" are ready. QA: ${out.filter((d) => d.qa?.passed).length} passed, ${out.filter((d) => !d.qa?.passed).length} need changes.`); }
+      if (wf) { this.crew.idle('mira'); this.crew.say(wf, 'mira', 'ava', 'review_request', `${out.length} draft(s) for "${k.title}" are ready. QA: ${out.filter((d) => d.qa?.passed).length} passed, ${out.filter((d) => !d.qa?.passed).length} need changes.`); }
     }
     return out;
   }
-  private async modelDraft(brand: BrandDto, k: { title: string; idea: string; hook: string | null; format: string; rationale: string | null }, platform: string, agent: 'nia' | 'bobo', wf: string | null, signal?: AbortSignal, avoid?: string) {
+  private async modelDraft(brand: BrandDto, k: { title: string; idea: string; hook: string | null; format: string; rationale: string | null }, platform: string, wf: string | null, signal?: AbortSignal, avoid?: string) {
     const spec = PLATFORM_SPECS[platform] ?? { caption: 2200, hashtags: 10 };
-    const res = await this.gateway.call({ agentId: agent, workflowId: wf, purpose: 'production.draft', json: true, signal, messages: [
-      { role: 'system', content: `You are ${agent === 'nia' ? 'Nia, Content and Production' : 'Bobo, Creative and Ideation'} at Foundry. Write ${platform} copy for the concept. Max ${spec.caption} characters, max ${spec.hashtags} hashtags. Tone: ${brand.tone ?? 'on-brand'}. Restrictions: ${brand.restrictions ?? 'none'}. No unverifiable claims (best, #1, healthiest, guaranteed), no promises of virality.${avoid ? ' Write a clearly different alternative to the existing caption.' : ''}\n${this.addendum(agent === 'nia' ? 'content-production' : 'creative-strategy')}\nReturn JSON {"caption":"","script":"","shot_list":[""],"hashtags":["#"],"alt_text":""}` },
+    const res = await this.gateway.call({ agentId: 'mira', workflowId: wf, purpose: 'production.draft', json: true, signal, messages: [
+      { role: 'system', content: `You are Mira, the creative lead at Foundry. Write ${platform} copy for the concept. Max ${spec.caption} characters, max ${spec.hashtags} hashtags. Tone: ${brand.tone ?? 'on-brand'}. Restrictions: ${brand.restrictions ?? 'none'}. No unverifiable claims (best, #1, healthiest, guaranteed), no promises of virality.${avoid ? ' Write a clearly different alternative to the existing caption.' : ''}\n${this.addendum(avoid ? 'creative-strategy' : 'content-production')}\nReturn JSON {"caption":"","script":"","shot_list":[""],"hashtags":["#"],"alt_text":""}` },
       { role: 'user', content: `Brand: ${brand.name}\nConcept: ${k.title}\nIdea: ${k.idea}\nHook: ${k.hook ?? ''}\nFormat: ${k.format}${avoid ? `\nExisting caption: ${avoid}` : ''}` }] });
     const j = parseJson<any>(res.text) as { caption?: string; script?: string; shot_list?: string[]; hashtags?: string[]; alt_text?: string };
     if (!j.caption) throw new Error('no caption');
-    return { caption: String(j.caption), script: j.script ? String(j.script) : null, shotList: (j.shot_list ?? []).map(String).slice(0, 12), hashtags: (j.hashtags ?? []).map((h) => (String(h).startsWith('#') ? String(h) : `#${h}`).toLowerCase()).slice(0, 30), altText: j.alt_text ? String(j.alt_text) : null, author: agent as string, method: `model:${res.model}` };
+    return { caption: String(j.caption), script: j.script ? String(j.script) : null, shotList: (j.shot_list ?? []).map(String).slice(0, 12), hashtags: (j.hashtags ?? []).map((h) => (String(h).startsWith('#') ? String(h) : `#${h}`).toLowerCase()).slice(0, 30), altText: j.alt_text ? String(j.alt_text) : null, author: 'mira' as string, method: `model:${res.model}` };
   }
   private templateDraft(brand: BrandDto, k: { title: string; idea: string; hook: string | null; format: string }, platform: string, alt = false) {
     const spec = PLATFORM_SPECS[platform] ?? { caption: 2200, hashtags: 10 };
@@ -124,7 +124,7 @@ export class ProductionService {
     let caption = alt ? `${hook}\n\n${k.idea.split(/(?<=\.)\s/)[0]}\n\n${tag}` : `${hook}\n\n${k.idea}\n\n${tag}`;
     if (caption.length > spec.caption) caption = `${caption.slice(0, spec.caption - 1)}…`;
     const video = ['short_video', 'video', 'ugc'].includes(k.format);
-    return { caption, script: video ? `0–2 s: ${hook}\n2–10 s: ${k.idea}\nEnd: brand sign-off (${brand.name}).` : null, shotList: video ? ['Hook shot (product or face to camera)', 'Context / story beat', 'Product moment', 'Brand end card'] : [], hashtags: [tag], altText: ['image', 'carousel', 'meme'].includes(k.format) ? `${brand.name}: ${k.title}` : null, author: alt ? 'bobo' : 'nia', method: 'template (no model configured)' };
+    return { caption, script: video ? `0–2 s: ${hook}\n2–10 s: ${k.idea}\nEnd: brand sign-off (${brand.name}).` : null, shotList: video ? ['Hook shot (product or face to camera)', 'Context / story beat', 'Product moment', 'Brand end card'] : [], hashtags: [tag], altText: ['image', 'carousel', 'meme'].includes(k.format) ? `${brand.name}: ${k.title}` : null, author: 'mira', method: 'template (no model configured)' };
   }
 }
 const overlapAny = (a: string, b: string) => { const A = new Set(tokens(a)); return tokens(b).some((t) => A.has(t)); };

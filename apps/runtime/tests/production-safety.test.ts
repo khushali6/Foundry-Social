@@ -41,7 +41,7 @@ const approveJ = J({ verdict: 'approve', issues: [] });
 beforeEach(async () => {
   h = await makeHarness(); h.f.intel.jobs.backoffBaseMs = 1;
   (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (k === 'FAKE_IMAGE_KEY' ? 'test-key' : null);
-  h.script.persist('bobo', concepts).persist('mira', script).persist('ava', approveJ);
+  h.script.persist('ideas', concepts).persist('mira', script).persist('ava', approveJ);
 });
 afterEach(async () => { await h.cleanup(); });
 

@@ -135,26 +135,26 @@ export class CampaignService {
     return this.get(brandId, r.campaign_id).concepts.find((x) => x.id === conceptId)!;
   }
 
-  /** Bobo proposes, Ava checks. With no model, concepts are built from evidence with transparent templates (labelled as such). */
+  /** Mira proposes, Ava checks. With no model, concepts are built from evidence with transparent templates (labelled as such). */
   async generate(brandId: string, campaignId: string, signal?: AbortSignal): Promise<ConceptDto[]> {
     const c = this.get(brandId, campaignId); const brand = this.brands.require(brandId); const ctx = this.context(brand);
     const platforms = ((c.brief.platforms as string[] | undefined) ?? []).length ? (c.brief.platforms as string[]) : [...new Set(this.db.prepare('SELECT platform FROM social_accounts WHERE brand_id=? AND authorized=1').all(brandId).map((x) => (x as { platform: string }).platform))].slice(0, 3);
     const plats = platforms.length ? platforms : ['instagram'];
     const wf = c.workflowId;
-    if (wf) { this.crew.say(wf, 'mira', 'bobo', 'task_assignment', `Campaign "${c.name}": propose at least three distinct, evidence-backed concepts. Objective: ${c.objective}`); this.crew.work('bobo', wf, 'thinking', `Concepts for ${c.name}`); }
+    if (wf) { this.crew.work('mira', wf, 'thinking', `Concepts for ${c.name}`); }
     const made: ConceptDto[] = [];
     try {
       if (this.hasModel()) {
         const facts = ctx.facts.filter((f) => f.claimType !== 'hypothesis').slice(0, 70); const hyps = ctx.facts.filter((f) => f.claimType === 'hypothesis').slice(0, 10);
         try {
-          const res = await this.gateway.call({ agentId: 'bobo', workflowId: wf, purpose: 'campaign.concepts', json: true, signal, messages: [
-            { role: 'system', content: `You are Bobo, Creative and Ideation at Foundry. Propose 3 to 5 DISTINCT campaign concepts for ${brand.name}. Each must cite fact ids from the list as evidence. Respect restrictions: ${brand.restrictions ?? 'none'}. Tone: ${brand.tone ?? 'brand-appropriate'}. Never promise virality or results. Formats: image, carousel, short_video, video, meme, ugc, story, text. Platforms: ${plats.join(', ')}.\n${this.addendum('creative-strategy')}\nReturn JSON {"concepts":[{"title":"","idea":"2-3 sentences","hook":"opening line","format":"","platforms":[""],"rationale":"why, referencing evidence","fact_ids":[""]}]}` },
+          const res = await this.gateway.call({ agentId: 'mira', workflowId: wf, purpose: 'campaign.concepts', json: true, signal, messages: [
+            { role: 'system', content: `You are Mira, the creative lead at Foundry. Propose 3 to 5 DISTINCT campaign concepts for ${brand.name}. Each must cite fact ids from the list as evidence. Respect restrictions: ${brand.restrictions ?? 'none'}. Tone: ${brand.tone ?? 'brand-appropriate'}. Never promise virality or results. Formats: image, carousel, short_video, video, meme, ugc, story, text. Platforms: ${plats.join(', ')}.\n${this.addendum('creative-strategy')}\nReturn JSON {"concepts":[{"title":"","idea":"2-3 sentences","hook":"opening line","format":"","platforms":[""],"rationale":"why, referencing evidence","fact_ids":[""]}]}` },
             { role: 'user', content: `Campaign: ${c.name}\nObjective: ${c.objective}\nBrief: ${JSON.stringify(c.brief)}\nAudience themes: ${ctx.themes.slice(0, 8).map((t) => `${t.theme} (${t.count})`).join('; ') || 'none yet'}\nFacts:\n${[...facts, ...hyps].map((f) => `[${f.id}] (${f.claimType}) ${f.statement}`).join('\n')}` }] });
           const out = parseJson<any>(res.text) as { concepts?: { title?: string; idea?: string; hook?: string; format?: string; platforms?: string[]; rationale?: string; fact_ids?: string[] }[] };
           for (const k of (out.concepts ?? []).slice(0, 5)) {
             if (!k.title || !k.idea) continue;
             const ev = (k.fact_ids ?? []).map((id) => ctx.facts.find((f) => f.id === id)).filter(Boolean).map((f) => ({ kind: 'fact', id: f!.id, label: f!.statement.slice(0, 140) }));
-            made.push(this.addConcept(brandId, campaignId, { title: k.title, idea: k.idea, hook: k.hook ?? null, format: String(k.format ?? 'short_video').toLowerCase(), platforms: (k.platforms ?? plats).map((p) => String(p).toLowerCase()), rationale: k.rationale ?? null, evidence: ev, author: 'bobo', method: `model:${res.model}` }));
+            made.push(this.addConcept(brandId, campaignId, { title: k.title, idea: k.idea, hook: k.hook ?? null, format: String(k.format ?? 'short_video').toLowerCase(), platforms: (k.platforms ?? plats).map((p) => String(p).toLowerCase()), rationale: k.rationale ?? null, evidence: ev, author: 'mira', method: `model:${res.model}` }));
           }
         } catch (e) { if (isAbort(e)) throw e; }
       }
@@ -163,7 +163,7 @@ export class CampaignService {
       const all = this.get(brandId, campaignId).concepts.filter((x) => made.some((m) => m.id === x.id));
       for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (all[j].status === 'proposed' && jaccard(tokens(`${all[i].title} ${all[i].idea}`), tokens(`${all[j].title} ${all[j].idea}`)) > 0.7) this.db.prepare("UPDATE campaign_concepts SET status='rejected', risks=json_insert(risks,'$[#]','Auto-rejected: near-duplicate of another concept') WHERE id=?").run(all[j].id);
     } finally {
-      if (wf) { this.crew.idle('bobo'); this.crew.say(wf, 'bobo', 'ava', 'review_request', `${made.length} concept(s) for "${c.name}" are scored and ready for your review.`); }
+      if (wf) { this.crew.idle('mira'); this.crew.say(wf, 'mira', 'ava', 'review_request', `${made.length} concept(s) for "${c.name}" are scored and ready for your review.`); }
     }
     return this.get(brandId, campaignId).concepts;
   }
@@ -172,13 +172,13 @@ export class CampaignService {
     const q = ctx.themes.find((t) => t.questions >= 2); const pos = ctx.themes.find((t) => t.sentiment > 0.15) ?? ctx.themes[0];
     const product = brand.products[0] ?? brand.name; const tagFact = (f?: { id: string; statement: string }) => (f ? [{ kind: 'fact', id: f.id, label: f.statement.slice(0, 140) }] : []);
     const factFor = (term: string) => ctx.facts.find((f) => normKey(f.statement).includes(normKey(term)));
-    if (q) out.push({ title: `Answering “${q.theme}”`, idea: `A short series where ${brand.name} answers the most common audience question about ${q.theme}, in the brand's own tone. Each post opens with a real (anonymised) question pattern.`, hook: `You asked about ${q.theme} — here's the honest answer.`, format: 'short_video', platforms: p, rationale: `${q.questions} recurring questions about "${q.theme}" in comments.`, evidence: tagFact(factFor(q.theme)), author: 'bobo', method: 'template (no model configured)' });
-    if (pos) out.push({ title: `Celebrating ${pos.theme}`, idea: `Turn the positive conversation around ${pos.theme} into a community moment: invite fans to share their own ${pos.theme} stories with ${product}, and feature a selection (with permission).`, hook: `Tell us your ${pos.theme} moment with ${product}.`, format: 'ugc', platforms: p, rationale: `"${pos.theme}" is one of the most discussed themes (${pos.count} comments).`, evidence: tagFact(factFor(pos.theme)), author: 'bobo', method: 'template (no model configured)' });
+    if (q) out.push({ title: `Answering “${q.theme}”`, idea: `A short series where ${brand.name} answers the most common audience question about ${q.theme}, in the brand's own tone. Each post opens with a real (anonymised) question pattern.`, hook: `You asked about ${q.theme} — here's the honest answer.`, format: 'short_video', platforms: p, rationale: `${q.questions} recurring questions about "${q.theme}" in comments.`, evidence: tagFact(factFor(q.theme)), author: 'mira', method: 'template (no model configured)' });
+    if (pos) out.push({ title: `Celebrating ${pos.theme}`, idea: `Turn the positive conversation around ${pos.theme} into a community moment: invite fans to share their own ${pos.theme} stories with ${product}, and feature a selection (with permission).`, hook: `Tell us your ${pos.theme} moment with ${product}.`, format: 'ugc', platforms: p, rationale: `"${pos.theme}" is one of the most discussed themes (${pos.count} comments).`, evidence: tagFact(factFor(pos.theme)), author: 'mira', method: 'template (no model configured)' });
     const fmt = ctx.perf.byFormat[0]; const kind = fmt?.key.split(' · ')[0] ?? 'carousel';
-    out.push({ title: `${product}: the story behind it`, idea: `A ${kind.replace('_', ' ')} explaining what makes ${product} distinctive${brand.positioning ? `, anchored on the positioning “${brand.positioning.slice(0, 80)}”` : ''}. Uses only verified product facts from research.`, hook: `What actually goes into ${product}?`, format: kind, platforms: p, rationale: fmt ? `${fmt.key} is the best-performing format so far (${fmt.medianIndex}× baseline, n=${fmt.n}).` : 'Product-truth content built from grounded website facts.', evidence: tagFact(ctx.facts.find((f) => f.stage === 'products' || f.stage === 'official_website')), author: 'bobo', method: 'template (no model configured)' });
+    out.push({ title: `${product}: the story behind it`, idea: `A ${kind.replace('_', ' ')} explaining what makes ${product} distinctive${brand.positioning ? `, anchored on the positioning “${brand.positioning.slice(0, 80)}”` : ''}. Uses only verified product facts from research.`, hook: `What actually goes into ${product}?`, format: kind, platforms: p, rationale: fmt ? `${fmt.key} is the best-performing format so far (${fmt.medianIndex}× baseline, n=${fmt.n}).` : 'Product-truth content built from grounded website facts.', evidence: tagFact(ctx.facts.find((f) => f.stage === 'products' || f.stage === 'official_website')), author: 'mira', method: 'template (no model configured)' });
     const tr = ctx.trendFacts[0];
-    out.push({ title: `${brand.name} × culture moment`, idea: `A light, on-brand meme format reacting to a current ${brand.category ?? 'category'} conversation${tr ? ` identified in research` : ''}, reviewed by Ava for brand safety before production.`, hook: 'POV: …', format: 'meme', platforms: p, rationale: tr ? `Trend source: ${tr.statement.slice(0, 100)}` : 'Low-cost format to test cultural relevance (no trend research yet).', evidence: tagFact(tr), author: 'bobo', method: 'template (no model configured)' });
-    if (out.length < 3) out.push({ title: `${c.name}: behind the scenes`, idea: `Show the people and process behind ${brand.name} in a short, authentic format aligned with the objective: ${c.objective.slice(0, 120)}.`, hook: 'Ever wondered how this is made?', format: 'short_video', platforms: p, rationale: 'Authenticity-led content; feasible with existing assets.', evidence: [], author: 'bobo', method: 'template (no model configured)' });
+    out.push({ title: `${brand.name} × culture moment`, idea: `A light, on-brand meme format reacting to a current ${brand.category ?? 'category'} conversation${tr ? ` identified in research` : ''}, reviewed by Ava for brand safety before production.`, hook: 'POV: …', format: 'meme', platforms: p, rationale: tr ? `Trend source: ${tr.statement.slice(0, 100)}` : 'Low-cost format to test cultural relevance (no trend research yet).', evidence: tagFact(tr), author: 'mira', method: 'template (no model configured)' });
+    if (out.length < 3) out.push({ title: `${c.name}: behind the scenes`, idea: `Show the people and process behind ${brand.name} in a short, authentic format aligned with the objective: ${c.objective.slice(0, 120)}.`, hook: 'Ever wondered how this is made?', format: 'short_video', platforms: p, rationale: 'Authenticity-led content; feasible with existing assets.', evidence: [], author: 'mira', method: 'template (no model configured)' });
     return out;
   }
 }

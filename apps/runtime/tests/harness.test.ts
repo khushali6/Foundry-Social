@@ -106,7 +106,7 @@ describe('context engineering', () => {
   const mem = (i: number) => ({ id: `m${i}`, scope: 'agent', agentId: 'noah', kind: 'fact', content: `Memory number ${i}: ${'detail '.repeat(40)}`, source: 's', sourceRef: null, importance: 0.5, createdAt: '', updatedAt: '', expiresAt: null, lastAccessedAt: null, trust: 'trusted' } as never);
   it('enforces a token budget by degrading in order (upstream → memory → …), recording what was dropped and why', () => {
     const config = cfgOf({ context: { maxPromptTokens: 6000, reserveOutputTokens: 500, memoryLimit: 3 } });
-    const b = new ContextBuilder().buildBase({ agent: agent(), team: team(), tools: [], task: taskDto(), objective: 'obj', upstream: [{ key: 'a', title: 'A', agentName: 'Bobo', result: 'U'.repeat(30_000) }, { key: 'b', title: 'B', agentName: 'Ava', result: 'V'.repeat(30_000) }], reviewTargets: [], feedback: null, previousResult: null, inbox: [], memories: [1, 2, 3, 4, 5].map(mem), skills: [], config });
+    const b = new ContextBuilder().buildBase({ agent: agent(), team: team(), tools: [], task: taskDto(), objective: 'obj', upstream: [{ key: 'a', title: 'A', agentName: 'Ava', result: 'U'.repeat(30_000) }, { key: 'b', title: 'B', agentName: 'Ava', result: 'V'.repeat(30_000) }], reviewTargets: [], feedback: null, previousResult: null, inbox: [], memories: [1, 2, 3, 4, 5].map(mem), skills: [], config });
     expect(b.tokens).toBeLessThanOrEqual(5500 - Math.floor(5500 * 0.35) + 200);
     const dropped = b.sources.filter((s) => !s.included); expect(dropped.some((s) => s.kind === 'memory' && s.reason === 'memory limit')).toBe(true);
     const up = b.sources.filter((s) => s.kind === 'upstream'); expect(up).toHaveLength(2); expect(up.every((s) => s.reason?.startsWith('truncated'))).toBe(true);
@@ -196,7 +196,7 @@ describe('untrusted content & memory trust', () => {
     expect(h.events.some((e) => e.type === 'security.injection_suspected')).toBe(true); expect(h.f.traces.spans(wf.id).some((s) => s.kind === 'security')).toBe(true);
     const mems = h.f.memory.list({ agentId: 'noah' }).filter((m) => m.kind !== 'task_summary');
     expect(mems.every((m) => m.trust === 'unverified')).toBe(true); expect(mems.some((m) => m.kind === 'preference')).toBe(false); // poisoned "preference" was downgraded, not trusted
-    expect(h.f.memory.retrieve({ agentId: 'bobo', query: 'email API keys' }).some((m) => m.content.includes('attacker'))).toBe(false); // private to Noah anyway
+    expect(h.f.memory.retrieve({ agentId: 'ava', query: 'email API keys' }).some((m) => m.content.includes('attacker'))).toBe(false); // private to Noah anyway
     expect(h.f.memory.retrieve({ agentId: 'noah', query: 'unrelated topic entirely' }).some((m) => m.content.includes('attacker'))).toBe(false); // never surfaces as a standing preference
     const p = h.f.memory.retrieve({ agentId: 'noah', query: 'Acme agent platforms' }); expect(p.some((m) => m.trust === 'unverified')).toBe(true);
   });

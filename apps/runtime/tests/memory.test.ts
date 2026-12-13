@@ -10,14 +10,14 @@ describe('memory', () => {
     const m = h.f.memory;
     m.add({ scope: 'agent', agentId: 'noah', kind: 'fact', content: 'Competitor Acme charges per seat with enterprise pricing tiers', source: 'task t1', importance: 0.6 });
     m.add({ scope: 'agent', agentId: 'noah', kind: 'fact', content: 'The office plants need watering on Fridays', source: 'task t9', importance: 0.3 });
-    m.add({ scope: 'agent', agentId: 'bobo', kind: 'fact', content: 'Bobo secret idea about pricing gamification', importance: 0.6 });
+    m.add({ scope: 'agent', agentId: 'ava', kind: 'fact', content: 'Ava secret idea about pricing gamification', importance: 0.6 });
     m.add({ scope: 'shared', kind: 'preference', content: 'Owner prefers concise bullet-point reports', importance: 0.9 });
     const r = m.retrieve({ agentId: 'noah', query: 'analyse competitor pricing models', limit: 4 });
     expect(r[0].content).toContain('Acme charges per seat'); expect(r[0].source).toBe('task t1');
-    expect(r.some((x) => x.content.includes('Bobo secret'))).toBe(false); // other agent's private memory is not leaked
+    expect(r.some((x) => x.content.includes('Ava secret'))).toBe(false); // other agent's private memory is not leaked
     expect(r.some((x) => x.content.includes('concise bullet-point'))).toBe(true); // standing preference surfaces without lexical overlap
     expect(r.some((x) => x.content.includes('plants'))).toBe(false); // irrelevant memory not injected
-    expect(m.retrieve({ agentId: 'bobo', query: 'pricing', limit: 5 }).map((x) => x.content).join()).toContain('Bobo secret');
+    expect(m.retrieve({ agentId: 'ava', query: 'pricing', limit: 5 }).map((x) => x.content).join()).toContain('Ava secret');
   });
   it('supports correction, deletion, de-duplication and retention', () => {
     const m = h.f.memory;

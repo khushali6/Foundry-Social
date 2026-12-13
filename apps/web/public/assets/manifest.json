@@ -26,22 +26,6 @@
    "license": "MIT"
   },
   {
-   "file": "models/people/Female_Adult_05.glb",
-   "bytes": 2651968,
-   "sha256": "2ecfab1f53f265eb560d722955d544429b11590bd56b615a1ba9cc3f1711860e",
-   "author_pack": "Microsoft Rocketbox Avatar Library (avatars + animation clips), converted by scripts/assets/rocketbox-convert.cjs at commit 0943055d",
-   "source_url": "https://github.com/microsoft/Microsoft-Rocketbox",
-   "license": "MIT"
-  },
-  {
-   "file": "models/people/Male_Adult_05.glb",
-   "bytes": 2855140,
-   "sha256": "345d168639e8e9e538b84a619f52ebfc3f63a480386c5406e5fd4bc34529ed89",
-   "author_pack": "Microsoft Rocketbox Avatar Library (avatars + animation clips), converted by scripts/assets/rocketbox-convert.cjs at commit 0943055d",
-   "source_url": "https://github.com/microsoft/Microsoft-Rocketbox",
-   "license": "MIT"
-  },
-  {
    "file": "models/people/Male_Adult_08.glb",
    "bytes": 2221948,
    "sha256": "d7c818ac5308e8a46fc19a11f2d5d0fcda5c10cae602436ed87b082ae5c0026b",

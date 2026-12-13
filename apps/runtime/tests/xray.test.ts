@@ -95,7 +95,7 @@ describe('Brand X-Ray works with no AI and no keys', () => {
 describe('with a model (local or any)', () => {
   it('lets the model write the ideas, keeps only real citations, and never shows it instruction-like page text', async () => {
     let prompt = '';
-    h.script.on('bobo', (req) => { prompt = req.messages.map((m) => m.content).join('\n'); return J({
+    h.script.on('mira', (req) => { prompt = req.messages.map((m) => m.content).join('\n'); return J({
       summary: 'Calm, fragrance-free skincare for sensitive skin.',
       opportunities: [
         { title: 'Patch-test diaries', why: 'Sensitive-skin buyers worry', idea: 'Film a 7-day patch test', format: 'Reel', basis: 'site', cites: [0] },
@@ -120,7 +120,7 @@ describe('with a model (local or any)', () => {
   });
 
   it('falls back to the rules report (and says why) when the model returns too little', async () => {
-    h.script.on('bobo', () => J({ opportunities: [], hooks: [] }));
+    h.script.on('mira', () => J({ opportunities: [], hooks: [] }));
     const x = start(); await run();
     const r = h.f.intel.xray.get(x.brandId, x.id).report!;
     expect(r.method).toBe('rules'); expect(r.caveats[0]).toMatch(/couldn't finish/); expect(r.opportunities).toHaveLength(5);

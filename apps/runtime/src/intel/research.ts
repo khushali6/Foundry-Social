@@ -36,12 +36,12 @@ export const STAGES: { key: string; title: string; agent: string }[] = [
   { key: 'competitor_analysis', title: 'Competitor analysis', agent: 'noah' },
   { key: 'social_discovery', title: 'Social account discovery', agent: 'leo' },
   { key: 'social_ingestion', title: 'Social content ingestion', agent: 'leo' },
-  { key: 'content_analysis', title: 'Content & video analysis', agent: 'nia' },
+  { key: 'content_analysis', title: 'Content & video analysis', agent: 'mira' },
   { key: 'comment_analysis', title: 'Comment intelligence', agent: 'ava' },
   { key: 'audience', title: 'Audience insights', agent: 'ava' },
-  { key: 'trends', title: 'Trends & memes', agent: 'bobo' },
+  { key: 'trends', title: 'Trends & memes', agent: 'mira' },
   { key: 'knowledge_graph', title: 'Knowledge graph', agent: 'mira' },
-  { key: 'opportunities', title: 'Opportunity analysis', agent: 'bobo' },
+  { key: 'opportunities', title: 'Opportunity analysis', agent: 'mira' },
   { key: 'synthesis', title: 'Synthesis & coverage report', agent: 'mira' },
 ];
 type StageOut = { status: Exclude<StageStatus, 'pending' | 'running'>; reason?: string | null; detail?: Record<string, unknown> };
@@ -412,7 +412,7 @@ export class ResearchEngine {
       try { res = await this.searchWeb(sx, q, 6); } catch (e) { if (isAbort(e)) throw e; errors.push((e as Error).message); continue; }
       for (const r of res.filter((x) => !parseSocialProfile(x.url)).slice(0, 2)) {
         const got = await this.fetchPage(sx, r.url, 'trend'); if (!got) continue; used.push(r.url);
-        const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'trends', subject: cat, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [cat, 'trend', 'viral', 'meme', 'gen z', 'creator', String(year)], agentId: 'bobo', workflowId: sx.wf, signal: sx.signal, max: 5 });
+        const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'trends', subject: cat, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [cat, 'trend', 'viral', 'meme', 'gen z', 'creator', String(year)], agentId: 'mira', workflowId: sx.wf, signal: sx.signal, max: 5 });
         facts += ex.facts.length;
         // A trend node exists only when a source explicitly names a trend (predicate "trend", short name, grounded quote) — never a page title.
         for (const f of ex.facts.filter((x) => x.predicate === 'trend' && x.status === 'grounded' && x.object.trim().length >= 3 && x.object.length <= 60 && x.object.split(/\s+/).length <= 8)) {
@@ -467,8 +467,8 @@ export class ResearchEngine {
       const facts = this.d.evidence.facts(brand.id, { status: 'grounded' }).filter((f) => f.claimType !== 'hypothesis').slice(0, 80);
       if (facts.length >= 3) {
         try {
-          const res = await this.d.gateway.call({ agentId: 'bobo', workflowId: sx.wf, purpose: 'research.opportunities', json: true, signal: sx.signal, messages: [
-            { role: 'system', content: 'You are Bobo, Creative and Ideation at Foundry. Propose up to 5 marketing opportunities for the brand, each supported ONLY by the numbered facts. Never claim anything will go viral. Return JSON {"opportunities":[{"statement":"","fact_ids":[""],"confidence":0.0}]}.' },
+          const res = await this.d.gateway.call({ agentId: 'mira', workflowId: sx.wf, purpose: 'research.opportunities', json: true, signal: sx.signal, messages: [
+            { role: 'system', content: 'You are Mira, the creative lead at Foundry. Propose up to 5 marketing opportunities for the brand, each supported ONLY by the numbered facts. Never claim anything will go viral. Return JSON {"opportunities":[{"statement":"","fact_ids":[""],"confidence":0.0}]}.' },
             { role: 'user', content: `Brand: ${brand.name}\nRestrictions: ${brand.restrictions ?? 'none'}\nFacts:\n${facts.map((f) => `[${f.id}] (${f.claimType}) ${f.statement}`).join('\n')}` }] });
           const out = parseJson<any>(res.text) as { opportunities?: { statement?: string; fact_ids?: string[]; confidence?: number }[] };
           for (const o of (out.opportunities ?? []).slice(0, 5)) { const ids = (o.fact_ids ?? []).filter((id) => facts.some((f) => f.id === id)); if (o.statement && ids.length && !/guarantee|will go viral|guaranteed/i.test(o.statement)) add(String(o.statement).slice(0, 500), ids, Math.min(0.7, Number(o.confidence ?? 0.5))); }

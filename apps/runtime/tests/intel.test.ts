@@ -181,7 +181,7 @@ describe('golden research benchmark (fixture website, no model)', () => {
       return JSON.stringify({ facts: [...(real ? [{ subject: 'Fivestar', predicate: 'history', object: '1975', statement: 'Fivestar dates from 1975', excerpt: real, confidence: 0.8 }] : []), { subject: 'Fivestar', predicate: 'claims', object: 'x', statement: 'Fivestar is the UK\'s favourite bar', excerpt: 'voted the UK\'s favourite chocolate bar', confidence: 0.9 }] });
     });
     h.script.persist('ava', (req) => { const id = req.messages.at(-1)!.content.split('\n').find((l) => l.includes('Choco King'))?.match(/^\[(\w+)\]/)?.[1]; return JSON.stringify({ competitors: id ? [{ name: 'Choco King', fact_id: id, why: 'named as a major brand' }, { name: 'Imaginary Bar', fact_id: id }] : [] }); });
-    h.script.persist('bobo', JSON.stringify({ opportunities: [{ statement: 'This will go viral guaranteed', fact_ids: [] }] }));
+    h.script.persist('mira', JSON.stringify({ opportunities: [{ statement: 'This will go viral guaranteed', fact_ids: [] }] }));
     h.script.fallback = () => '{}';
     // the heuristic extractor still covers what the model does not return: model facts must contain the market sentence for Ava
     h.script.persist('noah', (req) => { const u = req.messages.at(-1)!.content; const m = u.match(/Rivalbar and Choco King are major chocolate brands competing for the same shoppers\./); const real = u.match(/Fivestar was founded in 1975 in Birmingham\./);

@@ -16,7 +16,7 @@ export const BUILTIN_PROFILES: { id: string; name: string; description: string; 
       instructionsAddendum: 'Research discipline: open a source with fetch_url before relying on a search snippet; label every claim "Verified" (with the URL you retrieved) or "Assumption"; never cite a URL you did not retrieve or see in results.' }),
   },
   {
-    id: 'content', name: 'Content', agents: ['bobo', 'nia'],
+    id: 'content', name: 'Content', agents: [],
     description: 'Drafting and ideation with brand context; rejects placeholder output.',
     config: cfg({ verification: { rules: [{ type: 'no_placeholder', severity: 'reject' }, { type: 'min_length', value: 120, severity: 'warn' }] }, instructionsAddendum: 'Match the team brand voice found in memory. Never invent claims, statistics or quotes; mark creative ideas as ideas.' }),
   },

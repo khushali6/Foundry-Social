@@ -64,7 +64,7 @@ export function useXray(b: string | null) {
   return { cur, done, running, loading: list.loading && !list.data, error: list.error, reload: list.reload };
 }
 
-const TEAM_STEPS = [{ at: 10, who: 'Noah', what: 'reads your website' }, { at: 50, who: 'Nia', what: 'compares with competitors' }, { at: 60, who: 'Bobo', what: 'finds opportunities and hooks' }, { at: 90, who: 'Ava', what: 'checks every claim against your site' }];
+const TEAM_STEPS = [{ at: 10, who: 'Noah', what: 'reads your website' }, { at: 50, who: 'Mira', what: 'compares with competitors' }, { at: 60, who: 'Mira', what: 'finds opportunities and hooks' }, { at: 90, who: 'Ava', what: 'checks every claim against your site' }];
 export function XrayProgress({ x }: { x: XrayDto }) {
   return (
     <Card title={`X-Raying ${x.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}`} right={<Tag color="var(--cyan)">{x.progress}%</Tag>}>

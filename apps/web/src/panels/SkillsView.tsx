@@ -9,7 +9,7 @@ import { Icon } from '../office/icons';
 /** Mission templates: starting points that pre-fill the New mission box. Nothing runs until you press Start. */
 const TEMPLATES = [
   { id: 'research', icon: 'search', name: 'Startup Research Team', tag: 'Research & analyse', agents: ['mira', 'noah', 'ava', 'leo'], prompt: 'Research 20 AI startups in the agent-tooling space. For each, find the founders, what the product does and its pricing, with source URLs for every claim. Have the reviewer check sources, then deliver a comparison report. Ask me before sending any email.' },
-  { id: 'marketing', icon: 'rocket', name: 'Marketing Agency', tag: 'Create & launch', agents: ['mira', 'bobo', 'nia', 'ava', 'leo'], prompt: 'Plan and draft a launch campaign for our new product: positioning, three creative concepts, a week of social posts and a launch email draft. Have the reviewer check tone and claims, then deliver the campaign pack.' },
+  { id: 'marketing', icon: 'rocket', name: 'Marketing Agency', tag: 'Create & launch', agents: ['mira', 'noah', 'ava', 'leo'], prompt: 'Plan and draft a launch campaign for our new product: positioning, three creative concepts, a week of social posts and a launch email draft. Have the reviewer check tone and claims, then deliver the campaign pack.' },
   { id: 'dev', icon: 'chart', name: 'Developer Team', tag: 'Build & deliver', agents: ['mira', 'noah', 'ava', 'leo'], prompt: 'Write a technical brief for adding single sign-on to our web app: compare three approaches, list risks, propose a rollout plan and draft the implementation checklist. Cite sources for any security claims.' },
 ];
 

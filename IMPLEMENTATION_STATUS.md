@@ -18,7 +18,7 @@ Automated suite after this phase: **190 tests passing** (`npm test`), typecheck 
 | Media adapters: OpenAI gpt-image-1, Google Imagen 4, Google Veo 3 (long-running, polled), OpenAI TTS, ElevenLabs TTS; capability-based selection; ffmpeg crop to exact placement; ffprobe QA | ✅ (shape) / ⛔ (live) | `tests/media.test.ts` checks request shape against local fake servers only. **The live APIs were not called.** Higgsfield is interface-only and disabled. |
 | Platform presets (IG 1080×1350 / 1080×1080 / 1080×1920, LinkedIn 1200×627 / 1200×1200 / 1080×1350, TikTok, YT Shorts) | ✅ | Exact dimensions tested, including the crop. |
 | Studio UI (Projects page, New-project dialog, approval card, assets with QA, report), Providers page, simplified navigation (Studio / Content / Research / Brand + pinned Settings, legacy pages under Advanced) | 🟢 | Typechecked. Playwright sweep of every page at 1440×900 and 390×844 checked for console errors and horizontal overflow. |
-| Team: Mira, Noah, Bobo, Ava, Nia, Leo + Pip (intern, read-only tools) with casual personalities; legacy role upgrade without re-adding deleted agents | ✅ | `tests/studio.test.ts`, `tests/orchestration.test.ts`. |
+| Team: Mira (Creative Lead), Noah, Ava, Leo; Bobo/Nia/Pip retired (disabled, history kept) on existing workspaces; legacy role upgrade without re-adding deleted agents | ✅ | `tests/studio.test.ts`, `tests/orchestration.test.ts`. |
 | Startup office: six named zones, bean bags, ping-pong + foosball, casual Rocketbox avatars, idle agents pairing up at tables | ✅ / 🟢 | `tests/office.test.ts` (layout overlap, pairing). Visual check by screenshot. |
 | Emotions from real events (failed call → frustrated, recovery → relieved, approval → happy / disappointed / focused, delivery → proud, feedback → focused), each with its cause, fading, throttled | ✅ | `tests/office.test.ts`. Reactions are deferred until the current fan-out finishes, so SSE ordering holds (caught by the existing SSE replay test). |
 | Small talk: template lines between idle colleagues, rate-limited globally and per pair, never stored as work messages, silent during emergency stop, citing only real state | ✅ | `tests/office.test.ts`. |
@@ -50,7 +50,7 @@ apps/web (React 18, R3F)                       apps/runtime (Node 22, Express 5,
                                           │     │   comments.ts    PII-redacted aggregate comment intelligence
                                           │     │   audience.ts    audience insights + competitor management
                                           │     │   campaigns.ts   Campaign Studio, explainable 100-point opportunity score
-                                          │     │   production.ts  drafts (Nia), alternatives (Bobo), QA (Ava)
+                                          │     │   production.ts  drafts + alternatives (Mira), QA (Ava)
                                           │     │   publishing.ts  approval-gated Zernio publishing
                                           │     │   performance.ts snapshots, per-account normalisation, learnings, guideline approvals
                                           │     │   reports.ts     frozen reports (HTML/print-to-PDF, CSV)
@@ -78,7 +78,7 @@ packages/shared — DTOs (incl. intel.ts), zod schemas, office layout, harness c
 | Competitor intelligence | ✅ | user-added (confirmed) vs research-suggested (needs confirmation, must be named in cited evidence) |
 | Knowledge graph + UI | ✅ / 🟢 | nodes/edges with evidence, confidence, method, status, history, corrections; FTS search; neighbourhood; shortest path; JSON/CSV export; interactive SVG page (zoom, pan, drag, filter, search, expand, path, evidence, correct/reject) |
 | Campaign Studio | ✅ | ≥3 distinct concepts (model, or transparent templates without one); 7-component score (brand fit 20, audience 20, evidence 20, cultural 15, distinctiveness 10, feasibility 10, safety 5), adjustable weights summing to 100, per-component explanations and signals, confidence + coverage, caveat; human concept approval required before production |
-| Content production + QA | ✅ | Nia drafts per platform, Bobo alternative, Ava QA: length/hashtag limits per platform, restrictions, unsubstantiated claims vs grounded evidence, virality promises, competitor mentions, alt text, media present, guideline conflicts |
+| Content production + QA | ✅ | Mira drafts per platform plus an alternative, Ava QA: length/hashtag limits per platform, restrictions, unsubstantiated claims vs grounded evidence, virality promises, competitor mentions, alt text, media present, guideline conflicts |
 | Calendar & publishing | ✅ (fake server) / ⛔ live | request → approval of exact caption/account/time → job re-checks approval + draft fingerprint → Zernio `POST /v1/posts` with `Idempotency-Key`; 207 partial and 409 duplicate handled; rejection never reaches Zernio (test) |
 | Performance & learning loop | ✅ | snapshots; per-account baseline normalisation; learnings with sample sizes written as grounded facts + KG edges; guideline changes only via approval (test) |
 | Reports | ✅ | brand / campaign / performance; frozen evidence; methodology, coverage, limitations, sources; HTML (escaped, CSP) for print-to-PDF; CSV exports (formula-injection safe) |

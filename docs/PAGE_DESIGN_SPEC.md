@@ -26,14 +26,14 @@ The landing is a single file with its own CSS and vanilla JavaScript. It uses lo
    - **Left column:**
      - the badge "Free · runs on your computer · no keys needed";
      - the headline, with *its own AI marketing team* in ultramarine (the page's one ultramarine moment);
-     - the supporting line "Seven AI teammates research your brand, find what's missing, develop original ideas and turn them into content you approve.";
+     - the supporting line "Four AI teammates research your brand, find what's missing, develop original ideas and turn them into content you approve.";
      - **Get Foundry free** (gold) and **Explore the demo** (outline);
      - differentiator pills;
      - the X-Ray preview field. It is preview only: it makes no network call and says so.
    - **Right column:** a sky 40 px panel with a real Home screenshot and a Mira caption.
 3. **X-Ray demo:** a light copy of the X-Ray report for the demo brand. You can drag the ideas, then press Create. Below it, a ticker lists what the X-Ray checks.
 4. **How it works:** six white step cards with pastel icon nodes, each naming the teammate who owns the step.
-5. **Meet your seven AI teammates:** chips with flat avatars, next to a real My AI Team screenshot.
+5. **Meet your four AI teammates:** chips with flat avatars, next to a real My AI Team screenshot.
 6. **From research to published content:** three interactive cards (the basics ring, the idea cursor, the approval scrub), each with a flat SVG illustration.
 7. **Approval-first production:** a gold-framed example script (demo brand) and the formats, with what is free and what needs a provider you choose.
 8. **Free and local:** pastel cards (no subscription, runs on your computer, you stay in control) and the "what runs where" stack.
@@ -85,7 +85,7 @@ The landing is a single file with its own CSS and vanilla JavaScript. It uses lo
 - **Mission card** (white): "Your team is ready." when idle.
 - **Activity feed** (white).
 - **Dock:** Run (gold), Stop, focus, zoom, labels, effects.
-- **Roster:** seven flat avatars with live status.
+- **Roster:** four flat avatars with live status.
 - **Inspector:** opens from the roster.
 - Everything shown comes from the store and the API.
 
@@ -104,6 +104,6 @@ The landing is a single file with its own CSS and vanilla JavaScript. It uses lo
 
 - **Gemini assets not generated.** No Gemini key was available. The pastel inventory and prompts are ready in `scripts/assets/gemini-assets.json`. Until they exist:
   - illustrations are code-drawn flat SVG (`illo.tsx` and inline SVG on the landing);
-  - the seven avatars are a code-drawn placeholder sprite (`scripts/assets/flat-avatars.py`).
+  - the four avatars are a code-drawn placeholder sprite (`scripts/assets/flat-avatars.py`).
 - **More tools pages** use the light system but keep their earlier layouts.
 - **No automated accessibility audit** (axe) has been run.

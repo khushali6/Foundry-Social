@@ -33,9 +33,8 @@ export function sizeOf(file: string, s = SC): THREE.Vector3 { const { scene } = 
 
 /** The studio team in casual clothes (Microsoft Rocketbox "Adults" avatars, MIT). Extra agents reuse the pool by desk slot. */
 const PEOPLE: Record<string, { file: string; gender: 'f' | 'm' }> = {
-  mira: { file: 'Female_Adult_01', gender: 'f' }, noah: { file: 'Male_Adult_08', gender: 'm' }, bobo: { file: 'Male_Adult_05', gender: 'm' },
-  ava: { file: 'Female_Adult_03', gender: 'f' }, nia: { file: 'Female_Adult_05', gender: 'f' }, leo: { file: 'Male_Adult_02', gender: 'm' },
-  pip: { file: 'Male_Adult_11', gender: 'm' },
+  mira: { file: 'Female_Adult_01', gender: 'f' }, noah: { file: 'Male_Adult_08', gender: 'm' },
+  ava: { file: 'Female_Adult_03', gender: 'f' }, leo: { file: 'Male_Adult_02', gender: 'm' },
 };
 const POOL = Object.values(PEOPLE);
 export const personFor = (agentId: string, slot: number) => { const p = PEOPLE[agentId] ?? POOL[slot % POOL.length]; return { url: asset(`people/${p.file}.glb`), gender: p.gender }; };

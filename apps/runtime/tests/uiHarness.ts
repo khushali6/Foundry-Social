@@ -29,8 +29,8 @@ f.providers.mock()!.handler = (req: ChatRequest) => {
   const n = (calls[key] = (calls[key] ?? 0) + 1);
   if (key === 'plan' && !(req.messages[1]?.content ?? '').includes('DEMO-')) return J({ title: 'AI startup research & outreach', summary: 'Research in parallel, draft outreach, review, then deliver.', tasks: [
     { key: 'r1', title: 'Research 50 AI startups', description: 'Research AI startups and identify their founders with source URLs.', agent: 'Noah', dependsOn: [] },
-    { key: 'i1', title: 'Explore outreach angles', description: 'Brainstorm three creative outreach angles without inventing facts.', agent: 'Bobo', dependsOn: [] },
-    { key: 'c1', title: 'Draft personalised emails', description: 'Draft personalised outreach emails for the top founders; do not send them.', agent: 'Nia', dependsOn: ['r1', 'i1'] },
+    { key: 'i1', title: 'Explore outreach angles', description: 'Brainstorm three creative outreach angles without inventing facts.', agent: 'Ava', dependsOn: [] },
+    { key: 'c1', title: 'Draft personalised emails', description: 'Draft personalised outreach emails for the top founders; do not send them.', agent: 'Mira', dependsOn: ['r1', 'i1'] },
     { key: 'q1', title: 'Review research and drafts', description: 'Review the research and drafts for accuracy and tone.', agent: 'Ava', dependsOn: ['c1'], kind: 'review' },
     { key: 'd1', title: 'Deliver report and send emails', description: 'Prepare the final report; ask the owner before sending any email.', agent: 'Leo', dependsOn: ['q1'], kind: 'deliver' }] });
   const user = req.messages[1]?.content ?? '';
@@ -46,7 +46,7 @@ f.providers.mock()!.handler = (req: ChatRequest) => {
   if (key === 'chat') return J({ reply: 'On it — I will keep an eye on that.', actions: [] });
   if (key === 'ava') return J({ action: 'final', result: long('Review: the research is solid and the drafts match the brand voice.'), summary: 'Passed review', verdict: 'pass', issues: [] });
   if (key === 'leo') return n === 1 ? J({ action: 'tool', tool: 'generate_report', args: { title: 'AI Startup Outreach Report', sections: [{ heading: 'Findings', body: 'Acme AI — founder John Roe. See sources.' }] } }) : n === 2 ? J({ action: 'tool', tool: 'send_email', args: { to: 'john@acme.example', subject: 'Loved what Acme is building', body: 'Hi John — we admired Acme\'s approach to agent platforms and would love to chat.' } }) : J({ action: 'final', result: long('Report delivered; outreach email sent after your approval.'), summary: 'Delivered' });
-  if (n % 2 === 1 && ['noah', 'nia'].includes(key)) return J({ action: 'tool', tool: key === 'noah' ? 'web_search' : 'draft_email', args: key === 'noah' ? { query: 'AI startups founders 2026' } : { to: 'john@acme.example', subject: 'Loved what Acme is building', body: 'Hi John — we admired Acme\'s approach to agent platforms.' } });
+  if (n % 2 === 1 && ['noah', 'mira'].includes(key)) return J({ action: 'tool', tool: key === 'noah' ? 'web_search' : 'draft_email', args: key === 'noah' ? { query: 'AI startups founders 2026' } : { to: 'john@acme.example', subject: 'Loved what Acme is building', body: 'Hi John — we admired Acme\'s approach to agent platforms.' } });
   return J({ action: 'final', result: long(`${key} finished the assigned work.`), summary: `${key} done`, memories: [{ kind: 'fact', content: `${key} verified Acme's site`, importance: 0.6 }] });
 };
 f.start();

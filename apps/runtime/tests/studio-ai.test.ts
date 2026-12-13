@@ -51,7 +51,7 @@ describe('better creative output', () => {
   it('generates many rough ideas, has Ava judge them on a rubric, and develops only the top 3 (distinct archetypes) with 10 hooks each', async () => {
     const b = mkBrand();
     // the judge prefers the founder story and the dawn lesson; equal otherwise
-    h.script.on('bobo', six()).on('rubric', (r) => J({ scores: [...new Set(userText(r).match(/\[C\d+\]/g) ?? [])].map((x, i) => ({ id: x.slice(1, -1), hook: [6, 9, 5, 5, 5, 10][i], originality: 6, brand_fit: 6, evidence: 6, feasibility: 6, audience: 6, why: 'test' })) }))
+    h.script.on('ideas', six()).on('rubric', (r) => J({ scores: [...new Set(userText(r).match(/\[C\d+\]/g) ?? [])].map((x, i) => ({ id: x.slice(1, -1), hook: [6, 9, 5, 5, 5, 10][i], originality: 6, brand_fit: 6, evidence: 6, feasibility: 6, audience: 6, why: 'test' })) }))
       .on('mira', script()).on('ava', approve);
     const p0 = studio().create(b.id, req()); await run();
     const p = studio().get(b.id, p0.id);
@@ -69,12 +69,12 @@ describe('better creative output', () => {
   it('remembers owner feedback: later prompts carry the lessons and ideas the owner turned down are filtered out', async () => {
     const b = mkBrand();
     h.script.persist('mira', script()).persist('ava', approve);
-    h.script.on('bobo', six());
+    h.script.on('ideas', six());
     const p1 = studio().create(b.id, req()); await run();
     studio().decide(b.id, p1.id, 'reject', 'The hook is too slow and generic');
     const fb = h.f.intel.feedback.list(b.id); expect(fb[0]).toMatchObject({ kind: 'rejected', area: 'hook' });
     let seen = '';
-    h.script.on('bobo', (r) => { seen = userText(r) + sysText(r); return six(); });
+    h.script.on('ideas', (r) => { seen = userText(r) + sysText(r); return six(); });
     const p2 = studio().create(b.id, req({ idempotencyKey: 'two' })); await run();
     expect(seen).toMatch(/OWNER FEEDBACK FROM EARLIER PROJECTS[\s\S]*too slow and generic/);
     expect(seen).toMatch(/Ideas the owner turned down/);
@@ -86,7 +86,7 @@ describe('better creative output', () => {
     const b = mkBrand();
     const ref = h.f.intel.references.add(b.id, { title: 'Grandmother dawn lesson', url: 'https://example.test/ad', note: 'A grandmother teaches the routine at dawn, one quiet step at a time', why: 'Warm, slow pacing' });
     expect(ref.id).toBeTruthy();
-    let prompt = ''; h.script.on('bobo', (r) => { prompt = userText(r); return six(); }).on('mira', script()).on('ava', approve);
+    let prompt = ''; h.script.on('ideas', (r) => { prompt = userText(r); return six(); }).on('mira', script()).on('ava', approve);
     const p0 = studio().create(b.id, req()); await run();
     expect(prompt).toMatch(/\[R1\][\s\S]*Grandmother dawn lesson/);
     const copy = studio().get(b.id, p0.id).concepts.find((c) => c.title === 'Dawn lesson')!;
@@ -115,7 +115,7 @@ describe('safety: claims, policy and rights', () => {
 
   it('a natural-language edit changes only the asked-for part; an unsupported claim it adds blocks production and sends the script back', async () => {
     const b = mkBrand();
-    h.script.on('bobo', six()).persist('mira', script()).persist('ava', approve);
+    h.script.on('ideas', six()).persist('mira', script()).persist('ava', approve);
     const p0 = studio().create(b.id, req()); await run();
     const before = studio().get(b.id, p0.id); const oldApproval = before.approvalId!;
     h.script.on('edit', J({ beats: [{ t0: 0, t1: 2, visual: 'SHOULD NOT CHANGE', voiceover: 'Clinically proven to cure acne overnight.', on_screen: 'Proven' }, { t0: 2, t1: 6, visual: 'x', voiceover: 'SHOULD NOT CHANGE', on_screen: 'x' }], caption: 'x', hashtags: ['#x'], cta: 'x', summary: 'Stronger opening' }));
@@ -138,21 +138,21 @@ describe('safety: claims, policy and rights', () => {
 describe('cost control', () => {
   it('pauses at the project budget cap, asks, and resumes where it stopped after approval', async () => {
     const b = mkBrand();
-    h.script.on('bobo', six()).persist('mira', script()).persist('ava', approve);
+    h.script.on('ideas', six()).persist('mira', script()).persist('ava', approve);
     const p0 = studio().create(b.id, req({ budgetUsd: 0.000001 })); await run();
     const paused = studio().get(b.id, p0.id);
     expect(paused.status).toBe('paused_budget');
     const ask = h.f.approvals.list('pending').find((a) => (a.proposedAction as { type?: string }).type === 'studio.budget')!;
     expect(ask.title).toMatch(/Budget cap reached/);
-    const wideCalls = h.script.counts.get('bobo');
+    const wideCalls = h.script.counts.get('ideas');
     h.f.approvals.resolve(ask.id, 'approve'); await run();
     const p = studio().get(b.id, p0.id);
     expect(p.status).toBe('awaiting_approval'); expect(p.budgetUsd!).toBeGreaterThan(0.000001);
-    expect(h.script.counts.get('bobo')).toBe(wideCalls); // the wide pass was not paid for twice
+    expect(h.script.counts.get('ideas')).toBe(wideCalls); // the wide pass was not paid for twice
   });
   it('rejecting the budget request stops the project and keeps what was made', async () => {
     const b = mkBrand();
-    h.script.on('bobo', six()).persist('mira', script()).persist('ava', approve);
+    h.script.on('ideas', six()).persist('mira', script()).persist('ava', approve);
     const p0 = studio().create(b.id, req({ budgetUsd: 0.000001 })); await run();
     const ask = h.f.approvals.list('pending').find((a) => (a.proposedAction as { type?: string }).type === 'studio.budget')!;
     h.f.approvals.resolve(ask.id, 'reject'); await run();
@@ -174,7 +174,7 @@ describe('real production', () => {
     const b = mkBrand();
     const file = pngOf('green', '1200x1500');
     h.f.intel.media.upload(b.id, { filename: 'glass-serum-bottle.png', mime: 'image/png', data: fs.readFileSync(file), rightsConfirmed: true, tags: ['morning', 'light'] });
-    h.script.on('bobo', six()).persist('mira', script()).persist('ava', approve);
+    h.script.on('ideas', six()).persist('mira', script()).persist('ava', approve);
     const p0 = studio().create(b.id, req()); await run();
     expect(h.f.approvals.get(studio().get(b.id, p0.id).approvalId!)!.description).toMatch(/your asset “glass-serum-bottle.png” \(free\)/);
     studio().decide(b.id, p0.id, 'approve'); await run();
@@ -184,7 +184,7 @@ describe('real production', () => {
   });
   it('vision QA re-generates only the slot that failed, with the problems fed back into the prompt', async () => {
     const b = mkBrand(); h.f.settings.patch({ visionRegenerations: 1, jobModelDefaults: { vision: h.modelId } } as never);
-    h.script.on('bobo', six()).persist('mira', script()).persist('ava', approve)
+    h.script.on('ideas', six()).persist('mira', script()).persist('ava', approve)
       .on('vision', J({ matches: 0.3, issues: [{ severity: 'major', detail: 'Garbled text in the top corner' }] }), J({ matches: 0.9, issues: [] }));
     const p0 = studio().create(b.id, req()); await run();
     studio().decide(b.id, p0.id, 'approve'); await run();
@@ -195,7 +195,7 @@ describe('real production', () => {
   });
   it('reports "not checked" honestly when the vision model is unavailable', async () => {
     const b = mkBrand();
-    h.script.on('bobo', six()).persist('mira', script()).persist('ava', approve).persist('vision', () => { throw new Error('model offline'); });
+    h.script.on('ideas', six()).persist('mira', script()).persist('ava', approve).persist('vision', () => { throw new Error('model offline'); });
     const p0 = studio().create(b.id, req()); await run(); studio().decide(b.id, p0.id, 'approve'); await run();
     const a = studio().get(b.id, p0.id).assets[0];
     expect(a.vision).toMatchObject({ skipped: true, ok: false }); expect(generated).toHaveLength(1);
@@ -259,7 +259,7 @@ describe('autonomy under control', () => {
       { day: 'Tue', platform: 'instagram', preset: 'instagram_portrait', deliverables: ['image'], brief: 'Show the two-drop morning routine with the Glow Serum.', archetype: 'tutorial', why: 'Product fact', evidence: ['F1'] },
       { day: 'Thu', platform: 'instagram', preset: 'instagram_square', deliverables: ['image'], brief: 'A calm Sunday ritual story featuring the serum.', archetype: 'storytelling', why: 'Brand tone', evidence: [] },
       { day: 'Fri', platform: 'tiktok', preset: 'tiktok_vertical', deliverables: ['video'], brief: 'Not allowed: platform not chosen.', why: '' },
-    ] })).persist('bobo', six()).persist('mira', script()).persist('ava', approve);
+    ] })).persist('ideas', six()).persist('mira', script()).persist('ava', approve);
     const plan0 = h.f.intel.planner.draft(b.id, { posts: 3, platforms: ['instagram'] }); await run();
     const plan = h.f.intel.planner.get(b.id, plan0.id);
     expect(plan.status).toBe('awaiting_approval'); expect(plan.items).toHaveLength(2); expect(plan.items[0].evidence).toHaveLength(1);
@@ -286,7 +286,7 @@ describe('agents that improve', () => {
     const v = h.f.intel.prompts.create({ stage: 'scripting', name: 'Short VO', addendum: MARK });
     const ideas = (r: ChatRequest) => { const t = userText(r); const ev = t.includes('[F1]') ? ['F1'] : []; return J({ concepts: ['One', 'Two', 'Three'].map((x, i) => ({ title: `${x} ${t.length % 97}`, angle: ['a short story about it', 'busting a common myth', 'a quick tutorial'][i], hook: `Hook ${x}`, archetype: ['storytelling', 'myth_bust', 'tutorial'][i], tone: 'warm', visual: 'v', evidence: ev })) }); };
     // the variant prompt yields a script that fits the duration; the built-in one overruns
-    h.script.persist('bobo', ideas).persist('ava', approve)
+    h.script.persist('ideas', ideas).persist('ava', approve)
       .persist('mira', (r) => (sysText(r).includes(MARK) ? J({ beats: [{ t0: 0, t1: 4, visual: 'v', voiceover: 'Short line.', on_screen: '' }, { t0: 4, t1: 10, visual: 'v', voiceover: 'Done.', on_screen: '' }], caption: 'c', hashtags: [], cta: 'Learn more', image_prompt: 'p' })
         : J({ beats: [{ t0: 0, t1: 4, visual: 'v', voiceover: 'word '.repeat(80), on_screen: '' }, { t0: 4, t1: 10, visual: 'v', voiceover: 'word '.repeat(80), on_screen: '' }], caption: 'c', hashtags: [], cta: 'Learn more', image_prompt: 'p' })));
     const { runs } = h.f.intel.studioEval.start({ variantId: v.id, ab: true, caseIds: ['bakery-story'] });

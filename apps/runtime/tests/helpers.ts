@@ -26,6 +26,7 @@ export class Script {
     if (sys.includes('impartial evaluator')) return 'judge';
     if (sys.includes('RUBRIC JUDGE')) return 'rubric';
     if (sys.includes('HOOK WRITER')) return 'hooks';
+    if (sys.includes('ROUGH, ORIGINAL')) return 'ideas';
     if (sys.includes('VISION CHECK')) return 'vision';
     if (sys.includes('PARTIAL EDIT')) return 'edit';
     if (sys.includes('WEEKLY PLAN')) return 'weekplan';

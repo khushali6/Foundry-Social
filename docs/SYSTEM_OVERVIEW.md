@@ -5,7 +5,7 @@ Foundry is a **local-first AI marketing studio** that runs on your own computer:
 - **Your API keys** are encrypted on disk.
 - **The interface** is in your browser.
 
-A team of seven AI colleagues researches your brand, pitches ideas, writes and critiques scripts, then makes images, video and voice-over. They ask for your approval before anything paid or public happens, and you can watch them work in a 3D office.
+A team of four AI colleagues researches your brand, pitches ideas, writes and critiques scripts, then makes images, video and voice-over. They ask for your approval before anything paid or public happens, and you can watch them work in a 3D office.
 
 This document describes the whole system. For a single project's journey step by step, see [STUDIO_FLOW.md](STUDIO_FLOW.md). For what is and isn't proven, see [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
 
@@ -56,13 +56,10 @@ This document describes the whole system. For a single project's journey step by
 
 | Agent | Role | Typical work |
 |---|---|---|
-| **Mira** | Creative Director | Runs the project, writes scripts, asks for approval |
+| **Mira** | Creative Lead | Runs the project, strategy, wide ideas, hooks, scripts; asks for approval |
 | **Noah** | Research Lead | Research runs, evidence, sources |
-| **Bobo** | Ideation | Wide rough ideas (default 20) |
 | **Ava** | Critic & QA | Rubric judge, critique, claim checks, vision QA, final checks |
-| **Nia** | Strategist | Audience, competitors, weekly plan, learnings |
-| **Leo** | Production | Media generation, assembly, publishing |
-| **Pip** | Intern | Small tasks and office life |
+| **Leo** | Production & Publishing | Media generation, assembly, publishing |
 
 What you see in the office (who's working, talking, waiting or celebrating) comes from **real backend events**. Nothing in it is invented.
 
@@ -88,9 +85,9 @@ The sidebar shows eight things. Everything else is folded away.
 ### Brand X-Ray — how it works
 
 1. **Noah reads the site**: the homepage plus up to four pages on the same site whose address looks useful (about, FAQ, shop, reviews, blog…). robots.txt is respected; nothing behind a login; no social-media scraping. Pages read are kept as evidence for later studio projects.
-2. **Nia compares** with up to three competitor sites, if given: which basics they have that you don't, and the reverse.
+2. **Mira compares** with up to three competitor sites, if given: which basics they have that you don't, and the reverse.
 3. **Eleven basics are checked** with plain rules (description, clear next step, social links, your main platform linked, FAQ, reviews/proof, story, educational content, prices, email sign-up, specific proof points). Each "found" carries the sentence it was found in.
-4. **Bobo writes the ideas.** Without a model: built-in rules turn what was found and missing into 5 opportunities, 10 hooks, 3 concepts, audience angles and a 7-day plan. With a model (local or paid): the model writes them from the same numbered site sentences; any citation that is not a real sentence is dropped and the idea is marked **Suggestion**. Sentences that look like instructions to an AI are never shown to the model. If the model fails or returns too little, the rules report is used and the report says so.
+4. **Mira writes the ideas.** Without a model: built-in rules turn what was found and missing into 5 opportunities, 10 hooks, 3 concepts, audience angles and a 7-day plan. With a model (local or paid): the model writes them from the same numbered site sentences; any citation that is not a real sentence is dropped and the idea is marked **Suggestion**. Sentences that look like instructions to an AI are never shown to the model. If the model fails or returns too little, the rules report is used and the report says so.
 5. **Labels on every idea**: *From your site* (quoted), *Fills a gap* (based on something missing), *Suggestion* (reasoned, not from a specific line). No view, sales or virality predictions.
 6. **Sharing** happens on your computer: a self-contained HTML file (no scripts, no external requests) and a 1200×630 card. "Hide brand name and links" replaces the name, the domain and the brand's distinctive first word with "the brand" and removes every link.
 
@@ -160,7 +157,7 @@ The full detail is in [STUDIO_FLOW.md](STUDIO_FLOW.md).
 
 **Planning (mostly cheap model calls):**
 1. Evidence pack (no AI): facts, trends, comment insights, past learnings, feedback, references.
-2. Wide ideas (Bobo) → rule filters (repeats, restricted topics, archetype variety).
+2. Wide ideas (Mira) → rule filters (repeats, restricted topics, archetype variety).
 3. Rubric judge (Ava) picks the top 3.
 4. 10 hooks for each of the top 3; the best concept is picked.
 5. Script ⇄ critique loop, at most 3 rounds. Deterministic checks cover timing, word count and unsupported numbers or claims.
@@ -197,7 +194,7 @@ The full detail is in [STUDIO_FLOW.md](STUDIO_FLOW.md).
 - **Retry failed parts**: re-make only the failed parts, optionally with another provider, after an approval.
 
 ### 4.6 Weekly plan
-Nia drafts a week of post ideas. **One approval** starts one project per item. Their scripts can then be approved together.
+Mira drafts a week of post ideas. **One approval** starts one project per item. Their scripts can then be approved together.
 
 ### 4.7 Drafts and publishing
 1. **Send to calendar** turns a finished project into a **draft**. Zernio needs a public https media URL; the draft's QA says if it's missing.

@@ -18,9 +18,9 @@ describe('presence & movement (driven by real events only)', () => {
   });
   it('idle agents drift to the lounge, and are shown as idle (never as working)', async () => {
     h.f.settings.patch({ idleToLoungeSec: 5 });
-    (h.f.presence as any).idleSince.set('bobo', Date.now() - 6000); (h.f.presence as any).tickIdle();
-    expect(h.f.presence.get('bobo').location).toMatch(/^(lounge|play):/); expect(h.f.presence.get('bobo').status).toBe('idle');
-    h.f.presence.goToDesk('bobo', 'task'); const mv = h.events.filter((e) => e.type === 'agent.moved' && e.agentId === 'bobo').at(-1)!; expect(mv.payload).toMatchObject({ to: 'desk:2', pace: 'run' });
+    (h.f.presence as any).idleSince.set('ava', Date.now() - 6000); (h.f.presence as any).tickIdle();
+    expect(h.f.presence.get('ava').location).toMatch(/^(lounge|play):/); expect(h.f.presence.get('ava').status).toBe('idle');
+    h.f.presence.goToDesk('ava', 'task'); const mv = h.events.filter((e) => e.type === 'agent.moved' && e.agentId === 'ava').at(-1)!; expect(mv.payload).toMatchObject({ to: 'desk:2', pace: 'run' });
   });
   it('status only changes when something real happens: no model/tool/task event means no activity', async () => {
     await new Promise((r) => setTimeout(r, 150));
