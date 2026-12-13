@@ -54,9 +54,10 @@ const PAGES: Partial<Record<Tab, React.ComponentType<any>>> = {
 };
 
 /** Three moods, one system: cinematic (default), warm editorial for making things, technical for engineering tools. */
-const EDITORIAL = new Set<Tab>(['opportunities','approvals','reports', 'create', 'library', 'production', 'intel', 'taste', 'calendar', 'plan']);
+const CREAM = new Set<Tab>(['opportunities', 'create']);
+const EDITORIAL = new Set<Tab>(['approvals','reports', 'library', 'production', 'intel', 'taste', 'calendar', 'plan']);
 const TECH = new Set<Tab>(['tools','setup','traces', 'harness', 'evals', 'promptlab', 'providers', 'memory', 'activity', 'skills', 'profiles', 'improve', 'env', 'settings', 'workflows', 'studio', 'ops']);
-export const envOf = (t: Tab) => (EDITORIAL.has(t) ? 'editorial' : TECH.has(t) ? 'tech' : 'cinema');
+export const envOf = (t: Tab) => (CREAM.has(t) ? 'cream' : EDITORIAL.has(t) ? 'editorial' : TECH.has(t) ? 'tech' : 'cinema');
 
 export function App() {
   const init = useStore((s) => s.init); const ready = useStore((s) => s.ready); const error = useStore((s) => s.error); const connected = useStore((s) => s.connected); const tab = useStore((s) => s.tab);

@@ -15,7 +15,8 @@
     "test:integration": "npm run build -w @foundry/shared && npm run test:integration -w @foundry/runtime",
     "migrate": "npm run migrate -w @foundry/runtime",
     "backup": "node scripts/backup.mjs",
-    "restore": "node scripts/restore.mjs"
+    "restore": "node scripts/restore.mjs",
+    "assets:generate": "node scripts/assets/generate.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

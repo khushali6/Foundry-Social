@@ -1,4 +1,6 @@
-# Redesign v3: one navy product, many rooms (visual QA report)
+# Redesign v3 → v4: visual QA report
+
+**v4 update (master build prompt):** Ideas and Create moved into a cream room styled after the Contractbook reference, with sans headings, pill buttons and flat cards. The dark rooms now use the brief's exact palette. Screenshots 1 and 3–6 are v4; the rest are v3 and unchanged in v4.
 
 v3 follows the reference board: a dark navy application shell on every page, cream only for content you will publish (the Create script), teal and sky-blue for interaction, and the same sidebar, top bar, spacing and type everywhere. Each page keeps its own layout and feel: lab, gallery, studio, office, decision desk, directory, control room.
 
@@ -8,10 +10,10 @@ All screenshots come from the real app (runtime plus built web bundle) or the st
 |---|---|---|
 | 1 | Home: command centre | [01-home.webp](01-home.webp) |
 | 2 | Brand X-Ray: intelligence lab | [02-brand-xray.webp](02-brand-xray.webp) |
-| 3 | Ideas: navy gallery (was cream in v2) | [03-ideas.webp](03-ideas.webp) |
-| 4 | Ideas: evidence drawer | [04-ideas-drawer.webp](04-ideas-drawer.webp) |
-| 5 | Create: new project | [05-create-new.webp](05-create-new.webp) |
-| 6 | Create: project waiting for approval, with the script on cream paper right above the approval gate | [06-create-project.webp](06-create-project.webp) |
+| 3 | Ideas: cream room in the Contractbook style (v4, full page) | [03-ideas.webp](03-ideas.webp) |
+| 4 | Ideas: evidence drawer (v4) | [04-ideas-drawer.webp](04-ideas-drawer.webp) |
+| 5 | Create: new project (v4 cream room) | [05-create-new.webp](05-create-new.webp) |
+| 6 | Create: project waiting for approval (v4 cream room; gold "your turn" callout and approval frame) | [06-create-project.webp](06-create-project.webp) |
 | 7 | My AI Team: office with mission card, dock (Run / Stop) and live roster | [07-my-ai-team.webp](07-my-ai-team.webp) |
 | 8 | My AI Team: a teammate selected from the roster opens the inspector | [08-my-ai-team-inspector.webp](08-my-ai-team-inspector.webp) |
 | 9 | Approvals: Pending / Approved / History | [09-approvals.webp](09-approvals.webp) |
