@@ -37,7 +37,7 @@ function Inner({ b }: { b: string }) {
       {caps.data?.zernio && <Section title="Available in Zernio" sub="Accounts in your Zernio workspace that are not assigned to a brand. Each account can belong to one brand only.">
         {z.loading && !z.data ? <Loading /> : <DataTable label="Zernio accounts" rows={z.data ?? []} rowKey={(a) => a.id} pageSize={10} empty={<Empty compact title="No accounts in Zernio yet">Connect an account inside Zernio first, then return here to assign it to a brand.</Empty>} cols={[
           { key: 'p', header: 'Platform', render: (a) => <span className="hstack nowrap" style={{ gap: 10 }}><Plat p={a.platform} />{cap(a.platform)}</span> }, { key: 'n', header: 'Account', render: (a) => <b style={{ fontWeight: 600 }}>@{a.username ?? a.id}</b> }, { key: 'f', header: 'Followers', num: true, render: (a) => num(a.followers) },
-          { key: 'st', header: 'Assignment', render: (a) => a.linkedBrandId === b ? <Tag color="#5fc9b8">This brand</Tag> : a.linkedBrandId ? <Tag>Another brand</Tag> : <span className="dim">Unassigned</span> },
+          { key: 'st', header: 'Assignment', render: (a) => a.linkedBrandId === b ? <Tag color="#304801">This brand</Tag> : a.linkedBrandId ? <Tag>Another brand</Tag> : <span className="dim">Unassigned</span> },
           { key: 'a', header: '', render: (a) => a.linkedBrandId ? null : <Btn small kind="primary" disabled={!!busy || !a.active} onClick={() => void run(`l-${a.id}`, () => intel.link(b, a.id), 'Account connected to this brand').then(() => { acc.reload(); z.reload(); })}>Connect</Btn> }]} />}
         {unlinked.length === 0 && (z.data ?? []).length > 0 && <p className="dim" style={{ fontSize: 13, marginTop: 8 }}>Every Zernio account is already assigned.</p>}
       </Section>}

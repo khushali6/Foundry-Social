@@ -123,7 +123,7 @@ export function ProvidersView() {
             { key: 'ts', header: 'When', render: (r) => <span style={{ whiteSpace: 'nowrap' }}>{ago(r.ts)}</span> },
             { key: 'purpose', header: 'Purpose', render: (r) => r.purpose ?? '—' },
             { key: 'model', header: 'Model', render: (r) => <span>{r.model}<br /><small className="muted">{r.provider ?? ''}</small></span> },
-            { key: 'status', header: 'Outcome', render: (r) => r.status === 'ok' ? <Tag color="#5fc9b8">ok</Tag> : <Tag color="#f07878">{r.errorKind ?? r.status}</Tag> },
+            { key: 'status', header: 'Outcome', render: (r) => r.status === 'ok' ? <Tag color="#304801">ok</Tag> : <Tag color="#c4320a">{r.errorKind ?? r.status}</Tag> },
             { key: 'attempt', header: 'Try', render: (r) => r.attempt ?? '—' },
             { key: 'latency', header: 'Latency', render: (r) => `${(r.latencyMs / 1000).toFixed(1)}s` },
             { key: 'tokens', header: 'Tokens', render: (r) => <span title={r.tokensReported ? 'Reported by the provider' : 'Estimated — the provider did not report usage'}>{(r.inputTokens + r.outputTokens).toLocaleString()}{r.tokensReported ? '' : '*'}</span> },

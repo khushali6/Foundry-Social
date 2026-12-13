@@ -5,8 +5,8 @@ import { useStore } from '../store';
 import { Banner, Btn, Card, DataTable, Drawer, Empty, Loading, Modal, Section, Tag, ago, fmtDate, useAsync } from '../ui';
 import { Page } from '../intel/common';
 
-const SRC: Record<string, string> = { review_issue: '#c58fb3', recovery: '#e3b45f', task_failure: '#e57f78', tool_error: '#6fb0e8', eval_failure: '#74c7e6', security: '#e57f78' };
-const PST: Record<string, string> = { draft: '#8a99ab', evaluating: '#74c7e6', evaluated: '#74c7e6', pending_approval: '#e3b45f', rejected: '#e57f78', deployed: '#5fc9b8', rolled_back: '#e08e5c' };
+const SRC: Record<string, string> = { review_issue: '#8a4f7d', recovery: '#8a5a00', task_failure: '#c4320a', tool_error: '#505cf9', eval_failure: '#505cf9', security: '#c4320a' };
+const PST: Record<string, string> = { draft: '#6d6868', evaluating: '#505cf9', evaluated: '#505cf9', pending_approval: '#8a5a00', rejected: '#c4320a', deployed: '#304801', rolled_back: '#b5520a' };
 const STEPS = ['draft', 'evaluated', 'pending_approval', 'deployed'];
 const lbl = (s: string) => s.replace(/_/g, ' ');
 
@@ -65,7 +65,7 @@ function ProposalDrawer({ p, onClose, reload }: { p: ProposalDto; onClose: () =>
     <Drawer wide title={p.title} sub={`${lbl(p.status)} · ${fmtDate(p.createdAt)}`} onClose={onClose}
       footer={<>
         {p.status === 'draft' && <><Btn disabled={busy || !!p.regressionSuiteId} onClick={() => void act(() => api.genRegression(p.id), 'Regression suite generated')}>1 · Generate regression suite</Btn><Btn kind="primary" disabled={busy || !p.regressionSuiteId} onClick={() => setAsk('eval')}>2 · Evaluate</Btn></>}
-        {p.status === 'evaluating' && <Tag color="#74c7e6">evaluating: two suite runs</Tag>}
+        {p.status === 'evaluating' && <Tag color="#505cf9">evaluating: two suite runs</Tag>}
         {p.status === 'evaluated' && <><Btn disabled={busy} onClick={() => void act(() => api.evaluateProposal(p.id, { modelConfigId: model || null }), 'Re-evaluating')}>Re-evaluate</Btn><Btn kind="primary" disabled={busy} onClick={() => void act(() => api.requestApproval(p.id), 'Sent to the approval inbox')}>3 · Request approval</Btn></>}
         {p.status === 'pending_approval' && <Btn kind="primary" onClick={() => useStore.getState().setTab('approvals')}>Open Approvals</Btn>}
         {p.status === 'deployed' && <Btn kind="danger" disabled={busy} onClick={() => setAsk('rollback')}>Roll back</Btn>}</>}>

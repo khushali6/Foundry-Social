@@ -1,125 +1,160 @@
-# Foundry design system (v4)
+# Foundry design system (v5, light)
 
-One navy product, many rooms. v3 follows the reference board: a dark navy application shell everywhere, cream surfaces only for selected editorial content, teal and sky-blue for interaction, and the same sidebar, top bar, spacing and type on every page. Each page can have its own layout (a lab, a gallery, a studio, an office, a control room) but never its own palette. Every token lives in `apps/web/src/styles.css` (`:root` and the `[data-env=…]` blocks). The landing page, `apps/web/public/site/index.html`, is a standalone file that repeats the same values in its own `:root`, so it never depends on the app bundle.
+Foundry has one light design system on every route: warm cream paper, white and pearl cards, washed-black type, gold for the primary action, and ultramarine kept for rare emphasis. Contractbook is the only visual reference. The old dark navy system (v1 to v4) and its "rooms" (`data-env` cinema, editorial, tech, cream) are gone. They were deleted, not overridden.
+
+**One source of truth:** the `:root` block at the top of `apps/web/src/styles.css`. Every component reads the semantic roles defined there. The standalone landing page, `apps/web/public/site/index.html`, repeats the same values in its own `:root`, so it never depends on the app bundle.
 
 ## 1. Principles
 
-1. **Evidence before decoration.** A visual is only there if it shows something real: a quote from the site, a count, a status. No invented metrics, logos or testimonials.
-2. **One clear next move per screen.** Home, Create and the X-Ray each lead with a single primary action.
-3. **Your approval is a visible gate.** Approval steps always use amber, so nothing that costs money or posts in public looks routine.
-4. **Calm by default, motion on purpose.** Animation is for state changes (drawer, step, ring) and is turned off under `prefers-reduced-motion`.
-5. **Demo data is labelled.** Demo brands show "(demo)" in their name, the X-Ray demo banner, and "Example · demo brand" on the landing page.
+1. **Evidence before decoration.** A visual is only there if it shows something real, such as a quote from the site, a count or a status. Foundry shows no invented metrics, logos or testimonials.
+2. **One clear next move per screen.** Home, Create and the X-Ray each lead with a single primary action, and it is the only gold button in view.
+3. **Your approval is a visible gate.** Approval and spend are always on screen in Create, and nothing that costs money or posts in public looks routine.
+4. **Flat and calm.** There are no shadows, glows, glassmorphism or gradients on ordinary surfaces. Depth comes from cream / pearl / white layering and 1 px borders.
+5. **Motion on purpose.** Animation is used only for state changes (drawer, step, ring), and it is off under `prefers-reduced-motion`.
+6. **Demo data is labelled.** Demo brands show "(demo)" in their name, the X-Ray has a demo banner, and the landing says "Example · demo brand".
 
-## 2. Rooms (environments)
+## 2. Colour
 
-The canvas (`<main id="canvas">`) gets `data-env` from `envOf(tab)` in `App.tsx`. An environment changes **only the depth of the navy and the canvas light**, never the identity. The sidebar, top bar and modals sit outside the canvas and never change.
+### Palette
 
-| Environment | Pages | Feel | Canvas |
-|---|---|---|---|
-| `cinema` (default) | Home, Brand X-Ray, My AI Team, Brands, Research | Night-sky navy, soft light from the top right | `#0a1623` + cyan/amber glow |
-| `cream` (v4) | Ideas, Create | Warm paper workspace in the Contractbook style: flat, pill buttons, 24 px cards, ultramarine and gold accents, **sans-serif headings only** | `#f0f0ec` |
-| `editorial` ("studio") | Approvals, Library, Drafts, Calendar, Campaigns, Reports, Brand Profile, Brand taste | Same navy, warmer amber light, deeper card shadows. Content you will publish sits on `.paper` | `#0b1726` + amber glow |
-| `tech` ("control room") | All tools, Settings, AI (advanced), Connections, Traces, Harness Lab, Evals, Prompt lab, Memory, Activity, Skills, Team settings, Improvement, All settings | Darker navy with a faint 32 px grid; eyebrow gets a `// ` prefix | `#070d14` + grid |
+| Token | Value | Role |
+|---|---|---|
+| `--cream` | `#f0f0ec` | Page background, about 70% of every screen |
+| `--pearl` | `#f7f7f3` | Sidebar, secondary cards |
+| `--white` | `#ffffff` | Primary cards, hero panels, menus, drawers |
+| `--washed-black` | `#1a1a1a` | Text, outlines, active and selected state |
+| `--ink-2` | `#222222` | Button hover |
+| `--charcoal` | `#4d4d4d` | Secondary text |
+| `--dim-text` | `#6d6868` | Tertiary text, captions |
+| `--smoke` | `#d4d4d0` | Strong borders |
+| `--concrete` | `#eaeae6` | Hairlines, the active sidebar pill |
+| `--gold` | `#ffba09` | **Primary CTA** (ink text, ink border); hover `#ffc83a` |
+| `--ultramarine` | `#1009f6` | **Rare emphasis only**: focus ring, the Create "your turn" callout, one phrase in the landing headline. Never a background or default accent |
+| `--forest` | `#304801` | Success, done, "from your site" |
+| `--tangerine` | `#ff3b09` | Illustration accent only (too bright for text) |
+| `--royal` | `#505cf9` | Chart series, Ava |
+| `--sky` | `#add3e5` | Pastel category: from your site |
+| `--thistle` | `#e3c7de` | Pastel category: fills a gap |
+| `--mint` | `#00e9a7` | Illustration accent; its tint `#c9f5e6` marks "suggestion" cards |
 
-History: v2 put the editorial pages on cream; v3 made everything navy. v4 follows the master build prompt: **Ideas and Create are a cream room** while Home, X-Ray, My AI Team and Settings stay dark. You chose to style the cream room after the Contractbook reference and keep Foundry's existing copy. The navy sidebar and top bar never change, so moving between rooms keeps the same frame.
+### Semantic roles
 
-### The cream room (Contractbook style)
+Components never use palette names directly. They read these roles:
 
-Set by `CREAM` in `App.tsx` (`opportunities`, `create`). Colours come from variables on `[data-env=cream]`; the rules in the "v4 · Cream room overrides" block at the end of `styles.css` fix shape and type.
+- `--bg` cream
+- `--surface` white
+- `--surface-2` pearl
+- `--surface-3` concrete
+- `--line` concrete
+- `--line-2` smoke
+- `--input-line` `#b3b3b3`
+- `--text` washed black
+- `--text-2` charcoal
+- `--text-3` dim
+- `--pri` gold
+- `--focus` ultramarine
+- `--cyan` washed black: the active, selected or in-progress state. The name is left over from the old system.
+- `--teal` forest: success
+- `--amber` `#8a5a00`: warning or "needs you", in a shade that is readable as text
+- `--red` `#c4320a`: failure or destructive actions
+
+Older panels still read legacy aliases such as `--panel`, `--muted`, `--good` and `--warn`. All of them resolve to the roles above, so they cannot bring a dark colour back.
+
+### Not allowed
+
+The system does not allow:
+
+- navy or dark backgrounds;
+- a dark sidebar or top bar;
+- teal as the primary colour;
+- gradients on cards, panels or pages;
+- box shadows, glow or `backdrop-filter`.
+
+Three exceptions are intentional:
+
+- the loading `.skeleton` shimmer;
+- the Instagram platform badge, which uses Instagram's own gradient;
+- `0 0 0 Npx` rings that act as borders.
+
+### Charts and 3D
+
+- **Charts:** series use ink, royal, forest, `#8a5a00` and `#c4320a`. Grid lines are ink at low alpha.
+- **Knowledge graph:** type colours come from the palette.
+- **The 3D office (My AI Team)** is a bright daytime studio:
+  - light floor, walls and desks;
+  - white monitors and boards with Inter text;
+  - a flat pastel daytime panorama behind the windows;
+  - neutral daylight with cream fog;
+  - a gold sofa.
+
+## 3. Type
+
+The app uses Inter only (`@fontsource-variable/inter`, bundled). The landing page loads its own copy from `site/assets/fonts/`, with the OFL licence. There is no serif and no second display face. Raw code and JSON blocks use the system monospace stack (`--font-code`).
+
+| Level | Size / weight | Use |
+|---|---|---|
+| Hero | 48 / 700 | Landing headline (scales down on phones) |
+| Page | 40 / 700 | Page `h1`, `clamp(32px, 4vw, 40px)` |
+| Section | 32 / 700 | Section headings |
+| Card | 25 / 700 | Card titles, the Home next-step title |
+| Subheading | 20 / 700 | Sub-sections, the office mission card |
+| Body | 16 / 400 | Reading text |
+| Small | 14 / 400 | Default UI text |
+| Caption | 11 / 600, uppercase, letter-spaced | Eyebrows and labels |
+
+## 4. Shape, space, motion
 
 | Token | Value | Use |
 |---|---|---|
-| canvas `--bg` | `#f0f0ec` | page |
-| `--surface` / `-2` / `-3` | `#ffffff` / `#f7f7f3` / `#eaeae6` | cards, nested blocks, hover |
-| `--line` / `--line-2` | `#eaeae6` / `#d4d4d0` | hairlines |
-| `--text` / `-2` / `-3` | `#1a1a1a` / `#4d4d4d` / `#6d6868` | body, secondary, fine print |
-| ultramarine `--cyan` | `#1009f6` | links, active, "from your site" covers, the "your turn" brand card |
-| gold `--pri` | `#ffba09` with `#1a1a1a` text and border | the page's primary action (New project, Approve & produce, the drawer's Create this) |
-| `--teal` | `#304801` (forest) | done steps, "from your site" label |
-| `--amber` | `#8a5a00` | "fills a gap" label, warnings (text-safe on cream) |
-| pastels | sky `#add3e5`, thistle `#e3c7de` | suggestion and gap covers |
+| `--radius-input` | 4px | Inputs, selects, textareas |
+| `--radius-sm` | 12px | List rows, small tiles |
+| `--radius` | 24px | Cards |
+| `--radius-hero` | 40px | Hero panels (Home next step, X-Ray hero, documents) |
+| `--radius-pill` | 999px | Buttons, chips, nav items, tabs, the brand selector |
+| `--w-page` | 1200px | Content width (page container 1248px with gutters) |
+| Section gap | about 120px | Landing sections |
 
-Shape rules: cards are 24 px and flat (no shadow); buttons, chips and filters are 999 px pills; inputs are 4 px with a `#b3b3b3` border. Headings are Plus Jakarta Sans 700 (48 / 32 / 22 px, tight tracking); `--font-display` points to the sans family here, so no serif appears. Per-card actions ("Create this" on tiles and concepts) are black pills, which leaves gold for the one main action on each screen.
+- **Spacing steps:** 4, 8, 12, 16, 24, 32 and 48 px.
+- **Motion:** the `--ease` curves with durations of 120, 220, 420 and 800 ms. All motion is disabled under reduced motion.
 
-Adding a page to a room takes one line: add its tab id to `EDITORIAL` or `TECH` in `App.tsx`.
+## 5. Shell
 
-**Gotcha.** Alias variables such as `--dim` or `--muted` are computed where they are declared. They are therefore re-declared inside `[data-env]` and `.paper`; without that they keep the values computed at `:root`. A new alias belongs in every such block.
+- **Sidebar:** pearl, light and collapsible.
+  - The active item is a concrete pill with 600-weight ink text, with no bar marker.
+  - Count badges are gold.
+  - The collapsed tooltip is an ink pill with white text.
+- **Sidebar groups:**
+  - **Main:** Home, Brand X-Ray, Ideas, Create, Campaigns, Growth & Learnings, My AI Team.
+  - **More tools:** collapsed by default. It holds:
+    - research, library, analysis, the knowledge graph, calendar and reports;
+    - the former power tools: Team settings, Missions, Campaign scoring, Skills & Teams, Harness Lab, Evaluations, Prompt lab, Traces, Improvement, Memory and Activity;
+    - All tools.
+  - **Advanced:** pinned at the bottom. It holds Settings, AI settings, Providers and Advanced configuration.
+- **Top bar:** cream. It holds the breadcrumb, a pill brand selector, a pill search with ⌘K, the approvals bell, the model status pill and the workspace menu.
+- **Overlays:** the command palette, menus, drawers, dialogs and toasts use white surfaces, 1 px concrete borders and no shadow.
 
-### The `.paper` surface
+## 6. Components
 
-Use `className="paper"` on a card that holds **content the user will publish or sign off**: today, the Create script (`.paper.cs-script`) and the script card on the landing page. `.paper` redefines the colour variables locally (ink text, darkened accents, light inputs), so any component inside it works without changes. Don't use it for navigation, settings or status: those stay navy.
+| Component | Rule |
+|---|---|
+| `.btn` | Pill, 1 px washed-black border, transparent fill, 600 weight. Hover inverts to an ink fill with white text |
+| `.btn.primary` | Gold fill, ink border and text, 700 weight. One per view |
+| `.btn.danger` | Red border and text |
+| Inputs | 1 px `#b3b3b3` border, 4 px radius, ultramarine focus ring |
+| Cards | White, 24 px radius, concrete border or none |
+| Hero card | White, 40 px radius, 40–44 px padding, an `Illo` illustration at the bottom right |
+| Tabs | Pills; the active tab has an ink border |
+| Links | Ink with a `#b3b3b3` underline that turns ink on hover |
+| Idea covers, X-Ray categories | Pastel blocks with ink text: sky = from your site, thistle = fills a gap, `#c9f5e6` = suggestion |
+| `.paper`, `.doc` | Pearl or white sheets for content you will publish |
+| Illustrations | `apps/web/src/illo.tsx`: flat geometric SVG from the palette (next, xray, ideas, create, team, growth, empty, settings), `aria-hidden` |
+| Avatars | `/site/assets/avatars-flat.webp`, a 7-face sprite (Mira, Noah, Nia, Bobo, Ava, Leo, Pip) on pastel backgrounds |
 
-## 3. Colour tokens
+## 7. Accessibility (applied)
 
-Dark-room palette (master build prompt): main navy `#0A1623`, sidebar `#0C1B2A`, dark cards `#112335`, dark borders `#263B4C`, primary text `#F5F3ED`, muted text `#98A8B6`, teal `#5FC9B8`, cyan `#74C7E6`, gold `#D8BB79`.
-
-| Token | Cinema | Studio (editorial) | Control room (tech) | `.paper` | Use |
-|---|---|---|---|---|---|
-| `--bg` | `#0a1623` | `#0b1726` | `#070d14` | `#f4efe6` | canvas / paper |
-| `--surface` / `-2` / `-3` | `#112335` / `#152840` / `#1b3350` | `#11233a` / `#172c47` / `#1d3654` | `#0b1520` / `#101d2b` / `#15283b` | `#fbf8f1` / `#f0eadc` / `#e6dfcd` | panels, hover, selected |
-| `--text` / `-2` / `-3` | `#f5f3ed` / 78 % / `#98a8b6` | as cinema | as cinema | `#0b1220` at 100 / 74 / 52 % | body, secondary, tertiary |
-| `--hi` | `#fff` | `#fff` | `#fff` | `#0b1220` | headings. Use this instead of `#fff` |
-| `--pri` / `--pri-ink` | white / navy | white / navy | white / navy | ink / cream | primary button |
-| `--cyan` | `#74c7e6` | `#74c7e6` | `#74c7e6` | `#1f7fa6` | active, focus, links |
-| `--teal` | `#5fc9b8` | `#5fc9b8` | `#5fc9b8` | `#23826f` | done, healthy, "from your site" |
-| `--amber` | `#d8bb79` | `#d8bb79` | `#d8bb79` | `#a3700f` | needs you, "fills a gap", approval gate |
-| `--red` | `#e57f78` | `#e57f78` | `#e57f78` | `#b2453e` | failure, destructive |
-
-Accents are darkened only on `.paper`, so text keeps at least 4.5:1 contrast on cream.
-
-**Idea origin colours.** These are the same everywhere (X-Ray, Ideas, Home, landing):
-
-- teal = a real line from your site;
-- amber = fills a gap;
-- steel `#8fb4d6` = a reasoned suggestion.
-
-**Teammate colours** (`TEAM_COLOR` in `xray/brand.tsx`) are for small accents only, such as avatar rings and the roster's selected border: Mira `#b9a6f2`, Noah `#74c7e6`, Nia `#e88fb4`, Bobo `#e3b45f`, Ava `#5fc9b8`, Leo `#7fa6ee`, Pip `#f2a76a`.
-
-## 4. Type
-
-| Role | Font | Size token |
-|---|---|---|
-| Display / page titles | Instrument Serif 400 | `clamp(48px, 6vw, 84px)` (Ideas, Create, All tools); `clamp(44px, 4.6vw, 64px)` for the other studio pages; 40 px elsewhere |
-| Section titles | Instrument Serif 400 | `--t-xl` 28 → `--t-2xl` 40 |
-| Body | Plus Jakarta Sans 400/500/600 | `--t-base` 14, `--t-md` 16 |
-| Eyebrows, labels, timings, numbers | JetBrains Mono 400, uppercase, 0.1–0.12em tracking | `--t-xs` 11 |
-
-Numbers inside rings use mono, because Instrument Serif's "1" reads as "l".
-
-## 5. Space, radius, motion
-
-- **Spacing:** `--s1…--s7` = 4 / 8 / 12 / 16 / 24 / 32 / 48 px.
-- **Content widths:** `--w-read` 720 px for prose, `--w-page` 1320 px for pages.
-- **Radius:** 10 px for cards; 14–18 px for feature cards and HUD panels; 999 px for pills. The same in every room (v2 used 6 px in tech; v3 drops that so cards look alike everywhere).
-- **Motion:**
-  - `--dur-1` 120 ms (hover), `--dur-2` 220 ms (state), `--dur-3` 420 ms (drawer, tile lift), `--dur-4` 800 ms (reveal);
-  - `--ease-out` for everything; `--ease-spring` only for playful toys on the landing page;
-  - one global `prefers-reduced-motion` rule turns transitions and animations off;
-  - JavaScript scroll calls check `matchMedia('(prefers-reduced-motion: reduce)')` before smooth-scrolling.
-
-## 6. Components (v2 and v3)
-
-| Component | Where | Notes |
-|---|---|---|
-| `Avatar` | `xray/brand.tsx` | Crops the seven-face sprite `/site/assets/avatars.webp`; falls back to a letter. Optional teal ring while the teammate is busy |
-| `Ring` | `xray/brand.tsx` | SVG progress ring for a real count (found / total). Never a score or prediction |
-| `greeting()` | `xray/brand.tsx` | Time-of-day greeting for Home |
-| Pipeline stepper `.pipe` | Create | Brief → Evidence → Ideas → Script → Critique → **Your approval** (amber gate) → Production → QA → Report. Scrolls the current step into view on phones |
-| Next-action callout `.cs-next` | Create | One sentence on what happens next, with a jump link |
-| Idea tile `.ig-tile` + drawer `.ig-drawer` | Ideas | Typographic cover (number, format, the evidence quote); the drawer shows why, the format, the origin and the evidence. Esc and the scrim close it |
-| Basics matrix `.xl-cells` + evidence aside | X-Ray | A listbox of the 11 basics; missing cells are hatched amber |
-| Section rail `.st-rail` | Settings | Highlights the section in view (IntersectionObserver); becomes tabs under 900 px |
-| All tools directory `.tl-*` (v3) | All tools (`xray/ToolsView.tsx`) | Every page grouped into Content, Research, Brand, Setup and Advanced, with a search across all of them. Opened from the sidebar's "Show all tools" in simple view, or from **All tools** at the bottom of the sidebar |
-| Team roster `.hud-roster` / `.rs` (v3) | My AI Team | One chip per teammate: face, name, live status or current caption from the store (`presence`). Click to open the agent inspector (`AgentPanel`), click again to close. Busy teammates get a pulsing status dot (off under reduced motion) |
-| Office dock `.office-dock` (v3) | My AI Team | Run / Pause / Resume / Stop, focus, camera, labels and effects, above the roster. Moves left when the inspector is open; hidden on phones while the inspector covers the screen |
-| Approvals tabs `.ap-tabs` (v3) | Approvals | Pending / Approved / History with real counts. Pending keeps the full approval cards and every decision button |
-| `.paper` (v3) | Create script, landing script card | See §2 |
-
-## 7. Accessibility checklist (applied)
-
-- Visible focus ring (`--cyan`) on every custom button: idea covers, rail items, filters.
-- The drawer is `role="dialog" aria-modal="true"`, closes on Esc, and has a labelled close button.
-- Filters use `role="tablist"` / `aria-selected`; the pipeline marks the current step with `aria-current="step"`.
-- Status is never shown by colour alone: every colour comes with a word ("Fills a gap", "Needs your approval").
-- No emoji used as icons in the redesigned screens. Icons are inline SVG.
-- The roster chips are `<button aria-pressed>` inside a labelled `<nav>`; their `title` gives name, role, status and caption, because the caption is hidden on narrow screens.
+- **Contrast:** text is washed black or charcoal on cream, pearl or white. Status text uses the darkened tones (`#8a5a00`, forest, `#c4320a`), never raw gold, mint or tangerine.
+- **Focus:** a 2 px ultramarine `:focus-visible` outline on every interactive element.
+- **Narrow screens:** at 390 px, the Settings section rail and the office toolbar scroll sideways inside their own strips. The page itself never scrolls horizontally.
+- **Reduced motion:** turns off all animation, including the landing toys.
+- **Icons and decoration:** icons are SVG, and no emoji are used as icons. Decorative art is `aria-hidden`.
+- **Not run:** no automated axe audit has been run yet. Contrast was checked by eye.

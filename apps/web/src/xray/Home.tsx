@@ -7,6 +7,7 @@ import { studio } from '../studio/api';
 import { XrayForm, XrayProgress, useXray } from './XrayPage';
 import { LocalAiCard } from './LocalAi';
 import { Avatar, Ring, greeting } from './brand';
+import { Illo } from '../illo';
 
 /** What each teammate does, in one line, for people meeting the team for the first time. */
 const ROLE_LINE: Record<string, string> = {
@@ -58,6 +59,7 @@ function NextStep({ hasXray, projects, waiting, live }: { hasXray: boolean; proj
     <section className="xr-next" aria-label="Your next step">
       <ol className="xr-stepper">{steps.map((t, k) => <li key={t} className={k < step ? 'done' : k === step ? 'now' : ''}><span>{k < step ? '✓' : k + 1}</span>{t}</li>)}</ol>
       <div className="xr-next-b"><div><span className="eyebrow">Your next step</span><h2>{next.title}</h2><p>{next.body}</p></div><Btn kind="primary" onClick={next.go}>{next.cta}</Btn></div>
+      <Illo v={!hasXray ? 'xray' : waiting.length ? 'create' : live.length ? 'team' : 'ideas'} className="xr-next-art" />
     </section>
   );
 }

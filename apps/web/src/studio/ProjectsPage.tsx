@@ -19,9 +19,9 @@ const STATUS_LABEL: Record<ProjectStatus, string> = {
   producing: 'Making the media', qa: 'Checking quality', completed: 'Done', failed: 'Stopped — can be retried', cancelled: 'Cancelled', rejected: 'Declined', paused_budget: 'Paused: budget limit reached', paused_confirm: 'Paused: needs your OK',
 };
 const LIVE = new Set<ProjectStatus>(['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'producing', 'qa']);
-const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#f07878', major: '#e3b45f', minor: '#8a99ab' };
+const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#c4320a', major: '#8a5a00', minor: '#6d6868' };
 const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history' };
-const POL: Record<PolicyFinding['severity'], string> = { blocker: '#f07878', major: '#e3b45f', minor: '#8a99ab', info: '#7fb2d9' };
+const POL: Record<PolicyFinding['severity'], string> = { blocker: '#c4320a', major: '#8a5a00', minor: '#6d6868', info: '#505cf9' };
 
 export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" eyebrow="Creative studio" sub="Brief → research → ideas → script → critique → your approval → production → report."><NeedBrand what="creative projects" /></Page>; }
 
@@ -157,8 +157,8 @@ function Concepts({ p, selected }: { p: CreativeProjectDto; selected: ConceptDto
   return (
     <Card title="Concepts" right={selected ? <small className="muted">Selected: {selected.title}</small> : undefined}>
       <div className="hstack funnel" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-        <Tag>{p.concepts.length} rough ideas</Tag><span className="muted">→</span><Tag color="#8a99ab">{rej.length} dropped by rules</Tag><span className="muted">→</span>
-        <Tag>{rough.length + dev.length} judged by {AGENT_NAME.ava}</Tag><span className="muted">→</span><Tag color="#5fc9b8">top {dev.length} developed with 10 hooks each</Tag>
+        <Tag>{p.concepts.length} rough ideas</Tag><span className="muted">→</span><Tag color="#6d6868">{rej.length} dropped by rules</Tag><span className="muted">→</span>
+        <Tag>{rough.length + dev.length} judged by {AGENT_NAME.ava}</Tag><span className="muted">→</span><Tag color="#304801">top {dev.length} developed with 10 hooks each</Tag>
       </div>
       <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Score = transparent rules (evidence, novelty, brand fit, format fit, safety, your own post history, your feedback) 60% + {AGENT_NAME.ava}'s rubric 40%. It ranks ideas against each other; it is not a prediction of reach or virality.</p>
       {dev.length > 0 ? <div className="grid2">{dev.map((c) => <Concept key={c.id} c={c} />)}</div> : <div className="grid2">{p.concepts.map((c) => <Concept key={c.id} c={c} />)}</div>}
@@ -177,7 +177,7 @@ function Concept({ c }: { c: ConceptDto2 }) {
     <div className={`concept${c.status === 'selected' ? ' sel' : c.status === 'rejected' ? ' rej' : ''}`}>
       <div className="hstack" style={{ justifyContent: 'space-between', gap: 8 }}><h4>{c.title}</h4><b style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(c.score.total)}</b></div>
       <p className="hook">“{c.hook}”</p>
-      <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}><Tag>{c.archetype.replace(/_/g, ' ')}</Tag><Tag>{c.tone}</Tag>{c.status === 'selected' && <Tag color="#5fc9b8">selected</Tag>}{c.status === 'rejected' && <Tag color="#8a99ab">rejected</Tag>}</div>
+      <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}><Tag>{c.archetype.replace(/_/g, ' ')}</Tag><Tag>{c.tone}</Tag>{c.status === 'selected' && <Tag color="#304801">selected</Tag>}{c.status === 'rejected' && <Tag color="#6d6868">rejected</Tag>}</div>
       <small className="muted">{c.angle}</small>
       <div className="stack" style={{ gap: 4 }}>{c.score.lines.map((l) => <div key={l.key} className="scoreline" title={l.why}><span>{l.label}</span><span className="bar"><i style={{ width: `${Math.round(l.value * 100)}%` }} /></span><span>{Math.round(l.value * 100)}</span></div>)}</div>
       {c.novelty.closest && c.novelty.similarity >= 0.05 && <small className="muted">Closest earlier idea: “{c.novelty.closest}” ({Math.round(c.novelty.similarity * 100)}% overlap)</small>}
@@ -194,7 +194,7 @@ function Script({ p }: { p: CreativeProjectDto }) {
   const s = p.script!; const target = p.request.durationSec;
   const off = target ? Math.abs(s.estSpeechSec - target) / target : 0;
   return (
-    <Card className="paper cs-script" title={`Script · iteration ${s.iteration}`} right={target ? <Tag color={off <= 0.1 ? '#5fc9b8' : '#e3b45f'}>{s.estSpeechSec.toFixed(1)}s spoken / {target}s target</Tag> : undefined}>
+    <Card className="paper cs-script" title={`Script · iteration ${s.iteration}`} right={target ? <Tag color={off <= 0.1 ? '#304801' : '#8a5a00'}>{s.estSpeechSec.toFixed(1)}s spoken / {target}s target</Tag> : undefined}>
       <div style={{ overflowX: 'auto' }}><table className="beats wide"><thead><tr><th>Time</th><th>Visual</th><th>Voiceover</th><th>On screen</th></tr></thead>
         <tbody>{s.beats.map((x, i) => <tr key={i}><td className="t">{x.t0}–{x.t1}s</td><td>{x.visual}</td><td className="vo">{x.voiceover ? `“${x.voiceover}”` : <span className="dim">—</span>}</td><td>{x.onScreen || <span className="dim">—</span>}</td></tr>)}</tbody></table></div>
       <div className="stack" style={{ gap: 6, marginTop: 12 }}>
@@ -217,7 +217,7 @@ function Iterations({ p }: { p: CreativeProjectDto }) {
     <Card title={`Critique rounds (${p.iterations.length} of max 3)`}>
       <div className="stack" style={{ gap: 14 }}>{p.iterations.map((it) => (
         <div key={it.n} className="stack" style={{ gap: 6 }}>
-          <div className="hstack" style={{ gap: 8 }}><b style={{ fontWeight: 600 }}>Round {it.n}</b><Tag color={it.verdict === 'approve' ? '#5fc9b8' : '#e3b45f'}>{it.verdict === 'approve' ? 'passed' : 'revise'}</Tag><small className="muted">{ago(it.createdAt)}</small></div>
+          <div className="hstack" style={{ gap: 8 }}><b style={{ fontWeight: 600 }}>Round {it.n}</b><Tag color={it.verdict === 'approve' ? '#304801' : '#8a5a00'}>{it.verdict === 'approve' ? 'passed' : 'revise'}</Tag><small className="muted">{ago(it.createdAt)}</small></div>
           <small className="muted">Why this round: {it.reason}</small>
           <Issues issues={it.issues} />
         </div>))}</div>
@@ -238,7 +238,7 @@ function Approval({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: 
   const changes = async () => { const c = await askText('What should change?\n\ne.g. “Make the hook about the 2-minute routine, drop the discount line.” Mira revises the script and Ava reviews it again.'); if (c?.trim()) await decide('request_changes', c.trim()); };
   const switchTo = async () => { const c = p.concepts.find((x) => x.id === alt); if (c && await ask(`Switch to “${c.title}”?\n\nMira writes a new script for it and Ava reviews it again before it comes back to you.`)) await decide('request_changes', `Switch to concept: ${c.title}`, c.id); };
   return (
-    <Card title="Approve production" right={<Tag color="#e3b45f">waiting for you</Tag>}>
+    <Card title="Approve production" right={<Tag color="#8a5a00">waiting for you</Tag>}>
       <div className="stack" style={{ gap: 12 }}>
         <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Approving starts image / video / audio generation with the providers below. Each paid call happens once per slot, even if a job retries.</p>
         {blocked.length > 0 && <Banner kind="bad">Production is blocked: {blocked.length} health, money or comparison claim{blocked.length === 1 ? ' is' : 's are'} not supported by evidence. Approving sends the script back for a revision that removes or supports {blocked.length === 1 ? 'it' : 'them'}; you can also edit the script below.</Banner>}
@@ -316,7 +316,7 @@ function Checks({ claims, policy }: { claims: ClaimFinding[]; policy: PolicyFind
   return (
     <Card title="Claims, policy and rights">
       <div className="stack" style={{ gap: 8 }}>
-        {claims.map((c, i) => <div key={i} className="issue"><Tag color={c.supported ? '#5fc9b8' : '#f07878'}>{c.supported ? 'supported' : 'blocked'}</Tag><span><b>{c.category} claim</b> — “{c.sentence}”{c.support ? <small className="muted"> Evidence: {c.support}</small> : <small className="muted"> No evidence states this. Health, money and comparison claims need evidence or they cannot be produced.</small>}</span></div>)}
+        {claims.map((c, i) => <div key={i} className="issue"><Tag color={c.supported ? '#304801' : '#c4320a'}>{c.supported ? 'supported' : 'blocked'}</Tag><span><b>{c.category} claim</b> — “{c.sentence}”{c.support ? <small className="muted"> Evidence: {c.support}</small> : <small className="muted"> No evidence states this. Health, money and comparison claims need evidence or they cannot be produced.</small>}</span></div>)}
         {policy.map((f) => <div key={f.key} className="issue"><Tag color={POL[f.severity]}>{f.severity}</Tag><span>{f.detail} <span className="muted">{f.fix}</span></span></div>)}
       </div>
     </Card>

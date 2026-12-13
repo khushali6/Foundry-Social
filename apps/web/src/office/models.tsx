@@ -7,7 +7,7 @@ export const SC = 2.05; // Kenney kit units → metres-ish: a 0.73-wide kit desk
 export const asset = (p: string) => `/assets/models/${p}`;
 
 /** Studio palette for the Kenney kit's named materials: walnut wood, slate-blue upholstery, brushed metal. */
-const PALETTE: Record<string, [string, number, number]> = { wood: ['#8a6446', 0.55, 0.05], woodDark: ['#4b3628', 0.6, 0.05], carpet: ['#3f5679', 0.9, 0], carpetBlue: ['#4f78b0', 0.9, 0], carpetDarker: ['#2b3a57', 0.95, 0], carpetWhite: ['#cdd5e4', 0.9, 0], plant: ['#3f9a5c', 0.7, 0], metal: ['#a9b4c6', 0.35, 0.7], metalMedium: ['#6a7587', 0.4, 0.6], metalDark: ['#1d2431', 0.45, 0.4], lamp: ['#ffe9c4', 0.4, 0] };
+const PALETTE: Record<string, [string, number, number]> = { wood: ['#8a6446', 0.55, 0.05], woodDark: ['#4b3628', 0.6, 0.05], carpet: ['#add3e5', 0.9, 0], carpetBlue: ['#add3e5', 0.9, 0], carpetDarker: ['#e3c7de', 0.95, 0], carpetWhite: ['#cdd5e4', 0.9, 0], plant: ['#3f9a5c', 0.7, 0], metal: ['#a9b4c6', 0.35, 0.7], metalMedium: ['#6a7587', 0.4, 0.6], metalDark: ['#1d2431', 0.45, 0.4], lamp: ['#ffe9c4', 0.4, 0] };
 function restyle(m: THREE.Material): THREE.Material { const std = m as THREE.MeshStandardMaterial; const p = PALETTE[std.name]; if (!p || !std.color) return m; const c = std.clone(); c.color.set(p[0]); c.roughness = p[1]; c.metalness = p[2]; if (std.name === 'lamp') { c.emissive = new THREE.Color('#ffd9a0'); c.emissiveIntensity = 0.8; } return c; }
 interface Prepared { root: THREE.Group; size: THREE.Vector3 }
 const cache = new WeakMap<THREE.Object3D, Prepared>();

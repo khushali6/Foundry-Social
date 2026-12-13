@@ -30,7 +30,7 @@ function Inner({ b }: { b: string }) {
             { key: 'kind', header: 'Type', render: (r) => <Tag>{KINDS[r.kind] ?? r.kind}</Tag> },
             { key: 'period', header: 'Research period', render: (r) => { const p = r.data.period as { from?: string | null; to?: string | null } | undefined; return p?.from ? <span style={{ whiteSpace: 'nowrap' }}>{p.from.slice(0, 10)} → {(p.to ?? '').slice(0, 10)}</span> : '—'; } },
             { key: 'author', header: 'Author', render: (r) => String(r.data.author ?? '—') },
-            { key: 'verdict', header: 'Evidence', render: (r) => { const v = r.data.verdict as string | undefined; return v ? <Tag color={v === 'strong' ? '#5fc9b8' : v === 'partial' ? '#e3b45f' : '#8a99ab'}>{v}</Tag> : '—'; } },
+            { key: 'verdict', header: 'Evidence', render: (r) => { const v = r.data.verdict as string | undefined; return v ? <Tag color={v === 'strong' ? '#304801' : v === 'partial' ? '#8a5a00' : '#6d6868'}>{v}</Tag> : '—'; } },
             { key: 'created', header: 'Created', sort: (a, c) => a.createdAt.localeCompare(c.createdAt), render: (r) => <span style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.createdAt)}</span> }]} />}
       </Section>
       <Section title="Data exports" sub="Plain CSV files of what Foundry holds for this brand. Secrets and private tokens are never included.">

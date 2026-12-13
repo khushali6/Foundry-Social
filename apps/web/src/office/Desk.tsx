@@ -8,20 +8,20 @@ import { STATUS_META } from './status';
 
 
 function drawMain(ctx: CanvasRenderingContext2D, w: number, h: number, agent: AgentDto | undefined) {
-  const st = useStore.getState(); const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#12315a'); g.addColorStop(1, '#0b1a3c'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-  if (!agent) { ctx.fillStyle = '#3a4a78'; ctx.font = '700 30px ui-monospace, monospace'; ctx.fillText('EMPTY DESK', 24, h / 2); return; }
+  const st = useStore.getState(); const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#f7f7f3'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  if (!agent) { ctx.fillStyle = '#6d6868'; ctx.font = '700 30px "Inter Variable", system-ui'; ctx.fillText('EMPTY DESK', 24, h / 2); return; }
   const p = st.presence[agent.id]; const meta = STATUS_META[p?.status ?? 'idle']; const task = p?.taskId ? st.workflows[p.workflowId ?? '']?.tasks.find((t) => t.id === p.taskId) : undefined;
-  ctx.fillStyle = agent.appearance.accent; ctx.fillRect(0, 0, w, 50); ctx.fillStyle = '#0b0a1f'; ctx.font = '800 34px ui-monospace, monospace'; ctx.fillText(agent.name.toUpperCase(), 16, 36);
-  ctx.textAlign = 'right'; ctx.font = '700 22px ui-monospace, monospace'; ctx.fillText(meta.label.toUpperCase(), w - 14, 34); ctx.textAlign = 'left';
-  ctx.fillStyle = meta.color; ctx.fillRect(16, 74, 22, 22); ctx.fillStyle = '#f4f6ff'; ctx.font = '600 28px ui-monospace, monospace'; wrapText(ctx, p?.caption ?? '', 52, 94, w - 70, 34, 3);
-  if (task) { ctx.fillStyle = '#9fb4e8'; ctx.font = '600 22px ui-monospace, monospace'; ctx.fillText(`${task.key} · ${task.kind}${task.attempt > 1 ? ` · try ${task.attempt}` : ''}`, 16, h - 40); }
+  ctx.fillStyle = agent.appearance.accent; ctx.fillRect(0, 0, w, 50); ctx.fillStyle = '#1a1a1a'; ctx.font = '800 34px "Inter Variable", system-ui'; ctx.fillText(agent.name.toUpperCase(), 16, 36);
+  ctx.textAlign = 'right'; ctx.font = '700 22px "Inter Variable", system-ui'; ctx.fillText(meta.label.toUpperCase(), w - 14, 34); ctx.textAlign = 'left';
+  ctx.fillStyle = meta.color; ctx.fillRect(16, 74, 22, 22); ctx.fillStyle = '#1a1a1a'; ctx.font = '600 28px "Inter Variable", system-ui'; wrapText(ctx, p?.caption ?? '', 52, 94, w - 70, 34, 3);
+  if (task) { ctx.fillStyle = '#4d4d4d'; ctx.font = '600 22px "Inter Variable", system-ui'; ctx.fillText(`${task.key} · ${task.kind}${task.attempt > 1 ? ` · try ${task.attempt}` : ''}`, 16, h - 40); }
 }
 function drawSide(ctx: CanvasRenderingContext2D, w: number, h: number, agent: AgentDto | undefined) {
-  const st = useStore.getState(); const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1a2850'); g.addColorStop(1, '#0c1330'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); if (!agent) return;
+  const st = useStore.getState(); const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#f7f7f3'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); if (!agent) return;
   const tasks = Object.values(st.workflows).flatMap((wf) => wf.status === 'completed' || wf.status === 'cancelled' ? [] : wf.tasks).filter((t) => t.agentId === agent.id && t.kind !== 'plan').slice(0, 4);
-  ctx.fillStyle = '#9fb4e8'; ctx.font = '800 24px ui-monospace, monospace'; ctx.fillText('QUEUE', 14, 32);
-  if (!tasks.length) { ctx.fillStyle = '#4a5c94'; ctx.font = '600 22px ui-monospace, monospace'; ctx.fillText('no open tasks', 14, 76); return; }
-  tasks.forEach((t, i) => { const y = 52 + i * 34; ctx.fillStyle = t.status === 'done' ? '#34d399' : t.status === 'running' ? '#a78bfa' : t.status === 'failed' ? '#f87171' : t.status === 'waiting_approval' ? '#fbbf24' : '#5b6fa8'; ctx.fillRect(14, y, 22, 22); ctx.fillStyle = '#e8ecff'; ctx.font = '600 21px ui-monospace, monospace'; ctx.fillText(t.title.slice(0, 15), 46, y + 18); });
+  ctx.fillStyle = '#4d4d4d'; ctx.font = '800 24px "Inter Variable", system-ui'; ctx.fillText('QUEUE', 14, 32);
+  if (!tasks.length) { ctx.fillStyle = '#6d6868'; ctx.font = '600 22px "Inter Variable", system-ui'; ctx.fillText('no open tasks', 14, 76); return; }
+  tasks.forEach((t, i) => { const y = 52 + i * 34; ctx.fillStyle = t.status === 'done' ? '#304801' : t.status === 'running' ? '#505cf9' : t.status === 'failed' ? '#c4320a' : t.status === 'waiting_approval' ? '#ffba09' : '#d4d4d0'; ctx.fillRect(14, y, 22, 22); ctx.fillStyle = '#1a1a1a'; ctx.font = '600 21px "Inter Variable", system-ui'; ctx.fillText(t.title.slice(0, 15), 46, y + 18); });
 }
 
 /** One real-scale workstation (metres). The worker sits on −z facing +z; monitors show live agent state (presence + task queue). */
@@ -52,7 +52,7 @@ export function Desk({ slot, agent }: { slot: number; agent?: AgentDto }) {
       <DeskPlant p={[0.7, H, 0.25]} />
       {/* identity strip on the modesty panel (faces the room) + live status underglow (colour = real presence status) */}
       <mesh position={[0, 0.44, DESK_SIZE.d / 2 - 0.07]}><boxGeometry args={[w - 0.3, 0.012, 0.004]} /><meshBasicMaterial color={accent} toneMapped={false} /></mesh>
-      <mesh position={[0, 0.006, -0.1]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[w + 0.2, 1.5]} /><meshBasicMaterial ref={glow} color="#6c8ab0" toneMapped={false} transparent opacity={agent ? 0.05 : 0.02} depthWrite={false} /></mesh>
+      <mesh position={[0, 0.006, -0.1]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[w + 0.2, 1.5]} /><meshBasicMaterial ref={glow} color="#ffba09" toneMapped={false} transparent opacity={agent ? 0.05 : 0.02} depthWrite={false} /></mesh>
     </group>
   );
 }

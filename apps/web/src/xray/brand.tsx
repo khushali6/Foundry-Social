@@ -1,11 +1,11 @@
 import type { CSSProperties } from 'react';
 
-/** Order of faces in /site/assets/avatars.webp (cropped from the team video). */
+/** Order of portraits in /site/assets/avatars-flat.webp (drawn by scripts/assets/flat-avatars.py). */
 const FACE: Record<string, number> = { mira: 0, noah: 1, nia: 2, bobo: 3, ava: 4, leo: 5, pip: 6 };
 /** One colour per teammate, used for small accents only. */
-export const TEAM_COLOR: Record<string, string> = { mira: '#b9a6f2', noah: '#74c7e6', nia: '#e88fb4', bobo: '#e3b45f', ava: '#5fc9b8', leo: '#7fa6ee', pip: '#f2a76a' };
+export const TEAM_COLOR: Record<string, string> = { mira: '#e3c7de', noah: '#add3e5', nia: '#ffba09', bobo: '#c9f5e6', ava: '#505cf9', leo: '#ffd6aa', pip: '#d4d4d0' };
 
-/** True for the seven built-in teammates whose faces are in avatars.webp. */
+/** True for the seven built-in teammates whose portraits are in avatars-flat.webp. */
 export const hasFace = (id: string) => id in FACE;
 
 export function Avatar({ id, name, size = 32, ring }: { id: string; name?: string; size?: number; ring?: string }) {

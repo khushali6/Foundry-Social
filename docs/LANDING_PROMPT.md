@@ -1,5 +1,7 @@
 # Foundry — the project, every page, and the landing-page build prompt
 
+> **Superseded for design.** The navy/serif landing described in this prompt was replaced in v5 by the light landing in `apps/web/public/site/index.html` (see `docs/PAGE_DESIGN_SPEC.md` and `docs/DESIGN_SYSTEM.md`). The product description below is still accurate; the visual and asset instructions are historical.
+
 This file has three parts:
 
 1. **What Foundry is**: every page and feature, described plainly.
