@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
-<link rel="preload" as="image" href="assets/scan-still.webp" fetchpriority="high">
+<link rel="preload" as="image" href="assets/team-poster.webp" fetchpriority="high">
 <style>
 :root{
   --bg:#0A1623;--side:#0C1A2A;--surf:#101F31;--raised:#152840;--sel:#1B3350;
@@ -458,6 +458,85 @@ footer{padding:5rem 4.4rem 4rem;border-top:1px solid var(--line)}
 @media (max-width:1100px){.six-list{grid-template-columns:repeat(3,1fr)}.six-list li:nth-child(3n){border-right:0}.six-list li:nth-child(n+4){border-top:1px solid var(--line)}.six-list li:nth-child(4){padding-left:0}.six-list li:nth-child(4)::before{left:0}.make-grid{grid-template-columns:1fr}}
 @media (max-width:900px){.six,.make{padding:7rem 2.4rem}.six-head,.make-head{flex-direction:column;align-items:flex-start;gap:2rem}.stack-row{grid-template-columns:1fr;gap:.6rem}.fin{padding:10rem 2.4rem 0}.fin-bar::before{left:-2.4rem;right:-2.4rem}}
 @media (max-width:560px){.six-list{grid-template-columns:1fr}.six-list li,.six-list li+li{padding:2.2rem 0;border-right:0;border-top:1px solid var(--line)}.six-list li::before,.six-list li+li::before{left:0}.formats li{grid-template-columns:1fr}.formats b{grid-row:auto}.script{padding:2rem}.script li{grid-template-columns:1fr;gap:.8rem}.run-sm{flex-wrap:wrap;justify-content:center}.run-sm .run-l{width:100%;text-align:center}.fin-in h2{font-size:4.4rem}.diffs{gap:.6rem 1.4rem}}
+
+/* ---------- v3: one identity — navy everywhere, cream only for "paper" content ---------- */
+.hero-top{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:5rem;align-items:center;padding:0 4.4rem}
+.hero-top .copy{align-items:flex-start;text-align:left;padding:0}
+.hero-top h1{font-size:7.6rem}
+.hero-top .lede{margin-left:0}
+.hero-top .hero-cta,.hero-top .diffs{justify-content:flex-start}
+.hero-top .diffs{max-width:56rem}
+.hero-art{position:relative;aspect-ratio:16/10.5;border-radius:2.2rem;overflow:hidden;box-shadow:0 4rem 9rem -2rem rgba(0,0,0,.6),0 0 0 1px rgba(190,215,240,.12)}
+.hero-art video{width:100%;height:100%;object-fit:cover;object-position:50% 40%}
+.hero-art::after{content:'';position:absolute;inset:0;background:radial-gradient(120% 90% at 60% 40%,transparent 55%,rgba(10,22,35,.55)),linear-gradient(180deg,transparent 60%,rgba(10,22,35,.65));pointer-events:none}
+.hero-cap{position:absolute;left:2rem;bottom:2rem;z-index:2;display:flex;align-items:center;gap:1rem;height:4rem;padding:0 1.6rem 0 .6rem;border-radius:999px;background:rgba(10,22,35,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(190,215,240,.18);font-size:1.3rem;color:var(--tx2)}
+.hero-cap b{color:#fff;font-weight:600}
+.demo-sec{background:linear-gradient(180deg,#0B1828 0%,#0E1F33 60%,#0B1828 100%)}.demo-sec .hero-in{padding-top:9rem;padding-bottom:4rem}.demo-sec::before{top:30rem}.hero#top .hero-in{padding-bottom:8rem}
+.hero-top .run-sm{width:100%;max-width:58rem}.hero-top .run-sm .field{flex:1;min-width:0;width:auto}
+@media (max-width:560px){.hero-top .run-sm{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start}.hero-top .run-sm .field{height:4.4rem;display:flex;align-items:center}.hero-top .run-sm .btn{height:4.4rem}.hero-top .run-sm .run-l{text-align:left}.hero-top .run-sm .field{flex:1 1 0}.hero-top .run-sm .btn{flex:none;width:auto}}
+.hero-cap .av{width:2.8rem;height:2.8rem}
+.demo-label{margin-top:12rem;text-align:center;padding:0 2rem;max-width:80rem}
+.demo-label h2{margin-top:1.4rem}
+.demo-label p{margin-top:1.4rem;font-size:1.6rem;color:var(--tx2)}
+.hero-in .panel-wrap{margin-top:5rem}
+/* how it works: glowing node stepper */
+.six{padding:11rem 4.4rem 10rem;background:radial-gradient(90rem 40rem at 50% 30%,rgba(116,199,230,.08),transparent 70%),linear-gradient(180deg,#13263D,#0B1828)}
+.six-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1.6rem;margin:0 auto 7rem;max-width:80rem}
+.six-head h2{font-size:5.8rem;line-height:1.02}
+.six-head p{max-width:56rem}
+.six-list{position:relative;border-top:0;gap:0}
+.six-list::before{content:'';position:absolute;left:8.33%;right:8.33%;top:3.2rem;height:2px;background:linear-gradient(90deg,rgba(116,199,230,.15),rgba(116,199,230,.75) 50%,rgba(116,199,230,.15));box-shadow:0 0 1.8rem rgba(116,199,230,.55)}
+.six-list li,.six-list li+li{align-items:center;text-align:center;border:0;padding:0 1.6rem}
+.six-list li::before,.six-list li+li::before{display:none}
+.six-list .node{position:relative;z-index:1;width:6.4rem;height:6.4rem;border-radius:50%;display:grid;place-items:center;background:#0B1828;color:var(--cyan);box-shadow:inset 0 0 0 1.5px rgba(116,199,230,.7),0 0 0 .8rem rgba(116,199,230,.08),0 0 3rem rgba(116,199,230,.35)}
+.six-list .node .ic{width:2.6rem;height:2.6rem;stroke-width:1.6}
+.six-list .node.gate{color:var(--amber);box-shadow:inset 0 0 0 1.5px rgba(227,180,95,.8),0 0 0 .8rem rgba(227,180,95,.08),0 0 3rem rgba(227,180,95,.35)}
+.six-list li:first-child .node{background:var(--cyan);color:var(--bg)}
+.six-list .n{margin-top:1.8rem;font:400 1.15rem var(--mono);letter-spacing:.08em;color:var(--tx3)}
+.six-list h3{margin-top:.2rem}
+.six-list .who{justify-content:center}
+/* feel section turns navy */
+.how{background:#0B1828;color:var(--tx);border-top:1px solid var(--line)}
+.how .tag{box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.how .tag .disc{background:var(--cyan);color:var(--bg)}
+.how-head p{color:var(--tx2)}
+.how .card{box-shadow:0 0 0 1px var(--line)}
+/* production: navy section, the script is cream paper */
+.make{background:linear-gradient(180deg,#0B1828,#0E1E31);color:var(--tx);border-top:1px solid var(--line)}
+.make .eb{color:var(--cyan)}
+.make-head p{color:var(--tx2)}
+.script{background:#F4EFE6;color:var(--ink);box-shadow:0 3rem 7rem -2rem rgba(0,0,0,.6)}
+.script header{border-bottom-color:rgba(11,18,32,.12)}
+.script .eb{color:#1f7fa6}
+.script .pill{color:rgba(11,18,32,.7)}
+.script .pill i{background:#23826f}
+.script li{border-bottom-color:rgba(11,18,32,.1)}
+.script time{color:rgba(11,18,32,.5)}
+.script li span{color:var(--ink)}
+.script li em{color:#8a5e0c;border-color:rgba(163,112,15,.4)}
+.script .script-f{color:rgba(11,18,32,.7)}
+.script .ev{color:#23826f}
+.formats{border-top-color:var(--line2)}
+.formats li{border-bottom-color:var(--line)}
+.formats span{color:var(--tx2)}
+.formats small{color:var(--tx3)}
+.make-note{color:var(--tx3)}
+/* footer: twilight landscape drawn in code */
+.fin{background:#0A1623}
+.dusk{position:absolute;inset:0;z-index:-2;background:linear-gradient(180deg,#0A1623 0%,#16203F 30%,#3A2C5C 52%,#8A5A7A 66%,#E0A07E 74%,#2A2442 80%,#0E1426 100%);overflow:hidden}
+.stars{position:absolute;inset:0 0 45% 0;background-image:radial-gradient(1px 1px at 12% 18%,#fff,transparent),radial-gradient(1px 1px at 27% 8%,rgba(255,255,255,.8),transparent),radial-gradient(1.5px 1.5px at 41% 22%,#fff,transparent),radial-gradient(1px 1px at 58% 12%,rgba(255,255,255,.7),transparent),radial-gradient(1px 1px at 71% 26%,#fff,transparent),radial-gradient(1.5px 1.5px at 86% 9%,rgba(255,255,255,.9),transparent),radial-gradient(1px 1px at 94% 30%,rgba(255,255,255,.6),transparent),radial-gradient(1px 1px at 6% 34%,rgba(255,255,255,.6),transparent),radial-gradient(1px 1px at 50% 36%,rgba(255,255,255,.5),transparent),radial-gradient(1px 1px at 33% 40%,rgba(255,255,255,.4),transparent);opacity:.8}
+.hills{position:absolute;left:0;right:0;bottom:0;width:100%;height:46%}
+.hills .h1{fill:#2A2546}.hills .h2{fill:#1A1A33}.hills .h3{fill:#0D1222}
+.mist{position:absolute;left:-10%;right:-10%;bottom:14%;height:22%;background:radial-gradient(50% 60% at 50% 50%,rgba(244,224,220,.22),transparent 70%);filter:blur(1rem)}
+.flies i{position:absolute;width:.5rem;height:.5rem;border-radius:50%;background:#FFE7A8;box-shadow:0 0 1.2rem .4rem rgba(255,215,130,.55);animation:fly 9s ease-in-out infinite alternate}
+.flies i:nth-child(1){left:8%;bottom:12%}.flies i:nth-child(2){left:19%;bottom:20%;animation-delay:-2s}.flies i:nth-child(3){left:31%;bottom:9%;animation-delay:-4s}.flies i:nth-child(4){left:44%;bottom:17%;animation-delay:-1s}.flies i:nth-child(5){left:57%;bottom:11%;animation-delay:-6s}.flies i:nth-child(6){left:66%;bottom:22%;animation-delay:-3s}.flies i:nth-child(7){left:75%;bottom:8%;animation-delay:-5s}.flies i:nth-child(8){left:84%;bottom:16%;animation-delay:-7s}.flies i:nth-child(9){left:92%;bottom:24%;animation-delay:-2.5s}.flies i:nth-child(10){left:52%;bottom:26%;animation-delay:-8s}
+@keyframes fly{0%{transform:translate3d(0,0,0);opacity:.3}50%{opacity:1}100%{transform:translate3d(3rem,-4rem,0);opacity:.5}}
+.fin::before{background:linear-gradient(180deg,rgba(10,22,35,.55) 0%,rgba(10,22,35,0) 40%,rgba(10,22,35,0) 70%,rgba(10,22,35,.5) 100%)}
+.fin-word{background:linear-gradient(180deg,rgba(244,239,230,.92) 15%,rgba(225,205,215,.45) 65%,rgba(244,239,230,0) 100%);-webkit-background-clip:text;background-clip:text}
+@media (max-width:1100px){.six-list{grid-template-columns:repeat(3,1fr);row-gap:5rem}.six-list::before{display:none}.six-list li:nth-child(4){padding-left:1.6rem}}
+@media (max-width:900px){.hero-top{grid-template-columns:1fr;gap:4rem;padding:0 2.4rem}.hero-top h1{font-size:6.2rem}.demo-label{margin-top:8rem}.six{padding:8rem 2.4rem}.six-head h2{font-size:4.6rem}}
+@media (max-width:560px){.hero-top h1{font-size:5rem}.six-list{grid-template-columns:1fr 1fr;row-gap:4rem}.six-list li,.six-list li+li{padding:0 .8rem;border:0}.six-list .who{display:none}.hero-art{border-radius:1.6rem}}
+@media (prefers-reduced-motion:reduce){.flies i{animation:none}}
 @media (prefers-reduced-motion:reduce){
   .rise{animation:none;opacity:1;transform:none}
   .reveal{opacity:1;transform:none;transition:none}
@@ -488,6 +567,8 @@ footer{padding:5rem 4.4rem 4rem;border-top:1px solid var(--line)}
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="8.5" width="17" height="12" rx="1.5"/><path d="M3.5 12.5h17M12 8.5v12M12 8.5C10.5 5.5 7 4.6 6.6 6.3 6.2 8 9 8.5 12 8.5zm0 0c1.5-3 5-3.9 5.4-2.2.4 1.7-2.4 2.2-5.4 2.2z"/></symbol>
   <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10.5" rx="1.5"/><path d="M2.5 19h19"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/></symbol>
+  <symbol id="i-gap" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5M12 16v.5"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.4 3.2 7.9 7.5 9 4.3-1.1 7.5-4.6 7.5-9V6z"/><path d="m8.8 12 2.3 2.3 4.2-4.6"/></symbol>
 </svg>
 
@@ -512,6 +593,7 @@ footer{padding:5rem 4.4rem 4rem;border-top:1px solid var(--line)}
 <!-- ============ HERO ============ -->
 <section class="hero" id="top">
   <div class="hero-in">
+    <div class="hero-top">
     <div class="copy">
       <div class="badge rise"><span class="disc"><svg class="ic"><use href="#ast"/></svg></span>FREE FOREVER · RUNS ON YOUR COMPUTER · NO KEYS</div>
       <h1 class="rise">Your brand has a <br><em>marketing team</em> now.</h1>
@@ -528,11 +610,33 @@ footer{padding:5rem 4.4rem 4rem;border-top:1px solid var(--line)}
       <p class="note rise" aria-live="polite"></p>
     </div>
 
-    <div class="scan-wrap" id="scanWrap" aria-hidden="true">
-      <canvas id="scan"></canvas>
-      <div class="scan-fallback"></div>
+      <div class="hero-art rise">
+        <video class="lazyv" muted loop playsinline preload="metadata" poster="assets/team-poster.webp" width="1280" height="720" aria-label="Your seven AI teammates at work in their office"><source src="assets/team.mp4" type="video/mp4"></video>
+        <div class="hero-cap"><span class="av" style="--i:0"></span><span><b>Mira</b> is briefing the team</span></div>
+      </div>
     </div>
+  </div>
+</section>
 
+<!-- ============ HOW IT WORKS (six steps) ============ -->
+<section class="six" id="how">
+  <div class="wrap">
+    <div class="six-head"><div class="eb">HOW IT WORKS</div><h2>From your website to a post <em>you approved</em>.</h2><p>Six steps, each a real screen in the app. The first three cost nothing and need no AI at all.</p></div>
+    <ol class="six-list">
+      <li class="reveal"><span class="node"><svg class="ic"><use href="#i-search"/></svg></span><span class="n">01</span><h3>Read your brand</h3><p>Add your website or open the demo. Noah reads your public pages and keeps every quote.</p><span class="who"><span class="av" style="--i:1"></span>Noah · Research</span></li>
+      <li class="reveal"><span class="node"><svg class="ic"><use href="#i-gap"/></svg></span><span class="n">02</span><h3>Find what's missing</h3><p>Eleven basics a visitor expects — found, or missing with a suggested fix.</p><span class="who"><span class="av" style="--i:2"></span>Nia · Strategy</span></li>
+      <li class="reveal"><span class="node"><svg class="ic"><use href="#i-bulb"/></svg></span><span class="n">03</span><h3>Develop ideas</h3><p>Each idea says whether it came from your site, fills a gap, or is a suggestion.</p><span class="who"><span class="av" style="--i:3"></span>Bobo · Ideas</span></li>
+      <li class="reveal"><span class="node"><svg class="ic"><use href="#i-pen"/></svg></span><span class="n">04</span><h3>Create content</h3><p>A timed script with hooks, written for the platform and length you pick.</p><span class="who"><span class="av" style="--i:0"></span>Mira · Creative</span></li>
+      <li class="reveal"><span class="node gate"><svg class="ic"><use href="#i-shield"/></svg></span><span class="n">05</span><h3>Review &amp; approve</h3><p>Ava checks every claim. Nothing paid is made until you say yes.</p><span class="who"><span class="av" style="--i:4"></span>Ava · Critic &amp; QA</span></li>
+      <li class="reveal"><span class="node"><svg class="ic"><use href="#i-send"/></svg></span><span class="n">06</span><h3>Produce &amp; publish</h3><p>Leo makes the parts. Posting only happens with a service you connect — and your OK.</p><span class="who"><span class="av" style="--i:5"></span>Leo · Production</span></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ THE PRODUCT (demo X-Ray) ============ -->
+<section class="hero demo-sec" id="product">
+  <div class="hero-in">
+    <div class="demo-label"><span class="eb">THE PRODUCT · DEMO BRAND</span><h2>Your Brand X-Ray, <em>backed by evidence</em>.</h2><p>This is the real interface with a made-up coffee brand. Drag the ideas, then press <b>Create this</b>.</p></div>
     <div class="panel-wrap" id="xray">
       <div class="panel" id="panel" role="img" aria-label="A Brand X-Ray report for the demo brand Juniper Coffee, with three ideas you can drag around.">
         <aside class="p-rail">
@@ -615,10 +719,11 @@ footer{padding:5rem 4.4rem 4rem;border-top:1px solid var(--line)}
   </div>
 </section>
 
-<!-- ============ HOW IT WORKS ============ -->
-<section class="how" id="how">
+
+<!-- ============ WHAT IT FEELS LIKE ============ -->
+<section class="how" id="feel">
   <div class="wrap">
-    <div class="tag"><span class="disc"><svg class="ic"><use href="#ast"/></svg></span>HOW IT WORKS</div>
+    <div class="tag"><span class="disc"><svg class="ic"><use href="#ast"/></svg></span>WHAT IT FEELS LIKE</div>
     <div class="how-head">
       <h2>Always <em>one</em><br>clear next move.</h2>
       <p>No setup maze. Foundry always shows the one thing to do next — and asks before anything is paid for or posted.</p>
@@ -679,22 +784,6 @@ footer{padding:5rem 4.4rem 4rem;border-top:1px solid var(--line)}
         </div>
       </article>
     </div>
-  </div>
-</section>
-
-<!-- ============ SIX STEPS ============ -->
-<section class="six" id="journey">
-  <div class="wrap">
-    <div class="eb">START TO FINISH</div>
-    <div class="six-head"><h2>Six steps from a website <br>to a post you <em>approved</em>.</h2><p>Each step is a real screen in the app. You can stop after any of them — the first three cost nothing and need no AI at all.</p></div>
-    <ol class="six-list">
-      <li class="reveal"><span class="n">01</span><h3>Add your website</h3><p>Or open the made-up demo brand. No account, no card.</p><span class="who"><span class="av" style="--i:0"></span>Mira sets up the brief</span></li>
-      <li class="reveal"><span class="n">02</span><h3>Your team reads it</h3><p>Public pages only. Every finding keeps the exact line it came from.</p><span class="who"><span class="av" style="--i:1"></span>Noah reads the evidence</span></li>
-      <li class="reveal"><span class="n">03</span><h3>See what's missing</h3><p>Eleven basics a visitor expects — found, or missing with a suggested fix.</p><span class="who"><span class="av" style="--i:2"></span>Nia compares and spots gaps</span></li>
-      <li class="reveal"><span class="n">04</span><h3>Pick an idea</h3><p>Each idea says whether it came from your site, fills a gap, or is a suggestion.</p><span class="who"><span class="av" style="--i:3"></span>Bobo develops ideas &amp; hooks</span></li>
-      <li class="reveal"><span class="n">05</span><h3>Script and critique</h3><p>A timed script, reviewed up to three times. Unsupported claims are flagged.</p><span class="who"><span class="av" style="--i:4"></span>Ava checks every claim</span></li>
-      <li class="reveal"><span class="n">06</span><h3>You approve</h3><p>Nothing paid is generated and nothing is posted until you say yes.</p><span class="who"><span class="av" style="--i:5"></span>Leo produces what you approved</span></li>
-    </ol>
   </div>
 </section>
 
@@ -785,11 +874,20 @@ footer{padding:5rem 4.4rem 4rem;border-top:1px solid var(--line)}
 </main>
 
 <footer class="fin" id="start">
-  <video class="bgv lazyv" muted loop playsinline preload="metadata" poster="assets/sky-poster.webp" width="1280" height="720" aria-hidden="true"><source src="assets/sky.mp4" type="video/mp4"></video>
+  <div class="dusk" aria-hidden="true">
+    <div class="stars"></div>
+    <svg class="hills" viewBox="0 0 1440 420" preserveAspectRatio="none">
+      <path class="h1" d="M0 250 C160 200 300 210 450 240 C620 275 760 190 930 200 C1090 210 1230 260 1440 220 L1440 420 L0 420Z"/>
+      <path class="h2" d="M0 300 C200 260 340 290 520 300 C700 312 860 255 1040 270 C1210 284 1320 310 1440 295 L1440 420 L0 420Z"/>
+      <path class="h3" d="M0 350 C240 325 420 345 640 352 C860 360 1060 330 1260 340 C1350 345 1400 350 1440 348 L1440 420 L0 420Z"/>
+    </svg>
+    <div class="mist"></div>
+    <div class="flies"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
   <div class="fin-in cta-in">
     <div class="eb">GET FOUNDRY</div>
-    <h2>Your marketing team <br>is ready. It's <em>free</em>.</h2>
-    <p class="fin-sub">Foundry runs on your own computer. Download it from GitHub, start it, and open the demo — or point the X-Ray at your website.</p>
+    <h2>Your brand. <br><em>Supercharged.</em></h2>
+    <p class="fin-sub">Your marketing team is ready, and it's free. Foundry runs on your own computer. Download it from GitHub, start it, and open the demo — or point the X-Ray at your website.</p>
     <div class="hero-cta"><a class="btn btn-w" href="https://github.com/khushali6/foundry-social#readme" target="_blank" rel="noopener">Get Foundry on GitHub</a><a class="btn btn-o" href="#xray" data-demo>Explore the demo</a></div>
     <form class="run run-sm" data-run novalidate>
       <span class="run-l">Or try the X-Ray here</span>
@@ -874,6 +972,7 @@ $$('.reveal').forEach(el => rio.observe(el));
    ========================================================= */
 const Scan = (() => {
   const wrap = $('#scanWrap'), cv = $('#scan');
+  if (!wrap || !cv) return { vis: false, onVis() {}, tick() { return false; }, sleep() {}, resize() {} };
   const SRC_W = 1280, CROP = { x: 128, w: 986, h: 720 };   // frames out the bottom-right corner of the clip
   const N = (matchMedia('(pointer: coarse)').matches || innerWidth < 700) ? 20 : 34;
   const S = { vis: true, x: .5, v: 0, rest: .5, px: 0, py: 0, ready: false };

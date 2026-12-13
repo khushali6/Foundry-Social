@@ -5,6 +5,9 @@ const FACE: Record<string, number> = { mira: 0, noah: 1, nia: 2, bobo: 3, ava: 4
 /** One colour per teammate, used for small accents only. */
 export const TEAM_COLOR: Record<string, string> = { mira: '#b9a6f2', noah: '#74c7e6', nia: '#e88fb4', bobo: '#e3b45f', ava: '#5fc9b8', leo: '#7fa6ee', pip: '#f2a76a' };
 
+/** True for the seven built-in teammates whose faces are in avatars.webp. */
+export const hasFace = (id: string) => id in FACE;
+
 export function Avatar({ id, name, size = 32, ring }: { id: string; name?: string; size?: number; ring?: string }) {
   const i = FACE[id];
   const st: CSSProperties = { width: size, height: size, boxShadow: ring ? `0 0 0 2px var(--bg), 0 0 0 4px ${ring}` : undefined };

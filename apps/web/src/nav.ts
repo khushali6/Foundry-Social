@@ -27,6 +27,7 @@ export const NAV: NavGroup[] = [
     { id: 'evals', label: 'Evaluations', icon: 'eval', keywords: 'benchmark' }, { id: 'promptlab', label: 'Prompt lab', icon: 'lab', keywords: 'prompt variants ab test studio eval' }, { id: 'traces', label: 'Traces', icon: 'trace', keywords: 'observability' }, { id: 'improve', label: 'Improvement', icon: 'up' },
     { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'activity', label: 'Activity', icon: 'pulse', keywords: 'events log' }] },
   { group: 'Settings', items: [
+    { id: 'tools', label: 'All tools', icon: 'grid', keywords: 'tools directory every page list advanced' },
     { id: 'setup', label: 'Settings', icon: 'gear', keywords: 'ai key ollama brand budget backup' },
     { id: 'providers', label: 'AI (advanced)', icon: 'lab', keywords: 'models image video audio defaults gateway circuit ollama local' },
     { id: 'settings', label: 'All settings', icon: 'gear', keywords: 'budgets backup permissions' }] },
