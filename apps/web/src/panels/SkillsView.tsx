@@ -30,7 +30,7 @@ export function SkillsView() {
               <small className="mono">v{s.activeVersion.version}</small>
             </div>
           </Card>))}
-          <button className="list-item" onClick={() => setTab2('harness')} style={{ borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', minHeight: 150, color: 'var(--muted)' }}><span style={{ fontSize: 30, color: 'var(--cyan)' }}>＋</span><b style={{ fontFamily: 'var(--font-head)', color: '#fff' }}>Create your own</b><small>in Harness Lab → Skills</small></button>
+          <button className="list-item" onClick={() => setTab2('harness')} style={{ borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', minHeight: 150, color: 'var(--muted)' }}><span style={{ fontSize: 30, color: 'var(--cyan)' }}>＋</span><b style={{ fontFamily: 'var(--font-head)', color: 'var(--hi)' }}>Create your own</b><small>in Harness Lab → Skills</small></button>
         </div>))}
       {tab === 'templates' && (
         <div className="grid3">{TEMPLATES.map((t) => { const G = Icon[t.icon]; return (
