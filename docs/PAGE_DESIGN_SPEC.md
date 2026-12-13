@@ -1,4 +1,4 @@
-# Page design spec (v2)
+# Page design spec (v3)
 
 What each page is for, its environment, how it is laid out, and what was built. Status key:
 
@@ -7,48 +7,37 @@ What each page is for, its environment, how it is laid out, and what was built. 
 
 | Page | Env | Status |
 |---|---|---|
-| Landing (`/site/`) | cinema + editorial sections | Built |
+| Landing (`/site/`) | navy throughout; cream only for the example script | Rebuilt in v3 |
 | Home | cinema | Built |
 | Brand X-Ray | cinema | Built |
-| Ideas | editorial | Built |
-| Create (projects) | editorial | Built |
-| Settings | tech | Built |
-| My AI Team (3D office) | cinema | Unchanged this round |
-| Approvals, Library, Drafts, Calendar, Campaigns, Reports, Brand Profile, Brand taste | editorial | Themed |
-| AI (advanced), Connections, Traces, Harness Lab, Evals, Prompt lab, Memory, Activity, Skills, Team settings, Improvement, All settings | tech | Themed |
+| Ideas | studio (navy) | Built; moved off cream in v3 |
+| Create (projects) | studio (navy) + `.paper` script | Built; unified in v3 |
+| Settings | control room | Built |
+| All tools | control room | New in v3 |
+| My AI Team (3D office) | cinema | Redesigned overlay in v3 (roster, dock, inspector) |
+| Approvals | studio | Header and tabs in v3 |
+| Library, Drafts, Calendar, Campaigns, Reports, Brand Profile, Brand taste | studio | Themed |
+| AI (advanced), Connections, Traces, Harness Lab, Evals, Prompt lab, Memory, Activity, Skills, Team settings, Improvement, All settings | control room | Themed |
 
 ---
 
 ## Landing — "Your brand has a marketing team now."
 
+v3 follows the reference board. v2's storefront scan and city skyline did not say "AI marketing team", so the page now leads with the team itself.
+
 1. **Navigation:** a transparent bar that turns solid on scroll. Links: How it works, Brand X-Ray, The team, Production, Free & local, FAQ. Buttons: View on GitHub, Get Foundry free.
-2. **Hero** (centred, so the scanned storefront below stays the focus):
-   - badge, then a serif h1 with *marketing team* in italic, then the supporting line from the brief;
-   - two CTAs: Get Foundry free (jumps to the footer download) and Explore the demo (runs the in-page demo report);
-   - a differentiator row in mono: Free forever · Runs on your computer · No mandatory API key · No subscription · Your approval first;
-   - a secondary "Try the X-Ray on your site" field.
-3. **Interactive product demo:** the existing X-Ray panel with draggable ideas, connecting wires and Create this.
-4. **X-Ray showcase:** the scan video/canvas and the "What the X-Ray checks" ticker.
-5. **How it works (cream):** three interactive cards; the third is the approval toy.
-6. **Six steps (navy, new):**
-   - six columns, each with a number, title, a line of text and the teammate who owns that step;
-   - the last step's top bar is amber (approval);
-   - 3 columns under 1100 px, 1 column under 560 px.
-7. **Meet the team:** the seven teammates with roles and tooltips, next to the team video.
-8. **Creative production (cream, new):**
-   - an example script card for the demo brand: timed beats, voice-over, on-screen text, caption, and the evidence line it rests on;
-   - a list of formats with what is free (local FFmpeg editing, resizes, your own photos) and what needs a provider you choose;
-   - an honest note that a part that can't be made is marked missing, never faked.
-9. **Free & local:** three pillars plus a new "what runs where" stack:
-   - built-in rules (always free);
-   - Ollama (free, optional);
-   - one local database;
-   - your own keys (paid, only if you add them; billed by that service).
-10. **FAQ:** the five existing questions.
-11. **Footer (new, Driftbar-inspired composition, all original content):**
-    - the sky video full-bleed behind the final CTA;
-    - an oversized "Foundry" serif wordmark fading into mist;
-    - a blurred bar with the logo, honesty line and links (GitHub, Docs, Privacy & local data).
+2. **Hero (split):**
+   - left: badge, serif h1 "Your brand has a *marketing team* now.", supporting line, **Get Foundry free** and **Explore the demo**, the mono differentiator list, and a "Try the X-Ray on your site" field;
+   - right: the real team video (`team.mp4`, poster `team-poster.webp`) in a rounded frame with the caption "Mira is briefing the team";
+   - stacks under 900 px.
+3. **How it works:** a six-step node stepper (glowing circles joined by a line), each with an icon, a title, one line of text and the teammate who owns it. Step 5, **You approve**, is amber. It becomes a vertical list on phones.
+4. **The product (demo brand):** a "THE PRODUCT · DEMO BRAND" label over the interactive X-Ray panel (draggable ideas, wires, Create this) and the "What the X-Ray checks" ticker.
+5. **What it feels like:** three interactive cards; the third is the approval toy.
+6. **Meet the team:** the seven teammates with roles and tooltips, next to the team video.
+7. **Creative production (navy):** the example script card is the one cream `.paper`-style surface on the page: timed beats, voice-over, on-screen text, caption, and the evidence line. Next to it: the formats, with what is free and what needs a provider you choose, plus the note that a part that can't be made is marked missing, never faked.
+8. **Free & local:** three pillars and the "what runs where" stack (built-in rules, Ollama, one local database, your own keys).
+9. **FAQ:** the five existing questions.
+10. **Footer, "Your brand. *Supercharged.*":** a code-drawn twilight meadow (gradient sky, stars, layered SVG hills, mist and ten slow fireflies that stop under reduced motion), then the final CTA, an oversized "Foundry" wordmark, and a bar with GitHub, Docs and Privacy & local data. The sky video is no longer used here.
 
 Every button works:
 
@@ -107,13 +96,39 @@ Every button works:
   - evidence used.
 - All approval, spend-cap, duplicate-protection and retry logic is unchanged. Only the layout changed.
 
+## My AI Team — the office
+
+The 3D office stays the page. The overlay was redesigned to match the board:
+
+- **Mission card** (top left, navy glass): mono eyebrow (Project / Mission / Brand research / Studio), serif title, progress, and the link to open or review. When idle it reads "Your team is ready." Team statistics (success, average task, tokens, cost) sit at the bottom of the card, and only once tasks have finished.
+- **Activity** (top right): the live event feed, unchanged.
+- **Dock** (bottom centre): **Run** (opens the composer) or **Pause / Resume**, **Stop** (asks first), focus, reset and zoom, labels, effects.
+- **Roster** (below the dock): all seven teammates with face, name and live status. When someone is busy their real caption replaces the status. Click a teammate to open the inspector; click again to close it.
+- **Inspector:** the existing `AgentPanel` (overview, tasks, messages, memory, tools, message box, focus, pause, retry), now headed with the teammate's face. The dock moves left so it is never hidden behind it.
+- Everything shown is read from the store and the API. Nothing is simulated.
+
+## Approvals — decision desk
+
+- Eyebrow "Your decisions" over a serif "Approvals".
+- Tabs: **Pending** (the full approval cards with Approve / Request changes / Reject, unchanged), **Approved**, **History**, each with a real count.
+- Approval cards show the teammate's face.
+
+## All tools — directory
+
+- Serif "All tools" with a search across every page.
+- Five category cards: **Content**, **Research**, **Brand**, **Setup**, **Advanced** (the last one is amber). Each lists its pages as buttons that open them.
+- The footer explains simple and full views and switches between them.
+- In simple view, the sidebar's "Show all tools" now opens this page instead of flipping the whole sidebar.
+
 ## Settings — control room
 
-- Mono "Settings" title, plus three always-on facts with teal dots: data stays on this computer · nothing paid without your approval · nothing posts without your OK.
+- Serif "Settings" title (v2 used mono), plus three always-on facts with teal dots: data stays on this computer · nothing paid without your approval · nothing posts without your OK.
 - Numbered section rail (AI, Your brand, Spending, Backup, Advanced) that follows the scroll.
 - The same sections and actions as before. Advanced adds a direct Connections & keys button.
 
-## Not redesigned this round (honest scope)
+## Not done in v3 (honest scope)
 
-- **My AI Team / 3D office:** unchanged. The requested agent inspector and office improvements are still to do.
-- **Advanced and tool pages:** they get the tech or editorial environment, so they are coherent with the new design, but they keep their previous layouts.
+- **No generated imagery.** This environment has no image-generation tool, so idea cards keep typographic covers instead of the board's photos, and the footer meadow is drawn in code. `docs/ASSET_MANIFEST.md` lists prompts for these.
+- **Create versions and thumbnails:** the board shows a version strip with thumbnails. The data model has script iterations but no rendered thumbnails before production, so this was not added.
+- **The 3D office scene itself** (models, lighting, camera) is unchanged; only its overlay was redesigned.
+- **Advanced and tool pages** use the navy rooms but keep their earlier layouts.

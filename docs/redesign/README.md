@@ -1,22 +1,42 @@
-# Redesign v2: visual QA report
+# Redesign v3: one navy product, many rooms (visual QA report)
 
-Screenshots taken from the real app (runtime + built web bundle) and the standalone landing page in headless Chromium. Everything shown is demo data: **Juniper Coffee (demo)** is a made-up brand on a placeholder domain.
+v3 follows the reference board: a dark navy application shell on every page, cream only for content you will publish (the Create script), teal and sky-blue for interaction, and the same sidebar, top bar, spacing and type everywhere. Each page keeps its own layout and feel: lab, gallery, studio, office, decision desk, directory, control room.
+
+All screenshots come from the real app (runtime plus built web bundle) or the standalone landing page, taken in headless Chromium. Everything shown is demo data: **Juniper Coffee (demo)** is a made-up brand on a placeholder domain.
 
 | # | Screen | File |
 |---|---|---|
 | 1 | Home: command centre | [01-home.webp](01-home.webp) |
-| 2 | Brand X-Ray: intelligence lab (full page, scaled) | [02-brand-xray.webp](02-brand-xray.webp) |
-| 3 | Ideas: discovery gallery | [03-ideas.webp](03-ideas.webp) |
+| 2 | Brand X-Ray: intelligence lab | [02-brand-xray.webp](02-brand-xray.webp) |
+| 3 | Ideas: navy gallery (was cream in v2) | [03-ideas.webp](03-ideas.webp) |
 | 4 | Ideas: evidence drawer | [04-ideas-drawer.webp](04-ideas-drawer.webp) |
 | 5 | Create: new project | [05-create-new.webp](05-create-new.webp) |
-| 6 | Create: project waiting for approval (pipeline, next action, approval gate) | [06-create-project.webp](06-create-project.webp) |
-| 7 | Settings: control room | [07-settings.webp](07-settings.webp) |
-| 8 | Themed tool pages (Approvals, Library, Drafts, Calendar, Brand Profile, Traces, Harness Lab, AI advanced, Campaigns) | [08-themed-tool-pages.webp](08-themed-tool-pages.webp) |
-| 9 | App at 390 px (Home, X-Ray, Ideas, Settings, Create) | [09-app-phone-390.webp](09-app-phone-390.webp) |
-| 10–15 | Landing: hero, six steps, team, production, free & FAQ, footer | `10-…15-landing-*.webp` |
-| 16 | Landing at 390 px | [16-landing-phone.webp](16-landing-phone.webp) |
+| 6 | Create: project waiting for approval, with the script on cream paper right above the approval gate | [06-create-project.webp](06-create-project.webp) |
+| 7 | My AI Team: office with mission card, dock (Run / Stop) and live roster | [07-my-ai-team.webp](07-my-ai-team.webp) |
+| 8 | My AI Team: a teammate selected from the roster opens the inspector | [08-my-ai-team-inspector.webp](08-my-ai-team-inspector.webp) |
+| 9 | Approvals: Pending / Approved / History | [09-approvals.webp](09-approvals.webp) |
+| 10 | All tools: directory by category, with search | [10-all-tools.webp](10-all-tools.webp) |
+| 11 | Settings: control room | [11-settings.webp](11-settings.webp) |
+| 12 | App at 390 px (Home, Ideas, Create, My AI Team, All tools, Approvals) | [12-app-phone-390.webp](12-app-phone-390.webp) |
+| 13 | Landing: split hero with the AI team | [13-landing-hero.webp](13-landing-hero.webp) |
+| 14 | Landing: six-step node stepper | [14-landing-how-it-works.webp](14-landing-how-it-works.webp) |
+| 15 | Landing: the product (demo X-Ray) | [15-landing-product.webp](15-landing-product.webp) |
+| 16 | Landing: production, with the example script on cream | [16-landing-production.webp](16-landing-production.webp) |
+| 17 | Landing: "Your brand. Supercharged." twilight footer | [17-landing-footer.webp](17-landing-footer.webp) |
+| 18 | Landing at 390 px | [18-landing-phone-390.webp](18-landing-phone-390.webp) |
 
-Screenshot 6 used a project produced by the runtime's scripted test model, so no paid AI was involved. It went through the real pipeline: evidence, concepts, script, two critique rounds, then waiting for approval.
+Screenshots 4 and 6 come from a local test server that runs the real studio pipeline with the runtime's scripted test model, so no paid AI was used. The project went through evidence, concepts, script and two critique rounds, then stopped at your approval.
+
+## What changed against the board feedback
+
+| Feedback | v3 |
+|---|---|
+| "Ideas … feels like a different product from Home" | The editorial room is navy (`#0b1726`) with warmer light. Cream is now only the `.paper` surface |
+| Create: "retain the structure but unify the colours" | Same structure, navy studio. The script is the one cream sheet, placed right before **Approve production** |
+| Landing: "storefront and city skyline … don't communicate the actual AI marketing team product" | Hero shows the AI team video with "Mira is briefing the team"; How it works is a six-step stepper with each step's teammate; the footer is a code-drawn twilight meadow under "Your brand. Supercharged."; the storefront scan and the city sky video are gone |
+| My AI Team: "deserve a much stronger redesign" | Navy glass HUDs, a dock with Run / Pause / Resume / Stop, a roster of all seven teammates with live status from the store, and the inspector opened from the roster |
+| Show all tools | New **All tools** page grouped into Content, Research, Brand, Setup and Advanced, with search |
+| Approvals with Pending / Approved / History | Added, using the existing data and decision buttons |
 
 ## Checks run
 
@@ -24,17 +44,18 @@ Screenshot 6 used a project produced by the runtime's scripted test model, so no
 |---|---|
 | `tsc --noEmit` (web) | pass |
 | `npm run build` (root) | pass |
-| `vitest run` (runtime) | 266 passed, 2 skipped |
-| Horizontal page overflow: Home, X-Ray, Ideas, Settings at 1440×900, 1280×800, 1024×768, 768×1024, 390×844, 360×800 | none (`scrollWidth` = viewport width at every size). At ≤ 390 px the Settings section tabs scroll sideways inside their own strip, as intended |
-| Create project workspace at 1440 and 390 | no overflow; the pipeline scrolls the current step into view on phones |
-| Landing at all six viewports | no page overflow, no console errors |
-| Console / page errors during the sweeps | none |
-| Ideas interactions | the filter shows 3 "fills a gap" tiles; the drawer opens and closes with Esc; **Create this** opens Create with the brief pre-filled |
-| Editorial contrast | hardcoded `#fff` text replaced with `var(--hi)` in 8 files; the alias variables (`--dim`, `--muted`, …) are re-declared per environment |
+| `npm test` (runtime vitest) | 28 files, 266 tests passed |
+| App page overflow: Home, X-Ray, Ideas, Create, My AI Team, Settings, All tools, Approvals at 1440×900, 768×1024, 390×844 | `scrollWidth` = viewport width at every size. At 390 px the office toolbar and the Settings section tabs scroll sideways inside their own strips, as intended |
+| Landing at 1440, 1280, 1024, 768, 390 and 360 | no page overflow, no console errors |
+| Create project workspace at 1440 and 390 | no overflow, no errors |
+| My AI Team roster | 7 chips. Clicking one opens the inspector and sets `aria-pressed`; clicking again closes it. On phones the dock hides while the inspector covers the screen |
+| Ideas drawer | opens, closes with Esc, and **Create this** pre-fills the brief |
+| Console and page errors during all sweeps | none |
 
-## Known limits (not done in this round)
+## Known limits
 
-- **No new generated imagery.** This environment has no image-generation tool. The redesign uses the existing videos and posters plus code-drawn visuals. `docs/ASSET_MANIFEST.md` has ready-to-use prompts for the empty states, office hero, footer landscape and demo campaign thumbnails.
-- **My AI Team / 3D office:** unchanged. The agent inspector was not built.
-- **Advanced and tool pages:** they get the editorial or tech environment but keep their earlier layouts.
-- **Landing download button:** it links to the project's GitHub repository. Change the URL in `apps/web/public/site/index.html` if the code is published somewhere else.
+- **No generated imagery.** This environment has no image-generation tool. Idea cards keep typographic covers instead of the board's photos, and the footer meadow is drawn in code. `docs/ASSET_MANIFEST.md` has prompts.
+- **Create versions and thumbnails** from the board are not built: there are no rendered thumbnails before production.
+- **The 3D office scene** (models, lighting, camera) is unchanged; only its overlay is new. In headless screenshots the characters need about 10 s to load.
+- **Advanced and tool pages** use the navy rooms but keep their earlier layouts.
+- **Landing download button** links to the project's GitHub repository. Change the URL in `apps/web/public/site/index.html` if the code is published elsewhere.

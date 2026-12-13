@@ -1,4 +1,5 @@
 import { PERSONAS } from '@foundry/shared';
+import { Avatar, TEAM_COLOR, hasFace } from '../xray/brand';
 import { useEffect, useRef, useState } from 'react';
 import { PERMISSION_CATEGORIES, PERMISSION_LABELS, DEFAULT_PERMISSIONS, type PermissionCategory, type PermissionLevel } from '@foundry/shared';
 import { api, type AgentProfile } from '../api';
@@ -24,7 +25,7 @@ export function AgentPanel({ id, inline = false }: { id: string; inline?: boolea
   return (
     <aside className={`apanel${inline ? ' inline' : ''}`} style={{ ['--accent' as string]: agent.appearance.accent }} aria-label={`${agent.name} profile`}>
       <div className="drawer-h">
-        <Portrait look={agent.appearance} size={inline ? 64 : 52} />
+        {hasFace(agent.id) ? <Avatar id={agent.id} name={agent.name} size={inline ? 64 : 52} ring={TEAM_COLOR[agent.id]} /> : <Portrait look={agent.appearance} size={inline ? 64 : 52} />}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 19 }}>{agent.name}</h2>{!inline && <button className="iconbtn" style={{ width: 30, height: 30 }} onClick={() => useStore.getState().selectAgent(null)} aria-label="Close profile">✕</button>}</div>
           <div className="muted" style={{ fontSize: 12.5 }}>{agent.role}</div>

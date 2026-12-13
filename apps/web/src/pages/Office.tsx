@@ -9,6 +9,7 @@ import { backdropUrl } from '../office/materials';
 import { STATUS_META } from '../office/status';
 import { AgentPanel } from '../panels/AgentPanel';
 import { I } from '../icons';
+import { Avatar, TEAM_COLOR } from '../xray/brand';
 import { Btn, Progress, dur, money, useAsync, useTick, ask } from '../ui';
 
 const OfficeScene = lazy(() => import('../office/OfficeScene').then((m) => ({ default: m.OfficeScene })));
@@ -42,6 +43,27 @@ const ACTIVE_PROJECT = ['queued', 'gathering', 'ideating', 'scripting', 'critiqu
 const PROJECT_STEPS = ['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'awaiting_approval', 'producing', 'qa', 'completed'];
 const PROJECT_LABEL: Record<string, string> = { queued: 'Queued', gathering: 'Noah · gathering evidence', ideating: 'Bobo · pitching concepts', scripting: 'Mira · writing the script', critiquing: 'Ava · reviewing', awaiting_approval: 'Waiting for your approval', producing: 'Leo · producing', qa: 'Ava · quality check' };
 
+/** The team roster: one chip per teammate with their live status and what they are doing right now. Click to inspect. */
+function Roster() {
+  const agents = useStore((s) => s.agents); const order = useStore((s) => s.order); const presence = useStore((s) => s.presence); const selected = useStore((s) => s.selectedAgent);
+  if (!order.length) return null;
+  return (
+    <nav className="hud hud-roster" aria-label="Your AI team">
+      {order.map((id) => {
+        const a = agents[id]; const p = presence[id]; if (!a) return null;
+        const st = p?.paused ? 'paused' : p?.status ?? 'idle'; const meta = STATUS_META[st];
+        const busy = !['idle', 'paused'].includes(st);
+        return (
+          <button key={id} className={`rs${selected === id ? ' on' : ''}${busy ? ' busy' : ''}`} style={{ ['--tc' as string]: TEAM_COLOR[id] ?? 'var(--cyan)', ['--sc' as string]: meta.color }} onClick={() => useStore.getState().selectAgent(selected === id ? null : id, selected !== id)} aria-pressed={selected === id} title={`${a.name} · ${a.title || a.role} · ${meta.label}${p?.caption ? ` — ${p.caption}` : ''}`}>
+            <span className="rs-av"><Avatar id={id} name={a.name} size={34} /><i /></span>
+            <span className="rs-t"><b>{a.name}</b><small>{p?.caption && busy ? p.caption : meta.label}</small></span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 /** Home: the cinematic Office is the product. Panels are compact, solid and stay out of the characters' way. */
 export function OfficePage() {
   useTick(5000);
@@ -64,7 +86,7 @@ export function OfficePage() {
   const u = an?.usage; const tok = u ? u.totals.inputTokens + u.totals.outputTokens : 0; const finished = an ? an.tasks.done + an.tasks.failed : 0;
   const fmtTok = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
   return (
-    <div className="office" style={{ backgroundImage: `url(${backdropCache})` }}>
+    <div className={`office${selected ? ' inspecting' : ''}`} style={{ backgroundImage: `url(${backdropCache})` }}>
       <div className="scene"><Suspense fallback={null}><OfficeScene /></Suspense></div>
 
       <section className="hud hud-mission" aria-label="Current project">
@@ -72,7 +94,8 @@ export function OfficePage() {
         {proj ? <><span className="t">{proj.title}</span><Progress value={(PROJECT_STEPS.indexOf(proj.status) + 1) / PROJECT_STEPS.length} /><span className="row"><span>{PROJECT_LABEL[proj.status] ?? proj.status}</span><button className="linkbtn" onClick={() => useStore.getState().openProject(proj.id)}>{proj.status === 'awaiting_approval' ? 'Review' : 'Open'}</button></span></>
         : wf ? <><span className="t">{wf.title}</span><Progress value={wf.progress} /><span className="row"><span>{Math.round(wf.progress * 100)}%</span><span>{cur ? cur.title.slice(0, 34) : wf.status.replace('_', ' ')}</span></span></>
           : run ? <><span className="t">{run.stages.find((s) => s.status === 'running')?.title ?? (run.status === 'needs_input' ? 'Needs your input' : 'Starting…')}</span><Progress value={runDone / run.stages.length} /><span className="row"><span>{runDone}/{run.stages.length} stages</span><button className="linkbtn" onClick={() => setTab('research')}>Open</button></span></>
-          : <><span className="t" style={{ fontWeight: 500, color: 'var(--text-2)' }}>No active project. Press Run with a short brief and the team takes it from there.</span>{setupRequired && <span className="row" style={{ color: 'var(--amber)', fontFamily: 'var(--font)' }}>No AI model connected</span>}</>}
+          : <><span className="t">Your team is ready.</span><span className="sub">No active project. Press Run with a short brief and the team takes it from there.</span>{setupRequired && <span className="row" style={{ color: 'var(--amber)', fontFamily: 'var(--font)' }}>No AI model connected</span>}</>}
+        {finished > 0 && <div className="hud-stats" aria-label="Team statistics"><span>Success <b>{Math.round((an?.tasks.successRate ?? 0) * 100)}%</b></span><span>Avg task <b>{an?.tasks.avgDurationMs ? dur(an.tasks.avgDurationMs) : '—'}</b></span><span>Tokens <b>{fmtTok(tok)}</b></span><span>Cost <b>{u ? money(u.totals.costUsd) : '—'}</b></span></div>}
       </section>
 
       <button className="iconbtn hud hud-toggle" style={{ display: open ? 'none' : undefined }} onClick={() => setOpen(true)} aria-label="Show activity"><I n="pulse" /></button>
@@ -81,6 +104,7 @@ export function OfficePage() {
         {live.length === 0 ? <div className="hud-empty">Nothing yet. Agent activity appears here as it happens.</div> : <ul>{live.map(({ e, line }) => <li key={e.seq}><i style={{ ['--c' as string]: COLOR[e.type] }} /><span>{line}</span><time>{rel(e.ts)}</time></li>)}</ul>}
       </section>
 
+      <div className="office-dock">
       <div className="hud hud-controls" role="toolbar" aria-label="Office controls">
         {running ? <Btn small kind="ghost" icon="pause" disabled={busy} onClick={() => void act('pause')}>Pause</Btn> : paused ? <Btn small kind="primary" icon="play" disabled={busy} onClick={() => void act('resume')}>Resume</Btn> : <Btn small kind="primary" icon="play" onClick={() => useStore.getState().requestCompose()}>Run</Btn>}
         <Btn small kind="ghost" icon="stop" disabled={busy || !wf} onClick={async () => { if (await ask('Stop this mission? Work in progress is cancelled.')) void act('stop'); }}>Stop</Btn>
@@ -93,7 +117,8 @@ export function OfficePage() {
         <Btn small kind="ghost" title={quality === 'high' ? 'Reflections, shadows and ambient occlusion are on' : 'Effects are off'} onClick={() => useStore.getState().setQuality(quality === 'high' ? 'low' : 'high')}>{quality === 'high' ? 'Effects on' : 'Effects off'}</Btn>
       </div>
 
-      {finished > 0 && <div className="hud hud-stats" aria-label="Team statistics"><span>Success <b>{Math.round((an?.tasks.successRate ?? 0) * 100)}%</b></span><span>Avg task <b>{an?.tasks.avgDurationMs ? dur(an.tasks.avgDurationMs) : '—'}</b></span><span>Tokens <b>{fmtTok(tok)}</b></span><span>Cost <b>{u ? money(u.totals.costUsd) : '—'}</b></span></div>}
+      <Roster />
+      </div>
       {selected && <div className="office-drawer"><AgentPanel id={selected} /></div>}
     </div>
   );

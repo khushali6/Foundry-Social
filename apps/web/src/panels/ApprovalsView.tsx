@@ -5,17 +5,22 @@ import { useStore } from '../store';
 import { Btn, Card, Empty, Tag, ago, useAsync } from '../ui';
 import { Page } from '../intel/common';
 import { Portrait } from '../art';
+import { Avatar, TEAM_COLOR, hasFace } from '../xray/brand';
 
 const ST: Record<string, string> = { approved: '#5fc9b8', rejected: '#e57f78', changes_requested: '#e3b45f', pending: '#8d9fd6' };
 
 export function ApprovalsView() {
   const pending = useStore((s) => s.approvals); const agents = useStore((s) => s.agents); const workflows = useStore((s) => s.workflows);
   const { data: all, reload } = useAsync(() => api.approvals('all'), [pending.length]);
-  const history = (all ?? []).filter((a) => a.status !== 'pending');
+  const history = (all ?? []).filter((a) => a.status !== 'pending'); const approved = history.filter((a) => a.status === 'approved');
+  const [tab, setTab] = useState<'pending' | 'approved' | 'history'>('pending');
+  const rows = tab === 'approved' ? approved : history;
+  const TABS = [['pending', 'Pending', pending.length], ['approved', 'Approved', approved.length], ['history', 'History', history.length]] as const;
   return (
-    <Page title="Approvals" sub="Agents stop and wait here before doing anything you have marked as “Approval required”. The backend will not execute the action until you decide.">
-      {pending.length === 0 ? <Card><Empty art="approval" title="All clear">Nothing is waiting for your decision. Agents will stop here before any action you have marked “Approval required”.</Empty></Card> : pending.map((a) => <ApprovalCard key={a.id} a={a} agentName={agents[a.agentId]?.name ?? a.agentId} workflow={a.workflowId ? workflows[a.workflowId]?.title : undefined} onDone={reload} />)}
-      <Card title="Decision history">{history.length === 0 ? <Empty art="approval" compact>No decisions yet.</Empty> : <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Request</th><th>Decision</th><th>Comment</th></tr></thead><tbody>{history.map((a) => <tr key={a.id}><td>{ago(a.resolvedAt)}</td><td>{agents[a.agentId]?.name ?? a.agentId}</td><td>{a.title}</td><td><Tag color={ST[a.status]}>{a.status.replace('_', ' ')}</Tag></td><td className="muted">{a.decisionComment ?? ''}</td></tr>)}</tbody></table>}</Card>
+    <Page eyebrow="Your decisions" title="Approvals" sub="Agents stop and wait here before doing anything you have marked as “Approval required”. The backend will not execute the action until you decide.">
+      <div className="ig-filters ap-tabs" role="tablist" aria-label="Approvals">{TABS.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : undefined} onClick={() => setTab(k)}>{label}<span>{n}</span></button>)}</div>
+      {tab === 'pending' ? (pending.length === 0 ? <Card><Empty art="approval" title="All clear">Nothing is waiting for your decision. Agents will stop here before any action you have marked “Approval required”.</Empty></Card> : pending.map((a) => <ApprovalCard key={a.id} a={a} agentName={agents[a.agentId]?.name ?? a.agentId} workflow={a.workflowId ? workflows[a.workflowId]?.title : undefined} onDone={reload} />))
+        : <Card title={tab === 'approved' ? 'Approved' : 'Decision history'}>{rows.length === 0 ? <Empty art="approval" compact>{tab === 'approved' ? 'Nothing approved yet.' : 'No decisions yet.'}</Empty> : <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Request</th><th>Decision</th><th>Comment</th></tr></thead><tbody>{rows.map((a) => <tr key={a.id}><td>{ago(a.resolvedAt)}</td><td>{agents[a.agentId]?.name ?? a.agentId}</td><td>{a.title}</td><td><Tag color={ST[a.status]}>{a.status.replace('_', ' ')}</Tag></td><td className="muted">{a.decisionComment ?? ''}</td></tr>)}</tbody></table>}</Card>}
     </Page>
   );
 }
@@ -31,7 +36,7 @@ function ApprovalCard({ a, agentName, workflow, onDone }: { a: ApprovalDto; agen
   return (
     <section className="card approval" style={{ ['--accent' as string]: agent?.appearance.accent ?? '#ffb36b' }} aria-label={`Approval: ${a.title}`}>
       <div className="hstack" style={{ gap: 14, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
-        {agent ? <Portrait look={agent.appearance} size={56} /> : <span className="avatar-tile">{harness ? '⌬' : '?'}</span>}
+        {agent ? (hasFace(agent.id) ? <Avatar id={agent.id} name={agent.name} size={56} ring={TEAM_COLOR[agent.id]} /> : <Portrait look={agent.appearance} size={56} />) : <span className="avatar-tile">{harness ? '⌬' : '?'}</span>}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="hstack" style={{ justifyContent: 'space-between' }}><Tag color={kind.c}>{kind.t}</Tag><small className="mono">{ago(a.createdAt)}</small></div>
           <h3 style={{ fontSize: 18, margin: '6px 0 2px', color: 'var(--hi)' }}>{harness ? a.title : `${agentName}: ${a.title}`}</h3>

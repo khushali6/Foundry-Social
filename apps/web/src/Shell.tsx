@@ -40,8 +40,8 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
         {collapsed && <button className="sb-item" data-tip="Expand navigation" onClick={onToggle} aria-label="Expand navigation" style={{ marginTop: 16 }}><I n="chev" /></button>}
       </nav>
       <div className="sb-pinned" role="group" aria-label="Settings">{(simple ? SIMPLE_PINNED : sys.items).map(item)}
-        <button className="sb-item sb-mode" data-tip={simple ? 'Show all tools' : 'Simple view'} onClick={() => { setSimple(!simple); if (simple) setShut(Object.fromEntries(DEFAULT_SHUT.map((g) => [g, false]))); }}
-          title={simple ? 'Show every page (research, calendar, analytics, advanced AI tools)' : 'Back to the five essentials'}><I n={simple ? 'grid' : 'focus'} /><span className="t">{simple ? 'Show all tools' : 'Simple view'}</span></button></div>
+        <button className="sb-item sb-mode" data-tip={simple ? 'Show all tools' : 'Simple view'} onClick={() => { if (simple) { useStore.getState().setTab('tools'); return; } setSimple(true); }}
+          title={simple ? 'See every tool (research, calendar, analytics, advanced AI tools)' : 'Back to the five essentials'}><I n={simple ? 'grid' : 'focus'} /><span className="t">{simple ? 'Show all tools' : 'Simple view'}</span></button></div>
     </aside>
   );
 }

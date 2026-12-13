@@ -131,12 +131,13 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
       {broken.length > 0 && <RetryParts b={b} p={p} broken={broken} reload={reload} />}
       {p.status === 'paused_budget' && <Banner kind="warn">Paused at the budget cap. Answer the budget request in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> to raise the cap and continue, or reject it to stop here — everything made so far is kept.</Banner>}
       {(p.claims.length > 0 || p.policy.length > 0) && <Checks claims={p.claims} policy={p.policy} />}
+      {p.status === 'awaiting_approval' && p.script && <Script p={p} />}
       {p.status === 'awaiting_approval' && <div id="cs-approval" className="cs-anchor"><Approval b={b} p={p} reload={reload} /></div>}
       {(p.status === 'awaiting_approval' || p.status === 'completed') && p.script && <EditBox b={b} p={p} reload={reload} />}
       {p.status === 'completed' && <Schedule b={b} p={p} />}
       {p.report && <div id="cs-report" className="cs-anchor"><Report p={p} /></div>}
       {p.assets.length > 0 && <div id="cs-assets" className="cs-anchor"><Assets assets={p.assets} /></div>}
-      {p.script && <Script p={p} />}
+      {p.script && p.status !== 'awaiting_approval' && <Script p={p} />}
       {(p.iterations.length > 0 || p.concepts.length > 0) && <details className="cs-more" open={!p.script}>
         <summary><span className="mono">Behind the scenes</span><b>How your team got here</b><small>{[p.concepts.length && `${p.concepts.length} ideas considered`, p.iterations.length && `${p.iterations.length} critique round${p.iterations.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small></summary>
         <div className="stack" style={{ gap: 16, marginTop: 14 }}>
@@ -193,9 +194,9 @@ function Script({ p }: { p: CreativeProjectDto }) {
   const s = p.script!; const target = p.request.durationSec;
   const off = target ? Math.abs(s.estSpeechSec - target) / target : 0;
   return (
-    <Card title={`Script · iteration ${s.iteration}`} right={target ? <Tag color={off <= 0.1 ? '#5fc9b8' : '#e3b45f'}>{s.estSpeechSec.toFixed(1)}s spoken / {target}s target</Tag> : undefined}>
+    <Card className="paper cs-script" title={`Script · iteration ${s.iteration}`} right={target ? <Tag color={off <= 0.1 ? '#5fc9b8' : '#e3b45f'}>{s.estSpeechSec.toFixed(1)}s spoken / {target}s target</Tag> : undefined}>
       <div style={{ overflowX: 'auto' }}><table className="beats wide"><thead><tr><th>Time</th><th>Visual</th><th>Voiceover</th><th>On screen</th></tr></thead>
-        <tbody>{s.beats.map((x, i) => <tr key={i}><td className="t">{x.t0}–{x.t1}s</td><td>{x.visual}</td><td>{x.voiceover || <span className="dim">—</span>}</td><td>{x.onScreen || <span className="dim">—</span>}</td></tr>)}</tbody></table></div>
+        <tbody>{s.beats.map((x, i) => <tr key={i}><td className="t">{x.t0}–{x.t1}s</td><td>{x.visual}</td><td className="vo">{x.voiceover ? `“${x.voiceover}”` : <span className="dim">—</span>}</td><td>{x.onScreen || <span className="dim">—</span>}</td></tr>)}</tbody></table></div>
       <div className="stack" style={{ gap: 6, marginTop: 12 }}>
         <div><b style={{ fontWeight: 600 }}>Caption</b><p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{s.caption}</p></div>
         {s.hashtags.length > 0 && <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}>{s.hashtags.map((h) => <Tag key={h}>{h.startsWith('#') ? h : `#${h}`}</Tag>)}</div>}

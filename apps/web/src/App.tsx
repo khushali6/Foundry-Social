@@ -41,12 +41,13 @@ const SignalsView = lz(() => import('./studio/SignalsPage'), 'SignalsView');
 const PromptLabView = lz(() => import('./studio/PromptLabPage'), 'PromptLabView');
 const ProvidersView = lz(() => import('./studio/ProvidersPage'), 'ProvidersView');
 const SimpleSettingsView = lz(() => import('./xray/SimpleSettings'), 'SimpleSettingsView');
+const ToolsView = lz(() => import('./xray/ToolsView'), 'ToolsView');
 const HomeView = lz(() => import('./xray/Home'), 'HomeView');
 const XrayView = lz(() => import('./xray/XrayPage'), 'XrayView');
 const OpportunitiesView = lz(() => import('./xray/XrayPage'), 'OpportunitiesView');
 
 const PAGES: Partial<Record<Tab, React.ComponentType<any>>> = {
-  home: HomeView, setup: SimpleSettingsView, xray: XrayView, opportunities: OpportunitiesView,
+  home: HomeView, tools: ToolsView, setup: SimpleSettingsView, xray: XrayView, opportunities: OpportunitiesView,
   office: OfficePage, onboarding: GetStarted, workflows: WorkflowsView, approvals: ApprovalsView, activity: ActivityView, analytics: AnalyticsView, memory: MemoryView, settings: SettingsView, harness: HarnessLab, traces: TraceExplorer,
   evals: EvalLab, improve: ImprovementLab, env: EnvView, profiles: ProfilesView, brands: BrandsView, skills: SkillsView, research: ResearchView, intel: IntelView, social: SocialView, library: LibraryView, analysis: AnalysisView,
   audience: AudienceView, competitors: CompetitorsView, studio: StudioView, production: ProductionView, calendar: CalendarView, performance: PerformanceView, reports: ReportsView, graph: GraphView, ops: OpsView, create: ProjectsView, providers: ProvidersView, plan: PlanView, taste: TasteView, signals: SignalsView, promptlab: PromptLabView,
@@ -54,7 +55,7 @@ const PAGES: Partial<Record<Tab, React.ComponentType<any>>> = {
 
 /** Three moods, one system: cinematic (default), warm editorial for making things, technical for engineering tools. */
 const EDITORIAL = new Set<Tab>(['opportunities','approvals','reports', 'create', 'library', 'production', 'intel', 'taste', 'calendar', 'plan']);
-const TECH = new Set<Tab>(['setup','traces', 'harness', 'evals', 'promptlab', 'providers', 'memory', 'activity', 'skills', 'profiles', 'improve', 'env', 'settings', 'workflows', 'studio', 'ops']);
+const TECH = new Set<Tab>(['tools','setup','traces', 'harness', 'evals', 'promptlab', 'providers', 'memory', 'activity', 'skills', 'profiles', 'improve', 'env', 'settings', 'workflows', 'studio', 'ops']);
 export const envOf = (t: Tab) => (EDITORIAL.has(t) ? 'editorial' : TECH.has(t) ? 'tech' : 'cinema');
 
 export function App() {
