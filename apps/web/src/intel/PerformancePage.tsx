@@ -74,7 +74,7 @@ function SnapshotDrawer({ b, id, onClose }: { b: string; id: string; onClose: ()
     <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{x.item.caption}</p>
     <div><h4 className="sh">Measured</h4><dl className="kv">{Object.entries(x.item.metrics).flatMap(([k, v]) => [<dt key={`k${k}`}>{k}</dt>, <dd key={`v${k}`} className="mono">{v.toLocaleString()}</dd>])}</dl></div>
     <div><h4 className="sh">Historical snapshots ({x.timeline.length})</h4>{x.timeline.length >= 2 ? <LineChart height={200} series={[{ name: 'Views', color: C.cyan, points: x.timeline.map((t) => ({ x: t.at, y: t.metrics.views ?? null })) }, { name: 'Engagement', color: C.amber, points: x.timeline.map((t) => ({ x: t.at, y: eng(t.metrics) })) }]} xLabels={(v) => new Date(String(v)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} /> : <p className="muted">Only one snapshot so far. More are preserved at each sync, so changes over time appear here.</p>}</div>
-    <p className="muted" style={{ fontSize: 13.5 }}><b style={{ color: '#fff' }}>Interpretation:</b> engagement index {x.item.normalized.engagementIndex != null ? `${x.item.normalized.engagementIndex.toFixed(2)}×` : 'n/a'} against this account's median.</p></div>}</Drawer>;
+    <p className="muted" style={{ fontSize: 13.5 }}><b style={{ color: 'var(--hi)' }}>Interpretation:</b> engagement index {x.item.normalized.engagementIndex != null ? `${x.item.normalized.engagementIndex.toFixed(2)}×` : 'n/a'} against this account's median.</p></div>}</Drawer>;
 }
 
 function GuidelineList({ b }: { b: string }) {

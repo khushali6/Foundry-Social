@@ -71,7 +71,7 @@ function CommandForm({ b, brandName, caps, accounts, active, onStarted }: { b: s
   ];
   return (
     <Card className="" ><form id="research-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <div className="card-h"><h3>New research</h3><div><span className="muted" style={{ fontSize: 13 }}>for <b style={{ color: '#fff' }}>{brandName}</b></span></div></div>
+      <div className="card-h"><h3>New research</h3><div><span className="muted" style={{ fontSize: 13 }}>for <b style={{ color: 'var(--hi)' }}>{brandName}</b></span></div></div>
       <div className="fgrid">
         <div className="span-8"><Field label="Research objective" hint="Optional. Leave blank for a full brand, market, competitor, social and audience investigation."><textarea id="rc-objective" rows={2} value={f.objective} onChange={(e) => set('objective', e.target.value)} placeholder={`e.g. Understand how ${brandName || 'the brand'} is positioned against its competitors with younger audiences`} /></Field></div>
         <div className="span-4"><Field label="Geography" hint="Used for market and trend research."><input value={f.geography} onChange={(e) => set('geography', e.target.value)} placeholder="e.g. United Kingdom" /></Field></div>

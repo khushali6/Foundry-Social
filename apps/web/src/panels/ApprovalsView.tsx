@@ -34,7 +34,7 @@ function ApprovalCard({ a, agentName, workflow, onDone }: { a: ApprovalDto; agen
         {agent ? <Portrait look={agent.appearance} size={56} /> : <span className="avatar-tile">{harness ? '⌬' : '?'}</span>}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="hstack" style={{ justifyContent: 'space-between' }}><Tag color={kind.c}>{kind.t}</Tag><small className="mono">{ago(a.createdAt)}</small></div>
-          <h3 style={{ fontSize: 18, margin: '6px 0 2px', color: '#fff' }}>{harness ? a.title : `${agentName}: ${a.title}`}</h3>
+          <h3 style={{ fontSize: 18, margin: '6px 0 2px', color: 'var(--hi)' }}>{harness ? a.title : `${agentName}: ${a.title}`}</h3>
           {workflow && <div className="muted" style={{ fontSize: 12.5 }}>Workflow · {workflow}</div>}
         </div>
       </div>

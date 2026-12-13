@@ -153,7 +153,7 @@ export function Composer({ onClose }: { onClose: () => void }) {
   const activeBrand = useStore((s) => s.brands.find((b) => b.id === s.activeBrandId)); const setTab = useStore((s) => s.setTab); const openProject = useStore((s) => s.openProject);
   return (
     <Modal onClose={onClose} label="New creative project">
-      <div><h2>New creative project</h2><p className="muted" style={{ marginTop: 4 }}>{activeBrand ? <>For <b style={{ color: '#fff' }}>{activeBrand.name}</b>. Noah gathers evidence, Bobo pitches original concepts, Mira scripts, Ava critiques (max 3 rounds), and you approve before anything paid is generated.</> : <>Choose or create a brand first — projects use its research and voice.</>}</p></div>
+      <div><h2>New creative project</h2><p className="muted" style={{ marginTop: 4 }}>{activeBrand ? <>For <b style={{ color: 'var(--hi)' }}>{activeBrand.name}</b>. Noah gathers evidence, Bobo pitches original concepts, Mira scripts, Ava critiques (max 3 rounds), and you approve before anything paid is generated.</> : <>Choose or create a brand first — projects use its research and voice.</>}</p></div>
       {activeBrand ? <BriefForm compact brandId={activeBrand.id} onCancel={onClose} onCreated={(p) => { openProject(p.id); onClose(); }} />
         : <div className="modal-f"><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" onClick={() => { onClose(); setTab('brands'); }}>Open Brands</Btn></div>}
     </Modal>

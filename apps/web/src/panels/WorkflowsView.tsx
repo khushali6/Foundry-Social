@@ -138,7 +138,7 @@ function MissionComposer({ onClose }: { onClose: () => void }) {
   };
   return (
     <Modal onClose={onClose} label="New mission">
-      <div><h2>New mission</h2><p className="muted" style={{ marginTop: 4 }}>{activeBrand ? <>For <b style={{ color: '#fff' }}>{activeBrand.name}</b>. Research and memories stay inside this brand.</> : <>Workspace-wide: no brand selected.</>} Mira plans it and the team executes; anything external waits for your approval.</p></div>
+      <div><h2>New mission</h2><p className="muted" style={{ marginTop: 4 }}>{activeBrand ? <>For <b style={{ color: 'var(--hi)' }}>{activeBrand.name}</b>. Research and memories stay inside this brand.</> : <>Workspace-wide: no brand selected.</>} Mira plans it and the team executes; anything external waits for your approval.</p></div>
       <Field label="Objective"><textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder="Describe the outcome you want, and any constraints." /></Field>
       <div className="hstack">{MISSION_EXAMPLES.map((x, i) => <Btn key={i} small kind="ghost" onClick={() => setText(x)}>Example {i + 1}</Btn>)}</div>
       <Field label="Token budget (optional)" hint="The mission stops and asks you when the limit is reached."><input type="number" min={1000} step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No limit" /></Field>
