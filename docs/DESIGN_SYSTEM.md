@@ -1,4 +1,4 @@
-# Foundry design system (v3)
+# Foundry design system (v4)
 
 One navy product, many rooms. v3 follows the reference board: a dark navy application shell everywhere, cream surfaces only for selected editorial content, teal and sky-blue for interaction, and the same sidebar, top bar, spacing and type on every page. Each page can have its own layout (a lab, a gallery, a studio, an office, a control room) but never its own palette. Every token lives in `apps/web/src/styles.css` (`:root` and the `[data-env=…]` blocks). The landing page, `apps/web/public/site/index.html`, is a standalone file that repeats the same values in its own `:root`, so it never depends on the app bundle.
 
@@ -17,10 +17,29 @@ The canvas (`<main id="canvas">`) gets `data-env` from `envOf(tab)` in `App.tsx`
 | Environment | Pages | Feel | Canvas |
 |---|---|---|---|
 | `cinema` (default) | Home, Brand X-Ray, My AI Team, Brands, Research | Night-sky navy, soft light from the top right | `#0a1623` + cyan/amber glow |
-| `editorial` ("studio") | Ideas, Create, Approvals, Library, Drafts, Calendar, Campaigns, Reports, Brand Profile, Brand taste | Same navy, warmer amber light, deeper card shadows. Content you will publish sits on `.paper` | `#0b1726` + amber glow |
+| `cream` (v4) | Ideas, Create | Warm paper workspace in the Contractbook style: flat, pill buttons, 24 px cards, ultramarine and gold accents, **sans-serif headings only** | `#f0f0ec` |
+| `editorial` ("studio") | Approvals, Library, Drafts, Calendar, Campaigns, Reports, Brand Profile, Brand taste | Same navy, warmer amber light, deeper card shadows. Content you will publish sits on `.paper` | `#0b1726` + amber glow |
 | `tech` ("control room") | All tools, Settings, AI (advanced), Connections, Traces, Harness Lab, Evals, Prompt lab, Memory, Activity, Skills, Team settings, Improvement, All settings | Darker navy with a faint 32 px grid; eyebrow gets a `// ` prefix | `#070d14` + grid |
 
-v2 used a cream canvas for the editorial pages. The board showed that this made Ideas look like a different product from Home, so v3 removes it. **Cream is now a surface, not a room.**
+History: v2 put the editorial pages on cream; v3 made everything navy. v4 follows the master build prompt: **Ideas and Create are a cream room** while Home, X-Ray, My AI Team and Settings stay dark. You chose to style the cream room after the Contractbook reference and keep Foundry's existing copy. The navy sidebar and top bar never change, so moving between rooms keeps the same frame.
+
+### The cream room (Contractbook style)
+
+Set by `CREAM` in `App.tsx` (`opportunities`, `create`). Colours come from variables on `[data-env=cream]`; the rules in the "v4 · Cream room overrides" block at the end of `styles.css` fix shape and type.
+
+| Token | Value | Use |
+|---|---|---|
+| canvas `--bg` | `#f0f0ec` | page |
+| `--surface` / `-2` / `-3` | `#ffffff` / `#f7f7f3` / `#eaeae6` | cards, nested blocks, hover |
+| `--line` / `--line-2` | `#eaeae6` / `#d4d4d0` | hairlines |
+| `--text` / `-2` / `-3` | `#1a1a1a` / `#4d4d4d` / `#6d6868` | body, secondary, fine print |
+| ultramarine `--cyan` | `#1009f6` | links, active, "from your site" covers, the "your turn" brand card |
+| gold `--pri` | `#ffba09` with `#1a1a1a` text and border | the page's primary action (New project, Approve & produce, the drawer's Create this) |
+| `--teal` | `#304801` (forest) | done steps, "from your site" label |
+| `--amber` | `#8a5a00` | "fills a gap" label, warnings (text-safe on cream) |
+| pastels | sky `#add3e5`, thistle `#e3c7de` | suggestion and gap covers |
+
+Shape rules: cards are 24 px and flat (no shadow); buttons, chips and filters are 999 px pills; inputs are 4 px with a `#b3b3b3` border. Headings are Plus Jakarta Sans 700 (48 / 32 / 22 px, tight tracking); `--font-display` points to the sans family here, so no serif appears. Per-card actions ("Create this" on tiles and concepts) are black pills, which leaves gold for the one main action on each screen.
 
 Adding a page to a room takes one line: add its tab id to `EDITORIAL` or `TECH` in `App.tsx`.
 
@@ -32,18 +51,18 @@ Use `className="paper"` on a card that holds **content the user will publish or 
 
 ## 3. Colour tokens
 
-Brand identity: deep navy `#0A1623`, surface `#122638`, sky blue `#74C7E6`, mint `#5FC9B8`.
+Dark-room palette (master build prompt): main navy `#0A1623`, sidebar `#0C1B2A`, dark cards `#112335`, dark borders `#263B4C`, primary text `#F5F3ED`, muted text `#98A8B6`, teal `#5FC9B8`, cyan `#74C7E6`, gold `#D8BB79`.
 
 | Token | Cinema | Studio (editorial) | Control room (tech) | `.paper` | Use |
 |---|---|---|---|---|---|
 | `--bg` | `#0a1623` | `#0b1726` | `#070d14` | `#f4efe6` | canvas / paper |
-| `--surface` / `-2` / `-3` | `#101f31` / `#152840` / `#1b3350` | `#11233a` / `#172c47` / `#1d3654` | `#0b1520` / `#101d2b` / `#15283b` | `#fbf8f1` / `#f0eadc` / `#e6dfcd` | panels, hover, selected |
-| `--text` / `-2` / `-3` | `#f1f5f9` at 100 / 76 / 54 % | as cinema | as cinema | `#0b1220` at 100 / 74 / 52 % | body, secondary, tertiary |
+| `--surface` / `-2` / `-3` | `#112335` / `#152840` / `#1b3350` | `#11233a` / `#172c47` / `#1d3654` | `#0b1520` / `#101d2b` / `#15283b` | `#fbf8f1` / `#f0eadc` / `#e6dfcd` | panels, hover, selected |
+| `--text` / `-2` / `-3` | `#f5f3ed` / 78 % / `#98a8b6` | as cinema | as cinema | `#0b1220` at 100 / 74 / 52 % | body, secondary, tertiary |
 | `--hi` | `#fff` | `#fff` | `#fff` | `#0b1220` | headings. Use this instead of `#fff` |
 | `--pri` / `--pri-ink` | white / navy | white / navy | white / navy | ink / cream | primary button |
 | `--cyan` | `#74c7e6` | `#74c7e6` | `#74c7e6` | `#1f7fa6` | active, focus, links |
 | `--teal` | `#5fc9b8` | `#5fc9b8` | `#5fc9b8` | `#23826f` | done, healthy, "from your site" |
-| `--amber` | `#e3b45f` | `#e3b45f` | `#e3b45f` | `#a3700f` | needs you, "fills a gap", approval gate |
+| `--amber` | `#d8bb79` | `#d8bb79` | `#d8bb79` | `#a3700f` | needs you, "fills a gap", approval gate |
 | `--red` | `#e57f78` | `#e57f78` | `#e57f78` | `#b2453e` | failure, destructive |
 
 Accents are darkened only on `.paper`, so text keeps at least 4.5:1 contrast on cream.

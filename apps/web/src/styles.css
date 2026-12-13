@@ -8,20 +8,20 @@
 :root {
   /* colour */
   --bg: #0a1623;          /* application canvas */
-  --bg-side: #0c1a2a;     /* sidebar / top bar */
-  --surface: #101f31;     /* content panels */
+  --bg-side: #0c1b2a;     /* sidebar / top bar */
+  --surface: #112335;     /* content panels (dark cards) */
   --surface-2: #152840;   /* raised / hover */
   --surface-3: #1b3350;   /* selected */
   --input: #0b1827;
   --line: rgba(190, 215, 240, 0.1);
-  --line-2: rgba(190, 215, 240, 0.2);
-  --text: #f1f5f9;
-  --text-2: rgba(241, 245, 249, 0.76);
-  --text-3: rgba(241, 245, 249, 0.54);
+  --line-2: #263b4c;      /* dark borders */
+  --text: #f5f3ed;        /* primary text */
+  --text-2: rgba(245, 243, 237, 0.78);
+  --text-3: #98a8b6;      /* muted text */
   --steel: #8fb4d6;
   --cyan: #74c7e6;        /* active / selected / focus */
   --teal: #5fc9b8;        /* success / healthy */
-  --amber: #e3b45f;       /* warning */
+  --amber: #d8bb79;       /* gold: highlights, statuses, approval gate */
   --red: #e57f78;         /* failure */
   --sky: #1d8fb8;         /* brand sky (Nexeus) — used sparingly */
   --cream: #f4efe6;       /* warm neutral for document surfaces */
@@ -56,13 +56,28 @@
 /* ── Environments: one system, three moods. Set with data-env on the canvas. ── */
 /* "Studio" rooms (Ideas, Create, Approvals, Library…): the same navy product, a warmer light. Cream is only for .paper content. */
 [data-env=editorial] {
-  --bg: #0b1726; --surface: #11233a; --surface-2: #172c47; --surface-3: #1d3654;
+  --bg: #0b1726; --surface: #112335; --surface-2: #172c47; --surface-3: #1d3654;
   --canvas-art: radial-gradient(1100px 480px at 85% -8%, rgba(227, 180, 95, 0.09), transparent 60%), radial-gradient(900px 420px at -5% 105%, rgba(116, 199, 230, 0.06), transparent 60%);
 }
 [data-env=tech] {
   --bg: #070d14; --bg-side: #09121c; --surface: #0b1520; --surface-2: #101d2b; --surface-3: #15283b; --input: #08111a;
   --line: rgba(116, 199, 230, 0.10); --line-2: rgba(116, 199, 230, 0.20);
   --canvas-art: linear-gradient(rgba(116, 199, 230, 0.035) 1px, transparent 1px) 0 0 / 100% 32px, linear-gradient(90deg, rgba(116, 199, 230, 0.035) 1px, transparent 1px) 0 0 / 32px 100%;
+}
+/* "Cream" room (Ideas, Create): warm paper workspace in the Contractbook style — flat, pill buttons, 24px cards,
+   ultramarine + gold accents, one sans-serif family. The navy sidebar and top bar stay outside the canvas. */
+[data-env=cream] {
+  --bg: #f0f0ec; --surface: #ffffff; --surface-2: #f7f7f3; --surface-3: #eaeae6; --input: #f0f0ec;
+  --line: #eaeae6; --line-2: #d4d4d0;
+  --text: #1a1a1a; --text-2: #4d4d4d; --text-3: #6d6868; --hi: #1a1a1a;
+  --ultra: #1009f6; --gold: #ffba09;
+  --cyan: #1009f6; --teal: #304801; --amber: #8a5a00; --red: #c4320a; --steel: #3e6a80;
+  --pri: #ffba09; --pri-ink: #1a1a1a; --pri-hover: #ffc83a;
+  --font-display: var(--font);
+  --radius: 24px; --radius-sm: 999px; --radius-lg: 24px;
+  --shadow-pop: none;
+  --canvas-art: linear-gradient(transparent, transparent);
+  color-scheme: light;
 }
 /* Aliases must be re-declared where the environment changes, or they keep the dark values computed at :root. */
 [data-env] {
@@ -858,3 +873,60 @@ button.hm-row:hover { color: var(--hi); background: color-mix(in srgb, var(--sur
 @media (max-width: 640px) { .office-dock { left: 8px; right: 8px; bottom: 8px; } .rs-t { display: none; } .rs { padding: 4px; } }
 @media (prefers-reduced-motion: reduce) { .rs.busy .rs-av i { animation: none; } }
 [data-env=editorial] .page-h h1, [data-env=editorial] .page-h h2 { font-size: clamp(44px, 4.6vw, 64px); letter-spacing: -0.01em; }
+
+/* ── v4 · Cream room overrides (Contractbook style). Colour comes from the variables above; these fix shape and type. ── */
+[data-env=cream] .card, [data-env=cream] .ig-tile, [data-env=cream] .cs-new, [data-env=cream] .paper { box-shadow: none !important; border-radius: 24px; }
+[data-env=cream] .card, [data-env=cream] .ig-tile, [data-env=cream] .cs-new { background: #ffffff; border: 1px solid #eaeae6; }
+[data-env=cream] .ig-tile:hover { transform: none; border-color: #1a1a1a; }
+[data-env=cream] .btn { border-radius: 999px; border-color: #1a1a1a; background: transparent; color: #1a1a1a; }
+[data-env=cream] .btn:hover:not(:disabled) { background: #1a1a1a; color: #ffffff; border-color: #1a1a1a; }
+[data-env=cream] .btn.primary { background: #ffba09; color: #1a1a1a; border: 1px solid #1a1a1a; font-weight: 700; }
+[data-env=cream] .btn.primary:hover:not(:disabled) { background: #ffc83a; color: #1a1a1a; }
+[data-env=cream] .btn.danger { color: #c4320a; border-color: #c4320a; }
+[data-env=cream] input, [data-env=cream] select, [data-env=cream] textarea { background: #f0f0ec; border: 1px solid #b3b3b3; border-radius: 4px; color: #1a1a1a; }
+[data-env=cream] input::placeholder, [data-env=cream] textarea::placeholder { color: #6d6868; }
+[data-env=cream] input:focus, [data-env=cream] select:focus, [data-env=cream] textarea:focus { border-color: #1009f6; outline: 2px solid rgba(16, 9, 246, 0.18); }
+[data-env=cream] input[type=date], [data-env=cream] input[type=datetime-local] { color-scheme: light; }
+[data-env=cream] a, [data-env=cream] .linkbtn { color: #1009f6; }
+[data-env=cream] .tag { border-radius: 999px; background: #f0f0ec; color: #1a1a1a; border-color: transparent; font-weight: 700; font-size: 12px; }
+/* Sans headings: weight carries the hierarchy, not a second typeface. */
+[data-env=cream] .ig-head h1, [data-env=cream] .cs-head h1, [data-env=cream] .page-h h1, [data-env=cream] .page-h h2 { font: 700 48px/1.1 var(--font); letter-spacing: -0.025em; }
+[data-env=cream] .ig-body h3, [data-env=cream] .ig-concept h3 { font: 700 22px/1.25 var(--font); letter-spacing: -0.01em; }
+[data-env=cream] .ig-drawer h2, [data-env=cream] .cs-new-h h2, [data-env=cream] .cs-proj h2 { font: 700 32px/1.2 var(--font); letter-spacing: -0.02em; }
+[data-env=cream] .card-h h3, [data-env=cream] .cs-script .card-h h3 { font: 700 18px/1.3 var(--font); }
+[data-env=cream] .ig-n { font: 700 40px/1 var(--font); letter-spacing: -0.03em; }
+[data-env=cream] .ig-concept .ig-n { color: #1009f6; font-size: 32px; }
+[data-env=cream] .cs-counts b { font: 700 22px var(--font); }
+[data-env=cream] .ig-cover q, [data-env=cream] .ig-hook, [data-env=cream] .cs-brief, [data-env=cream] .cs-script td.vo, [data-env=cream] .ig-ev blockquote { font-family: var(--font); font-style: normal; font-weight: 500; }
+[data-env=cream] .ig-cover q { font-size: 17px; line-height: 1.4; }
+[data-env=cream] .ig-eyebrow, [data-env=cream] .cs-new-h .mono { color: #1009f6; }
+/* Idea covers become solid colour blocks: ultramarine = from your site, thistle = fills a gap, sky = suggestion. */
+[data-env=cream] .ig-cover { background: #1009f6; color: #ffffff; border-radius: 0; }
+[data-env=cream] .ig-cover::after { display: none; }
+[data-env=cream] .ig-cover .ig-n, [data-env=cream] .ig-cover q { color: #ffffff; }
+[data-env=cream] .ig-cover .ig-fmt { color: rgba(255, 255, 255, 0.8); font-weight: 700; }
+[data-env=cream] .b-gap .ig-cover { background: #e3c7de; }
+[data-env=cream] .b-suggestion .ig-cover { background: #add3e5; }
+[data-env=cream] .b-gap .ig-cover .ig-n, [data-env=cream] .b-gap .ig-cover q, [data-env=cream] .b-suggestion .ig-cover .ig-n, [data-env=cream] .b-suggestion .ig-cover q { color: #1a1a1a; }
+[data-env=cream] .b-gap .ig-cover .ig-fmt, [data-env=cream] .b-suggestion .ig-cover .ig-fmt, [data-env=cream] .b-gap .ig-cover q.ig-q-dim, [data-env=cream] .b-suggestion .ig-cover q.ig-q-dim { color: rgba(26, 26, 26, 0.7); }
+[data-env=cream] .ig-cover q.ig-q-dim { color: rgba(255, 255, 255, 0.72); }
+[data-env=cream] .ig-filters button { border-color: #1a1a1a; color: #1a1a1a; }
+[data-env=cream] .ig-filters button.on { background: #1a1a1a; color: #ffffff; border-color: #1a1a1a; }
+[data-env=cream] .xl mark, [data-env=cream] .ig mark { background: linear-gradient(transparent 58%, rgba(255, 186, 9, 0.45) 58%); }
+[data-env=cream] .ig-ev { border-left-color: #1009f6; background: #f7f7f3; border-radius: 0 24px 24px 0; }
+[data-env=cream] .ig-ev .mono { color: #1009f6; }
+[data-env=cream] .ig-scrim { background: rgba(26, 26, 26, 0.35); }
+/* Create: the "your turn" callout is the ultramarine brand card; the approval gate gets a gold frame. */
+[data-env=cream] .cs-next { background: #1009f6; border: 0; border-radius: 24px; padding: 18px 24px; }
+[data-env=cream] .cs-next p, [data-env=cream] .cs-next .mono, [data-env=cream] .cs-next a, [data-env=cream] .cs-next .linkbtn { color: #ffffff; }
+[data-env=cream] .cs-next.warn { background: #ffba09; }
+[data-env=cream] .cs-next.warn p, [data-env=cream] .cs-next.warn .mono, [data-env=cream] .cs-next.warn a, [data-env=cream] .cs-next.warn .linkbtn { color: #1a1a1a; }
+[data-env=cream] #cs-approval .card { border: 2px solid #ffba09; box-shadow: none; }
+[data-env=cream] .paper { background: #f7f7f3 !important; border: 1px solid #eaeae6 !important; --pri: #ffba09; --pri-ink: #1a1a1a; --cyan: #1009f6; --teal: #304801; }
+[data-env=cream] .cs-rail .plist button { border-radius: 16px; }
+[data-env=cream] .cs-rail .plist button.on, [data-env=cream] .cs-rail .plist button[aria-current] { background: #ffffff; border-color: #1a1a1a; }
+[data-env=cream] .pipe li.now i { box-shadow: none; border-width: 2px; }
+[data-env=cream] .pipe li.gate.now i { background: #ffba09; border-color: #1a1a1a; color: #1a1a1a; }
+[data-env=cream] .ig-body footer .btn.primary, [data-env=cream] .ig-concept .btn.primary { background: #1a1a1a; color: #ffffff; }
+[data-env=cream] .ig-body footer .btn.primary:hover:not(:disabled), [data-env=cream] .ig-concept .btn.primary:hover:not(:disabled) { background: #1009f6; border-color: #1009f6; color: #fff; }
+[data-env=cream] h1, [data-env=cream] h2, [data-env=cream] .ig-concepts h2 { font-family: var(--font); font-weight: 700; letter-spacing: -0.02em; }

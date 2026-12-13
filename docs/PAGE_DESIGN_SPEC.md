@@ -1,4 +1,4 @@
-# Page design spec (v3)
+# Page design spec (v4)
 
 What each page is for, its environment, how it is laid out, and what was built. Status key:
 
@@ -10,8 +10,8 @@ What each page is for, its environment, how it is laid out, and what was built. 
 | Landing (`/site/`) | navy throughout; cream only for the example script | Rebuilt in v3 |
 | Home | cinema | Built |
 | Brand X-Ray | cinema | Built |
-| Ideas | studio (navy) | Built; moved off cream in v3 |
-| Create (projects) | studio (navy) + `.paper` script | Built; unified in v3 |
+| Ideas | cream (Contractbook style) | Built; cream room in v4 |
+| Create (projects) | cream (Contractbook style) | Built; cream room in v4 |
 | Settings | control room | Built |
 | All tools | control room | New in v3 |
 | My AI Team (3D office) | cinema | Redesigned overlay in v3 (roster, dock, inspector) |
@@ -73,6 +73,8 @@ Every button works:
 
 ## Ideas — creative discovery gallery
 
+v4: cream room. Covers are solid blocks (ultramarine = from your site, thistle = fills a gap, sky = suggestion), headings are sans 700, filters and buttons are pills, and "Create this" on tiles is a black pill.
+
 - Huge serif "Ideas" with a search field.
 - Filter pills with counts: All · From your site · Fills a gap · Suggestion.
 - Tiles:
@@ -82,6 +84,8 @@ Every button works:
 - **Ready-to-make concepts:** lettered A/B/C rows with hook and beats.
 
 ## Create — guided studio
+
+v4: cream room. "Your turn" is a gold callout when it needs you (ultramarine otherwise), the approval card has a gold frame, and New project and Approve & produce are the gold pills.
 
 - Header: "Creative studio" eyebrow, serif "Create", the full pipeline sentence, and counts (projects / in progress / need you) beside **New project**.
 - Left rail: the projects with their status. It becomes a horizontal scroller under 1000 px.
