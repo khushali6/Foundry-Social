@@ -53,11 +53,6 @@ const PAGES: Partial<Record<Tab, React.ComponentType<any>>> = {
   audience: AudienceView, competitors: CompetitorsView, studio: StudioView, production: ProductionView, calendar: CalendarView, performance: PerformanceView, reports: ReportsView, graph: GraphView, ops: OpsView, create: ProjectsView, providers: ProvidersView, plan: PlanView, taste: TasteView, signals: SignalsView, promptlab: PromptLabView,
 };
 
-/** Three moods, one system: cinematic (default), warm editorial for making things, technical for engineering tools. */
-const CREAM = new Set<Tab>(['opportunities', 'create']);
-const EDITORIAL = new Set<Tab>(['approvals','reports', 'library', 'production', 'intel', 'taste', 'calendar', 'plan']);
-const TECH = new Set<Tab>(['tools','setup','traces', 'harness', 'evals', 'promptlab', 'providers', 'memory', 'activity', 'skills', 'profiles', 'improve', 'env', 'settings', 'workflows', 'studio', 'ops']);
-export const envOf = (t: Tab) => (CREAM.has(t) ? 'cream' : EDITORIAL.has(t) ? 'editorial' : TECH.has(t) ? 'tech' : 'cinema');
 
 export function App() {
   const init = useStore((s) => s.init); const ready = useStore((s) => s.ready); const error = useStore((s) => s.error); const connected = useStore((s) => s.connected); const tab = useStore((s) => s.tab);
@@ -86,7 +81,7 @@ export function App() {
       <div className="main">
         <TopBar onMenu={() => setNavOpen(true)} onSearch={() => setPalette(true)} />
         {(!connected || error) && ready && <div className="banner bad" role="alert" style={{ margin: 0, borderRadius: 0, borderLeft: 0, borderRight: 0 }}>{error ?? 'Reconnecting to the Foundry runtime…'}</div>}
-        <main id="canvas" data-env={envOf(tab)} className={cx('canvas', tab === 'office' && 'office-canvas')} tabIndex={-1} style={tab === 'office' ? { overflow: 'hidden' } : undefined}>
+        <main id="canvas" className={cx('canvas', tab === 'office' && 'office-canvas')} tabIndex={-1} style={tab === 'office' ? { overflow: 'hidden' } : undefined}>
           <Suspense fallback={<div className="page"><Loading /></div>}>{ready ? <Page key={tab} /> : <div className="page"><Loading label="Connecting to Foundry…" /></div>}</Suspense>
         </main>
       </div>

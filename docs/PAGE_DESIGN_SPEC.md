@@ -1,138 +1,109 @@
-# Page design spec (v4)
+# Page design spec (v5, light)
 
-What each page is for, its environment, how it is laid out, and what was built. Status key:
+This spec covers what each page is for and how it is laid out. Every page uses the one light system in `docs/DESIGN_SYSTEM.md`: there are no rooms and no per-page palettes. Moving from Home to any tool keeps the same cream canvas, pearl sidebar, white cards and gold primary action.
 
-- **Built**: redesigned layout shipped this round.
-- **Themed**: picks up the new environment and tokens, but its layout is unchanged.
-
-| Page | Env | Status |
-|---|---|---|
-| Landing (`/site/`) | navy throughout; cream only for the example script | Rebuilt in v3 |
-| Home | cinema | Built |
-| Brand X-Ray | cinema | Built |
-| Ideas | cream (Contractbook style) | Built; cream room in v4 |
-| Create (projects) | cream (Contractbook style) | Built; cream room in v4 |
-| Settings | control room | Built |
-| All tools | control room | New in v3 |
-| My AI Team (3D office) | cinema | Redesigned overlay in v3 (roster, dock, inspector) |
-| Approvals | studio | Header and tabs in v3 |
-| Library, Drafts, Calendar, Campaigns, Reports, Brand Profile, Brand taste | studio | Themed |
-| AI (advanced), Connections, Traces, Harness Lab, Evals, Prompt lab, Memory, Activity, Skills, Team settings, Improvement, All settings | control room | Themed |
+| Page | Status |
+|---|---|
+| Landing (`/site/`) | Rebuilt light in v5 |
+| Home | Built (white 40 px hero next-step card) |
+| Brand X-Ray | Built (pastel promise cards, light basics matrix) |
+| Ideas | Built (pastel category covers) |
+| Create | Built (approval and spend always visible) |
+| Campaigns, Growth & Learnings | Main nav; existing layouts on the light system |
+| My AI Team | Bright daytime 3D studio and light overlay |
+| Settings | Built (control room; keys masked) |
+| Approvals, All tools | Built |
+| More tools pages (Library, Calendar, Reports, Knowledge Graph, Traces, Harness Lab, Evals, Prompt lab, Memory, Activity, Skills, Team settings, Improvement, Providers, Advanced configuration) | Light system; earlier layouts kept |
 
 ---
 
-## Landing — "Your brand has a marketing team now."
+## Landing — "Your brand deserves its own AI marketing team."
 
-v3 follows the reference board. v2's storefront scan and city skyline did not say "AI marketing team", so the page now leads with the team itself.
+The landing is a single file with its own CSS and vanilla JavaScript. It uses local Inter and makes no external requests. It uses the same tokens as the app.
 
-1. **Navigation:** a transparent bar that turns solid on scroll. Links: How it works, Brand X-Ray, The team, Production, Free & local, FAQ. Buttons: View on GitHub, Get Foundry free.
-2. **Hero (split):**
-   - left: badge, serif h1 "Your brand has a *marketing team* now.", supporting line, **Get Foundry free** and **Explore the demo**, the mono differentiator list, and a "Try the X-Ray on your site" field;
-   - right: the real team video (`team.mp4`, poster `team-poster.webp`) in a rounded frame with the caption "Mira is briefing the team";
-   - stacks under 900 px.
-3. **How it works:** a six-step node stepper (glowing circles joined by a line), each with an icon, a title, one line of text and the teammate who owns it. Step 5, **You approve**, is amber. It becomes a vertical list on phones.
-4. **The product (demo brand):** a "THE PRODUCT · DEMO BRAND" label over the interactive X-Ray panel (draggable ideas, wires, Create this) and the "What the X-Ray checks" ticker.
-5. **What it feels like:** three interactive cards; the third is the approval toy.
-6. **Meet the team:** the seven teammates with roles and tooltips, next to the team video.
-7. **Creative production (navy):** the example script card is the one cream `.paper`-style surface on the page: timed beats, voice-over, on-screen text, caption, and the evidence line. Next to it: the formats, with what is free and what needs a provider you choose, plus the note that a part that can't be made is marked missing, never faked.
-8. **Free & local:** three pillars and the "what runs where" stack (built-in rules, Ollama, one local database, your own keys).
-9. **FAQ:** the five existing questions.
-10. **Footer, "Your brand. *Supercharged.*":** a code-drawn twilight meadow (gradient sky, stars, layered SVG hills, mist and ten slow fireflies that stop under reduced motion), then the final CTA, an oversized "Foundry" wordmark, and a bar with GitHub, Docs and Privacy & local data. The sky video is no longer used here.
+1. **Navigation:** logo, section links, **Get Foundry free** (gold). On phones the links move into a menu sheet.
+2. **Hero:**
+   - **Left column:**
+     - the badge "Free · runs on your computer · no keys needed";
+     - the headline, with *its own AI marketing team* in ultramarine (the page's one ultramarine moment);
+     - the supporting line "Seven AI teammates research your brand, find what's missing, develop original ideas and turn them into content you approve.";
+     - **Get Foundry free** (gold) and **Explore the demo** (outline);
+     - differentiator pills;
+     - the X-Ray preview field. It is preview only: it makes no network call and says so.
+   - **Right column:** a sky 40 px panel with a real Home screenshot and a Mira caption.
+3. **X-Ray demo:** a light copy of the X-Ray report for the demo brand. You can drag the ideas, then press Create. Below it, a ticker lists what the X-Ray checks.
+4. **How it works:** six white step cards with pastel icon nodes, each naming the teammate who owns the step.
+5. **Meet your seven AI teammates:** chips with flat avatars, next to a real My AI Team screenshot.
+6. **From research to published content:** three interactive cards (the basics ring, the idea cursor, the approval scrub), each with a flat SVG illustration.
+7. **Approval-first production:** a gold-framed example script (demo brand) and the formats, with what is free and what needs a provider you choose.
+8. **Free and local:** pastel cards (no subscription, runs on your computer, you stay in control) and the "what runs where" stack.
+9. **Product screenshots:** four real captures (X-Ray, Ideas, Create, Settings) of the running app with the demo brand, labelled "Nothing here is a mock-up".
+10. **FAQ:** white cards.
+11. **Final CTA and footer:** a white CTA box with the same preview form, an oversized concrete "Foundry" wordmark, and links to GitHub, Docs, and Privacy & local data.
 
-Every button works:
+## Home
 
-- GitHub links open the project repository;
-- Docs opens `docs/`;
-- Privacy goes to the FAQ;
-- demo and X-Ray buttons run the in-page demo.
+- Date and domain line, then "Good morning. Here's where {brand} stands."
+- **Next step:**
+  - a white 40 px hero card with the 3-step progress, a 25/700 title, one gold action, and a flat illustration that changes with the state (X-Ray, ideas, create, team);
+  - **Brand basics** ring beside it, with the real found / total count and up to three missing basics.
+- Ideas worth making, In progress, Needs you, What we learned (empty until real results exist), Your team, Free AI on this computer.
 
-## Home — creative command centre
+## Brand X-Ray
 
-- Mono date and domain line, then a serif greeting: "Good evening. / *Here's where {brand} stands.*"
-- Top band:
-  - next step (with the 3-step progress) over the team poster;
-  - **Brand basics** ring showing the real found / total count, plus up to three missing basics.
-- **Ideas worth making:** the top three X-Ray ideas, numbered, colour-coded by origin, each with Create this.
-- Two columns: **In progress** and **Needs you** (with a count).
-- Three columns:
-  - **What we learned** (empty until real results exist; says so);
-  - **Your team** (avatars, with a teal ring while busy);
-  - **Free AI on this computer**.
+- Contents rail: Overview · The 11 basics · What's missing · Ideas · Hooks · Concepts · Audience & plan · Rivals · How it was made.
+- **Overview:** a white 40 px hero with the brand name (700), summary, key terms, the basics ring, and share controls.
+- **Promises:** pastel quote cards (sky / thistle / mint), each with a source link.
+- **Basics matrix:** 11 white cells with 16 px radius. Found cells are forest; missing cells are a pale gold tint; the selected cell gets an ink ring. A white evidence card shows the quote, or says plainly that nothing was found.
+- What's missing, ideas, hooks, concepts, audience and plan, rivals (optional), and the method, which includes "not a prediction of views".
 
-## Brand X-Ray — intelligence lab
+## Ideas
 
-- Sticky contents rail on the left: Overview · The 11 basics · What's missing · Ideas · Hooks · Concepts · Audience & plan · Rivals · How it was made.
-- **Overview:**
-  - meta line, a big serif brand name, the summary, key terms as mono chips, method facts;
-  - the 170 px basics ring;
-  - share controls: HTML report, PNG card, anonymise option, rerun.
-- **Promises:** quotes from the site with source links.
-- **Basics matrix:** 11 cells (found = teal check; missing = hatched amber). Selecting a cell fills the sticky evidence panel with the quote, or says plainly that nothing was found on the pages read.
-- **What's missing:** numbered gaps, each with a fix.
-- Ideas, hooks, concepts, audience and 7-day plan, rivals (optional), and method, including "not a prediction of views".
+- "Ideas" title, search, filter pills with counts (All · From your site · Fills a gap · Suggestion).
+- **Tiles:**
+  - a pastel cover by origin (sky = from your site, thistle = fills a gap, mint tint = suggestion) with number, format and the evidence quote, in ink text;
+  - a body with origin label, title, why, **Why this idea**, and **Create this** (ink pill).
+- **Drawer (white):** idea, why it matters, format, source, highlighted evidence, Create this, Copy.
 
-## Ideas — creative discovery gallery
+## Create
 
-v4: cream room. Covers are solid blocks (ultramarine = from your site, thistle = fills a gap, sky = suggestion), headings are sans 700, filters and buttons are pills, and "Create this" on tiles is a black pill.
-
-- Huge serif "Ideas" with a search field.
-- Filter pills with counts: All · From your site · Fills a gap · Suggestion.
-- Tiles:
-  - a typographic cover in navy, tinted by origin: number, format, and the evidence quote (or "Your site doesn't say this yet.");
-  - an editorial body: origin label, title, why, then "Why this idea" and **Create this**.
-- **Drawer:** idea, why it matters, format, where it came from, highlighted evidence with source links, Create this, and Copy.
-- **Ready-to-make concepts:** lettered A/B/C rows with hook and beats.
-
-## Create — guided studio
-
-v4: cream room. "Your turn" is a gold callout when it needs you (ultramarine otherwise), the approval card has a gold frame, and New project and Approve & produce are the gold pills.
-
-- Header: "Creative studio" eyebrow, serif "Create", the full pipeline sentence, and counts (projects / in progress / need you) beside **New project**.
-- Left rail: the projects with their status. It becomes a horizontal scroller under 1000 px.
-- **New project:** "What should your team make?" over the existing BriefForm. Its advanced options stay collapsed, which gives the progressive disclosure.
+- Header with the pipeline sentence and **New project** (gold).
+- **Project rail.** It becomes a horizontal scroller on narrow screens.
+- **New project:** "What should your team make?" over the brief form.
 - **Project workspace:**
-  - meta, serif title, status, Cancel;
-  - the **pipeline stepper**, then the brief as a pull quote, then the deliverable and spend chips;
-  - the **next-action callout** (amber when it needs you), then claims and policy;
-  - **Approve production** (with an amber halo), edit in plain words, schedule;
-  - report, assets, script;
-  - **Behind the scenes**, collapsed once a script exists: critique rounds and the concept funnel;
-  - evidence used.
-- All approval, spend-cap, duplicate-protection and retry logic is unchanged. Only the layout changed.
+  - pipeline stepper and brief;
+  - the deliverable and **spend chips**;
+  - the ultramarine **"your turn" callout** when it needs you;
+  - claims and policy;
+  - **Approve production** with cost and provider shown;
+  - plain-language edits, report, assets, script, behind the scenes, evidence.
+- Approval, spend caps, duplicate protection and retry logic are unchanged.
 
-## My AI Team — the office
+## My AI Team
 
-The 3D office stays the page. The overlay was redesigned to match the board:
+- **Office:** a bright daytime 3D studio with a light floor, white desks and monitors, a pastel panorama, a gold sofa and a sky-blue ping-pong table.
+- **Mission card** (white): "Your team is ready." when idle.
+- **Activity feed** (white).
+- **Dock:** Run (gold), Stop, focus, zoom, labels, effects.
+- **Roster:** seven flat avatars with live status.
+- **Inspector:** opens from the roster.
+- Everything shown comes from the store and the API.
 
-- **Mission card** (top left, navy glass): mono eyebrow (Project / Mission / Brand research / Studio), serif title, progress, and the link to open or review. When idle it reads "Your team is ready." Team statistics (success, average task, tokens, cost) sit at the bottom of the card, and only once tasks have finished.
-- **Activity** (top right): the live event feed, unchanged.
-- **Dock** (bottom centre): **Run** (opens the composer) or **Pause / Resume**, **Stop** (asks first), focus, reset and zoom, labels, effects.
-- **Roster** (below the dock): all seven teammates with face, name and live status. When someone is busy their real caption replaces the status. Click a teammate to open the inspector; click again to close it.
-- **Inspector:** the existing `AgentPanel` (overview, tasks, messages, memory, tools, message box, focus, pause, retry), now headed with the teammate's face. The dock moves left so it is never hidden behind it.
-- Everything shown is read from the store and the API. Nothing is simulated.
+## Settings
 
-## Approvals — decision desk
+- "Settings" with three always-on facts: data stays on this computer · nothing paid without your approval · nothing posts without your OK.
+- Section rail: AI · Your brand · Spending · Backup · Advanced. At 390 px it scrolls sideways inside its own strip.
+- Keys are always masked. Ollama setup, own keys and spending limits are unchanged.
 
-- Eyebrow "Your decisions" over a serif "Approvals".
-- Tabs: **Pending** (the full approval cards with Approve / Request changes / Reject, unchanged), **Approved**, **History**, each with a real count.
-- Approval cards show the teammate's face.
+## Approvals and All tools
 
-## All tools — directory
+- **Approvals:** Pending / Approved / History tabs with real counts. Approval cards show the teammate's face.
+- **All tools:** search plus category cards that open every page.
 
-- Serif "All tools" with a search across every page.
-- Five category cards: **Content**, **Research**, **Brand**, **Setup**, **Advanced** (the last one is amber). Each lists its pages as buttons that open them.
-- The footer explains simple and full views and switches between them.
-- In simple view, the sidebar's "Show all tools" now opens this page instead of flipping the whole sidebar.
+## Honest scope
 
-## Settings — control room
-
-- Serif "Settings" title (v2 used mono), plus three always-on facts with teal dots: data stays on this computer · nothing paid without your approval · nothing posts without your OK.
-- Numbered section rail (AI, Your brand, Spending, Backup, Advanced) that follows the scroll.
-- The same sections and actions as before. Advanced adds a direct Connections & keys button.
-
-## Not done in v3 (honest scope)
-
-- **No generated imagery.** This environment has no image-generation tool, so idea cards keep typographic covers instead of the board's photos, and the footer meadow is drawn in code. `docs/ASSET_MANIFEST.md` lists prompts for these.
-- **Create versions and thumbnails:** the board shows a version strip with thumbnails. The data model has script iterations but no rendered thumbnails before production, so this was not added.
-- **The 3D office scene itself** (models, lighting, camera) is unchanged; only its overlay was redesigned.
-- **Advanced and tool pages** use the navy rooms but keep their earlier layouts.
+- **Gemini assets not generated.** No Gemini key was available. The pastel inventory and prompts are ready in `scripts/assets/gemini-assets.json`. Until they exist:
+  - illustrations are code-drawn flat SVG (`illo.tsx` and inline SVG on the landing);
+  - the seven avatars are a code-drawn placeholder sprite (`scripts/assets/flat-avatars.py`).
+- **More tools pages** use the light system but keep their earlier layouts.
+- **No automated accessibility audit** (axe) has been run.

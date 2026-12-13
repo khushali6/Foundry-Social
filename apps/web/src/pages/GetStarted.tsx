@@ -44,7 +44,7 @@ export function GetStarted() {
       {caps.loading && !c ? <Loading /> : <div className="steps">
         <ol className="step-list" aria-label="Setup steps">{steps.map((x, i) => <li key={x.id}><button className={cx(i === cur && 'on', x.done && 'done')} onClick={() => setCur(i)} aria-current={i === cur ? 'step' : undefined}><span className="step-n">{x.done ? <I n="check" size={14} /> : i + 1}</span><span><b>{x.title}</b><small>{x.short}</small></span></button></li>)}</ol>
         <section className="card" aria-live="polite">
-          <div className="hstack" style={{ justifyContent: 'space-between', marginBottom: 8 }}><span className="dim" style={{ fontSize: 12.5, letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 600 }}>Step {cur + 1} of {steps.length}</span>{step.optional ? <Tag>Optional</Tag> : <Tag color="#74c7e6">Required</Tag>}</div>
+          <div className="hstack" style={{ justifyContent: 'space-between', marginBottom: 8 }}><span className="dim" style={{ fontSize: 12.5, letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 600 }}>Step {cur + 1} of {steps.length}</span>{step.optional ? <Tag>Optional</Tag> : <Tag color="#505cf9">Required</Tag>}</div>
           <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 400, fontSize: 32, lineHeight: 1.1, marginBottom: 12 }}>{step.title}</h3>
           <p className="muted" style={{ fontSize: 15, lineHeight: 1.65, maxWidth: 640, marginBottom: 20 }}>{step.why}</p>
           {step.state}

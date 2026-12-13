@@ -134,7 +134,7 @@ It works with **no paid API configured** (deterministic extraction, labelled tem
 
 ## Interface
 
-A single design system covers every page (see `IMPLEMENTATION_STATUS.md` §7); screenshots are in `docs/screenshots/redesign/`. A standalone cinematic landing page lives at `apps/web/public/landing/index.html`.
+A single design system covers every page (see `IMPLEMENTATION_STATUS.md` §7); screenshots are in `docs/screenshots/redesign/`. The public landing page lives at `apps/web/public/site/index.html` (served at `/site/`) and uses the same light design tokens as the app.
 
 ## Deployment
 

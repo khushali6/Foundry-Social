@@ -24,7 +24,7 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
     <button key={n.id} className={cx('sb-item', tab === n.id && 'on')} data-tip={n.label} aria-current={tab === n.id ? 'page' : undefined} onClick={() => { setTab(n.id as Tab); onNavigate(); }}>
       <I n={n.icon} /><span className="t">{n.label}</span>{n.id === 'approvals' && pending > 0 && <span className="count" aria-label={`${pending} pending`}>{pending}</span>}
     </button>);
-  const main = NAV.filter((g) => g.group !== 'Settings'); const sys = NAV.find((g) => g.group === 'Settings')!;
+  const main = NAV.filter((g) => g.group !== 'Advanced'); const sys = NAV.find((g) => g.group === 'Advanced')!;
   return (
     <aside className="sidebar" aria-label="Primary">
       <div className="sb-head">
@@ -39,9 +39,9 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
           </div>); })}
         {collapsed && <button className="sb-item" data-tip="Expand navigation" onClick={onToggle} aria-label="Expand navigation" style={{ marginTop: 16 }}><I n="chev" /></button>}
       </nav>
-      <div className="sb-pinned" role="group" aria-label="Settings">{(simple ? SIMPLE_PINNED : sys.items).map(item)}
+      <div className="sb-pinned" role="group" aria-label="Advanced">{!collapsed && <div className="sb-label">Advanced</div>}{(simple ? SIMPLE_PINNED : sys.items).map(item)}
         <button className="sb-item sb-mode" data-tip={simple ? 'Show all tools' : 'Simple view'} onClick={() => { if (simple) { useStore.getState().setTab('tools'); return; } setSimple(true); }}
-          title={simple ? 'See every tool (research, calendar, analytics, advanced AI tools)' : 'Back to the five essentials'}><I n={simple ? 'grid' : 'focus'} /><span className="t">{simple ? 'Show all tools' : 'Simple view'}</span></button></div>
+          title={simple ? 'See every tool (research, calendar, analytics, advanced AI tools)' : 'Back to the essentials'}><I n={simple ? 'grid' : 'focus'} /><span className="t">{simple ? 'Show all tools' : 'Simple view'}</span></button></div>
     </aside>
   );
 }
@@ -85,7 +85,7 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
           <button onClick={() => { setTab('env'); close(); }}><I n="plug" size={16} />Integrations</button>
           <button onClick={() => { setTab('onboarding'); close(); }}><I n="flag" size={16} />Setup guide</button>
           <button onClick={() => useStore.getState().setMuted(!muted)}><I n={muted ? 'mute' : 'sound'} size={16} />{muted ? 'Turn sound on' : 'Turn sound off'}</button>
-          <button onClick={() => { window.open('/landing/', '_blank', 'noopener'); close(); }}><I n="link" size={16} />Welcome page</button>
+          <button onClick={() => { window.open('/site/', '_blank', 'noopener'); close(); }}><I n="link" size={16} />Welcome page</button>
           <hr />
           <button className="danger" onClick={() => { void toggleKill(); close(); }}><I n="power" size={16} />{killed ? 'Release emergency stop' : 'Emergency stop'}</button>
         </>}

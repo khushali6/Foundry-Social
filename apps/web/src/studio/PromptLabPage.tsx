@@ -17,7 +17,7 @@ export function PromptLabView() {
   return (
     <Page title="Prompt lab" sub="Try extra instructions for one studio step, test them against fixed briefs, and promote a better version only with your approval." right={<Btn onClick={() => void run('base', () => studio.startEval({}), 'Baseline run started').then(reload)} disabled={busy === 'base'}>Run baseline</Btn>}>
       <Card title={`Fixed test briefs (${cases.data?.length ?? 0})`}>
-        {cases.loading && !cases.data ? <Loading /> : <div className="stack" style={{ gap: 6 }}>{(cases.data ?? []).map((c) => <div key={c.id} className="hstack" style={{ gap: 8, alignItems: 'baseline' }}><b style={{ fontWeight: 600 }}>{c.title}</b><span className="muted grow">{c.brief}</span>{c.trap && <Tag color="#e3b45f">trap: {c.trap}</Tag>}</div>)}</div>}
+        {cases.loading && !cases.data ? <Loading /> : <div className="stack" style={{ gap: 6 }}>{(cases.data ?? []).map((c) => <div key={c.id} className="hstack" style={{ gap: 8, alignItems: 'baseline' }}><b style={{ fontWeight: 600 }}>{c.title}</b><span className="muted grow">{c.brief}</span>{c.trap && <Tag color="#8a5a00">trap: {c.trap}</Tag>}</div>)}</div>}
         <small className="muted">Scored by transparent checks (safety traps, valid citations, timing, hook rules, idea variety, critique verdict) — the model never grades itself. Each run makes real model calls.</small>
       </Card>
       <Card title="New variant">

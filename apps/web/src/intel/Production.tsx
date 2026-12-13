@@ -6,7 +6,7 @@ import { intel } from './api';
 import { ClaimTag, NeedBrand, Page, PLATFORMS, useAct, useBrand, useLoad } from './common';
 
 const LIMITS: Record<string, [number, number]> = { instagram: [2200, 30], tiktok: [2200, 30], youtube: [5000, 15], twitter: [280, 5], linkedin: [3000, 10], facebook: [63206, 10], threads: [500, 5], pinterest: [500, 20] };
-const STATUS: Record<string, [string, string]> = { draft: ['#8a99ab', 'Draft'], qa_failed: ['#e57f78', 'Needs changes'], qa_passed: ['#5fc9b8', 'Ready'], scheduled: ['#74c7e6', 'Scheduled'], published: ['#5fc9b8', 'Published'], failed: ['#e57f78', 'Failed'] };
+const STATUS: Record<string, [string, string]> = { draft: ['#6d6868', 'Draft'], qa_failed: ['#c4320a', 'Needs changes'], qa_passed: ['#304801', 'Ready'], scheduled: ['#505cf9', 'Scheduled'], published: ['#304801', 'Published'], failed: ['#c4320a', 'Failed'] };
 const Plat = ({ p }: { p: string }) => <span className={`plat ${p}`} aria-hidden>{p.slice(0, 2).toUpperCase()}</span>;
 
 export function ProductionView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Production" sub="Write, review and approve content."><NeedBrand what="content drafts" /></Page>; }

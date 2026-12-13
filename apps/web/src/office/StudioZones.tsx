@@ -14,7 +14,7 @@ const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {})
 function Box({ p, s, m, r = [0, 0, 0] }: { p: V3; s: V3; m: THREE.Material; r?: V3 }) { return <mesh position={p} rotation={r} material={m} castShadow receiveShadow><boxGeometry args={s} /></mesh>; }
 function Cyl({ p, r, h, m, rot = [0, 0, 0], seg = 12 }: { p: V3; r: number; h: number; m: THREE.Material; rot?: V3; seg?: number }) { return <mesh position={p} rotation={rot} material={m} castShadow><cylinderGeometry args={[r, r, h, seg]} /></mesh>; }
 
-const metal = M('#2a3242', { metalness: 0.7, roughness: 0.35 });
+const metal = M('#d4d4d0', { metalness: 0.5, roughness: 0.4 });
 const white = M('#f4f1ea', { roughness: 0.5 });
 
 /** A slouchy fabric bean bag: a squashed sphere with a seat dent and a soft top roll. */
@@ -35,7 +35,7 @@ function PingPong() {
   const { x, z, w, d } = PING_PONG; const H = 0.76;
   const top = useMemo(() => {
     const tex = canvasTexture(1024, 572, (c, W, Hh) => {
-      c.fillStyle = '#1f4f7a'; c.fillRect(0, 0, W, Hh);
+      c.fillStyle = '#505cf9'; c.fillRect(0, 0, W, Hh);
       c.strokeStyle = '#ffffff'; c.lineWidth = 10; c.strokeRect(5, 5, W - 10, Hh - 10);
       c.lineWidth = 4; c.beginPath(); c.moveTo(0, Hh / 2); c.lineTo(W, Hh / 2); c.stroke();
     });

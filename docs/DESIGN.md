@@ -1,4 +1,6 @@
-# Foundry design system — "Sunset Glass"
+# Foundry design history — "Sunset Glass" (superseded)
+
+> **Superseded.** The current system is the v5 light system in `docs/DESIGN_SYSTEM.md` (cream, Inter only, gold CTA, no glass). This file is kept for its asset licences and as history.
 
 Replaces the earlier Neon Future palette. One warm, cinematic language across the 3D office and every page.
 

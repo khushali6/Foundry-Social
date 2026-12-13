@@ -23,8 +23,8 @@ function phaseStatus(ss: ResearchStageDto[]): StageStatus {
 const t = (iso: string | null) => (iso ? Date.parse(iso) : null);
 function runMs(r: ResearchRunDto) { const s = t(r.startedAt ?? r.createdAt); if (!s) return null; const e = t(r.endedAt) ?? (['running', 'queued'].includes(r.status) ? Date.now() : null); return e ? e - s : null; }
 function phaseMs(ss: ResearchStageDto[]) { const st = ss.map((s) => t(s.startedAt)).filter((x): x is number => x !== null); if (!st.length) return null; const en = ss.map((s) => t(s.endedAt)).filter((x): x is number => x !== null); const end = ss.some((s) => s.status === 'running') || !en.length ? Date.now() : Math.max(...en); return end - Math.min(...st); }
-const VERDICT = { sufficient: { label: 'Sufficient evidence', color: '#5fc9b8', kind: 'ok' as const }, partial: { label: 'Partial evidence', color: '#e3b45f', kind: 'warn' as const }, insufficient: { label: 'Insufficient evidence', color: '#e57f78', kind: 'bad' as const } };
-const STATE_COLOR: Record<CoverageDimension['state'], string> = { good: '#5fc9b8', partial: '#e3b45f', poor: '#e57f78', na: '#8a99ab' };
+const VERDICT = { sufficient: { label: 'Sufficient evidence', color: '#304801', kind: 'ok' as const }, partial: { label: 'Partial evidence', color: '#8a5a00', kind: 'warn' as const }, insufficient: { label: 'Insufficient evidence', color: '#c4320a', kind: 'bad' as const } };
+const STATE_COLOR: Record<CoverageDimension['state'], string> = { good: '#304801', partial: '#8a5a00', poor: '#c4320a', na: '#6d6868' };
 
 export function ResearchView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Research Center" sub="Investigate brands, discover their market context and build evidence-backed intelligence."><NeedBrand what="research" /></Page>; }
 
@@ -138,7 +138,7 @@ function historyCols(brandName: string): Col<ResearchRunDto>[] {
     { key: 'dur', header: 'Duration', num: true, mono: true, render: (r) => { const m = runMs(r); return m ? dur(m) : '—'; } },
   ];
 }
-const runColor = (s: string) => ({ completed: '#5fc9b8', running: '#74c7e6', queued: '#74c7e6', needs_input: '#e3b45f', failed: '#e57f78', paused: '#8a99ab', cancelled: '#8a99ab' } as Record<string, string>)[s] ?? '#8a99ab';
+const runColor = (s: string) => ({ completed: '#304801', running: '#505cf9', queued: '#505cf9', needs_input: '#8a5a00', failed: '#c4320a', paused: '#6d6868', cancelled: '#6d6868' } as Record<string, string>)[s] ?? '#6d6868';
 
 /* ───────── result workspace ───────── */
 type Tab = 'summary' | 'stages' | 'sources' | 'facts' | 'social' | 'audience' | 'limits' | 'trace';

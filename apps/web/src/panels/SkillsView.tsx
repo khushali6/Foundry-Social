@@ -23,7 +23,7 @@ export function SkillsView() {
       <div className="segmented" role="tablist" style={{ alignSelf: 'flex-start' }}>{([['skills', 'Skill Library'], ['templates', 'Team Templates'], ['team', 'Your Team']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'skills' && (loading && !skills ? <Loading label="Loading skills…" /> : error ? <div className="banner bad">{error}</div> : !skills?.length ? <Empty art="skill" title="No skills yet">Create one in the Harness Lab; it becomes available to the agents you attach it to.</Empty> : (
         <div className="grid3">{skills.map((s) => (
-          <Card key={s.id} title={s.name} right={<Tag color={s.builtin ? '#74c7e6' : '#ffb36b'}>{s.builtin ? 'built-in' : 'custom'}</Tag>}>
+          <Card key={s.id} title={s.name} right={<Tag color={s.builtin ? '#505cf9' : '#b5520a'}>{s.builtin ? 'built-in' : 'custom'}</Tag>}>
             <p className="muted" style={{ margin: '0 0 12px', minHeight: 38 }}>{s.description}</p>
             <div className="hstack" style={{ justifyContent: 'space-between' }}>
               <div className="hstack" style={{ gap: 4 }}>{s.agents.length ? s.agents.map((id) => agents[id] && <Portrait key={id} look={agents[id].appearance} size={26} />) : <small>not attached to any agent</small>}</div>
@@ -35,7 +35,7 @@ export function SkillsView() {
       {tab === 'templates' && (
         <div className="grid3">{TEMPLATES.map((t) => { const G = Icon[t.icon]; return (
           <Card key={t.id}>
-            <div className="hstack" style={{ gap: 12, marginBottom: 10 }}><span style={{ width: 44, height: 44, borderRadius: 14, display: 'grid', placeItems: 'center', fontSize: 24, color: 'var(--cyan)', background: 'rgba(0,217,255,.1)', border: '1px solid var(--line-cyan)' }}><G /></span><div><b style={{ fontFamily: 'var(--font-head)', fontSize: 16 }}>{t.name}</b><div><small>{t.tag}</small></div></div></div>
+            <div className="hstack" style={{ gap: 12, marginBottom: 10 }}><span style={{ width: 44, height: 44, borderRadius: 14, display: 'grid', placeItems: 'center', fontSize: 24, color: 'var(--cyan)', background: 'rgba(80,92,249,.1)', border: '1px solid var(--line-cyan)' }}><G /></span><div><b style={{ fontFamily: 'var(--font-head)', fontSize: 16 }}>{t.name}</b><div><small>{t.tag}</small></div></div></div>
             <p className="muted" style={{ margin: '0 0 12px', fontSize: 12.5 }}>{t.prompt.slice(0, 150)}…</p>
             <div className="hstack" style={{ justifyContent: 'space-between' }}><div className="hstack" style={{ gap: 4 }}>{t.agents.map((id) => agents[id] && <Portrait key={id} look={agents[id].appearance} size={26} />)}</div><Btn small kind="primary" onClick={() => useStore.getState().requestCompose(t.prompt)}>Use template</Btn></div>
           </Card>); })}
@@ -45,7 +45,7 @@ export function SkillsView() {
         <div className="grid3">{order.map((id) => agents[id]).filter(Boolean).map((a) => (
           <Card key={a.id}>
             <div className="hstack" style={{ gap: 14 }}><Portrait look={a.appearance} size={56} /><div style={{ minWidth: 0 }}><b style={{ fontFamily: 'var(--font-head)', fontSize: 17 }}>{a.name}</b><div className="muted" style={{ fontSize: 12.5 }}>{a.role}</div></div></div>
-            <div className="hstack" style={{ marginTop: 12, gap: 6 }}>{(skills ?? []).filter((s) => s.agents.includes(a.id)).map((s) => <Tag key={s.id} color="#ffb36b">{s.name}</Tag>)}{!(skills ?? []).some((s) => s.agents.includes(a.id)) && <small>no skills attached</small>}</div>
+            <div className="hstack" style={{ marginTop: 12, gap: 6 }}>{(skills ?? []).filter((s) => s.agents.includes(a.id)).map((s) => <Tag key={s.id} color="#b5520a">{s.name}</Tag>)}{!(skills ?? []).some((s) => s.agents.includes(a.id)) && <small>no skills attached</small>}</div>
             <div style={{ marginTop: 12 }}><Btn small onClick={() => { useStore.getState().selectAgent(a.id, false); setTab2('profiles'); }}>Open profile</Btn></div>
           </Card>))}
         </div>)}

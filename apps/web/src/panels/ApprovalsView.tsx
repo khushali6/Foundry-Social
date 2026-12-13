@@ -7,7 +7,7 @@ import { Page } from '../intel/common';
 import { Portrait } from '../art';
 import { Avatar, TEAM_COLOR, hasFace } from '../xray/brand';
 
-const ST: Record<string, string> = { approved: '#5fc9b8', rejected: '#e57f78', changes_requested: '#e3b45f', pending: '#8d9fd6' };
+const ST: Record<string, string> = { approved: '#304801', rejected: '#c4320a', changes_requested: '#8a5a00', pending: '#505cf9' };
 
 export function ApprovalsView() {
   const pending = useStore((s) => s.approvals); const agents = useStore((s) => s.agents); const workflows = useStore((s) => s.workflows);
@@ -32,9 +32,9 @@ function ApprovalCard({ a, agentName, workflow, onDone }: { a: ApprovalDto; agen
     setBusy(true); try { await api.decide(a.id, d, comment.trim() || undefined); useStore.setState((s) => ({ approvals: s.approvals.filter((x) => x.id !== a.id) })); toast({ kind: d === 'approve' ? 'success' : 'info', title: d === 'approve' ? 'Approved' : d === 'reject' ? 'Rejected' : 'Changes requested', body: a.title }); onDone(); } catch (e) { toast({ kind: 'error', title: 'Could not record decision', body: (e as Error).message }); } finally { setBusy(false); }
   };
   const act = a.proposedAction as { tool?: string; args?: Record<string, unknown> }; const harness = a.kind === 'harness_change'; const regress = harness && a.description.includes('REGRESSES');
-  const kind = harness ? { t: 'Harness change', c: '#74c7e6' } : esc ? { t: 'Escalation', c: '#ffb84d' } : { t: 'Action approval', c: '#ffb36b' };
+  const kind = harness ? { t: 'Harness change', c: '#505cf9' } : esc ? { t: 'Escalation', c: '#8a5a00' } : { t: 'Action approval', c: '#b5520a' };
   return (
-    <section className="card approval" style={{ ['--accent' as string]: agent?.appearance.accent ?? '#ffb36b' }} aria-label={`Approval: ${a.title}`}>
+    <section className="card approval" style={{ ['--accent' as string]: agent?.appearance.accent ?? '#b5520a' }} aria-label={`Approval: ${a.title}`}>
       <div className="hstack" style={{ gap: 14, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
         {agent ? (hasFace(agent.id) ? <Avatar id={agent.id} name={agent.name} size={56} ring={TEAM_COLOR[agent.id]} /> : <Portrait look={agent.appearance} size={56} />) : <span className="avatar-tile">{harness ? '⌬' : '?'}</span>}
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -45,7 +45,7 @@ function ApprovalCard({ a, agentName, workflow, onDone }: { a: ApprovalDto; agen
       </div>
       <div className="grid2" style={{ marginTop: 14, gridTemplateColumns: !esc && act.tool ? '1.2fr 1fr' : '1fr' }}>
         <div><small>CONTEXT</small><pre className="block" style={{ marginTop: 6 }}>{a.description}</pre></div>
-        {!esc && act.tool && <div><small>ACTION DETAILS</small><div className="hstack" style={{ margin: '6px 0' }}><Tag color="#ffb84d">{act.tool}</Tag></div><pre className="block">{JSON.stringify(act.args, null, 2)}</pre></div>}
+        {!esc && act.tool && <div><small>ACTION DETAILS</small><div className="hstack" style={{ margin: '6px 0' }}><Tag color="#8a5a00">{act.tool}</Tag></div><pre className="block">{JSON.stringify(act.args, null, 2)}</pre></div>}
       </div>
       <div className="stack" style={{ marginTop: 14, gap: 10 }}>
         <input value={comment} onChange={(e) => setComment(e.target.value)} aria-label="Comment" placeholder={esc ? 'Optional guidance (required for “Request changes”)…' : 'Comment or requested changes (required for “Request changes”)…'} />
