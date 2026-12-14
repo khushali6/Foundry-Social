@@ -3,5 +3,6 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
 import { App } from './App';
 import './styles.css';
+import { initAuth } from './auth';
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+void initAuth().catch(() => { /* the server still refuses unsigned requests */ }).finally(() => createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>));

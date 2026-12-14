@@ -8,8 +8,7 @@ if (process.env.FOUNDRY_MULTI_USER === '1') {
   const opts = multiUserOptionsFromEnv();
   const mu = createMultiUserApp(cfg, opts);
   const server = mu.app.listen(cfg.port, cfg.host, () => {
-    const ways = [opts.google && 'Google', opts.github && 'GitHub', opts.passwordSignup && 'email + password'].filter(Boolean).join(', ') || 'none (set GOOGLE_/GITHUB_CLIENT_ID and _SECRET)';
-    console.log(`\n  ◆ FOUNDRY (multi-user)\n  Listening:  http://${cfg.host}:${cfg.port}\n  Public URL: ${opts.publicUrl}\n  Sign-in:    ${ways}\n  Invite list: ${opts.allowedEmails.length ? opts.allowedEmails.join(', ') : 'open to anyone'}\n  Data dir:   ${cfg.dataDir}\n`);
+    console.log(`\n  ◆ FOUNDRY (multi-user, sign-in by Clerk)\n  Listening:  http://${cfg.host}:${cfg.port}\n  Public URL: ${opts.publicUrl}\n  Data dir:   ${cfg.dataDir}\n`);
   });
   const shutdown = async () => { console.log('\nShutting down…'); server.close(); await mu.stop(); process.exit(0); };
   process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
