@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkflowDto } from '@foundry/shared';
 import { api } from './api';
+import { currentAccount, signOut } from './auth';
 import { intel as intelApi } from './intel/api';
 import { useStore, type Tab } from './store';
 import { ALL_NAV, DEFAULT_SHUT, NAV, SIMPLE, SIMPLE_PINNED } from './nav';
@@ -163,9 +164,7 @@ export function Composer({ onClose }: { onClose: () => void }) {
 
 /** Shown only on a multi-user server: who is signed in, and a way out. */
 function Account({ collapsed }: { collapsed: boolean }) {
-  const [me, setMe] = useState<{ email: string; name: string } | null>(null);
-  useEffect(() => { fetch('/auth/me').then((r) => (r.ok ? r.json() : null)).then((d) => setMe(d?.user ?? null)).catch(() => setMe(null)); }, []);
+  const me = currentAccount();
   if (!me) return null;
-  const out = async () => { await fetch('/auth/logout', { method: 'POST' }); window.location.href = '/login'; };
-  return <button className="sb-item" data-tip={`Sign out ${me.email}`} title={me.email} onClick={out}><I n="flag" /><span className="t">Sign out{collapsed ? '' : ` · ${me.name || me.email}`}</span></button>;
+  return <button className="sb-item" data-tip={`Sign out ${me.email}`} title={me.email} onClick={() => void signOut()}><I n="flag" /><span className="t">Sign out{collapsed ? '' : ` · ${me.name || me.email}`}</span></button>;
 }

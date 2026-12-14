@@ -11,6 +11,7 @@
     "migrate": "tsx src/db/migrateCli.ts"
   },
   "dependencies": {
+    "@clerk/backend": "^3.39.0",
     "@foundry/shared": "*",
     "better-sqlite3": "^12.2.0",
     "cors": "^2.8.5",
