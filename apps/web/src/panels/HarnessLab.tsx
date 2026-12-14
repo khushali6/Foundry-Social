@@ -148,10 +148,7 @@ function Security() {
   const events = useAsync(() => api.securityEvents(sev || undefined), [sev, killed]); const cred = useAsync(() => api.credentialUse(), [killed]); const status = useAsync(() => api.securityStatus(), [killed]);
   return (
     <div className="stack">
-      <Card title="Global kill switch" right={<Tag color={killed ? '#c4320a' : '#304801'}>{killed ? 'ENGAGED' : 'armed'}</Tag>}>
-        <div className="muted" style={{ marginBottom: 10 }}>Immediately cancels every workflow, revokes all task grants, and blocks new work, model calls, tool calls and credential use until you release it. History is kept. The state survives restarts.</div>
-        {killed ? <div className="hstack"><Btn kind="primary" onClick={async () => { await api.release(); toast({ kind: 'success', title: 'Released' }); }}>Release kill switch</Btn><span className="muted">{status.data?.reason}{status.data?.at ? ` · ${ago(status.data.at)}` : ''}</span></div> : <Btn kind="danger" onClick={async () => { if (await ask('Stop ALL work and block everything until released?')) { const r = await api.kill('Engaged from Harness Lab'); toast({ kind: 'error', title: 'Kill switch engaged', body: `${r.workflows} workflow(s) cancelled, ${r.grantsRevoked} grant(s) revoked` }); } }}>⏻ Engage kill switch</Btn>}
-      </Card>
+      <KillSwitchCard />
       <Card title="Security event timeline" right={<select style={{ width: 150 }} value={sev} onChange={(e) => setSev(e.target.value)}><option value="">All severities</option><option value="high">High</option><option value="warn">Warning</option><option value="info">Info</option></select>}>
         {!events.data?.length ? <Empty art="lab" compact>No security events.</Empty> : <table className="t"><thead><tr><th>When</th><th>Event</th><th>Agent</th><th>Detail</th></tr></thead><tbody>{events.data.slice(0, 60).map((e) => <tr key={e.id}><td>{ago(e.ts)}</td><td><Tag color={e.severity === 'high' ? '#c4320a' : e.severity === 'warn' ? '#8a5a00' : '#6d6868'}>{e.kind.replace(/_/g, ' ')}</Tag></td><td>{e.agentId ?? '—'}</td><td className="muted mono" style={{ fontSize: 11.5 }}>{JSON.stringify(e.detail).slice(0, 220)}</td></tr>)}</tbody></table>}
       </Card>
@@ -159,5 +156,16 @@ function Security() {
         {!cred.data?.length ? <Empty art="lab" compact>No credential-backed operations yet.</Empty> : <table className="t"><thead><tr><th>When</th><th>Capability</th><th>Tool</th><th>Agent</th><th>Outcome</th></tr></thead><tbody>{cred.data.slice(0, 30).map((c) => <tr key={c.id}><td>{ago(c.ts)}</td><td className="mono">{c.capability}</td><td>{c.tool}</td><td>{c.agent_id}</td><td><Tag color={c.outcome === 'granted' ? '#304801' : '#c4320a'}>{c.outcome}</Tag>{c.detail && <small> {c.detail}</small>}</td></tr>)}</tbody></table>}
       </Card>
     </div>
+  );
+}
+
+/** Emergency stop. Shown in Settings so it stays reachable now that Harness Lab is hidden. */
+export function KillSwitchCard() {
+  const killed = useStore((s) => s.killed); const toast = useStore((s) => s.toast); const status = useAsync(() => api.securityStatus(), [killed]);
+  return (
+      <Card title="Global kill switch" right={<Tag color={killed ? '#c4320a' : '#304801'}>{killed ? 'ENGAGED' : 'armed'}</Tag>}>
+        <div className="muted" style={{ marginBottom: 10 }}>Immediately cancels every workflow, revokes all task grants, and blocks new work, model calls, tool calls and credential use until you release it. History is kept. The state survives restarts.</div>
+        {killed ? <div className="hstack"><Btn kind="primary" onClick={async () => { await api.release(); toast({ kind: 'success', title: 'Released' }); }}>Release kill switch</Btn><span className="muted">{status.data?.reason}{status.data?.at ? ` · ${ago(status.data.at)}` : ''}</span></div> : <Btn kind="danger" onClick={async () => { if (await ask('Stop ALL work and block everything until released?')) { const r = await api.kill('Engaged from Settings'); toast({ kind: 'error', title: 'Kill switch engaged', body: `${r.workflows} workflow(s) cancelled, ${r.grantsRevoked} grant(s) revoked` }); } }}>⏻ Engage kill switch</Btn>}
+      </Card>
   );
 }

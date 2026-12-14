@@ -8,6 +8,7 @@ Foundry is a **local-first AI marketing studio**. You write a short creative bri
 * **Bring your own key.** OpenAI, Gemini, Groq, OpenRouter, Anthropic, local Ollama, or any OpenAI-compatible endpoint. No Foundry account, no paid infrastructure; keys stay on your machine, encrypted.
 * **An agent harness you can inspect and improve.** Every run has a trace (prompt, context sources, tool I/O), a pinned versioned configuration, deterministic output checks, replay without side effects, an evaluation lab and a human-gated improvement loop — see [`docs/HARNESS.md`](docs/HARNESS.md).
 * **A four-person studio team.** Mira (Creative Lead: strategy, ideas, writing), Noah (Research Lead: evidence and references), Ava (Critic & QA) and Leo (Production & Publishing).
+* **A fixed team you don't have to tune.** You choose the AI models (per teammate or a workspace default), add keys in Providers, and pick the type of content for each project. Roles, instructions, permissions, tools, harness profiles, skills and prompt variants are set by Foundry and the API refuses changes to them (developers can set `FOUNDRY_UNLOCK_TEAM=1`).
 * **Honest by construction.** Concept scores are a transparent weighted rubric, not a prediction of reach or virality. Evidence is cited or the gap is shown. A missing key is reported by name, never faked.
 
 ## Quick start

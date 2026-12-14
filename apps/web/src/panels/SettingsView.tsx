@@ -6,12 +6,13 @@ import { Banner, Btn, Card, Empty, Field, Loading, Tag, ago, fmtDate, money, use
 import { Page, useBrand } from '../intel/common';
 import { intel } from '../intel/api';
 import { JobsPanel, LimitsPanel, UsagePanel } from '../intel/OpsView';
+import { KillSwitchCard } from './HarnessLab';
 
-type Sub = 'workspace' | 'brand' | 'models' | 'claude' | 'ollama' | 'firecrawl' | 'zernio' | 'agents' | 'permissions' | 'tools' | 'budgets' | 'storage' | 'backup' | 'appearance';
+type Sub = 'workspace' | 'brand' | 'models' | 'claude' | 'ollama' | 'firecrawl' | 'zernio' | 'agents' | 'budgets' | 'storage' | 'backup' | 'appearance';
 const GROUPS: { label: string; items: [Sub, string][] }[] = [
   { label: 'General', items: [['workspace', 'Workspace'], ['brand', 'Brand'], ['appearance', 'Appearance']] },
   { label: 'Models and connections', items: [['models', 'AI models'], ['claude', 'Claude API'], ['ollama', 'Ollama'], ['firecrawl', 'Firecrawl'], ['zernio', 'Zernio']] },
-  { label: 'Agents', items: [['agents', 'Agents'], ['permissions', 'Permissions'], ['tools', 'Tools']] },
+  { label: 'AI team', items: [['agents', 'Models per teammate']] },
   { label: 'Limits and data', items: [['budgets', 'Budgets'], ['storage', 'Storage'], ['backup', 'Backup']] },
 ];
 
@@ -26,7 +27,7 @@ export function SettingsView({ onSetup }: { onSetup?: () => void }) {
         <section className="setbody" aria-label={title}>
           {sub === 'workspace' && <Workspace />}{sub === 'brand' && <BrandSettings />}{sub === 'models' && <Models onSetup={onSetup} />}
           {sub === 'claude' && <Connector kind="anthropic" />}{sub === 'ollama' && <Connector kind="ollama" />}{sub === 'firecrawl' && <Connector kind="firecrawl" />}{sub === 'zernio' && <Connector kind="zernio" />}
-          {sub === 'agents' && <Agents />}{sub === 'permissions' && <Permissions />}{sub === 'tools' && <Tools />}
+          {sub === 'agents' && <Agents />}
           {sub === 'budgets' && <Budgets />}{sub === 'storage' && <Storage />}{sub === 'backup' && <Backup />}{sub === 'appearance' && <Appearance />}
         </section>
       </div>
@@ -38,6 +39,7 @@ function Workspace() {
   const brands = useStore((s) => s.brands); const order = useStore((s) => s.order); const setTab = useStore((s) => s.setTab); const { s } = useSettings(); const env = useAsync(() => api.env(), []);
   return (
     <div className="stack lg">
+      <KillSwitchCard />
       <Card title="Workspace">
         <dl className="kv"><dt>Mode</dt><dd>Local first. Data lives on this machine in the SQLite database and data folder.</dd><dt>Brands</dt><dd>{brands.length}</dd><dt>Agents</dt><dd>{order.length}</dd><dt>Default model</dt><dd>{env.data?.defaultModel ? `${env.data.defaultModel.model}${env.data.defaultModel.provider ? ` via ${env.data.defaultModel.provider}` : ''}` : 'None set'}</dd>
           <dt>Web search</dt><dd>{s?.searchProvider ?? '…'}</dd><dt>Email sending</dt><dd>{s ? (s.smtpConfigured ? 'SMTP configured, each send needs your approval' : 'Not configured, drafts only') : '…'}</dd></dl>
@@ -157,66 +159,29 @@ function ModelRow({ m, isDefault, isFallback, msg, onTest, onDefault, onFallback
 
 function Agents() {
   const agents = useStore((s) => s.agents); const order = useStore((s) => s.order); const { data } = useAsync(() => api.providers(), []); const toast = useStore((s) => s.toast);
-  const [f, setF] = useState({ name: '', role: '', personality: '', instructions: '' }); const used = order.length;
-  const create = async () => { try { await api.createAgent({ ...f }); setF({ name: '', role: '', personality: '', instructions: '' }); await useStore.getState().refreshAgents(); toast({ kind: 'success', title: 'Agent added to the office' }); } catch (e) { toast({ kind: 'error', title: 'Could not create agent', body: (e as Error).message }); } };
-  const assign = async (id: string, modelConfigId: string) => { await api.updateAgent(id, { config: { modelConfigId: modelConfigId || null } }); await useStore.getState().refreshAgents(); toast({ kind: 'success', title: 'Model assigned' }); };
+  const assign = async (id: string, modelConfigId: string) => { try { await api.updateAgent(id, { config: { modelConfigId: modelConfigId || null } }); await useStore.getState().refreshAgents(); toast({ kind: 'success', title: 'Model saved' }); } catch (e) { toast({ kind: 'error', title: 'Could not save', body: (e as Error).message }); } };
   return (
-    <div className="stack">
-      <Card title="Team">
-        <table className="t"><thead><tr><th>Agent</th><th>Role</th><th>Model</th><th>Enabled</th><th /></tr></thead><tbody>{order.map((id) => { const a = agents[id]; if (!a) return null; return (
-          <tr key={id}><td><b style={{ color: a.appearance.accent }}>{a.name}</b> {a.builtin && <Tag>built-in</Tag>} {a.canPlan && <Tag color="#8a5a00">coordinator</Tag>}</td><td>{a.role}</td>
-            <td><select style={{ width: 230 }} value={a.config.modelConfigId ?? ''} onChange={(e) => assign(a.id, e.target.value)}><option value="">Workspace default</option>{data?.models.map((m) => <option key={m.id} value={m.id}>{m.label} · {data.providers.find((p) => p.id === m.providerId)?.name}</option>)}</select></td>
-            <td><input type="checkbox" style={{ width: 'auto' }} checked={a.enabled} onChange={async (e) => { await api.updateAgent(a.id, { enabled: e.target.checked }); useStore.getState().refreshAgents(); }} aria-label={`Enable ${a.name}`} /></td><td><Btn small onClick={() => { useStore.getState().setTab('office'); useStore.getState().selectAgent(a.id, true); }}>Open</Btn></td></tr>); })}</tbody></table>
-      </Card>
-      <Card title={`Add an agent (${used}/${DESK_SLOTS.length} workstations used)`}>
-        <div className="stack"><div className="row2"><Field label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Role"><input value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} placeholder="e.g. Data Analyst" /></Field></div>
-          <Field label="Personality"><input value={f.personality} onChange={(e) => setF({ ...f, personality: e.target.value })} /></Field><Field label="Instructions"><textarea value={f.instructions} onChange={(e) => setF({ ...f, instructions: e.target.value })} rows={3} /></Field>
-          <div><Btn kind="primary" disabled={!f.name.trim() || f.role.trim().length < 2 || used >= DESK_SLOTS.length} onClick={create}>Create agent</Btn> <small>They get a desk, a character and default permissions; tune model, tools and permissions in their profile.</small></div></div>
-      </Card>
-    </div>
-  );
-}
-
-function Permissions() {
-  const { s, save } = useSettings(); const [p, setP] = useState<Record<string, PermissionLevel>>({}); useEffect(() => { if (s) setP(s.permissions as Record<string, PermissionLevel>); }, [s]);
-  if (!s) return <Loading />;
-  return (
-    <Card title="Workspace permission defaults" right={<Btn kind="primary" small onClick={() => save({ permissions: p })}>Save</Btn>}>
-      <div className="muted" style={{ marginBottom: 10, fontSize: 12.5 }}><b>Autonomous</b>: runs without asking · <b>Notify</b>: runs and tells you · <b>Approval</b>: waits for your decision · <b>Restricted</b>: blocked. Individual agents can override these in their profile.</div>
-      <table className="t"><thead><tr><th>Capability</th><th>Default</th><th>Level</th></tr></thead><tbody>{PERMISSION_CATEGORIES.map((c) => <tr key={c}><td>{PERMISSION_LABELS[c]}</td><td><small>{DEFAULT_PERMISSIONS[c]}</small></td><td><select style={{ width: 170 }} value={p[c] ?? ''} onChange={(e) => { const n = { ...p }; if (e.target.value) n[c] = e.target.value as PermissionLevel; else delete n[c]; setP(n); }}><option value="">Default ({DEFAULT_PERMISSIONS[c]})</option>{LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}</select></td></tr>)}</tbody></table>
+    <Card title="Models per teammate">
+      <div className="muted" style={{ marginBottom: 10, fontSize: 12.5 }}>Pick the AI model each teammate uses. Their roles, instructions and permissions are set by Foundry so the team keeps working the way it should.</div>
+      <table className="t"><thead><tr><th>Teammate</th><th>Role</th><th>Model</th></tr></thead><tbody>{order.map((id) => { const a = agents[id]; if (!a) return null; return (
+        <tr key={id}><td><b>{a.name}</b></td><td>{a.role}</td>
+          <td><select style={{ width: 230, maxWidth: '100%' }} value={a.config.modelConfigId ?? ''} onChange={(e) => assign(a.id, e.target.value)}><option value="">Workspace default</option>{data?.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></td></tr>); })}</tbody></table>
     </Card>
   );
 }
 
 function Execution() {
-  const { s, save } = useSettings(); const [f, setF] = useState<Record<string, string>>({}); useEffect(() => { if (s) setF({ maxParallelTasks: String(s.maxParallelTasks), maxRetries: String(s.maxRetries), maxHelpRequestsPerTask: String(s.maxHelpRequestsPerTask), maxMessagesPerWorkflow: String(s.maxMessagesPerWorkflow), maxTasksPerPlan: String(s.maxTasksPerPlan), maxRevisions: String(s.maxRevisions), taskTimeoutMs: String(s.taskTimeoutMs / 1000), workflowBudgetTokens: s.workflowBudgetTokens?.toString() ?? '', taskBudgetTokens: s.taskBudgetTokens?.toString() ?? '', idleToLoungeSec: String(s.idleToLoungeSec), memoryRetentionDays: s.memoryRetentionDays?.toString() ?? '' }); }, [s]);
+  const { s, save } = useSettings(); const [f, setF] = useState<Record<string, string>>({});
+  useEffect(() => { if (s) setF({ workflowBudgetTokens: s.workflowBudgetTokens == null ? '' : String(s.workflowBudgetTokens), taskBudgetTokens: s.taskBudgetTokens == null ? '' : String(s.taskBudgetTokens) }); }, [s]);
   if (!s) return <Loading />;
-  const F = ({ k, label, hint }: { k: string; label: string; hint?: string }) => <Field label={label} hint={hint}><input type="number" value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>;
-  const n = (k: string) => (f[k] === '' ? null : Number(f[k]));
+  const n = (k: string) => (f[k] === '' || f[k] == null ? null : Number(f[k]));
   return (
-    <Card title="Execution limits & budgets" right={<Btn kind="primary" small onClick={() => save({ maxParallelTasks: n('maxParallelTasks')!, maxRetries: n('maxRetries')!, maxHelpRequestsPerTask: n('maxHelpRequestsPerTask')!, maxMessagesPerWorkflow: n('maxMessagesPerWorkflow')!, maxTasksPerPlan: n('maxTasksPerPlan')!, maxRevisions: n('maxRevisions')!, taskTimeoutMs: n('taskTimeoutMs')! * 1000, workflowBudgetTokens: n('workflowBudgetTokens'), taskBudgetTokens: n('taskBudgetTokens'), idleToLoungeSec: n('idleToLoungeSec')!, memoryRetentionDays: n('memoryRetentionDays') } as never)}>Save</Btn>}>
-      <div className="grid3"><F k="maxParallelTasks" label="Max parallel tasks" hint="Across all agents" /><F k="maxRetries" label="Default max retries" hint="Model call & task retries" /><F k="maxRevisions" label="Max review revisions" hint="Then asks you" />
-        <F k="maxHelpRequestsPerTask" label="Help requests / task" hint="Agent-to-agent questions" /><F k="maxMessagesPerWorkflow" label="Agent chatter cap / workflow" hint="Loop protection" /><F k="maxTasksPerPlan" label="Max tasks per plan" />
-        <F k="taskTimeoutMs" label="Task timeout (seconds)" /><F k="workflowBudgetTokens" label="Token budget per workflow" hint="Empty = unlimited" /><F k="taskBudgetTokens" label="Token budget per task" hint="Empty = unlimited" />
-        <F k="idleToLoungeSec" label="Idle → lounge after (s)" /><F k="memoryRetentionDays" label="Memory retention (days)" hint="Low-importance items older than this are pruned" /></div>
+    <Card title="Spend limits" right={<Btn kind="primary" small onClick={() => save({ workflowBudgetTokens: n('workflowBudgetTokens'), taskBudgetTokens: n('taskBudgetTokens') } as never)}>Save</Btn>}>
+      <div className="grid3"><Field label="Token budget per project" hint="Empty = unlimited"><input type="number" value={f.workflowBudgetTokens ?? ''} onChange={(e) => setF({ ...f, workflowBudgetTokens: e.target.value })} /></Field>
+        <Field label="Token budget per task" hint="Empty = unlimited"><input type="number" value={f.taskBudgetTokens ?? ''} onChange={(e) => setF({ ...f, taskBudgetTokens: e.target.value })} /></Field></div>
     </Card>
   );
 }
-
-function Tools() {
-  const tools = useAsync(() => api.tools(), []); const { s, save } = useSettings(); const [prov, setProv] = useState<SettingsDto['searchProvider']>('duckduckgo'); const [base, setBase] = useState(''); const [from, setFrom] = useState('');
-  useEffect(() => { if (s) { setProv(s.searchProvider); setBase(s.searchBaseUrl ?? ''); setFrom(s.emailFrom ?? ''); } }, [s]);
-  return (
-    <div className="stack">
-      <Card title="Web search" right={<Btn kind="primary" small onClick={() => save({ searchProvider: prov, searchBaseUrl: base || null, emailFrom: from || null })}>Save</Btn>}>
-        <div className="row2"><Field label="Search provider" hint="DuckDuckGo needs no key but may rate-limit. Brave/Tavily keys go in the runtime .env (BRAVE_API_KEY / TAVILY_API_KEY)."><select value={prov} onChange={(e) => setProv(e.target.value as never)}><option value="duckduckgo">DuckDuckGo (no key)</option><option value="brave">Brave Search API</option><option value="tavily">Tavily</option><option value="searxng">SearXNG (self-hosted)</option></select></Field>{prov === 'searxng' && <Field label="SearXNG base URL"><input value={base} onChange={(e) => setBase(e.target.value)} placeholder="http://127.0.0.1:8080" /></Field>}</div>
-        <div style={{ marginTop: 10 }}><Field label="Email sender address" hint={s?.smtpConfigured ? 'SMTP is configured — approved emails will really be sent.' : 'SMTP is not configured (set SMTP_* in .env). Approved emails will fail with a clear message; drafts still work.'}><input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="you@example.com" /></Field></div>
-      </Card>
-      <Card title="Registered tools">{!tools.data ? <Loading /> : <table className="t"><thead><tr><th>Tool</th><th>Category</th><th>Default level</th><th>Description</th></tr></thead><tbody>{tools.data.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{PERMISSION_LABELS[t.category]}</td><td><Tag color={{ autonomous: '#304801', notify: '#505cf9', approval: '#8a5a00', restricted: '#c4320a' }[t.defaultLevel]}>{t.defaultLevel}</Tag></td><td className="muted">{t.description}</td></tr>)}</tbody></table>}</Card>
-    </div>
-  );
-}
-
 function Appearance() {
   const quality = useStore((s) => s.quality); const muted = useStore((s) => s.muted); const labels = useStore((s) => s.showLabels); const { s, save } = useSettings();
   const [desk, setDesk] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied');

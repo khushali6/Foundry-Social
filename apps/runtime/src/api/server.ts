@@ -11,6 +11,7 @@ import type { Foundry } from '../core.js';
 import { FoundryError, classifyUnknown } from '../errors.js';
 import { redact } from '../security/redact.js';
 import { registerHarnessRoutes } from './harnessRoutes.js';
+import { teamLock } from './teamLock.js';
 import { registerEnvRoutes } from './envRoutes.js';
 import { registerBrandRoutes } from './brandRoutes.js';
 import { registerStudioRoutes } from './studioRoutes.js';
@@ -36,6 +37,7 @@ export function createApp(f: Foundry) {
   });
   app.use(cors({ origin: (origin, cb) => cb(null, !origin || f.cfg.corsOrigins.includes(origin)), credentials: false }));
   app.use(express.json({ limit: '1mb' }));
+  app.use(teamLock);
 
   /* ── meta ── */
   app.get('/api/health', wrap(() => f.health()));

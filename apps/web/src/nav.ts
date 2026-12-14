@@ -21,9 +21,9 @@ export const NAV: NavGroup[] = [
     { id: 'brands', label: 'Brands', icon: 'brand' }, { id: 'intel', label: 'Brand Profile', icon: 'intel', keywords: 'facts evidence profile intelligence' }, { id: 'taste', label: 'Brand taste', icon: 'brand', keywords: 'feedback references voice history rights music' },
     { id: 'social', label: 'Social Accounts', icon: 'at', keywords: 'zernio connect' },
     { id: 'onboarding', label: 'Setup checklist', icon: 'flag', keywords: 'setup onboarding get started' },
-    { id: 'profiles', label: 'Team settings', icon: 'agents', keywords: 'agents employees personalities' }, { id: 'workflows', label: 'Missions (legacy)', icon: 'missions', keywords: 'workflows tasks missions' },
-    { id: 'studio', label: 'Campaign scoring', icon: 'bulb', keywords: 'campaign concepts score legacy' }, { id: 'skills', label: 'Skills & Teams', icon: 'skill' }, { id: 'harness', label: 'Harness Lab', icon: 'lab' },
-    { id: 'evals', label: 'Evaluations', icon: 'eval', keywords: 'benchmark' }, { id: 'promptlab', label: 'Prompt lab', icon: 'lab', keywords: 'prompt variants ab test studio eval' }, { id: 'traces', label: 'Traces', icon: 'trace', keywords: 'observability' }, { id: 'improve', label: 'Improvement', icon: 'up' },
+    { id: 'workflows', label: 'Missions (legacy)', icon: 'missions', keywords: 'workflows tasks missions' },
+    { id: 'studio', label: 'Campaign scoring', icon: 'bulb', keywords: 'campaign concepts score legacy' }, 
+    { id: 'traces', label: 'Traces', icon: 'trace', keywords: 'observability' }, 
     { id: 'memory', label: 'Memory', icon: 'mem' }, { id: 'activity', label: 'Activity', icon: 'pulse', keywords: 'events log' },
     { id: 'tools', label: 'All tools', icon: 'grid', keywords: 'tools directory every page list advanced' }] },
   { group: 'Advanced', items: [
