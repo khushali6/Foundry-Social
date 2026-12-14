@@ -61,7 +61,7 @@ export class Foundry {
   mood!: MoodEngine; banter!: BanterService;
   intel!: Intel; search!: SearchService; mailer!: Mailer; registry!: ToolRegistry; executor!: ToolExecutor; tasks!: TaskStore; workflows!: WorkflowStore; runner!: AgentRunner; planner!: Planner; engine!: Engine; chat!: ChatService;
 
-  constructor(public cfg: RuntimeConfig, opts: { mailer?: Mailer } = {}) {
+  constructor(public cfg: RuntimeConfig, opts: { mailer?: Mailer; env?: NodeJS.ProcessEnv } = {}) {
     const db = (this.db = openDatabase(cfg.dbPath));
     const now = nowIso();
     db.prepare('INSERT OR IGNORE INTO users (id,name,created_at) VALUES (?,?,?)').run(OWNER_ID, 'Owner', now);
@@ -69,7 +69,7 @@ export class Foundry {
     this.bus = new EventBus(db);
     this.box = new SecretBox(cfg.dataDir, cfg.masterKey);
     this.audit = new AuditLog(db);
-    this.env = new EnvService(db, this.box, this.audit, cfg);
+    this.env = new EnvService(db, this.box, this.audit, cfg, opts.env ?? process.env);
     this.brands = new BrandService(db, this.bus, this.audit, WORKSPACE_ID);
     this.mailer = opts.mailer ?? new SmtpMailer(() => this.env.smtp());
     this.settings = new SettingsService(db, () => this.mailer.configured());

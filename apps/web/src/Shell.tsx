@@ -41,7 +41,8 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
       </nav>
       <div className="sb-pinned" role="group" aria-label="Advanced">{!collapsed && <div className="sb-label">Advanced</div>}{(simple ? SIMPLE_PINNED : sys.items).map(item)}
         <button className="sb-item sb-mode" data-tip={simple ? 'Show all tools' : 'Simple view'} onClick={() => { if (simple) { useStore.getState().setTab('tools'); return; } setSimple(true); }}
-          title={simple ? 'See every tool (research, calendar, analytics, advanced AI tools)' : 'Back to the essentials'}><I n={simple ? 'grid' : 'focus'} /><span className="t">{simple ? 'Show all tools' : 'Simple view'}</span></button></div>
+          title={simple ? 'See every tool (research, calendar, analytics, advanced AI tools)' : 'Back to the essentials'}><I n={simple ? 'grid' : 'focus'} /><span className="t">{simple ? 'Show all tools' : 'Simple view'}</span></button>
+        <Account collapsed={collapsed} /></div>
     </aside>
   );
 }
@@ -158,4 +159,13 @@ export function Composer({ onClose }: { onClose: () => void }) {
         : <div className="modal-f"><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" onClick={() => { onClose(); setTab('brands'); }}>Open Brands</Btn></div>}
     </Modal>
   );
+}
+
+/** Shown only on a multi-user server: who is signed in, and a way out. */
+function Account({ collapsed }: { collapsed: boolean }) {
+  const [me, setMe] = useState<{ email: string; name: string } | null>(null);
+  useEffect(() => { fetch('/auth/me').then((r) => (r.ok ? r.json() : null)).then((d) => setMe(d?.user ?? null)).catch(() => setMe(null)); }, []);
+  if (!me) return null;
+  const out = async () => { await fetch('/auth/logout', { method: 'POST' }); window.location.href = '/login'; };
+  return <button className="sb-item" data-tip={`Sign out ${me.email}`} title={me.email} onClick={out}><I n="flag" /><span className="t">Sign out{collapsed ? '' : ` · ${me.name || me.email}`}</span></button>;
 }
