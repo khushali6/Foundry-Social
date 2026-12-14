@@ -9,7 +9,7 @@ const GROUPS: { id: string; title: string; icon: string; blurb: string; tabs: Ta
   { id: 'research', title: 'Research', icon: 'search', blurb: 'Deeper evidence about your market, rivals and audience.', tabs: ['research', 'competitors', 'audience', 'signals', 'analysis', 'graph'] },
   { id: 'brand', title: 'Brand', icon: 'brand', blurb: 'Who you are: profiles, taste, voice and connected accounts.', tabs: ['brands', 'intel', 'taste', 'social'] },
   { id: 'setup', title: 'Setup', icon: 'plug', blurb: 'Keys, connections, models and the setup checklist.', tabs: ['setup', 'env', 'providers', 'settings', 'onboarding'] },
-  { id: 'advanced', title: 'Advanced', icon: 'lab', blurb: 'How the AI team runs: harness, traces, evaluations and memory.', tabs: ['profiles', 'skills', 'harness', 'traces', 'evals', 'promptlab', 'improve', 'memory', 'activity', 'studio', 'workflows'] },
+  { id: 'advanced', title: 'Advanced', icon: 'lab', blurb: 'How the AI team runs: harness, traces, evaluations and memory.', tabs: ['traces', 'improve', 'memory', 'activity', 'studio', 'workflows'] },
 ];
 
 export function ToolsView() {

@@ -9,7 +9,7 @@ import { Portrait } from '../art';
 import { Btn, Empty, Field, Progress, Tag, ago, dur, money, useAsync, ask } from '../ui';
 
 type Sub = 'overview' | 'tasks' | 'messages' | 'memory' | 'tools' | 'config';
-const SUBS: [Sub, string][] = [['overview', 'Overview'], ['tasks', 'Tasks'], ['messages', 'Messages'], ['memory', 'Memory'], ['tools', 'Tools'], ['config', 'Config']];
+const SUBS: [Sub, string][] = [['overview', 'Overview'], ['tasks', 'Tasks'], ['messages', 'Messages'], ['memory', 'Memory'], ['tools', 'Tools'], ['config', 'Model']];
 const LEVELS: PermissionLevel[] = ['autonomous', 'notify', 'approval', 'restricted'];
 const LEVEL_COLOR: Record<string, string> = { autonomous: '#304801', notify: '#505cf9', approval: '#8a5a00', restricted: '#c4320a' };
 const TASK_COLOR: Record<string, string> = { done: '#304801', running: '#505cf9', failed: '#c4320a', waiting_approval: '#8a5a00', pending: '#6d6868', queued: '#6d6868', blocked: '#b5520a', cancelled: '#6d6868' };
@@ -44,8 +44,8 @@ export function AgentPanel({ id, inline = false }: { id: string; inline?: boolea
         {p && sub === 'tasks' && <Tasks p={p} onRetry={(tid) => run(() => api.retryTask(tid), 'Task re-queued')} />}
         {p && sub === 'messages' && <Messages p={p} />}
         {p && sub === 'memory' && <MemoryTab p={p} />}
-        {p && sub === 'tools' && <ToolsTab p={p} onSave={(overrides) => run(() => api.updateAgent(id, { config: { permissionOverrides: overrides } }), 'Permissions updated')} />}
-        {p && sub === 'config' && <Config p={p} onSave={(b) => run(() => api.updateAgent(id, b), 'Saved')} onDelete={() => run(async () => { await api.deleteAgent(id); useStore.getState().selectAgent(null); useStore.getState().refreshAgents(); }, 'Agent deleted')} />}
+        {p && sub === 'tools' && <ToolsTab p={p} />}
+        {p && sub === 'config' && <Config p={p} onSave={(b) => run(() => api.updateAgent(id, b), 'Model saved')} />}
       </div>
       {(sub === 'overview' || sub === 'messages') && <ChatBox agentId={id} name={agent.name} onSent={reload} />}
     </aside>
@@ -95,44 +95,29 @@ function MemoryTab({ p }: { p: AgentProfile }) {
     {p.memory.latest.map((m) => <div key={m.id} className="msg"><div className="who"><Tag>{m.kind}</Tag> {m.source ?? 'unknown source'} · {ago(m.updatedAt)}</div>{m.content}</div>)}
     <Btn small onClick={() => useStore.getState().setTab('memory')}>Open memory manager →</Btn></div>;
 }
-function ToolsTab({ p, onSave }: { p: AgentProfile; onSave: (o: Partial<Record<PermissionCategory, PermissionLevel>>) => void }) {
-  const [o, setO] = useState(p.agent.config.permissionOverrides); const ws = useAsync(() => api.settings(), []);
-  const eff = (c: PermissionCategory) => o[c] ?? ws.data?.permissions[c] ?? DEFAULT_PERMISSIONS[c];
+function ToolsTab({ p }: { p: AgentProfile }) {
   return (
     <div className="stack">
-      <div className="muted" style={{ fontSize: 12.5 }}>Permission levels are enforced by the backend on every tool call. “Approval” pauses the agent until you decide; “Restricted” blocks the action and hides the tool.</div>
-      <table className="t"><thead><tr><th>Capability</th><th>Level for {p.agent.name}</th></tr></thead><tbody>{PERMISSION_CATEGORIES.map((c) => (
-        <tr key={c}><td>{PERMISSION_LABELS[c]}</td><td><select value={o[c] ?? ''} onChange={(e) => { const n = { ...o }; if (e.target.value) n[c] = e.target.value as PermissionLevel; else delete n[c]; setO(n); }} style={{ borderColor: LEVEL_COLOR[eff(c)] }}><option value="">Inherit ({ws.data?.permissions[c] ?? DEFAULT_PERMISSIONS[c]})</option>{LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}</select></td></tr>))}</tbody></table>
-      <div><Btn kind="primary" small onClick={() => onSave(o)}>Save permissions</Btn></div>
+      <div className="muted" style={{ fontSize: 12.5 }}>What {p.agent.name} can do is set by Foundry and enforced on every tool call. Anything paid or public waits for your approval.</div>
       <small>TOOLS CURRENTLY AVAILABLE</small>
       <div className="hstack">{p.tools.map((t) => <Tag key={t.name} color={LEVEL_COLOR[t.level]}>{t.name} · {t.level}</Tag>)}</div>
       <small>RECENT TOOL CALLS</small>
-      {p.toolExecutions.length === 0 ? <div className="muted">None yet</div> : p.toolExecutions.slice(0, 10).map((t) => <div key={t.id} className="msg"><div className="who"><Tag color={t.status === 'ok' ? '#304801' : t.status === 'error' || t.status === 'denied' ? '#c4320a' : '#8a5a00'}>{t.status}</Tag> {t.tool} · {t.level} · {ago(t.startedAt)}</div><span className="mono">{JSON.stringify(t.args).slice(0, 160)}</span>{t.error && <div style={{ color: 'var(--bad)' }}>{t.error}</div>}</div>)}
+      {p.toolExecutions.length === 0 ? <div className="muted">None yet</div> : p.toolExecutions.slice(0, 10).map((t) => <div key={t.id} className="msg"><div className="who"><Tag color={t.status === 'ok' ? '#304801' : t.status === 'error' || t.status === 'denied' ? '#c4320a' : '#8a5a00'}>{t.status}</Tag> {t.tool} · {t.level} · {ago(t.startedAt)}</div><span className="mono">{JSON.stringify(t.args).slice(0, 160)}</span></div>)}
     </div>
   );
 }
-function Config({ p, onSave, onDelete }: { p: AgentProfile; onSave: (b: unknown) => void; onDelete: () => void }) {
-  const a = p.agent; const models = useAsync(() => api.providers(), []); const profs = useAsync(() => api.profiles(), []);
-  const [f, setF] = useState({ role: a.role, title: a.title, personality: a.personality, instructions: a.instructions, enabled: a.enabled, modelConfigId: a.config.modelConfigId ?? '', fallback: a.config.fallbackModelConfigIds[0] ?? '', temperature: a.config.temperature ?? '', maxTokens: a.config.maxTokens ?? '', budgetTokens: a.config.budgetTokens ?? '', budgetCostUsd: a.config.budgetCostUsd ?? '', maxRetries: a.config.maxRetries, stepLimit: a.config.stepLimit, profileId: a.config.profileId ?? 'default' });
-  const set = (k: keyof typeof f, v: unknown) => setF((x) => ({ ...x, [k]: v }));
-  const num = (v: string | number) => (v === '' ? null : Number(v));
+/** The only thing an owner changes on a teammate: which AI model it uses. Roles, instructions and permissions are fixed. */
+function Config({ p, onSave }: { p: AgentProfile; onSave: (b: unknown) => void }) {
+  const a = p.agent; const models = useAsync(() => api.providers(), []);
+  const [model, setModel] = useState(a.config.modelConfigId ?? ''); const [fallback, setFallback] = useState(a.config.fallbackModelConfigIds[0] ?? '');
   const opts = models.data?.models ?? [];
   const label = (id: string) => { const m = opts.find((x) => x.id === id); const pr = models.data?.providers.find((x) => x.id === m?.providerId); return m ? `${m.label} · ${pr?.name ?? ''}` : id; };
   return (
     <div className="stack">
-      <div className="row2"><Field label="Role"><input value={f.role} onChange={(e) => set('role', e.target.value)} /></Field><Field label="Title"><input value={f.title} onChange={(e) => set('title', e.target.value)} /></Field></div>
-      <Field label="Personality"><textarea rows={2} value={f.personality} onChange={(e) => set('personality', e.target.value)} /></Field>
-      <Field label="Standing instructions"><textarea rows={4} value={f.instructions} onChange={(e) => set('instructions', e.target.value)} /></Field>
-      <Field label="Harness profile (context, verification, tool policy)"><select value={f.profileId} onChange={(e) => set('profileId', e.target.value)}>{(profs.data ?? []).map((x) => <option key={x.id} value={x.id}>{x.name} (v{x.activeVersion.version})</option>)}</select></Field>
-      <div className="row2">
-        <Field label="Model (blank = workspace default)"><select value={f.modelConfigId} onChange={(e) => set('modelConfigId', e.target.value)}><option value="">Workspace default</option>{opts.map((m) => <option key={m.id} value={m.id}>{label(m.id)}</option>)}</select></Field>
-        <Field label="Fallback model"><select value={f.fallback} onChange={(e) => set('fallback', e.target.value)}><option value="">None</option>{opts.map((m) => <option key={m.id} value={m.id}>{label(m.id)}</option>)}</select></Field>
-      </div>
-      <div className="row3"><Field label="Temperature"><input type="number" step="0.1" min={0} max={2} value={f.temperature} onChange={(e) => set('temperature', e.target.value)} placeholder="model default" /></Field><Field label="Max output tokens"><input type="number" value={f.maxTokens} onChange={(e) => set('maxTokens', e.target.value)} placeholder="default" /></Field><Field label="Max retries"><input type="number" min={0} max={8} value={f.maxRetries} onChange={(e) => set('maxRetries', Number(e.target.value))} /></Field></div>
-      <div className="row3"><Field label="Token budget / workflow"><input type="number" value={f.budgetTokens} onChange={(e) => set('budgetTokens', e.target.value)} placeholder="none" /></Field><Field label="Cost budget / workflow ($)"><input type="number" step="0.01" value={f.budgetCostUsd} onChange={(e) => set('budgetCostUsd', e.target.value)} placeholder="none" /></Field><Field label="Max steps / task"><input type="number" min={1} max={40} value={f.stepLimit} onChange={(e) => set('stepLimit', Number(e.target.value))} /></Field></div>
-      <label className="hstack"><input type="checkbox" style={{ width: 'auto' }} checked={f.enabled} onChange={(e) => set('enabled', e.target.checked)} /> Enabled (appears in the office and can receive work)</label>
-      <div className="hstack"><Btn kind="primary" onClick={() => onSave({ role: f.role, title: f.title, personality: f.personality, instructions: f.instructions, enabled: f.enabled, config: { modelConfigId: f.modelConfigId || null, fallbackModelConfigIds: f.fallback ? [f.fallback] : [], temperature: num(f.temperature), maxTokens: num(f.maxTokens), budgetTokens: num(f.budgetTokens), budgetCostUsd: num(f.budgetCostUsd), maxRetries: f.maxRetries, stepLimit: f.stepLimit, profileId: f.profileId === 'default' ? null : f.profileId } })}>Save changes</Btn>
-        {!a.builtin && <Btn kind="danger" onClick={async () => await ask(`Delete ${a.name}?`) && onDelete()}>Delete agent</Btn>}</div>
+      <div className="muted" style={{ fontSize: 12.5 }}>Choose which AI model {a.name} uses. Add keys for new providers in Providers. {a.name}'s role and instructions are set by Foundry.</div>
+      <Field label="Model"><select value={model} onChange={(e) => setModel(e.target.value)}><option value="">Workspace default</option>{opts.map((m) => <option key={m.id} value={m.id}>{label(m.id)}</option>)}</select></Field>
+      <Field label="Backup model (used if the first one fails)"><select value={fallback} onChange={(e) => setFallback(e.target.value)}><option value="">None</option>{opts.map((m) => <option key={m.id} value={m.id}>{label(m.id)}</option>)}</select></Field>
+      <div><Btn kind="primary" onClick={() => onSave({ config: { modelConfigId: model || null, fallbackModelConfigIds: fallback ? [fallback] : [] } })}>Save model</Btn></div>
     </div>
   );
 }
