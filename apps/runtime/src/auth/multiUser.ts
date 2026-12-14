@@ -24,9 +24,10 @@ export interface MultiUserOptions {
 export function multiUserOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): MultiUserOptions {
   const publicUrl = (env.FOUNDRY_PUBLIC_URL ?? '').replace(/\/+$/, '');
   if (!publicUrl) throw new Error('FOUNDRY_PUBLIC_URL is required when FOUNDRY_MULTI_USER=1 (for example https://foundry.example.com).');
-  if (!env.CLERK_PUBLISHABLE_KEY) throw new Error('CLERK_PUBLISHABLE_KEY is required when FOUNDRY_MULTI_USER=1. Create a free application at clerk.com.');
+  const publishableKey = env.CLERK_PUBLISHABLE_KEY ?? env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+  if (!publishableKey) throw new Error('CLERK_PUBLISHABLE_KEY is required when FOUNDRY_MULTI_USER=1. Create a free application at clerk.com.');
   if (!env.CLERK_SECRET_KEY && !env.CLERK_JWT_KEY) throw new Error('Set CLERK_SECRET_KEY (or CLERK_JWT_KEY) so Foundry can verify sign-ins.');
-  return { publicUrl, publishableKey: env.CLERK_PUBLISHABLE_KEY, secretKey: env.CLERK_SECRET_KEY ?? null, jwtKey: env.CLERK_JWT_KEY?.replace(/\\n/g, '\n') ?? null, clerkJsVersion: env.CLERK_JS_VERSION ?? '5' };
+  return { publicUrl, publishableKey, secretKey: env.CLERK_SECRET_KEY ?? null, jwtKey: env.CLERK_JWT_KEY?.replace(/\\n/g, '\n') ?? null, clerkJsVersion: env.CLERK_JS_VERSION ?? '5' };
 }
 
 /** The Clerk Frontend API host is encoded in the publishable key: pk_(test|live)_base64("host$"). */
