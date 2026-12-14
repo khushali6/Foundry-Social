@@ -11,6 +11,7 @@ async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
   try { res = await fetch(`/api${path}`, { method, headers: body !== undefined ? { 'content-type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }); }
   catch { throw new ApiError('network', 'Cannot reach the Foundry runtime. Is it running?', 0); }
   const text = await res.text(); const json = text ? JSON.parse(text) : null;
+  if (res.status === 401 && json?.error?.kind === 'auth') { window.location.href = '/login'; }
   if (!res.ok) throw new ApiError(json?.error?.kind ?? 'error', json?.error?.message ?? res.statusText, res.status);
   return json as T;
 }
