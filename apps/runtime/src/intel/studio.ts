@@ -33,6 +33,7 @@ import { neutralize, screen } from '../security/untrusted.js';
 import { FoundryError, isAbort } from '../errors.js';
 import { normKey, overlap, tokens } from './text.js';
 import { policyCheck } from './claims.js';
+import { isUgc, ugcMediaSuffix, ugcPolicy } from './ugc.js';
 import { SemanticIndex } from './semantic.js';
 import { type CraftCtx, type Pack, type RoughConcept, type ScriptDraft, combined, critiqueDraft, developShortlist, judgeConcepts, partialEdit, ruleCheck, shortlist, wideIdeas, writeScriptDraft, words, WORDS_PER_SEC as WPS } from './studio-craft.js';
 /** The provider used for each kind when its key is set (mirrors the adapter order); a fallback is called out before a project starts. */
@@ -137,6 +138,7 @@ export class CreativeStudio {
     if ((req.deliverables.includes('video') || req.deliverables.includes('voiceover')) && !req.durationSec) throw new FoundryError('missing_input', 'Video and voice-over need a duration in seconds');
     if (req.idempotencyKey) { const ex = this.d.db.prepare('SELECT id FROM creative_projects WHERE idempotency_key=? AND brand_id=?').get(`${brandId}:${req.idempotencyKey}`, brandId) as { id: string } | undefined; if (ex) return this.get(brandId, ex.id); }
     for (const aid of [...(req.referenceAssetIds ?? []), ...(req.musicAssetId ? [req.musicAssetId] : [])]) this.d.media.asset(brandId, aid); // must belong to this brand
+    this.productPhotos(brandId, req, true);
     if (!this.d.hasModel()) throw new FoundryError('no_model', 'The studio needs an AI model for ideas, scripts and critique. Add one in Settings → Providers.');
     const pf = this.preflight(brandId, req);
     if (!pf.ok) { const miss = pf.checks.filter((c) => c.status === 'missing'); throw new FoundryError('missing_input', `This project can't start yet. ${miss.map((c) => `${c.label}: ${c.detail}`).join(' ')}`, { detail: 'preflight' }); }
@@ -176,16 +178,20 @@ export class CreativeStudio {
       const sel = this.d.generator.select({ kind: n.kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, req.providerPrefs?.[n.kind as 'image' | 'video' | 'audio'] ?? defaults[n.kind] ?? null);
       if (sel.adapter) {
         checks.push({ id: n.kind, label: n.label, status: 'ok', provider: sel.adapter.label, envKey: sel.adapter.envKey, detail: `Will use ${sel.adapter.label}. ${sel.adapter.estCostUsd}` });
+        if (req.ugc && n.kind !== 'audio' && !sel.adapter.capabilities.references) checks.push({ id: `${n.kind}-product`, label: `${n.label}: cannot see your product photos`, status: 'warn', detail: `${sel.adapter.label} does not take reference images, so the product it draws may not look like yours. A provider that does (Veo or Seedance for video, OpenAI for images) keeps it faithful.` });
         // A fallback was picked only because the preferred provider has no key: say so before anything is spent, with a field for that key.
         const pref = PREFERRED[n.kind]; const info = pref ? this.d.generator.providers().find((x) => x.id === pref) : null;
         if (info && info.enabled && !info.configured && sel.adapter.id !== pref && !defaults[n.kind]) checks.push({ id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not set up`, status: 'warn', detail: `Without a ${info.label.split(' (')[0]} key this uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). Add the key below to use ${info.label} instead.`, keys: [keyInfo(info.envKey, info.label)] });
         continue;
       }
       const keys = sel.missing.map((m) => keyInfo(m.envKey, m.label));
+      // A UGC project can still make its video without a video provider: from the owner's product photos, free and local.
+      if (n.kind === 'video' && req.ugc && this.d.media.ffmpeg && this.productPhotos(brandId, req).length) { checks.push({ id: 'video', label: 'Video from your product photos', status: 'warn', detail: `No video provider is set up, so the video is made from your product photos with slow zooms, voice-over and captions (free). Add ${keys.length > 1 ? 'one of these keys' : 'this key'} for AI footage of the product in use.`, keys }); continue; }
       checks.push({ id: n.kind, label: n.label, status: 'missing', detail: keys.length ? `No provider is set up for ${n.why}. Add ${keys.length > 1 ? 'one of these keys' : 'this key'}: ${keys.map((k) => k.label).join(' or ')}.` : `No enabled provider supports ${n.why} at ${req.durationSec ?? '?'}s.`, keys });
     }
     if (req.deliverables.includes('video') && !this.d.media.ffmpeg) checks.push({ id: 'ffmpeg', label: 'FFmpeg (joins clips, adds voice-over and captions)', status: 'missing', detail: 'FFmpeg is not installed on this computer. Install it (macOS: brew install ffmpeg), then restart Foundry.' });
     else if (!this.d.media.ffmpeg && need.length) checks.push({ id: 'ffmpeg', label: 'FFmpeg (exact placement sizes)', status: 'warn', detail: "FFmpeg is not installed, so generated media keeps the provider's size instead of being cropped to the exact placement. Install it (macOS: brew install ffmpeg)." });
+    if (req.ugc) { try { this.productPhotos(brandId, req, true); checks.push({ id: 'product', label: 'Product photos', status: 'ok', detail: `${req.ugc.productAssetIds.length} photo(s) of ${req.ugc.productName}, sent to the provider as references.` }); } catch (e) { checks.push({ id: 'product', label: 'Product photos', status: 'missing', detail: (e as Error).message }); } }
     if (req.musicAssetId) { try { const a = this.d.media.asset(brandId, req.musicAssetId); if (!a.rightsConfirmed) checks.push({ id: 'music', label: 'Music', status: 'warn', detail: `“${a.filename}” is not marked as rights-confirmed, so it will not be used.` }); } catch { checks.push({ id: 'music', label: 'Music', status: 'warn', detail: 'The chosen music file was not found.' }); } }
     const estUsd = +this.productionPlan(req, brandId, null).reduce((a, x) => a + (x.source === 'generate' && x.adapter ? x.estUsd : 0), 0).toFixed(2);
     const cap = req.budgetUsd ?? this.d.settings.get().defaultProjectBudgetUsd ?? null;
@@ -461,6 +467,8 @@ export class CreativeStudio {
       const hits = screen(raw); if (hits.length) { withheld.push({ kind: ref.kind, label: ref.label.slice(0, 120), patterns: hits }); return; }
       const id = `F${ev.length + 1}`; ev.push(ref); lines.push(line(id));
     };
+    // A UGC project's proof is the owner's own record of a real customer's words or result: the only first-person experience a script may use.
+    if (req.ugc?.proof) add({ id: 'ugc-proof', kind: 'feedback', label: `Real proof supplied by you: ${req.ugc.proof}` }, (id) => `[${id}] (owner-supplied proof: real customer words or a real, typical result) ${req.ugc!.proof}`, req.ugc.proof);
     const facts = this.d.evidence.facts(brand.id, { status: 'grounded', limit: 400 }).filter((f) => f.claimType !== 'hypothesis' && f.stage !== 'brand_profile');
     const qText = `${req.brief} ${req.goal ?? ''} ${(req.products ?? []).join(' ')}`; const q = new Set(tokens(qText));
     // Lexical overlap plus vector similarity, so "busy mornings" also finds "no time before work".
@@ -609,7 +617,7 @@ export class CreativeStudio {
   private policyFor(brand: BrandDto, req: CreativeRequest, archetype: string | null, s: ScriptDto): PolicyFinding[] {
     const plan = this.productionPlan(req, brand.id, s);
     const music = req.musicAssetId ? (() => { try { const a = this.d.media.asset(brand.id, req.musicAssetId!); return { title: a.filename, rightsConfirmed: a.rightsConfirmed }; } catch { return null; } })() : null;
-    return policyCheck({ platform: req.platform, caption: s.caption, beats: s.beats, hashtags: s.hashtags, brief: req.brief, archetype, category: brand.category, generated: plan.filter((x) => x.source === 'generate' && x.adapter).map((x) => ({ kind: x.kind })), music, brandAssets: [] }).findings;
+    return [...policyCheck({ platform: req.platform, caption: s.caption, beats: s.beats, hashtags: s.hashtags, brief: req.brief, archetype, category: brand.category, generated: plan.filter((x) => x.source === 'generate' && x.adapter).map((x) => ({ kind: x.kind })), music, brandAssets: [] }).findings, ...ugcPolicy(req)];
   }
   private openIssues(p: CreativeProjectDto, brand: BrandDto): CritiqueIssue[] {
     if (p.script?.origin === 'edit') return ruleCheck({ ...p.script, durationSec: p.request.durationSec ?? null }, p.request, brand, (p.evidencePack?.evidence ?? []).map((e) => e.label)).issues.filter((x) => x.severity !== 'minor');
@@ -647,9 +655,26 @@ export class CreativeStudio {
       .map((r) => ({ r, s: overlap(tokens(`${r.filename.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ')} ${safeJson<string[]>(r.tags, []).join(' ')}`), want) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
     return scored[0] ? { id: scored[0].r.id, filename: scored[0].r.filename, path: scored[0].r.path, mime: scored[0].r.mime } : null;
   }
+  /**
+   * The owner's product photos for a UGC project, in the owner's order. With `strict` (on create) a photo that is missing, not an image
+   * or not confirmed as the owner's own is an error: the photos are sent to the image/video provider as references.
+   */
+  productPhotos(brandId: string, req: CreativeRequest, strict = false): { id: string; filename: string; path: string; mime: string }[] {
+    if (!req.ugc) return [];
+    const out: { id: string; filename: string; path: string; mime: string }[] = [];
+    for (const id of [...new Set(req.ugc.productAssetIds)]) {
+      let a; try { a = this.d.media.asset(brandId, id); } catch (e) { if (strict) throw e; continue; }
+      if (!a.mime.startsWith('image/')) { if (strict) throw new FoundryError('bad_request', `“${a.filename}” is not an image. Product photos must be JPG, PNG or WebP.`); continue; }
+      if (!a.rightsConfirmed) { if (strict) throw new FoundryError('missing_input', `Confirm that “${a.filename}” is a photo of your own product before it is sent to an image or video provider.`); continue; }
+      out.push({ id: a.id, filename: a.filename, path: a.path, mime: a.mime });
+    }
+    return out;
+  }
   /** Which source makes each deliverable — your asset, a paid provider, local assembly or a resize — decided before approval. */
   productionPlan(req: CreativeRequest, brandId?: string, script?: ScriptDto | null): PlanSlot[] {
-    const preset = presetOf(req.preset)!; const defaults = this.d.settings.get().jobModelDefaults ?? {}; const own = req.useBrandAssets !== false && !!brandId; const used = new Set<string>();
+    const preset = presetOf(req.preset)!; const defaults = this.d.settings.get().jobModelDefaults ?? {}; const own = req.useBrandAssets !== false && !!brandId;
+    // UGC product photos are references for generation, not finished shots, so the "your own assets first" matching skips them.
+    const products = brandId ? this.productPhotos(brandId, req) : []; const used = new Set<string>(products.map((x) => x.id));
     const sel = (kind: MediaKind) => this.d.generator.select({ kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, req.providerPrefs?.[kind as 'image' | 'video' | 'audio'] ?? defaults[kind] ?? null);
     const gen = (kind: MediaKind, slot: string, deliverable: string, extra: Partial<PlanSlot> = {}): PlanSlot => { const s = sel(kind); return { kind, slot, deliverable, source: 'generate', ...s, estUsd: s.adapter?.estUsd?.({ kind, prompt: '', durationSec: req.durationSec ?? undefined, text: script?.beats.map((b) => b.voiceover).join(' ') }) ?? 0, ...extra }; };
     const ownOr = (kind: 'image' | 'video', slot: string, deliverable: string, visual: string, kinds: ('image' | 'video')[], beat?: number): PlanSlot => {
@@ -669,6 +694,12 @@ export class CreativeStudio {
           const n = Math.min(4, Math.max(1, Math.ceil((req.durationSec ?? maxD) / maxD)));
           for (let i = 1; i <= n; i++) { const b = sceneBeats[Math.min(sceneBeats.length - 1, Math.floor(((i - 1) * sceneBeats.length) / n))]; scenes.push(ownOr('video', `clip-${i}`, dlv, b?.visual ?? '', ['video'], i - 1)); }
         } else if (own) sceneBeats.forEach((b, i) => { const m = this.brandMatch(brandId!, b.visual ?? '', ['video', 'image'], used); if (m) { used.add(m.id); scenes.push({ kind: m.mime.startsWith('video/') ? 'video' : 'image', slot: `scene-${i + 1}`, deliverable: dlv, source: 'brand', adapter: null, missing: [], reason: 'Your own asset matches this scene', estUsd: 0, brandAsset: m, beat: i }); } });
+        // No video provider: a UGC project still gets a video, made from the owner's product photos (slow zoom, voice-over, captions).
+        if (!v.adapter && products.length && this.d.media.ffmpeg) {
+          const have = new Set(scenes.map((x) => x.beat));
+          sceneBeats.forEach((_, i) => { if (have.has(i)) return; const m = products[i % products.length]; scenes.push({ kind: 'image', slot: `scene-${i + 1}`, deliverable: dlv, source: 'brand', adapter: null, missing: [], reason: 'Your product photo (no video provider is set up)', estUsd: 0, brandAsset: m, beat: i }); });
+          scenes.sort((a, b) => (a.beat ?? 0) - (b.beat ?? 0));
+        }
         if (!scenes.length) { out.push({ kind: 'video', slot: 'video', deliverable: dlv, source: 'generate', ...v, estUsd: 0 }); continue; }
         const per = Math.ceil((req.durationSec ?? maxD) / scenes.length);
         for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; c.estUsd = c.adapter.estUsd?.({ kind: 'video', prompt: '', durationSec: Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }) ?? 0; }
@@ -695,7 +726,9 @@ export class CreativeStudio {
     const proj = this.get(brand.id, p.projectId); const script = proj.script!; const concept = proj.concepts.find((c) => c.id === r.selected_concept_id)!;
     const outDir = path.join(this.d.dataDir, 'media', 'generated', brand.id, p.projectId);
     const regenMax = this.d.settings.get().visionRegenerations ?? 1;
-    const refs = (req.referenceAssetIds ?? []).map((id) => { try { const x = this.d.media.asset(brand.id, id); return x.mime.startsWith('image/') ? { path: x.path, mime: x.mime } : null; } catch { return null; } }).filter((x): x is { path: string; mime: string } => !!x);
+    // UGC: the owner's product photos go first, so a provider that takes fewer references still sees the product.
+    const products = this.productPhotos(brand.id, req); const productIds = new Set(products.map((x) => x.id));
+    const refs = [...products.map((x) => ({ path: x.path, mime: x.mime })), ...(req.referenceAssetIds ?? []).filter((id) => !productIds.has(id)).map((id) => { try { const x = this.d.media.asset(brand.id, id); return x.mime.startsWith('image/') ? { path: x.path, mime: x.mime } : null; } catch { return null; } }).filter((x): x is { path: string; mime: string } => !!x)].slice(0, 4);
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
     const plan = this.productionPlan(req, brand.id, script);
     // Only what was approved may be paid for: the same provider per slot and no higher estimate. A key added or a default changed
@@ -723,11 +756,11 @@ export class CreativeStudio {
           const left = this.d.spend.open(p.projectId, item.slot); if (left && ex.status === 'ready') this.d.spend.settle(left.id, 'charged'); // crashed between "stored" and "settled"
           continue;
         }
-        const basePrompt = this.mediaPrompt(item.kind, item.slot, brand, concept, script, item.beat);
+        const basePrompt = this.mediaPrompt(item.kind, item.slot, brand, concept, script, item.beat, req);
         const id = ensure(item, basePrompt);
         if (item.source === 'brand') {
           const ext = path.extname(item.brandAsset!.path) || (item.kind === 'video' ? '.mp4' : '.png'); const file = path.join(outDir, `${item.slot}-${id}${item.kind === 'image' ? '.png' : ext}`); fs.mkdirSync(outDir, { recursive: true });
-          if (this.d.media.ffmpeg && item.kind === 'image') await resizeTo(item.brandAsset!.path, file, preset.width, preset.height, ctx.signal); else fs.copyFileSync(item.brandAsset!.path, file);
+          if (this.d.media.ffmpeg && item.kind === 'image') await resizeTo(item.brandAsset!.path, file, preset.width, preset.height, ctx.signal, productIds.has(item.brandAsset!.id) ? 'contain' : 'cover'); else fs.copyFileSync(item.brandAsset!.path, file);
           const dims = this.d.media.ffmpeg ? await (await import('../media/generation.js')).probe(file) : {};
           upd(id, { status: 'ready', provider: 'brand-library', model: null, path: file, mime: item.kind === 'image' ? 'image/png' : item.brandAsset!.mime, width: dims.width ?? null, height: dims.height ?? null, duration_sec: dims.durationSec ?? null, bytes: fs.statSync(file).size, attempts: 0, meta: { brandAssetId: item.brandAsset!.id, filename: item.brandAsset!.filename, rightsConfirmed: true, cost: 0 } });
           this.d.crew.say(wf, 'leo', 'mira', 'info', `${item.slot}: used your own “${item.brandAsset!.filename}” instead of generating (free).`);
@@ -775,7 +808,7 @@ export class CreativeStudio {
           if (item.kind === 'audio') break;
           // Vision QA: only this slot is re-generated if the check fails (each re-generation is paid and counted against the cap).
           this.d.crew.work('ava', wf, 'reading', `Looking at ${item.slot}`);
-          verdict = await visionCheck(this.d.gateway, { file: res.file, kind: item.kind, intent: prompt, restrictions: brand.restrictions, workflowId: wf, signal: ctx.signal, hasFfmpeg: this.d.media.ffmpeg });
+          verdict = await visionCheck(this.d.gateway, { file: res.file, kind: item.kind, intent: prompt, restrictions: brand.restrictions, workflowId: wf, signal: ctx.signal, hasFfmpeg: this.d.media.ffmpeg, product: products.length ? { name: req.ugc!.productName, photos: products.slice(0, 2).map((x) => x.path) } : undefined });
           this.d.crew.idle('ava');
           upd(id, { vision: verdict });
           if (verdict.ok || verdict.skipped || attempts > regenMax) {
@@ -798,7 +831,7 @@ export class CreativeStudio {
         if (req.musicAssetId) { try { const m = this.d.media.asset(brand.id, req.musicAssetId); if (m.rightsConfirmed && m.mime.startsWith('audio/')) music = m.path; else notes.push(`Music “${m.filename}” left out: ${m.rightsConfirmed ? 'it is not an audio file' : 'its rights are not confirmed'}`); } catch { notes.push('Music file not found'); } }
         this.d.crew.work('leo', wf, 'working', `Editing ${parts.length} clip(s) into one video`);
         try {
-          const res = await assemble({ scenes: parts.map((x) => ({ file: x.path, kind: x.kind === 'video' ? 'video' : 'image' })), beats: script.beats, width: preset.width, height: preset.height, durationSec: req.durationSec ?? 8, voiceover: vo?.path ?? null, music, captions: true, out: path.join(outDir, `video-${id}.mp4`), signal: ctx.signal });
+          const res = await assemble({ scenes: parts.map((x) => ({ file: x.path, kind: x.kind === 'video' ? 'video' : 'image' })), beats: script.beats, width: preset.width, height: preset.height, durationSec: req.durationSec ?? 8, voiceover: vo?.path ?? null, music, captions: true, captionStyle: req.ugc ? 'ugc' : 'standard', out: path.join(outDir, `video-${id}.mp4`), signal: ctx.signal });
           upd(id, { status: 'ready', provider: 'ffmpeg', model: 'assembly', path: res.file, mime: 'video/mp4', width: res.width, height: res.height, duration_sec: res.durationSec, bytes: fs.statSync(res.file).size, attempts: 1, meta: { scenes: parts.map((x) => x.slot), captions: res.captions.length, notes: [...res.notes, ...notes], timing: res.timing, cost: 0 } });
         } catch (e) { if (isAbort(e) || ctx.signal.aborted) throw e; upd(id, { status: 'failed', error: (e as Error).message.slice(0, 500) }); }
       }
@@ -848,10 +881,13 @@ export class CreativeStudio {
     return { status: 'completed', ready };
   }
 
-  private mediaPrompt(kind: MediaKind, slot: string, brand: BrandDto, concept: ConceptDto2, s: ScriptDto, beat?: number) {
+  private mediaPrompt(kind: MediaKind, slot: string, brand: BrandDto, concept: ConceptDto2, s: ScriptDto, beat?: number, req?: CreativeRequest) {
     if (kind === 'audio') return 'Voice-over of the approved script';
     const b = beat !== undefined ? s.beats[beat] : slot.startsWith('slide-') ? s.beats[Number(slot.split('-')[1]) - 1] : null;
-    return [b?.visual || s.imagePrompt || concept.visual, kind === 'video' ? 'Smooth, natural motion; vertical-friendly framing.' : '', `Style: ${concept.tone}${brand.tone ? `; brand tone ${brand.tone}` : ''}. Keep the same look, palette and subject across every shot of this post.`, 'No text, captions, watermarks or logos in the image. No recognisable real people.', brand.restrictions ? `Avoid: ${brand.restrictions}.` : ''].filter(Boolean).join(' ').slice(0, 3800);
+    const ugc = req && isUgc(req);
+    return [b?.visual || s.imagePrompt || concept.visual, kind === 'video' && !ugc ? 'Smooth, natural motion; vertical-friendly framing.' : '', ugc ? ugcMediaSuffix(req, kind === 'video' ? 'video' : 'image') : '', `Style: ${concept.tone}${brand.tone ? `; brand tone ${brand.tone}` : ''}. Keep the same look, palette and subject across every shot of this post.`,
+      // A product's own packaging carries its name and label; only ADDED text is unwanted.
+      ugc ? 'No added text, captions, watermarks or overlays; the only lettering is what is printed on the product itself. No recognisable real people.' : 'No text, captions, watermarks or logos in the image. No recognisable real people.', brand.restrictions ? `Avoid: ${brand.restrictions}.` : ''].filter(Boolean).join(' ').slice(0, 3800);
   }
 
   buildReport(projectId: string): ProjectReport {
@@ -870,7 +906,7 @@ export class CreativeStudio {
       assets: p.assets.map((a) => ({ id: a.id, kind: a.kind, url: a.url, status: a.status, provider: a.provider, qaOk: a.qa?.ok ?? null })), missingKeys: missing,
       modelCalls: usage.n, costUsd: +usage.cost.toFixed(4), caption: p.script?.caption ?? null, hashtags: p.script?.hashtags ?? [],
       performanceNote: 'No performance prediction is made. After publishing, real metrics from connected accounts are compared with this brand’s own history on the Performance page, and feed back into future scoring.',
-      generatedAt: nowIso(), spendUsd: p.spentUsd, claims: p.claims, policy: p.policy.length ? p.policy : pol.findings, aiDisclosure: pol.aiDisclosure ?? (plan.some((x) => x.source === 'generate') ? null : null),
+      generatedAt: nowIso(), spendUsd: p.spentUsd, claims: p.claims, policy: p.policy.length ? p.policy : [...pol.findings, ...ugcPolicy(p.request)], aiDisclosure: pol.aiDisclosure ?? (plan.some((x) => x.source === 'generate') ? null : null),
     };
   }
 

@@ -21,7 +21,8 @@ export function ffmpegFilters(): Promise<Set<string>> {
 
 export interface SceneInput { file: string; kind: 'video' | 'image' }
 export interface Caption { t0: number; t1: number; text: string }
-export interface AssemblyInput { scenes: SceneInput[]; beats: Beat[]; width: number; height: number; durationSec: number; voiceover?: string | null; music?: string | null; captions?: boolean; out: string; signal?: AbortSignal }
+export interface AssemblyInput { scenes: SceneInput[]; beats: Beat[]; width: number; height: number; durationSec: number; voiceover?: string | null; music?: string | null; captions?: boolean;
+  /** ugc: shorter caption chunks, larger type, placed higher (clear of the platform's own buttons and description). */ captionStyle?: 'standard' | 'ugc'; out: string; signal?: AbortSignal }
 export interface AssemblyResult { file: string; durationSec: number; width: number; height: number; timing: { t0: number; t1: number }[]; captions: Caption[]; notes: string[] }
 
 /** Scene boundaries scaled so the video ends just after the voice-over (within −20 % / +15 % of the requested length, or longer when `fit`). */
@@ -41,13 +42,13 @@ export function fitVoice(requested: number, voDur: number | null): { tempo: numb
   return { tempo, voDur: eff, extended: eff > room + 0.01 };
 }
 /** Captions: the on-screen text of a scene, or its voice-over in chunks of ≤ 6 words spread over the scene. */
-export function captionsFor(beats: Beat[], timing: { t0: number; t1: number }[]): Caption[] {
+export function captionsFor(beats: Beat[], timing: { t0: number; t1: number }[], chunk = 6): Caption[] {
   const out: Caption[] = [];
   beats.forEach((b, i) => {
     const { t0, t1 } = timing[i]; const text = (b.onScreen || '').trim();
     if (text) { out.push({ t0, t1, text }); return; }
     const words = (b.voiceover || '').trim().split(/\s+/).filter(Boolean); if (!words.length) return;
-    const chunks: string[] = []; for (let k = 0; k < words.length; k += 6) chunks.push(words.slice(k, k + 6).join(' '));
+    const chunks: string[] = []; for (let k = 0; k < words.length; k += chunk) chunks.push(words.slice(k, k + chunk).join(' '));
     const d = (t1 - t0) / chunks.length; chunks.forEach((c, j) => out.push({ t0: +(t0 + j * d).toFixed(2), t1: +(t0 + (j + 1) * d).toFixed(2), text: c }));
   });
   return out;
@@ -82,9 +83,9 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
     // 2. Captions (burned in) when libass is available.
     let vf = 'null'; let caps: Caption[] = [];
     if (i.captions !== false) {
-      caps = captionsFor(beats, timing);
+      const ugc = i.captionStyle === 'ugc'; caps = captionsFor(beats, timing, ugc ? 4 : 6);
       const f = await ffmpegFilters();
-      if (caps.length && f.has('subtitles')) { fs.writeFileSync(path.join(work, 'captions.srt'), toSrt(caps)); /* libass scales styles to a 288-px-high canvas */ vf = `subtitles=captions.srt:force_style='FontName=DejaVu Sans,Fontsize=${W < H ? 11 : 14},Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=1.5,Shadow=0,Alignment=2,MarginL=20,MarginR=20,MarginV=${W < H ? 46 : 22}'`; }
+      if (caps.length && f.has('subtitles')) { fs.writeFileSync(path.join(work, 'captions.srt'), toSrt(caps)); /* libass scales styles to a 288-px-high canvas */ vf = `subtitles=captions.srt:force_style='FontName=DejaVu Sans,Fontsize=${ugc ? (W < H ? 14 : 16) : W < H ? 11 : 14},Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H64000000,BorderStyle=1,Outline=${ugc ? 2 : 1.5},Shadow=${ugc ? 1 : 0},Alignment=2,MarginL=${ugc ? 28 : 20},MarginR=${ugc ? 28 : 20},MarginV=${ugc ? (W < H ? 84 : 30) : W < H ? 46 : 22}'`; }
       else if (caps.length) { notes.push('Captions not burned in: this FFmpeg build has no subtitles filter (libass). The caption file is kept.'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps)); }
     }
     // 3. Audio: voice-over, music ducked under it, or silence.
@@ -101,9 +102,15 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
 }
 
 /** Resize a finished video or image to another placement (scale to cover, centre crop). */
-export async function resizeTo(input: string, output: string, width: number, height: number, signal?: AbortSignal) {
+/**
+ * Resize to an exact placement. `cover` crops to fill; `contain` keeps the whole picture and fills the rest with a blurred copy of it
+ * (used for product photos, where cropping would cut off part of the product).
+ */
+export async function resizeTo(input: string, output: string, width: number, height: number, signal?: AbortSignal, fit: 'cover' | 'contain' = 'cover') {
   const dir = path.dirname(output); fs.mkdirSync(dir, { recursive: true });
-  await run(['-i', input, '-vf', `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`, ...(output.endsWith('.mp4') ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'copy', '-movflags', '+faststart'] : ['-frames:v', '1']), output], dir, signal);
+  const cover = `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`;
+  const vf = fit === 'contain' ? `split[a][b];[a]${cover},boxblur=24:2,eq=brightness=-0.04[bg];[b]scale=${width}:${height}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2` : cover;
+  await run(['-i', input, '-vf', vf, ...(output.endsWith('.mp4') ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'copy', '-movflags', '+faststart'] : ['-frames:v', '1']), output], dir, signal);
   return probe(output);
 }
 /** A JPEG frame from a video (for vision QA). */
