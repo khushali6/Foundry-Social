@@ -27,7 +27,7 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 | 4 Vector search leakage | Implemented | Semantic search runs inside the user's DB and is filtered by brand |
 | 5 File URL guessing | Implemented | Files are served only through the user's own app (`/api/intel/:brand/media/:id/file`), with no raw paths. Another user's IDs don't exist in your DB |
 | 6 Job under wrong user | Implemented | Each user has their own Foundry instance and queue, so a job can't run in another user's process |
-| 7 Backup mixes data | Implemented | Backups are per user, written inside that user's folder. Untested: an automated restore drill |
+| 7 Backup mixes data | Tested | Backups are per user, inside that user's folder. Every backup is integrity-checked; `care.test.ts` runs a restore drill |
 
 ## 2. Accounts
 
@@ -56,12 +56,12 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 
 | # | Status | Note |
 |---|---|---|
-| 21 Key becomes invalid | Implemented | A free live check on Start, and errors mapped to "rejected key" with a fix. There is no periodic background check |
+| 21 Key becomes invalid | Tested | A free live check on Start, plus a background check every 12 hours shown under Settings → Your data → Key health |
 | 22 Key in logs | Tested | Redaction, plus a credential proxy so agents never see keys |
 | 23 Provider outage | Tested | Circuit breaker, bounded retries, fallback models (`gateway.test.ts`) |
 | 24 Fallback quality | Implemented | Fallback output goes through the same schema checks and critique |
 | 25 Rate limits | Implemented | Per-provider concurrency and backoff with jitter |
-| 26 Price changes | Partial | Prices are configurable and shown as estimates. Provider bills are not reconciled automatically |
+| 26 Price changes | Implemented | Estimates sit next to the real invoice amount the owner types in (Settings → Your data → Provider bills). Not pulled automatically from provider APIs |
 | 27 API changes | Partial | Provider adapters. There are no live contract tests against real providers |
 
 ## 5. Money
@@ -69,7 +69,7 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 | # | Status | Note |
 |---|---|---|
 | 28 Concurrent overspend | Tested | Atomic spend reservations (`production-safety.test.ts`) |
-| 29 Actual > estimate | Partial | Per-project and monthly caps, with a pause at the cap. No per-task ceiling margin |
+| 29 Actual > estimate | Partial | Per-project and monthly caps, with a pause at the cap. Bill comparison flags months off by more than 20%. No per-task ceiling margin |
 | 30 Cap hit mid-run | Tested | Pauses, keeps finished parts, and asks in Approvals |
 | 31 Charged but timed out | Tested | Unknown-charge state; the run resumes by provider job ID or asks before paying again |
 | 32 "Free" checks | Implemented | Key checks use free endpoints, and the UI says which steps cost money |
@@ -91,12 +91,12 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 | # | Status | Note |
 |---|---|---|
 | 40 Corrupt upload | **Tested (new)** | Upload bytes must match the claimed type (JPEG, PNG, WebP, GIF, MP4/MOV, MP3, WAV, OGG); a renamed or damaged file is refused with a plain message |
-| 41 Odd dimensions | Partial | Product photos are fitted ("contain" with a blurred background). No minimum-resolution warning |
+| 41 Odd dimensions | Implemented | Photos are fitted ("contain" with a blurred background), and the preflight warns when a photo's short side is under 720px |
 | 42 Product looks different | Implemented | Product photos are used as references, the vision check compares against them, and there is 1 targeted redo |
 | 43 AI creator misleading | Tested | An AI creator needs acknowledgement, and a synthetic-person policy finding is shown (`ugc.test.ts`) |
 | 44 Voice-over cut | Tested | The voice is never trimmed, and the timeline fits the audio |
 | 45 Broken export | Tested | Output is validated with ffprobe: duration, audio stream and magic bytes |
-| 46 Captions off-screen | Partial | Fixed safe margins per style. No per-platform safe-area templates |
+| 46 Captions off-screen | Implemented | Vertical caption margins per platform (TikTok, Reels, Shorts), on top of the style margin. Not visually checked on every device |
 | 47 Partial failure | Tested | Parts are tracked separately, and only failed parts are retried |
 
 ## 8. Publishing
@@ -105,10 +105,10 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 |---|---|---|
 | 48 Publish without approval | Tested | A server-side approval gate, re-checked when the job runs |
 | 49 Duplicate post | Tested | Idempotency key, unknown-outcome state, 409 reconciliation |
-| 50 Account disconnects | Partial | Auth failures fail the job with a message. No proactive reconnect prompt |
+| 50 Account disconnects | Implemented | An auth failure when publishing marks the account "needs reconnect" and Social Accounts shows a reconnect banner; a successful sync clears it |
 | 51 Platform API change | Partial | One adapter. No contract tests |
 | 52 Wrong account | Implemented | A post is bound to a brand and account at request time, and approval covers that account |
-| 53 Missed time / timezone | Partial | Times are stored in UTC and shown in local time. No missed-schedule alert |
+| 53 Missed time / timezone | Tested | Times are stored in UTC. Every 5 minutes, posts more than 15 minutes past their slot get a plain "missed its slot" message and an event |
 | 54 Edited after approval | Tested | A draft fingerprint is checked at publish time, so a changed draft needs a new approval |
 
 ## 9. Infrastructure
@@ -119,7 +119,7 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 | 56 Restart mid-run | Tested | Checkpoints, leases and a stuck-project watchdog (`reliability.test.ts`) |
 | 57 Double execution | Tested | Atomic job claims and lease fencing |
 | 58 Disk fills up | **Partial (new)** | Temporary files are cleaned up after each step. New: a per-user storage cap (`FOUNDRY_USER_STORAGE_MB`, default 2048), checked on upload. No server-wide disk alert |
-| 59 Unrestorable backup | Partial | Backup and restore scripts exist. No automated restore drill |
+| 59 Unrestorable backup | Tested | Every backup is integrity-checked (a damaged one is deleted and reported). A restore drill runs in the test suite |
 | 60 Noisy neighbour | Partial | Per-user rate limit, a global render queue, and now a storage cap. No CPU/memory cgroups |
 
 ## 10. Experience
@@ -131,7 +131,7 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 | 63 Obscure errors | Implemented | Plain-language errors with fixes and retry |
 | 64 Lost approved work | Partial | Approved scripts are kept, and edits create iterations. No full version-restore UI |
 | 65 Cost distrust | Implemented | A plan with an estimate before approval, a run log with per-step costs, everything labelled as an estimate |
-| 66 No help path | Missing | No help centre or diagnostic export |
+| 66 No help path | Implemented | Settings → Help and diagnostics: common fixes and a redacted diagnostics download (no key values, content or emails) |
 
 ## 11. Legal
 
@@ -140,13 +140,13 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 | 67 Copyright | Partial | Rights checks on uploads and music. No similarity detection |
 | 68 Uploads without rights | Tested | Ownership confirmation is required before a photo is used in production |
 | 69 Fake testimonials | Tested | Review and before/after styles need real supplied proof, and first-person claims without proof are flagged |
-| 70 Data retention | **Partial (new)** | Self-serve deletion now exists. Still needed: a written privacy policy, retention schedule and data export |
+| 70 Data retention | Implemented | Self-serve export (.tar.gz) and deletion, with retention text in Settings and `docs/PRIVACY.md`. Not legal advice: have a lawyer review before launch |
 
-## Still open (recommended next, in order)
+## Still open
 
-1. A self-serve **data export** (zip of the user's folder), plus a privacy and retention page (#70).
-2. **Backup restore drill** in CI (#7, #59).
-3. Periodic **key health** check and a social **reconnect** prompt (#21, #50).
-4. A **minimum resolution** warning for product photos, and **platform safe-area** caption templates (#41, #46).
-5. A **missed-schedule** alert (#53), and a help/diagnostics export with redaction (#66).
-6. Provider bill **reconciliation** where providers expose usage APIs (#26, #29).
+All six items from the previous list are now in place (see #7, #21, #26, #41, #46, #50, #53, #59, #66, #70 above). Remaining gaps:
+
+1. Pulling real usage from provider billing APIs instead of typed-in invoice amounts (#26).
+2. A per-task spend ceiling margin (#29).
+3. Similarity detection for copyright (#67).
+4. A lawyer-reviewed privacy policy (#70).

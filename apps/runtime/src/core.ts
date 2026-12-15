@@ -45,6 +45,7 @@ import { VersionService } from './harness/versions.js';
 import { ProfileService, SkillService } from './harness/profiles.js';
 import { SessionService } from './harness/sessions.js';
 import { Intel } from './intel/index.js';
+import { verifyBackup } from './services/care.js';
 import { MoodEngine } from './services/mood.js';
 import { BanterService } from './services/banter.js';
 
@@ -159,7 +160,8 @@ export class Foundry {
   backup(): Promise<string> {
     const dir = path.join(this.cfg.dataDir, 'backups'); fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `foundry-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
-    return this.db.backup(file).then(() => file);
+    // A backup is only kept if it opens and passes SQLite's integrity check; a damaged copy is deleted and reported.
+    return this.db.backup(file).then(() => { const v = verifyBackup(file); if (!v.ok) { try { fs.rmSync(file, { force: true }); } catch { /* ignore */ } throw new Error(`Backup failed verification: ${v.detail}`); } return file; });
   }
 }
 export { loadConfig };

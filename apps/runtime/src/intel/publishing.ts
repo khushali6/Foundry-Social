@@ -106,6 +106,8 @@ export class PublishingService {
       // Idempotency-Key (Zernio returns the original post instead of creating a second one).
       const uncertain = !permanent && !!fe && ['network', 'timeout', 'server'].includes(fe.kind);
       const msg = uncertain ? `Couldn't confirm whether Zernio received this post (${fe!.kind}). ${last >= 4 ? 'Check the account or Zernio before posting it again.' : 'Checking again with the same request — it cannot be posted twice.'}` : (e as Error).message.slice(0, 500);
+      // The platform or Zernio refused our authorization: flag the account so the owner is asked to reconnect it.
+      if (fe?.kind === 'auth') { try { this.db.prepare("UPDATE social_accounts SET status='needs_reconnect', sync_error=? WHERE id=?").run('Publishing was refused: reconnect this account in Zernio, then retry.', acc.id); this.bus.emit({ type: 'intel.updated', payload: { brandId: r.brand_id, area: 'accounts', reconnect: acc.id } }); } catch { /* best effort */ } }
       this.set(r.id, { status: permanent ? 'failed' : uncertain ? 'unknown' : last >= 4 ? 'failed' : 'approved', error: msg });
       throw e;
     }

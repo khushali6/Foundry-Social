@@ -1,4 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { spawn } from 'node:child_process';
+import { addBill, bills, exportEntries, recentFailures, removeBill } from '../services/care.js';
 import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +9,7 @@ import {
   approvalDecisionBody, chatBody, createAgentBody, createModelConfigBody, createProviderBody, createWorkflowBody, memoryBody, memoryPatch, settingsPatch, updateAgentBody, updateModelConfigBody, updateProviderBody,
   DESK_SLOTS, type AgentStatus,
 } from '@foundry/shared';
-import type { Foundry } from '../core.js';
+import { VERSION, type Foundry } from '../core.js';
 import { FoundryError, classifyUnknown } from '../errors.js';
 import { redact } from '../security/redact.js';
 import { registerHarnessRoutes } from './harnessRoutes.js';
@@ -164,6 +166,35 @@ export function createApp(f: Foundry) {
   app.post('/api/data/backup', wrap(async () => ({ file: path.basename(await f.backup()) })));
   app.get('/api/data/backups', wrap(() => { const d = path.join(f.cfg.dataDir, 'backups'); return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith('.db')).sort().reverse().map((n) => ({ name: n, bytes: fs.statSync(path.join(d, n)).size })) : []; }));
   app.post('/api/data/prune-events', wrap((req) => { const days = Math.max(1, Number(req.body?.days ?? 30)); const r = f.db.prepare('DELETE FROM execution_events WHERE ts < ?').run(new Date(Date.now() - days * 86400_000).toISOString()); f.audit.log('user', 'events.prune', null, { days, removed: r.changes }); return { removed: r.changes }; }));
+
+  /* ── your data, health and diagnostics ── */
+  // Everything this space holds, as a .tar.gz: a fresh verified copy of the database plus uploaded and produced media.
+  // Saved API keys stay encrypted in the database and the master key is never included, so keys in an export are unreadable.
+  app.get('/api/data/export', async (_req, res) => {
+    try {
+      const file = await f.backup();
+      res.setHeader('content-type', 'application/gzip');
+      res.setHeader('content-disposition', `attachment; filename="foundry-export-${new Date().toISOString().slice(0, 10)}.tar.gz"`);
+      const tar = spawn('tar', ['-czf', '-', '-C', f.cfg.dataDir, ...exportEntries(f.cfg.dataDir, file)], { stdio: ['ignore', 'pipe', 'ignore'] });
+      tar.stdout.pipe(res);
+      tar.on('error', () => { if (!res.headersSent) res.status(500).json({ error: { kind: 'server', message: 'Export needs the tar program on the server' } }); else res.end(); });
+      tar.on('close', () => { try { fs.rmSync(file, { force: true }); } catch { /* ignore */ } });
+    } catch (e) { if (!res.headersSent) res.status(500).json({ error: { kind: 'server', message: (e as Error).message } }); }
+  });
+  app.get('/api/env/health', wrap(() => f.intel.keyHealth));
+  app.post('/api/env/health', wrap(() => f.intel.checkKeys()));
+  app.get('/api/spend/bills', wrap((req) => ({ rows: bills(f.db, Math.min(24, Math.max(1, Number(req.query.months ?? 6)))) })));
+  app.post('/api/spend/bills', wrap((req) => addBill(f.db, req.body ?? {})));
+  app.delete('/api/spend/bills/:id', wrap((req) => { removeBill(f.db, param(req, 'id')); return { ok: true }; }));
+  // A support bundle with no keys, no content and no personal details: versions, health, key verdicts and recent failures.
+  app.get('/api/diagnostics', wrap(() => ({
+    generatedAt: new Date().toISOString(), version: VERSION, node: process.version, platform: process.platform, uptimeSec: Math.round(process.uptime()),
+    health: f.health(), killed: f.security.isKilled(),
+    providers: f.providers.list().map((p) => ({ kind: (p as { kind?: string }).kind, name: (p as { name?: string }).name })),
+    envKeysSet: f.env.list().filter((e) => e.source !== 'none').map((e) => e.name),
+    keyHealth: f.intel.keyHealth, ffmpeg: !!f.intel.media.ffmpeg,
+    failures: recentFailures(f.db),
+  })));
 
   registerHarnessRoutes(app, f);
   registerEnvRoutes(app, f);

@@ -1,4 +1,5 @@
 import { withRender } from './renderGate.js';
+import { captionMarginV } from '../services/care.js';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,7 +23,7 @@ export function ffmpegFilters(): Promise<Set<string>> {
 export interface SceneInput { file: string; kind: 'video' | 'image' }
 export interface Caption { t0: number; t1: number; text: string }
 export interface AssemblyInput { scenes: SceneInput[]; beats: Beat[]; width: number; height: number; durationSec: number; voiceover?: string | null; music?: string | null; captions?: boolean;
-  /** ugc: shorter caption chunks, larger type, placed higher (clear of the platform's own buttons and description). */ captionStyle?: 'standard' | 'ugc'; out: string; signal?: AbortSignal }
+  /** ugc: shorter caption chunks, larger type, placed higher (clear of the platform's own buttons and description). */ captionStyle?: 'standard' | 'ugc'; /** Where it will be posted: sets how far captions sit above the platform's own overlay. */ platform?: string; out: string; signal?: AbortSignal }
 export interface AssemblyResult { file: string; durationSec: number; width: number; height: number; timing: { t0: number; t1: number }[]; captions: Caption[]; notes: string[] }
 
 /** Scene boundaries scaled so the video ends just after the voice-over (within −20 % / +15 % of the requested length, or longer when `fit`). */
@@ -85,7 +86,7 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
     if (i.captions !== false) {
       const ugc = i.captionStyle === 'ugc'; caps = captionsFor(beats, timing, ugc ? 4 : 6);
       const f = await ffmpegFilters();
-      if (caps.length && f.has('subtitles')) { fs.writeFileSync(path.join(work, 'captions.srt'), toSrt(caps)); /* libass scales styles to a 288-px-high canvas */ vf = `subtitles=captions.srt:force_style='FontName=DejaVu Sans,Fontsize=${ugc ? (W < H ? 14 : 16) : W < H ? 11 : 14},Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H64000000,BorderStyle=1,Outline=${ugc ? 2 : 1.5},Shadow=${ugc ? 1 : 0},Alignment=2,MarginL=${ugc ? 28 : 20},MarginR=${ugc ? 28 : 20},MarginV=${ugc ? (W < H ? 84 : 30) : W < H ? 46 : 22}'`; }
+      if (caps.length && f.has('subtitles')) { fs.writeFileSync(path.join(work, 'captions.srt'), toSrt(caps)); /* libass scales styles to a 288-px-high canvas */ vf = `subtitles=captions.srt:force_style='FontName=DejaVu Sans,Fontsize=${ugc ? (W < H ? 14 : 16) : W < H ? 11 : 14},Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H64000000,BorderStyle=1,Outline=${ugc ? 2 : 1.5},Shadow=${ugc ? 1 : 0},Alignment=2,MarginL=${ugc ? 28 : 20},MarginR=${ugc ? 28 : 20},MarginV=${captionMarginV(i.platform, ugc, W < H)}'`; }
       else if (caps.length) { notes.push('Captions not burned in: this FFmpeg build has no subtitles filter (libass). The caption file is kept.'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps)); }
     }
     // 3. Audio: voice-over, music ducked under it, or silence.

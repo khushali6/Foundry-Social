@@ -107,7 +107,7 @@ export class SocialService {
           try { const c = await this.zernio.postComments(it.external_id, a.zernioAccountId!, s.maxCommentsPerPost, p.brandId, ctx.signal); commentsAdded += this.comments.ingest(p.brandId, it.id, c.map((x) => ({ externalId: x.id, text: x.message, authorId: x.authorId, likeCount: x.likeCount, createdTime: x.createdTime, isOwner: x.isOwner }))).added; }
           catch (e) { if (e instanceof FoundryError && (e.kind === 'budget' || e.kind === 'auth')) throw e; errors.push(`comments for ${it.external_id}: ${(e as Error).message}`); }
         }
-        this.db.prepare('UPDATE social_accounts SET last_synced_at=?, sync_error=NULL WHERE id=?').run(nowIso(), a.id);
+        this.db.prepare("UPDATE social_accounts SET last_synced_at=?, sync_error=NULL, status=CASE WHEN status='needs_reconnect' THEN 'connected' ELSE status END WHERE id=?").run(nowIso(), a.id);
       } catch (e) {
         if (ctx.signal.aborted) throw e;
         this.db.prepare('UPDATE social_accounts SET sync_error=? WHERE id=?').run((e as Error).message.slice(0, 500), a.id); errors.push(`${a.platform}/${a.handle}: ${(e as Error).message}`);
