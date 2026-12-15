@@ -1,3 +1,4 @@
+import { withRender } from './renderGate.js';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +12,7 @@ import { probe } from './generation.js';
  * to the real voice-over; captions burned in; an optional music bed ducked under the voice; the result fitted to the exact placement
  * and, on request, resized to extra placements. Stills get a slow push-in so a slideshow does not look frozen.
  */
-const run = (args: string[], cwd: string, signal?: AbortSignal) => new Promise<void>((resolve, reject) => execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { cwd, signal, timeout: 600_000, maxBuffer: 8 << 20 }, (e, _o, err) => (e ? reject(new FoundryError('server', `FFmpeg failed: ${String(err || e.message).slice(0, 400)}`)) : resolve())));
+const run = (args: string[], cwd: string, signal?: AbortSignal) => withRender(() => new Promise<void>((resolve, reject) => execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { cwd, signal, timeout: 600_000, maxBuffer: 8 << 20 }, (e, _o, err) => (e ? reject(new FoundryError('server', `FFmpeg failed: ${String(err || e.message).slice(0, 400)}`)) : resolve()))));
 let filters: Set<string> | null = null;
 export function ffmpegFilters(): Promise<Set<string>> {
   if (filters) return Promise.resolve(filters);

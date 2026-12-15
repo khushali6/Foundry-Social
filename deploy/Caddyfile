@@ -1,0 +1,13 @@
+# Replace foundry.example.com with your domain. Caddy gets and renews the HTTPS certificate automatically.
+foundry.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:4777 {
+		flush_interval -1
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "SAMEORIGIN"
+	}
+}

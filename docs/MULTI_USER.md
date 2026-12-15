@@ -39,7 +39,7 @@ Then `npm run build && npm start` and serve it over HTTPS. `FOUNDRY_PUBLIC_URL` 
 
 ## Limits
 
-- One server process with one SQLite file per user. Fine for tens of users on one machine with a persistent disk; it does not scale across several servers. Hosts that wipe the disk (Vercel, most free serverless tiers) will lose data.
-- Every user's workspace stays loaded so scheduled publishing keeps running; memory grows with the number of users.
+- One server process. Each user has their own SQLite file. Comfortable for around 1,000 weekly users on an 8-core server; it does not spread across several servers.
+- Workspaces open on sign-in and close when idle; queued jobs and research watches wake them automatically. Social metric refresh for a closed workspace happens the next time its user signs in.
 - Removing a user in Clerk stops them signing in; their data stays in `data/users/<id>` until you delete it.
-- Back up the whole data directory.
+- See [DEPLOY.md](DEPLOY.md) for the production setup, backups and monitoring.

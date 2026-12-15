@@ -1,3 +1,4 @@
+import { withRender } from './renderGate.js';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -284,7 +285,7 @@ export const MEDIA_ADAPTERS: MediaAdapter[] = [higgsfieldImage, openaiImages, ge
 
 /* ───────── post-processing ───────── */
 
-const ff = (args: string[], signal?: AbortSignal) => new Promise<string>((resolve, reject) => execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { signal, timeout: 300_000 }, (e, _o, err) => (e ? reject(new FoundryError('tool_failure', `ffmpeg: ${String(err || e.message).slice(0, 300)}`)) : resolve(''))));
+const ff = (args: string[], signal?: AbortSignal) => withRender(() => new Promise<string>((resolve, reject) => execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { signal, timeout: 300_000 }, (e, _o, err) => (e ? reject(new FoundryError('tool_failure', `ffmpeg: ${String(err || e.message).slice(0, 300)}`)) : resolve('')))));
 export const probe = (file: string) => new Promise<{ width?: number; height?: number; durationSec?: number }>((resolve) => execFile('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', file], { timeout: 30_000 }, (e, out) => {
   if (e) return resolve({}); try { const j = JSON.parse(out); const s = (j.streams ?? []).find((x: { width?: number }) => x.width) ?? {}; resolve({ width: s.width, height: s.height, durationSec: j.format?.duration ? Number(j.format.duration) : undefined }); } catch { resolve({}); }
 }));

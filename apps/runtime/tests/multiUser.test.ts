@@ -6,7 +6,8 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
-import { clerkFrontendApi, createMultiUserApp } from '../src/auth/multiUser.js';
+import { clerkFrontendApi, createMultiUserApp, Workspaces } from '../src/auth/multiUser.js';
+import { renderQueue, withRender } from '../src/media/renderGate.js';
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const ORIGIN = 'http://127.0.0.1';
@@ -65,5 +66,38 @@ describe('multi-user mode (Clerk sign-in)', () => {
     expect((await call('/api/providers', { method: 'POST', as, body: { kind: 'openai_compatible', name: 'x', baseUrl: 'http://localhost:11434/v1' } })).status).toBe(403);
     expect((await call('/api/providers', { method: 'POST', as, body: { kind: 'openai_compatible', name: 'x', baseUrl: 'https://api.groq.com/openai/v1' } })).status).toBe(201);
     expect((await call('/api/local-ai/pull', { method: 'POST', as, body: { model: 'llama3' } })).status).toBe(403);
+  });
+
+  it('closes idle workspaces and reopens them on the next request', async () => {
+    expect((await call('/api/brands', { method: 'POST', as: 'user_i', body: { name: 'Idle Co' } })).status).toBe(201);
+    expect(mu.spaces.loaded()).toContain('user_i');
+    const sp = mu.spaces as unknown as { idleMs: number }; sp.idleMs = 0;
+    await mu.spaces.sweep();
+    expect(mu.spaces.loaded()).not.toContain('user_i');
+    expect((await call('/api/brands', { as: 'user_i' })).json.brands.map((x: any) => x.name)).toContain('Idle Co');
+    expect(mu.spaces.loaded()).toContain('user_i');
+  });
+
+  it('keeps a workspace with due background work open', async () => {
+    await call('/api/brands', { as: 'user_w' });
+    const ws = (mu.spaces as unknown as { live: Map<string, { foundry: { db: any; cfg: { dbPath: string } } }> }).live.get('user_w')!;
+    const now = new Date().toISOString();
+    ws.foundry.db.prepare("INSERT INTO jobs (id,kind,payload,status,run_after,created_at,updated_at) VALUES ('j1','noop','{}','queued',?,?,?)").run(now, now, now);
+    expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(true);
+  });
+
+  it('limits requests per user', async () => {
+    let last = 0;
+    for (let i = 0; i < 125; i++) last = (await call('/api/brands', { method: 'POST', as: 'user_r', body: { name: `B${i}` } })).status;
+    expect(last).toBe(429);
+    expect((await call('/api/brands', { as: 'user_other' })).status).toBe(200);
+  });
+});
+
+describe('render queue', () => {
+  it('never runs more renders at once than the limit', async () => {
+    const { limit } = renderQueue(); let peak = 0; let now = 0;
+    await Promise.all(Array.from({ length: limit + 4 }, () => withRender(async () => { now++; peak = Math.max(peak, now); await new Promise((r) => setTimeout(r, 15)); now--; })));
+    expect(peak).toBe(limit); expect(renderQueue().active).toBe(0);
   });
 });
