@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { imageSizeOfFile, MIN_PRODUCT_SIDE } from '../services/care.js';
+import { conflicts, imageSizeOfFile, isStale, MIN_PRODUCT_SIDE } from '../services/care.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { PreflightCheck, PreflightDto, PreflightKey, ProjectRunLog, RunLogStep } from '@foundry/shared';
@@ -405,6 +405,7 @@ export class CreativeStudio {
       blocks: { feedback: this.d.feedback.promptBlock(brand.id), history: this.d.history.promptBlock(hist), voice: voiceBlock, references: refs.text }, refs: refs.refs,
       addendum: (s) => overrides[s] ?? this.d.prompts.addendum(s), scoreFeedback: (c) => this.d.feedback.scoreLine(brand.id, c), scoreHistory: (a, h) => this.d.history.scoreLine(hist, a, h),
       copyCheck: (fp) => this.d.references.copyCheck(brand.id, fp), voiceFit: (l) => this.d.history.voiceFit(voice, l), competitors: this.d.competitors.list(brand.id, 'confirmed').map((c) => c.name),
+      pastScripts: this.pastScripts(brand.id, excludeProject), outsideCopy: this.outsideCopy(brand.id),
       onInjection: (where, detail) => this.d.security?.record('injection_suspected', 'warn', { where, ...detail }, { workflowId: wf, agentId: 'mira' }),
     };
   }
@@ -473,7 +474,11 @@ export class CreativeStudio {
     };
     // A UGC project's proof is the owner's own record of a real customer's words or result: the only first-person experience a script may use.
     if (req.ugc?.proof) add({ id: 'ugc-proof', kind: 'feedback', label: `Real proof supplied by you: ${req.ugc.proof}` }, (id) => `[${id}] (owner-supplied proof: real customer words or a real, typical result) ${req.ugc!.proof}`, req.ugc.proof);
-    const facts = this.d.evidence.facts(brand.id, { status: 'grounded', limit: 400 }).filter((f) => f.claimType !== 'hypothesis' && f.stage !== 'brand_profile');
+    const allFacts = this.d.evidence.facts(brand.id, { status: 'grounded', limit: 400 }).filter((f) => f.claimType !== 'hypothesis' && f.stage !== 'brand_profile');
+    // Out-of-date facts (trends after 30 days, social/competitor facts after 120, the rest after a year) are left out.
+    const stale = allFacts.filter((f) => isStale(f)); let facts = allFacts.filter((f) => !isStale(f));
+    // Facts that disagree on a number are both left out until research is refreshed or one is rejected.
+    const clash = conflicts(facts); const clashIds = new Set(clash.flatMap(([a, b]) => [a.id, b.id])); facts = facts.filter((f) => !clashIds.has(f.id));
     const qText = `${req.brief} ${req.goal ?? ''} ${(req.products ?? []).join(' ')}`; const q = new Set(tokens(qText));
     // Lexical overlap plus vector similarity, so "busy mornings" also finds "no time before work".
     const ranked = facts.map((f) => ({ f, s: tokens(f.statement).filter((t) => q.has(t)).length + SemanticIndex.similarity(qText, f.statement) * 3 + (f.stage === 'trends' ? 1 : 0) })).sort((a, b) => b.s - a.s).slice(0, 24);
@@ -493,6 +498,8 @@ export class CreativeStudio {
     for (const l of learn) add({ id: l.id, kind: 'learning', label: l.statement.slice(0, 200) }, (id) => `[${id}] (own performance learning) ${l.statement.slice(0, 220)}`, l.statement);
     const brandAssets = this.d.media.assets(brand.id).slice(0, 12).map((a) => neutralize(`${a.filename} (${a.mime})`));
     const gaps = this.d.graph.gaps(brand.id).filter((x) => x.key !== 'hypotheses');
+    if (stale.length) gaps.push({ key: 'stale', label: `${stale.length} out-of-date fact${stale.length === 1 ? '' : 's'} left out`, detail: 'Re-run research to refresh them (trends expire after 30 days, social and competitor facts after 120, the rest after a year).' } as never);
+    if (clash.length) gaps.push({ key: 'conflicts', label: `${clash.length} pair${clash.length === 1 ? '' : 's'} of conflicting facts left out`, detail: clash.slice(0, 3).map(([a, b]) => `“${a.statement.slice(0, 90)}” vs “${b.statement.slice(0, 90)}”`).join('; ') + '. Reject the wrong one under Research to use the other.' } as never);
     if (withheld.length) gaps.push({ key: 'withheld', label: `${withheld.length} source item${withheld.length === 1 ? '' : 's'} withheld`, detail: `Contained instruction-like text (${[...new Set(withheld.flatMap((w) => w.patterns))].join(', ')}), so ${withheld.length === 1 ? 'it was' : 'they were'} kept out of the prompts.` });
     return { evidence: ev, text: lines.join('\n'), gaps, brandAssets, withheld };
   }
@@ -677,6 +684,17 @@ export class CreativeStudio {
   /** Product photos too small to hold up in a full-frame video (name and size), read from the file header. */
   smallPhotos(brandId: string, req: CreativeRequest): string[] {
     return this.productPhotos(brandId, req).flatMap((p) => { const d = imageSizeOfFile(p.path); return d && Math.min(d.width, d.height) < MIN_PRODUCT_SIDE ? [`“${p.filename}” (${d.width}×${d.height})`] : []; });
+  }
+  /** The latest script of each earlier project of this brand, plus its own collected posts, for the repeat check. */
+  pastScripts(brandId: string, exclude: string | null): { label: string; text: string }[] {
+    const rows = this.d.db.prepare(`SELECT p.title, s.beats, s.caption FROM creative_projects p JOIN creative_scripts s ON s.id = p.current_script_id WHERE p.brand_id=? AND p.id<>? ORDER BY p.created_at DESC LIMIT 60`).all(brandId, exclude ?? '') as { title: string; beats: string; caption: string }[];
+    const posts = this.d.db.prepare("SELECT platform, caption FROM content_items WHERE brand_id=? AND caption IS NOT NULL AND length(caption) > 40 ORDER BY published_at DESC LIMIT 300").all(brandId) as { platform: string; caption: string }[];
+    return [...rows.map((r) => ({ label: r.title, text: `${safeJson<{ voiceover?: string }[]>(r.beats, []).map((b) => b.voiceover ?? '').join(' ')} ${r.caption}` })), ...posts.map((p) => ({ label: `your ${p.platform} post`, text: p.caption }))];
+  }
+  /** Other people's wording this brand saved as references (inspiration, often competitors' posts). */
+  outsideCopy(brandId: string): { label: string; text: string }[] {
+    const refs = this.d.db.prepare('SELECT title, note FROM creative_references WHERE brand_id=? LIMIT 200').all(brandId) as { title: string; note: string }[];
+    return refs.map((r) => ({ label: r.title, text: r.note }));
   }
   /** Which source makes each deliverable — your asset, a paid provider, local assembly or a resize — decided before approval. */
   productionPlan(req: CreativeRequest, brandId?: string, script?: ScriptDto | null): PlanSlot[] {
@@ -970,7 +988,7 @@ export class CreativeStudio {
     const iteration = Math.max(...p.scripts.map((s) => s.iteration)) + 1;
     const concept = p.concepts.find((c) => c.status === 'selected')!;
     const script = this.saveScript(id, concept.id, iteration, p.request.durationSec ?? null, res.draft, 'edit');
-    const rc = ruleCheck({ durationSec: p.request.durationSec ?? null, ...res.draft }, p.request, brand, pack.evidence.map((e) => e.label), { competitors: craft.competitors, archetype: concept.archetype });
+    const rc = ruleCheck({ durationSec: p.request.durationSec ?? null, ...res.draft }, p.request, brand, pack.evidence.map((e) => e.label), { competitors: craft.competitors, archetype: concept.archetype, pastScripts: craft.pastScripts, outsideCopy: craft.outsideCopy });
     this.set(id, { claims: rc.claims, policy: this.policyFor(brand, p.request, concept.archetype, script) });
     this.d.feedback.record(brandId, { projectId: id, conceptId: concept.id, kind: 'edit', note: text, context: { changed: res.changed } });
     this.d.crew.say(wf, 'mira', 'ava', 'info', `Owner edit — “${text.slice(0, 140)}”. Changed: ${res.changed.join(', ')}.${res.summary ? ` ${res.summary}` : ''}${rc.issues.some((x) => x.severity !== 'minor') ? ` Rule check: ${rc.issues.filter((x) => x.severity !== 'minor').map((x) => x.detail).join('; ').slice(0, 200)}` : ''}`);
@@ -987,6 +1005,36 @@ export class CreativeStudio {
         const slots = stale.map((a) => String(a.meta.slot)); const extra = this.productionPlan(p.request, brandId, script).filter((x) => x.source !== 'generate' && x.source !== 'brand').map((x) => x.slot);
         this.requestApproval(id, brand, p.request, { restage: [...new Set([...slots, ...extra.filter((s) => slots.some((x) => s.startsWith(x)) || s === 'video')])] });
       } else this.set(id, { report: this.buildReport(id) });
+    }
+    return this.get(brandId, id);
+  }
+
+  /**
+   * Bring back an earlier script version. It is saved as a new iteration (history is never rewritten) and goes through the
+   * same checks and approval as an edit: nothing already approved is reused for different words.
+   */
+  restoreScript(brandId: string, id: string, scriptId: string): CreativeProjectDto {
+    const p = this.get(brandId, id); const old = p.scripts.find((x) => x.id === scriptId);
+    if (!old) throw new FoundryError('bad_request', 'That script version does not belong to this project');
+    if (!['awaiting_approval', 'completed'].includes(p.status) || !p.script) throw new FoundryError('bad_request', `Versions can be restored on a script waiting for approval or a completed project (this one is ${p.status})`);
+    if (old.id === p.script.id) throw new FoundryError('bad_request', 'That version is already the current one');
+    const brand = this.d.brands.require(brandId); const r = this.row(id)!; const wf = r.workflow_id as string;
+    const pack: Pack = { evidence: p.evidencePack?.evidence ?? [], text: '', gaps: [], brandAssets: [] };
+    const craft = this.craft(brand, p.request, pack, wf, new AbortController().signal, id);
+    const concept = p.concepts.find((c) => c.status === 'selected')!;
+    const draft = this.draftOf(old); const iteration = Math.max(...p.scripts.map((x) => x.iteration)) + 1;
+    const script = this.saveScript(id, concept.id, iteration, p.request.durationSec ?? null, draft, 'edit');
+    const rc = ruleCheck({ durationSec: p.request.durationSec ?? null, ...draft }, p.request, brand, pack.evidence.map((e) => e.label), { competitors: craft.competitors, archetype: concept.archetype, pastScripts: craft.pastScripts, outsideCopy: craft.outsideCopy });
+    this.set(id, { claims: rc.claims, policy: this.policyFor(brand, p.request, concept.archetype, script) });
+    this.d.crew.say(wf, 'mira', 'ava', 'info', `Owner restored script version ${old.iteration} as version ${iteration}.`);
+    if (p.status === 'awaiting_approval') {
+      const prev = p.approvalId; this.set(id, { approval_id: null }); if (prev && this.d.approvals.get(prev)?.status === 'pending') this.d.approvals.resolve(prev, 'reject', 'Superseded by a restored version');
+      this.requestApproval(id, brand, p.request);
+    } else {
+      // Different words mean different voice-over, captions and visuals: everything made from the script is re-made after approval.
+      const stale = p.assets.filter((a) => /^(voiceover|video|image|slide-\d+|clip-\d+|scene-\d+)/.test(String(a.meta.slot ?? '')));
+      if (stale.length) this.d.db.prepare(`UPDATE creative_assets SET status='stale' WHERE id IN (${stale.map(() => '?').join(',')})`).run(...stale.map((a) => a.id));
+      this.requestApproval(id, brand, p.request, { restage: [...new Set(stale.map((a) => String(a.meta.slot)))] });
     }
     return this.get(brandId, id);
   }

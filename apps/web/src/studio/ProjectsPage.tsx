@@ -142,6 +142,7 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
       {p.status !== 'queued' && <details className="cs-more" open={!p.script && (p.iterations.length > 0 || p.concepts.length > 0)}>
         <summary><span className="mono">Behind the scenes</span><b>How your team got here</b><small>{[p.concepts.length && `${p.concepts.length} ideas considered`, p.iterations.length && `${p.iterations.length} critique round${p.iterations.length === 1 ? '' : 's'}`, 'run log: every model call, cost and limit'].filter(Boolean).join(' · ')}</small></summary>
         <div className="stack" style={{ gap: 16, marginTop: 14 }}>
+          {p.scripts.length > 1 && <Versions b={b} p={p} reload={reload} />}
           {p.iterations.length > 0 && <Iterations p={p} />}
           {p.concepts.length > 0 && <Concepts p={p} selected={selected} />}
           <RunLog b={b} p={p} />
@@ -245,6 +246,21 @@ function Script({ p }: { p: CreativeProjectDto }) {
 function Issues({ issues }: { issues: CritiqueIssue[] }) {
   if (!issues.length) return <small className="muted">No issues raised.</small>;
   return <div>{issues.map((x, i) => <div key={i} className="issue"><Tag color={SEV[x.severity]}>{x.severity}</Tag><span><b>{x.area}</b> — {x.detail}{x.fix && <span className="muted"> Fix: {x.fix}</span>} <small className="dim">({x.source === 'rule' ? 'rule check' : AGENT_NAME.ava})</small></span></div>)}</div>;
+}
+
+/** Every saved script version; an earlier one can be brought back (it goes through checks and approval again). */
+function Versions({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: () => void }) {
+  const { busy, run } = useAct(); const canRestore = ['awaiting_approval', 'completed'].includes(p.status);
+  const list = [...p.scripts].sort((x, y) => y.iteration - x.iteration);
+  return (
+    <Card title="Script versions">
+      <div className="tbl-wrap"><table className="t"><tbody>{list.map((s) => (
+        <tr key={s.id}><td>Version {s.iteration}</td><td className="muted">{ago(s.createdAt)}</td><td className="muted">{(s.beats[0]?.voiceover ?? s.caption).slice(0, 90)}</td>
+          <td>{s.id === p.script?.id ? <Tag>current</Tag> : canRestore ? <Btn small disabled={!!busy} onClick={async () => { if (await ask(`Restore version ${s.iteration}? It is checked again and needs your approval before anything is re-made.`)) { await run(`restore-${s.id}`, () => studio.restoreScript(b, p.id, s.id), `Version ${s.iteration} restored`); reload(); } }}>Restore</Btn> : null}</td></tr>
+      ))}</tbody></table></div>
+      {!canRestore && <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Versions can be restored once the project is waiting for approval or finished.</div>}
+    </Card>
+  );
 }
 
 function Iterations({ p }: { p: CreativeProjectDto }) {

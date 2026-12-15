@@ -107,7 +107,18 @@ export class PublishingService {
       const uncertain = !permanent && !!fe && ['network', 'timeout', 'server'].includes(fe.kind);
       const msg = uncertain ? `Couldn't confirm whether Zernio received this post (${fe!.kind}). ${last >= 4 ? 'Check the account or Zernio before posting it again.' : 'Checking again with the same request — it cannot be posted twice.'}` : (e as Error).message.slice(0, 500);
       // The platform or Zernio refused our authorization: flag the account so the owner is asked to reconnect it.
-      if (fe?.kind === 'auth') { try { this.db.prepare("UPDATE social_accounts SET status='needs_reconnect', sync_error=? WHERE id=?").run('Publishing was refused: reconnect this account in Zernio, then retry.', acc.id); this.bus.emit({ type: 'intel.updated', payload: { brandId: r.brand_id, area: 'accounts', reconnect: acc.id } }); } catch { /* best effort */ } }
+      // An auth error can mean two things: our Zernio key itself was refused (fix the key, the account is fine), or the
+      // social account's own login expired (reconnect that account). Asking Zernio for the account list tells them apart.
+      if (fe?.kind === 'auth') {
+        let zernioKeyBad = false; let accountLive = false;
+        try { const list = await this.zernio.listAccounts(); accountLive = list.some((a) => a.id === acc.zernio_account_id && a.active); }
+        catch (e2) { zernioKeyBad = e2 instanceof FoundryError && e2.kind === 'auth'; }
+        try {
+          if (zernioKeyBad) this.bus.emit({ type: 'intel.updated', payload: { brandId: r.brand_id, area: 'publishing', zernioKey: 'refused' } });
+          else { this.db.prepare("UPDATE social_accounts SET status='needs_reconnect', sync_error=? WHERE id=?").run(accountLive ? 'The platform refused this post: reconnect this account in Zernio, then retry.' : 'This account is no longer connected in Zernio: reconnect it, then retry.', acc.id); this.bus.emit({ type: 'intel.updated', payload: { brandId: r.brand_id, area: 'accounts', reconnect: acc.id } }); }
+        } catch { /* best effort */ }
+        if (zernioKeyBad) { this.set(r.id, { status: 'failed', error: 'Zernio refused Foundry’s API key. Replace the Zernio key in Settings → Connections, then retry this post.' }); throw e; }
+      }
       this.set(r.id, { status: permanent ? 'failed' : uncertain ? 'unknown' : last >= 4 ? 'failed' : 'approved', error: msg });
       throw e;
     }

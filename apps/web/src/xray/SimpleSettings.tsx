@@ -6,7 +6,7 @@ import { Banner, Btn, Card, Modal, Status, ago } from '../ui';
 import { useLoad } from '../intel/common';
 import { LocalAiCard } from './LocalAi';
 import { XrayForm } from './XrayPage';
-import { Help, YourData } from '../panels/YourData';
+import { Help, YourData, useMultiUser } from '../panels/YourData';
 
 /** Paid AI services an owner may already have a key for. The model is picked automatically from what the key can use. */
 const PAID = [
@@ -22,7 +22,7 @@ const pickModel = (list: string[], prefer: readonly RegExp[]) => { const chat = 
 const SECTIONS = [['st-ai', 'AI', 'Who writes for your team'], ['st-brand', 'Your brand', 'Name, website, voice'], ['st-spend', 'Spending', 'Caps and limits'], ['st-backup', 'Backup', 'Your data, safe'], ['st-data', 'Your data', 'Export, keys, bills'], ['st-help', 'Help', 'Fixes and diagnostics'], ['st-adv', 'Advanced', 'For power users']] as const;
 export function SimpleSettingsView() {
   const setTab = useStore((s) => s.setTab); const setSimple = useStore((s) => s.setSimple);
-  const [on, setOn] = useState<string>('st-ai');
+  const [on, setOn] = useState<string>('st-ai'); const multi = useMultiUser();
   useEffect(() => {
     const root = document.getElementById('canvas'); if (!root || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver((es) => { const v = es.filter((e) => e.isIntersecting).sort((x, y) => x.boundingClientRect.top - y.boundingClientRect.top)[0]; if (v) setOn(v.target.id); }, { root, rootMargin: '0px 0px -65% 0px' });
@@ -33,9 +33,9 @@ export function SimpleSettingsView() {
     <div className="view"><div className="view-inner st">
       <header className="st-head">
         <span className="ig-eyebrow mono">Control room</span><h1>Settings</h1>
-        <p>Just the essentials. Everything is stored on this computer.</p>
+        <p>Just the essentials. {multi ? 'Everything is stored in your own private space on this server.' : 'Everything is stored on this computer.'}</p>
         <ul className="st-facts" aria-label="Always on">
-          <li><i className="ok" />Data stays on this computer</li><li><i className="ok" />Nothing paid without your approval</li><li><i className="ok" />Nothing posts without your OK</li>
+          <li><i className="ok" />{multi ? 'Your data is private to your account' : 'Data stays on this computer'}</li><li><i className="ok" />Nothing paid without your approval</li><li><i className="ok" />Nothing posts without your OK</li>
         </ul>
       </header>
       <div className="st-grid">
@@ -90,7 +90,7 @@ function AiSection() {
           : <form className="stack" onSubmit={(e) => { e.preventDefault(); if (key.trim().length > 8 && !busy) void connect(); }}>
             <div className="segmented" role="radiogroup" aria-label="Service">{PAID.map((x) => <button type="button" key={x.kind} role="radio" aria-checked={kind === x.kind} className={kind === x.kind ? 'on' : ''} onClick={() => setKind(x.kind)} style={{ textTransform: 'none' }}>{x.label}</button>)}</div>
             <label className="field"><span>Your {p.label} key</span><input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste the key here" />
-              <small>Get one at <a href={p.url} target="_blank" rel="noreferrer">{new URL(p.url).hostname}</a>. It is stored encrypted on this computer and never shown again.</small></label>
+              <small>Get one at <a href={p.url} target="_blank" rel="noreferrer">{new URL(p.url).hostname}</a>. It is stored encrypted and never shown again.</small></label>
             {err && <Banner kind="bad">{err}</Banner>}
             <div className="hstack"><Btn type="submit" kind="primary" disabled={key.trim().length <= 8 || !!busy}>{busy ?? 'Connect'}</Btn><Btn kind="ghost" onClick={() => { setOpen(false); setErr(null); }}>Cancel</Btn></div>
           </form>}
@@ -145,7 +145,7 @@ function BackupSection() {
   const toast = useStore((s) => s.toast); const list = useLoad(() => api.backups(), []); const [busy, setBusy] = useState(false);
   const last = (list.data ?? [])[0];
   const when = last ? last.name.match(/(\d{4}-\d{2}-\d{2})[T_-]?(\d{2})[-:]?(\d{2})/) : null;
-  const backup = async () => { setBusy(true); try { await api.backup(); list.reload(); toast({ kind: 'success', title: 'Backup saved on this computer' }); } catch (e) { toast({ kind: 'error', title: 'Backup failed', body: (e as Error).message }); } finally { setBusy(false); } };
+  const backup = async () => { setBusy(true); try { await api.backup(); list.reload(); toast({ kind: 'success', title: 'Backup saved' }); } catch (e) { toast({ kind: 'error', title: 'Backup failed', body: (e as Error).message }); } finally { setBusy(false); } };
   return (
     <section className="stack sm">
       <h3 className="xr-subhead">4 · Backup</h3>

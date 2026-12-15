@@ -45,7 +45,10 @@ export class SpendService {
    */
   reserve(i: { brandId?: string | null; projectId: string; workflowId?: string | null; kind: string; provider: string; estUsd: number; slot: string; attempt: number; note?: string }): { cap: CapHit } | { id: string } {
     return this.db.transaction(() => {
-      const cap = this.check({ projectId: i.projectId, adding: i.estUsd }); if (cap) return { cap };
+      // Providers sometimes bill above their estimate, so a step must fit under the cap with a safety margin (25% by default,
+      // FOUNDRY_SPEND_MARGIN), while only the estimate itself is held.
+      const margin = 1 + Math.min(1, Math.max(0, Number(process.env.FOUNDRY_SPEND_MARGIN ?? 0.25) || 0));
+      const cap = this.check({ projectId: i.projectId, adding: i.estUsd * margin }); if (cap) return { cap };
       const id = newId('spd');
       this.db.prepare("INSERT INTO spend_ledger (id,ts,brand_id,project_id,workflow_id,kind,provider,est_usd,note,status,slot,attempt,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'reserved',?,?,?)")
         .run(id, nowIso(), i.brandId ?? null, i.projectId, i.workflowId ?? null, i.kind, i.provider, Math.max(0, i.estUsd), i.note ?? null, i.slot, i.attempt, nowIso());

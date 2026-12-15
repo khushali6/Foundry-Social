@@ -56,7 +56,7 @@ export interface VisionVerdict { ok: boolean; /** true when no vision model was 
 export interface AssetDto { id: string; kind: 'image' | 'video' | 'audio'; status: 'pending' | 'generating' | 'ready' | 'failed' | 'missing_key' | 'skipped' | 'stale'; provider: string | null; model: string | null; width: number | null; height: number | null; durationSec: number | null; url: string | null; error: string | null; qa: { ok: boolean; checks: { label: string; ok: boolean; detail: string }[] } | null; meta: Record<string, unknown>; createdAt: string;
   /** Times this slot was generated (1 + automatic re-generations after a failed vision check). */ attempts: number; vision: VisionVerdict | null }
 /** A sentence that makes a health, money or comparison claim, and whether the cited evidence supports it. */
-export interface ClaimFinding { category: 'health' | 'money' | 'comparison'; sentence: string; supported: boolean; support: string | null; severity: 'blocker' | 'major' }
+export interface ClaimFinding { category: 'health' | 'money' | 'comparison' | 'stat' | 'contradiction'; sentence: string; supported: boolean; support: string | null; severity: 'blocker' | 'major' }
 export interface PolicyFinding { key: string; severity: 'blocker' | 'major' | 'minor' | 'info'; detail: string; fix: string }
 export interface ProjectReport {
   summary: string; brief: string; preset: { key: string; label: string; width: number; height: number } | null; selectedConcept: string | null;

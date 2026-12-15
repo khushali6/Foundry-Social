@@ -15,7 +15,7 @@ export function GetStarted() {
   const steps = [
     { id: 'workspace', title: 'Workspace', short: 'Local, private, ready', done: true, optional: false,
       why: 'Foundry runs on this machine. Your data, credentials and uploaded media stay local; nothing is sent anywhere until you connect a service.',
-      state: <Banner kind="ok">Your workspace is ready. Data is stored locally and backed up from Settings.</Banner>, actions: <Btn onClick={() => setTab('settings')}>Open settings</Btn> },
+      state: <Banner kind="ok">Your workspace is ready. Your data is kept in your own space and backed up from Settings.</Banner>, actions: <Btn onClick={() => setTab('settings')}>Open settings</Btn> },
     { id: 'brand', title: 'Brand', short: brand ? brand.name : 'Create a brand', done: brands.filter((b) => b.status === 'active').length > 0, optional: false,
       why: 'Every brand has its own research, evidence, audience and campaigns. Agents working on one brand never see another brand’s knowledge.',
       state: brand ? <Banner kind="ok"><b>{brand.name}</b> is the active brand{brand.domain ? ` · ${brand.domain}` : ''}.</Banner> : <Banner kind="warn">No brand yet. Create one to begin building its intelligence profile.</Banner>,

@@ -86,6 +86,18 @@ describe('multi-user mode (Clerk sign-in)', () => {
     expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(true);
   });
 
+  it('wakes a workspace whose scheduled post has missed its slot', async () => {
+    await call('/api/brands', { as: 'user_late' });
+    const ws = (mu.spaces as unknown as { live: Map<string, { foundry: { db: any; cfg: { dbPath: string } } }> }).live.get('user_late')!;
+    const now = new Date().toISOString(); const old = new Date(Date.now() - 3600_000).toISOString();
+    expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(false);
+    ws.foundry.db.pragma('foreign_keys = OFF');
+    ws.foundry.db.prepare("INSERT INTO publishing_jobs (id, brand_id, draft_id, account_id, platform, scheduled_for, status, created_at, updated_at) VALUES ('pjw','b','d','a','tiktok',?,'awaiting_approval',?,?)").run(old, now, now);
+    expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(true);
+    ws.foundry.db.prepare("UPDATE publishing_jobs SET error='Missed its slot: x' WHERE id='pjw'").run();
+    expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(false);
+  });
+
   it('limits requests per user', async () => {
     let last = 0;
     for (let i = 0; i < 125; i++) last = (await call('/api/brands', { method: 'POST', as: 'user_r', body: { name: `B${i}` } })).status;
@@ -121,6 +133,9 @@ describe('render queue', () => {
       fs.writeFileSync(path.join(dir, 'users', 'user_carol', 'big.bin'), Buffer.alloc(51 * 1024 * 1024));
       const r = await fetch(`${base}/api/intel/${id}/media`, { method: 'POST', headers: { cookie: `__session=${token('user_carol')}`, 'content-type': 'image/png', 'x-filename': 'a.png' }, body: Buffer.alloc(100) });
       expect(r.status).toBe(413);
+      // Generated media counts too: a full space can't start a new project.
+      const p = await call(`/api/studio/${id}/projects`, { method: 'POST', as: 'user_carol', body: {} });
+      expect(p.status).toBe(413);
     } finally { delete process.env.FOUNDRY_USER_STORAGE_MB; }
   });
 });

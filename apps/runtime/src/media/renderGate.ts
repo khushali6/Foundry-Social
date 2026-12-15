@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 
 /**
@@ -16,3 +17,10 @@ export async function withRender<T>(fn: () => Promise<T>): Promise<T> {
   active++;
   try { return await fn(); } finally { active--; waiting.shift()?.(); }
 }
+
+/**
+ * FFmpeg runs at a lower CPU priority (nice 10) where `nice` exists, so renders give way to web requests and to other
+ * users' lighter work. FOUNDRY_RENDER_NICE=0 turns this off.
+ */
+const NICE = process.env.FOUNDRY_RENDER_NICE !== '0' && process.platform !== 'win32' && ['/usr/bin/nice', '/bin/nice'].some((p) => fs.existsSync(p));
+export const FFMPEG: [string, ...string[]] = NICE ? ['nice', '-n', '10', 'ffmpeg'] : ['ffmpeg'];

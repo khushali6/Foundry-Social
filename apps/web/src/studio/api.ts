@@ -24,6 +24,7 @@ export const studio = {
   runlog: (b: string, id: string) => req<ProjectRunLog>(`/studio/${b}/projects/${id}/runlog`),
   create: (b: string, r: CreativeRequest) => req<CreativeProjectDto>(`/studio/${b}/projects`, 'POST', r),
   preflight: (b: string, body: CreativeRequest) => req<PreflightDto>(`/studio/${b}/preflight`, 'POST', body),
+  restoreScript: (b: string, id: string, scriptId: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/restore`, 'POST', { scriptId }),
   retry: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/retry`, 'POST'),
   retryParts: (b: string, id: string, providers?: Partial<Record<'image' | 'video' | 'audio', string>>) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/retry-parts`, 'POST', { providers }),
   cancel: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/cancel`, 'POST'),

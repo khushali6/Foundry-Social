@@ -311,6 +311,24 @@ describe('social ingestion, comments, audience, campaigns, production and approv
     expect(sent3.length).toBe(2); // the original + one safe re-check with the same key
     expect(h.f.intel.publishing.get(brand.id, pj3.id)).toMatchObject({ status: 'scheduled', zernioPostId: 'zp_first' });
     h.f.intel.zernio.fetchImpl = base;
+    // An auth refusal on the post while Zernio itself still accepts our key: the account needs reconnecting.
+    const deny = (all: boolean) => (async (u: string | URL, init: RequestInit = {}) => {
+      if ((String(u).endsWith('/v1/posts') && init.method === 'POST') || (all && String(u).includes('/v1/accounts'))) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { 'content-type': 'application/json' } });
+      return base(u, init);
+    }) as typeof fetch;
+    h.f.intel.zernio.fetchImpl = deny(false); h.f.db.prepare("UPDATE publishing_jobs SET status='cancelled' WHERE draft_id=? AND status IN ('scheduled','awaiting_approval','approved')").run(d2.id);
+    const pj5 = h.f.intel.publishing.request(brand.id, { draftId: d2.id, accountId: acc.id, scheduledFor: new Date(Date.now() + 5 * 86400_000).toISOString() });
+    h.f.approvals.resolve(pj5.approvalId!, 'approve', undefined); await h.f.intel.jobs.drain();
+    expect(h.f.intel.publishing.get(brand.id, pj5.id).status).toBe('failed');
+    expect(h.f.db.prepare('SELECT status FROM social_accounts WHERE id=?').pluck().get(acc.id)).toBe('needs_reconnect');
+    // When Zernio refuses our key everywhere, the account is left alone and the message points at the Zernio key.
+    h.f.db.prepare("UPDATE social_accounts SET status='connected', sync_error=NULL WHERE id=?").run(acc.id);
+    h.f.intel.zernio.fetchImpl = deny(true);
+    const pj6 = h.f.intel.publishing.request(brand.id, { draftId: d2.id, accountId: acc.id, scheduledFor: new Date(Date.now() + 6 * 86400_000).toISOString() });
+    h.f.approvals.resolve(pj6.approvalId!, 'approve', undefined); await h.f.intel.jobs.drain();
+    expect(h.f.intel.publishing.get(brand.id, pj6.id)).toMatchObject({ status: 'failed', error: expect.stringMatching(/Zernio refused/) });
+    expect(h.f.db.prepare('SELECT status FROM social_accounts WHERE id=?').pluck().get(acc.id)).toBe('connected');
+    h.f.intel.zernio.fetchImpl = base;
     // learning loop: guideline changes need approval
     const learnings = h.f.intel.perf.learn(brand.id); const withG = learnings.find((l) => l.proposedGuideline);
     expect(withG).toBeTruthy();
