@@ -52,7 +52,7 @@ function Inner({ b }: { b: string }) {
           {hist.loading && !hist.data ? <Loading /> : hist.data ? <div className="stack" style={{ gap: 8 }}>
             <small className="muted">{hist.data.note}</small>
             {[['Hook styles', hist.data.hookStyles], ['Concept types', hist.data.archetypes], ['Formats', hist.data.formats]].map(([label, rows]) => (rows as typeof hist.data.formats).length ? <div key={label as string}><b style={{ fontWeight: 600 }}>{label as string}</b>
-              <div className="hstack" style={{ flexWrap: 'wrap', gap: 6, marginTop: 4 }}>{(rows as typeof hist.data.formats).map((x) => <Tag key={x.key} color={x.medianIndex >= 1.1 ? '#304801' : x.medianIndex <= 0.9 ? '#8a5a00' : undefined} title={`${x.n} posts`}>{x.key.replace(/_/g, ' ')} · {x.medianIndex.toFixed(2)}×</Tag>)}</div></div> : null)}
+              <div className="hstack" style={{ flexWrap: 'wrap', gap: 6, marginTop: 4 }}>{(rows as typeof hist.data.formats).map((x) => <Tag key={x.key} color={x.medianIndex >= 1.1 ? '#0f7a24' : x.medianIndex <= 0.9 ? '#a35a00' : undefined} title={`${x.n} posts`}>{x.key.replace(/_/g, ' ')} · {x.medianIndex.toFixed(2)}×</Tag>)}</div></div> : null)}
           </div> : null}
         </Card>
       </div>

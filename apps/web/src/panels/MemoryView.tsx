@@ -6,7 +6,7 @@ import { Btn, Card, DataTable, Drawer, Empty, Field, Loading, Modal, SearchInput
 import { Page } from '../intel/common';
 
 const KINDS: MemoryKind[] = ['fact', 'preference', 'decision', 'lesson', 'task_summary', 'note'];
-const KC: Record<string, string> = { fact: '#505cf9', preference: '#8a4f7d', decision: '#8a5a00', lesson: '#b5520a', task_summary: '#6d6868', note: '#505cf9' };
+const KC: Record<string, string> = { fact: '#145aff', preference: '#3b82f6', decision: '#a35a00', lesson: '#a35a00', task_summary: '#6b7280', note: '#145aff' };
 const label = (k: string) => k.replace('_', ' ');
 
 export function MemoryView() {
@@ -34,7 +34,7 @@ export function MemoryView() {
           { key: 'k', header: 'Kind', sort: (a, b) => a.kind.localeCompare(b.kind), render: (m) => <Tag color={KC[m.kind]}>{label(m.kind)}</Tag> },
           { key: 'o', header: 'Scope', sort: (a, b) => owner(a).localeCompare(owner(b)), render: owner },
           { key: 'i', header: 'Importance', num: true, sort: (a, b) => a.importance - b.importance, render: (m) => `${Math.round(m.importance * 100)}%` },
-          { key: 't', header: 'Trust', render: (m) => m.trust === 'unverified' ? <Tag color="#8a5a00">unverified</Tag> : <span className="dim">trusted</span> },
+          { key: 't', header: 'Trust', render: (m) => m.trust === 'unverified' ? <Tag color="#a35a00">unverified</Tag> : <span className="dim">trusted</span> },
           { key: 'e', header: 'Expires', render: (m) => (m.expiresAt ? ago(m.expiresAt).replace(' ago', '') : 'never') },
           { key: 'updated', header: 'Updated', sort: (a, b) => a.updatedAt.localeCompare(b.updatedAt), render: (m) => ago(m.updatedAt) }]} />}
       {cur && <Detail key={cur.id} m={cur} owner={owner(cur)} onClose={() => setOpen(null)} run={run} />}

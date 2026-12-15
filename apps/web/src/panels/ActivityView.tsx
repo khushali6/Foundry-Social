@@ -7,7 +7,7 @@ import { Page } from '../intel/common';
 
 type Cat = 'all' | 'messages' | 'tasks' | 'tools' | 'models' | 'problems' | 'approvals' | 'deliverables';
 const CAT_OF = (t: string): Cat => t.startsWith('security.') ? 'problems' : t.startsWith('agent.message') ? 'messages' : t.startsWith('tool.') ? 'tools' : t.startsWith('model.') ? 'models' : t.startsWith('approval.') ? 'approvals' : t.startsWith('recovery.') || t === 'agent.task_failed' || t === 'budget.exceeded' || t === 'workflow.failed' || t === 'workflow.needs_attention' ? 'problems' : t.startsWith('deliverable') ? 'deliverables' : 'tasks';
-const COLOR: Record<Cat, string> = { all: '#505cf9', messages: '#8a4f7d', tasks: '#505cf9', tools: '#505cf9', models: '#505cf9', problems: '#c4320a', approvals: '#8a5a00', deliverables: '#304801' };
+const COLOR: Record<Cat, string> = { all: '#145aff', messages: '#3b82f6', tasks: '#145aff', tools: '#145aff', models: '#145aff', problems: '#c23526', approvals: '#a35a00', deliverables: '#0f7a24' };
 const SKIP = new Set(['agent.status_changed', 'agent.moved', 'task.updated', 'task.created', 'agent.updated', 'memory.changed', 'model.call_started', 'tool.started', 'intel.updated', 'job.updated']);
 
 export function describe(e: FoundryEvent, nm: (id: string | null) => string): string {
@@ -48,7 +48,7 @@ export function ActivityView() {
         <Btn small onClick={async () => setMore(await api.events({ limit: 1000 }))}>Load earlier</Btn>
       </div>
       <Card>{rows.length === 0 ? <Empty art="activity" compact>No activity yet.</Empty> : <div className="stack" style={{ gap: 4 }}>{rows.map((e) => { const c = CAT_OF(e.type); return (
-        <div key={e.seq} style={{ display: 'grid', gridTemplateColumns: '78px 100px minmax(0, 1fr)', gap: 10, padding: '6px 4px', borderBottom: '1px solid rgba(80,92,249,.1)', alignItems: 'start' }}>
+        <div key={e.seq} style={{ display: 'grid', gridTemplateColumns: '78px 100px minmax(0, 1fr)', gap: 10, padding: '6px 4px', borderBottom: '1px solid rgba(20,90,255,.1)', alignItems: 'start' }}>
           <small title={e.ts}>{ago(e.ts)}</small><Tag color={COLOR[c]}>{c}</Tag><span style={{ fontSize: 13, lineHeight: 1.45, wordBreak: 'break-word' }}>{describe(e, nm)}</span>
         </div>); })}</div>}</Card>
     </Page>

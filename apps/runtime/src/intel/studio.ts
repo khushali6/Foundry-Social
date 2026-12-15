@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { PreflightCheck, PreflightDto, PreflightKey } from '@foundry/shared';
+import type { PreflightCheck, PreflightDto, PreflightKey, ProjectRunLog, RunLogStep } from '@foundry/shared';
 import { ENV_CATALOG } from '../services/envService.js';
 import type { ApprovalDto, AssetDto, BrandDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CreativeRequest, CritiqueIssue, EvidenceRef, IterationDto, PolicyFinding, ProjectReport, ProjectStatus, PromptStage, ScriptDto, VisionVerdict } from '@foundry/shared';
 import { ARCHETYPES, creativeRequestSchema } from '@foundry/shared';
@@ -66,6 +66,9 @@ export const STATUS_WORDS: Record<ProjectStatus, string> = {
 const groupLines = (xs: string[]) => { const out: { t: string; n: number }[] = []; for (const t of xs) { const l = out.find((o) => o.t === t); if (l) l.n++; else out.push({ t, n: 1 }); } return out.map((o) => (o.n > 1 ? `${o.n} × ${o.t}` : o.t)); };
 
 export const MAX_ITERATIONS = 3;
+const STEP_LABELS: [RegExp, string][] = [[/^research\./, 'Research (Noah)'], [/^studio\.ideation/, 'Ideas (Mira)'], [/^studio\.judge/, 'Judging ideas (Ava)'], [/^studio\.hooks/, 'Opening lines (Mira)'],
+  [/^studio\.scripting/, 'Script (Mira)'], [/^studio\.critique/, 'Critique (Ava)'], [/^studio\.vision/, 'Vision check (Ava)'], [/^studio\.edit/, 'Your edits (Mira)'], [/^comments\./, 'Comment analysis (Noah)']];
+const stepLabel = (purpose: string) => STEP_LABELS.find(([re]) => re.test(purpose))?.[1] ?? purpose.replace(/[._]/g, ' ');
 /** Comfortable voice-over pace used for timing checks (words per second). */
 export const WORDS_PER_SEC = WPS;
 /** Rough concepts generated in the wide pass when the request does not say. */
@@ -888,6 +891,39 @@ export class CreativeStudio {
     return [b?.visual || s.imagePrompt || concept.visual, kind === 'video' && !ugc ? 'Smooth, natural motion; vertical-friendly framing.' : '', ugc ? ugcMediaSuffix(req, kind === 'video' ? 'video' : 'image') : '', `Style: ${concept.tone}${brand.tone ? `; brand tone ${brand.tone}` : ''}. Keep the same look, palette and subject across every shot of this post.`,
       // A product's own packaging carries its name and label; only ADDED text is unwanted.
       ugc ? 'No added text, captions, watermarks or overlays; the only lettering is what is printed on the product itself. No recognisable real people.' : 'No text, captions, watermarks or logos in the image. No recognisable real people.', brand.restrictions ? `Avoid: ${brand.restrictions}.` : ''].filter(Boolean).join(' ').slice(0, 3800);
+  }
+
+  /** The project's run log: model steps, media charges and the guardrails in force, from usage records and the spend ledger. */
+  runLog(brandId: string, projectId: string): ProjectRunLog {
+    const p = this.get(brandId, projectId); const st = this.d.settings.get();
+    const rows = p.workflowId ? this.d.db.prepare('SELECT ts, agent_id, model, input_tokens, output_tokens, est_cost_usd, latency_ms, status, purpose FROM usage_records WHERE workflow_id=? ORDER BY ts').all(p.workflowId) as { ts: string; agent_id: string | null; model: string; input_tokens: number; output_tokens: number; est_cost_usd: number; latency_ms: number; status: string; purpose: string | null }[] : [];
+    const by = new Map<string, RunLogStep>();
+    for (const r of rows) {
+      const key = r.purpose ?? 'other';
+      const s = by.get(key) ?? { purpose: key, label: stepLabel(key), agent: r.agent_id, calls: 0, failed: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, ms: 0, models: [], firstAt: r.ts, lastAt: r.ts };
+      s.calls++; if (r.status !== 'ok') s.failed++; s.inputTokens += r.input_tokens; s.outputTokens += r.output_tokens; s.costUsd += r.est_cost_usd; s.ms += r.latency_ms; s.lastAt = r.ts;
+      if (!s.models.includes(r.model)) s.models.push(r.model);
+      by.set(key, s);
+    }
+    const steps = [...by.values()].map((s) => ({ ...s, costUsd: +s.costUsd.toFixed(6) }));
+    const media = this.d.spend.ledger(projectId).filter((x) => x.kind !== 'model').map((x) => ({ ts: x.ts, slot: x.slot ?? null, kind: x.kind, provider: x.provider, usd: x.estUsd, status: x.status, attempt: x.attempt ?? null, note: x.note ?? null }));
+    const sum = (f: (s: RunLogStep) => number) => steps.reduce((a, s) => a + f(s), 0);
+    const last = [rows.at(-1)?.ts, media.at(-1)?.ts, p.updatedAt].filter((x): x is string => !!x).sort().at(-1)!;
+    return {
+      steps, media,
+      totals: { calls: sum((s) => s.calls), failed: sum((s) => s.failed), inputTokens: sum((s) => s.inputTokens), outputTokens: sum((s) => s.outputTokens), modelUsd: +sum((s) => s.costUsd).toFixed(4),
+        mediaUsd: +media.filter((m) => m.status === 'charged').reduce((a, m) => a + m.usd, 0).toFixed(4), mediaUncertainUsd: +media.filter((m) => m.status === 'unknown' || m.status === 'reserved').reduce((a, m) => a + m.usd, 0).toFixed(4),
+        elapsedMs: Math.max(0, Date.parse(last) - Date.parse(p.createdAt)) },
+      guardrails: [
+        { label: 'Your approval', value: 'Required before any paid image, video or voice is generated' },
+        { label: 'Project budget', value: p.budgetUsd != null ? `$${p.budgetUsd.toFixed(2)}, pauses and asks before crossing it` : 'No cap set for this project' },
+        { label: 'Monthly budget', value: st.monthlyBudgetUsd != null ? `$${st.monthlyBudgetUsd.toFixed(2)}` : 'No cap set' },
+        { label: 'Critique rounds', value: `At most ${MAX_ITERATIONS}, then the open issues go to you` },
+        { label: 'Automatic re-generations', value: `${st.visionRegenerations ?? 1} per part that fails the vision check` },
+        { label: 'Time limit', value: `${Math.round(st.taskTimeoutMs / 60_000)} min per model call; 20 min per planning run` },
+        { label: 'Duplicate protection', value: 'A finished part is never paid for twice; an interrupted paid call is resumed, or you are asked first' },
+      ],
+    };
   }
 
   buildReport(projectId: string): ProjectReport {

@@ -104,3 +104,16 @@ export interface PreflightCheck {
   keys?: PreflightKey[];
 }
 export interface PreflightDto { ok: boolean; checks: PreflightCheck[]; estUsd: number }
+
+/**
+ * What a project actually did, from the harness's own records: every model step (calls, failures, tokens, cost, time), every media
+ * charge (with its settlement status) and the guardrails that bounded the run. Built from usage records and the spend ledger, not
+ * from anything a model said about itself.
+ */
+export interface RunLogStep { purpose: string; label: string; agent: string | null; calls: number; failed: number; inputTokens: number; outputTokens: number; costUsd: number; ms: number; models: string[]; firstAt: string; lastAt: string }
+export interface RunLogMedia { ts: string; slot: string | null; kind: string; provider: string; usd: number; status: string; attempt: number | null; note: string | null }
+export interface ProjectRunLog {
+  steps: RunLogStep[]; media: RunLogMedia[];
+  totals: { calls: number; failed: number; inputTokens: number; outputTokens: number; modelUsd: number; mediaUsd: number; mediaUncertainUsd: number; elapsedMs: number };
+  guardrails: { label: string; value: string }[];
+}

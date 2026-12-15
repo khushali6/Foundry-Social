@@ -5,21 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Sign in · Foundry</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
-  :root { --bg: #f0f0ec; --ink: #141414; --muted: #5f5e59; --bad: #c4320a; }
+  :root { --bg: #fcfcfc; --ink: #14141e; --head: #020520; --muted: #6b7280; --bad: #c23526; --accent: #145aff; }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: var(--bg); color: var(--ink); font: 15px/1.5 Inter, system-ui, sans-serif; padding: 24px 16px; }
-  .brand { font-weight: 700; font-size: 22px; letter-spacing: -0.02em; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: linear-gradient(180deg, rgba(20, 90, 255, 0.06), rgba(252, 252, 252, 0) 420px), var(--bg); color: var(--ink); font: 15px/1.5 Inter, system-ui, sans-serif; padding: 24px 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 22px; letter-spacing: -0.03em; color: var(--head); }
+  .brand i { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; }
+  .brand i svg { width: 16px; height: 16px; }
   .sub { color: var(--muted); margin: -14px 0 0; text-align: center; }
   #signin { min-height: 200px; max-width: 100%; }
   .msg { color: var(--muted); }
   .err { color: var(--bad); }
-  a { color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); font-size: 14px; text-decoration: none; } a:hover { text-decoration: underline; text-underline-offset: 3px; }
 </style>
 </head>
 <body>
-  <div class="brand">Foundry</div>
+  <div class="brand"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/></svg></i>Foundry</div>
   <p class="sub">Your own private workspace and AI team.</p>
   <div id="signin"><p class="msg" id="msg">Loading sign-in…</p></div>
   <a href="/site/">About Foundry</a>
@@ -33,7 +35,7 @@
     if (new URLSearchParams(location.search).has('signout')) await window.Clerk.signOut();
     if (window.Clerk.user) { location.href = '/'; return; }
     const el = document.getElementById('signin'); el.innerHTML = '';
-    window.Clerk.mountSignIn(el, { routing: 'hash', forceRedirectUrl: '/', signUpForceRedirectUrl: '/', appearance: { variables: { colorPrimary: '#141414', fontFamily: 'Inter, system-ui, sans-serif', borderRadius: '12px' } } });
+    window.Clerk.mountSignIn(el, { routing: 'hash', forceRedirectUrl: '/', signUpForceRedirectUrl: '/', appearance: { variables: { colorPrimary: '#145aff', colorText: '#14141e', colorBackground: '#ffffff', colorInputBackground: '#ffffff', fontFamily: 'Inter, system-ui, sans-serif', borderRadius: '12px' } } });
   } catch (e) {
     msg.className = 'err'; msg.textContent = 'Sign-in could not load. Check your connection and refresh.';
   }

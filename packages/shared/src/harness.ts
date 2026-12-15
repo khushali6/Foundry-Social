@@ -12,6 +12,8 @@ export const harnessConfigSchema = z.object({
   loop: z.object({
     stepLimit: z.number().int().min(1).max(60).nullable().default(null), // null = use the agent's own limit
     maxRepairs: z.number().int().min(0).max(6).default(2), maxToolCalls: z.number().int().min(1).max(200).nullable().default(null), maxToolFailStreak: z.number().int().min(1).max(10).default(3),
+    /** Identical tool calls (same tool, same arguments) allowed per task before the harness refuses to run them again: a model stuck in a loop gets the same answer every time. */
+    maxRepeatCalls: z.number().int().min(1).max(10).default(2),
   }).prefault({}),
   context: z.object({
     maxPromptTokens: z.number().int().min(2000).max(1_000_000).default(24_000), reserveOutputTokens: z.number().int().min(256).max(64_000).default(2_000),

@@ -166,6 +166,24 @@ describe('harness controls: lazy tools, tool budget, routing', () => {
     expect(sys).toContain('describe_tool'); expect(sys).not.toMatch(/- web_search \{query/);
     expect(h.mock.calls.flatMap((c) => c.messages).some((m) => m.content.startsWith('Observation (describe_tool)') && m.content.includes('"maxResults"'))).toBe(true);
   });
+  it('the loop guard refuses a third identical tool call, and fails a task that keeps repeating it', async () => {
+    let searches = 0; h.f.search.override = { async search() { searches++; return []; } };
+    // Same arguments in a different key order still count as the same call.
+    h.script.on('plan', onePlan()).on('noah', tool('web_search', { query: 'acme', maxResults: 3 }), tool('web_search', { maxResults: 3, query: 'acme' }), tool('web_search', { query: 'acme', maxResults: 3 }), tool('web_search', { query: 'acme other' }), final(LONG('Changed approach after the guard'), 'ok')); leo();
+    const wf = h.f.engine.createWorkflow('Research Acme without looping please'); const done = await waitWorkflow(h, wf.id, ['completed', 'failed']);
+    expect(searches).toBe(3); // two identical + one different; the third identical call was not run
+    expect(h.mock.calls.flatMap((c) => c.messages).some((m) => m.content.includes('REPEATED ACTION'))).toBe(true);
+    expect(done.status).toBe('completed');
+
+    let n = 0; h.f.search.override = { async search() { n++; return []; } };
+    const again = () => tool('web_search', { query: 'stuck' });
+    h.script.on('plan', onePlan()).on('noah', again(), again(), again(), again(), again(), again(), final(LONG('never reached'), 'x')); leo();
+    const wf2 = h.f.engine.createWorkflow('Research something and get stuck please'); const stuck = await waitWorkflow(h, wf2.id, ['completed', 'failed']);
+    expect(n).toBe(2);
+    // The harness records the loop as a recoverable failure and retries the task with a clean slate.
+    expect(h.f.recovery.list({ workflowId: wf2.id }).some((r) => r.failureKind === 'loop_exhausted' && /repeating the same action/.test(r.error))).toBe(true);
+    expect(stuck.status).toBe('completed');
+  });
   it('a per-task tool-call budget stops further tool execution and tells the model', async () => {
     let searches = 0; h.f.search.override = { async search() { searches++; return []; } };
     noahProfile((c) => { c.loop.maxToolCalls = 1; });
