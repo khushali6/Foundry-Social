@@ -100,4 +100,27 @@ describe('render queue', () => {
     await Promise.all(Array.from({ length: limit + 4 }, () => withRender(async () => { now++; peak = Math.max(peak, now); await new Promise((r) => setTimeout(r, 15)); now--; })));
     expect(peak).toBe(limit); expect(renderQueue().active).toBe(0);
   });
+
+  it('deletes only my own data, and only after a typed confirmation', async () => {
+    await call('/api/brands', { method: 'POST', as: 'user_alice', body: { name: 'Alice Co' } });
+    await call('/api/brands', { method: 'POST', as: 'user_bob', body: { name: 'Bob Co' } });
+    expect((await call('/api/account', { method: 'DELETE', as: 'user_alice', body: {} })).status).toBe(400);
+    expect(fs.existsSync(path.join(dir, 'users', 'user_alice'))).toBe(true);
+    const r = await call('/api/account', { method: 'DELETE', as: 'user_alice', body: { confirm: 'DELETE MY DATA' } });
+    expect(r.status).toBe(200);
+    expect(fs.existsSync(path.join(dir, 'users', 'user_alice'))).toBe(false);
+    expect((await call('/api/brands', { as: 'user_bob' })).json.brands.map((b: any) => b.name)).toEqual(['Bob Co']);
+    expect((await call('/api/brands', { as: 'user_alice' })).json.brands).toEqual([]);
+  });
+
+  it('refuses uploads past the per-user storage cap', async () => {
+    process.env.FOUNDRY_USER_STORAGE_MB = '50';
+    try {
+      const b = (await call('/api/brands', { method: 'POST', as: 'user_carol', body: { name: 'Carol Co' } })).json;
+      const id = b.id ?? b.brand?.id;
+      fs.writeFileSync(path.join(dir, 'users', 'user_carol', 'big.bin'), Buffer.alloc(51 * 1024 * 1024));
+      const r = await fetch(`${base}/api/intel/${id}/media`, { method: 'POST', headers: { cookie: `__session=${token('user_carol')}`, 'content-type': 'image/png', 'x-filename': 'a.png' }, body: Buffer.alloc(100) });
+      expect(r.status).toBe(413);
+    } finally { delete process.env.FOUNDRY_USER_STORAGE_MB; }
+  });
 });
