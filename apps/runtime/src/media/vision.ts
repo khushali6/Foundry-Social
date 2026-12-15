@@ -1,3 +1,4 @@
+import { withRender } from './renderGate.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { FoundryError, isAbort } from '../errors.js';
 import { UNTRUSTED_RULE } from '../security/untrusted.js';
 import { probe } from './generation.js';
 
-const jpeg = (input: string, out: string, at?: number) => new Promise<void>((resolve, reject) => execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...(at !== undefined ? ['-ss', at.toFixed(2)] : []), '-i', input, '-frames:v', '1', '-vf', 'scale=768:768:force_original_aspect_ratio=decrease', '-q:v', '4', out], { timeout: 60_000 }, (e) => (e ? reject(e) : resolve())));
+const jpeg = (input: string, out: string, at?: number) => withRender(() => new Promise<void>((resolve, reject) => execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...(at !== undefined ? ['-ss', at.toFixed(2)] : []), '-i', input, '-frames:v', '1', '-vf', 'scale=768:768:force_original_aspect_ratio=decrease', '-q:v', '4', out], { timeout: 60_000 }, (e) => (e ? reject(e) : resolve()))));
 
 /**
  * Vision QA: a vision-capable model looks at the generated image (or two frames of a video) and reports what is actually there —

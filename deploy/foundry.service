@@ -1,0 +1,23 @@
+[Unit]
+Description=Foundry (multi-user)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=foundry
+WorkingDirectory=/srv/foundry/app
+EnvironmentFile=/srv/foundry/foundry.env
+ExecStart=/usr/bin/node apps/runtime/dist/index.js
+Restart=always
+RestartSec=3
+# Hardening: the app can only write to its data and backup folders.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/foundry/data /srv/foundry/backups
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

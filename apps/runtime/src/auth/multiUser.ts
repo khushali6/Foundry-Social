@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import Database from 'better-sqlite3';
 import { verifyToken } from '@clerk/backend';
 import { Foundry } from '../core.js';
 import type { RuntimeConfig } from '../config.js';
@@ -43,12 +44,19 @@ function cookie(req: Request, name: string): string | undefined {
   return undefined;
 }
 
-/** One private workspace (its own database, files, keys, budgets and AI team) per signed-in user. */
+/**
+ * One private workspace (its own database, files, keys, budgets and AI team) per signed-in user.
+ * Workspaces open when their user signs in and close after FOUNDRY_IDLE_MINUTES (default 30) with no requests,
+ * open connections or unfinished work. A sweep every few minutes reopens any closed workspace that has
+ * background work due (queued jobs, research watches), so schedules keep running for people who are away.
+ */
 export class Workspaces {
-  private live = new Map<string, { foundry: Foundry; app: Express }>();
-  constructor(private base: RuntimeConfig) {}
+  private live = new Map<string, { foundry: Foundry; app: Express; lastUsed: number; open: number }>();
+  private timer: NodeJS.Timeout | null = null;
+  constructor(private base: RuntimeConfig, private idleMs = Math.max(1, Number(process.env.FOUNDRY_IDLE_MINUTES) || 30) * 60_000) {}
   private root() { return path.join(this.base.dataDir, 'users'); }
-  existing(): string[] { try { return fs.readdirSync(this.root()).filter((d) => /^[A-Za-z0-9_-]+$/.test(d)); } catch { return []; } }
+  existing(): string[] { try { return fs.readdirSync(this.root()).filter((d) => /^[A-Za-z0-9_-]{3,80}$/.test(d) && fs.existsSync(path.join(this.root(), d, 'foundry.db'))); } catch { return []; } }
+  loaded(): string[] { return [...this.live.keys()]; }
   get(userId: string) {
     let w = this.live.get(userId);
     if (!w) {
@@ -57,16 +65,65 @@ export class Workspaces {
       const cfg: RuntimeConfig = { ...this.base, dataDir: dir, dbPath: path.join(dir, 'foundry.db'), workspaceDir: path.join(dir, 'workspace'), allowPrivateNetworks: false, enableMockProvider: false, smtp: null, braveKey: null, tavilyKey: null };
       // Users only use keys they add themselves; the server's own environment keys are never shared with them.
       const foundry = new Foundry(cfg, { env: {} }); foundry.start();
-      w = { foundry, app: createApp(foundry) }; this.live.set(userId, w);
+      w = { foundry, app: createApp(foundry), lastUsed: Date.now(), open: 0 }; this.live.set(userId, w);
     }
+    w.lastUsed = Date.now();
     return w;
   }
-  async stopAll() { for (const w of this.live.values()) await w.foundry.stop(); this.live.clear(); }
+  /** Serve one request in the user's workspace, counting it as open until the response ends (covers live event streams). */
+  handle(userId: string, req: Request, res: Response, next: NextFunction) {
+    const w = this.get(userId); w.open++;
+    let done = false; const end = () => { if (!done) { done = true; w.open--; w.lastUsed = Date.now(); } };
+    res.on('finish', end); res.on('close', end);
+    w.app(req, res, next);
+  }
+  /** True when a workspace database has work that must keep running without its user. */
+  static hasPendingWork(dbPath: string, dueOnly: boolean): boolean {
+    let db: Database.Database | null = null;
+    try {
+      db = new Database(dbPath, { readonly: true, fileMustExist: true });
+      const now = new Date().toISOString();
+      const has = (sql: string, ...args: unknown[]) => { try { return !!db!.prepare(sql).get(...args); } catch { return false; } };
+      if (has(`SELECT 1 FROM jobs WHERE status='running' LIMIT 1`)) return true;
+      if (has(`SELECT 1 FROM jobs WHERE status='queued' ${dueOnly ? 'AND run_after<=?' : ''} LIMIT 1`, ...(dueOnly ? [now] : []))) return true;
+      if (has(`SELECT 1 FROM workflows WHERE status IN ('running','planning','queued') LIMIT 1`)) return true;
+      if (has(`SELECT 1 FROM watches WHERE enabled=1 ${dueOnly ? 'AND next_run_at<=?' : ''} LIMIT 1`, ...(dueOnly ? [now] : []))) return true;
+      return false;
+    } catch { return false; } finally { try { db?.close(); } catch { /* ignore */ } }
+  }
+  /** Close idle workspaces and wake ones with due work. Runs every few minutes. */
+  async sweep() {
+    const now = Date.now();
+    for (const [id, w] of this.live) {
+      if (w.open > 0 || now - w.lastUsed < this.idleMs) continue;
+      if (Workspaces.hasPendingWork(w.foundry.cfg.dbPath, true)) continue;
+      this.live.delete(id);
+      try { await w.foundry.stop(); } catch { /* already stopped */ }
+    }
+    for (const id of this.existing()) if (!this.live.has(id) && Workspaces.hasPendingWork(path.join(this.root(), id, 'foundry.db'), true)) this.get(id);
+  }
+  startSweeper(everyMs = 5 * 60_000) { if (!this.timer) { this.timer = setInterval(() => void this.sweep(), everyMs); this.timer.unref(); } }
+  async stopAll() { if (this.timer) clearInterval(this.timer); this.timer = null; for (const w of this.live.values()) await w.foundry.stop(); this.live.clear(); }
+}
+
+/** Per-user request budget: FOUNDRY_RATE_PER_MIN requests a minute (default 600), writes a fifth of that. */
+class RateLimiter {
+  private hits = new Map<string, { reads: number; writes: number; resetAt: number }>();
+  constructor(private perMin = Math.max(10, Number(process.env.FOUNDRY_RATE_PER_MIN) || 600)) {}
+  allow(userId: string, write: boolean): boolean {
+    const now = Date.now(); let h = this.hits.get(userId);
+    if (!h || h.resetAt <= now) { h = { reads: 0, writes: 0, resetAt: now + 60_000 }; this.hits.set(userId, h); if (this.hits.size > 50_000) this.hits.clear(); }
+    if (write) { h.writes++; return h.writes <= Math.max(5, Math.floor(this.perMin / 5)); }
+    h.reads++; return h.reads <= this.perMin;
+  }
 }
 
 export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) {
   const spaces = new Workspaces(base);
-  for (const id of spaces.existing()) spaces.get(id); // keep scheduled publishing running for everyone
+  // Open only workspaces with unfinished work at startup; everyone else opens on sign-in.
+  for (const id of spaces.existing()) if (Workspaces.hasPendingWork(path.join(base.dataDir, 'users', id, 'foundry.db'), false)) spaces.get(id);
+  spaces.startSweeper();
+  const limiter = new RateLimiter();
   const origin = new URL(opts.publicUrl).origin;
   const frontendApi = clerkFrontendApi(opts.publishableKey);
   const app = express();
@@ -108,16 +165,20 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
       if (req.path.startsWith('/api/')) return res.status(401).json({ error: { kind: 'auth', message: 'Please sign in.' } });
       return res.redirect('/login');
     }
+    if (req.path.startsWith('/api/') && !limiter.allow(id, !['GET', 'HEAD', 'OPTIONS'].includes(req.method))) {
+      res.setHeader('Retry-After', '60');
+      return res.status(429).json({ error: { kind: 'rate_limit', message: 'Too many requests. Please wait a minute.' } });
+    }
     // Shared-server guards: a user may not point a model provider at the server's own network, or download models onto it.
     if (req.method === 'POST' && req.path === '/api/local-ai/pull') return res.status(403).json({ error: { kind: 'permission', message: 'Downloading local models is turned off on a shared server.' } });
     if ((req.method === 'POST' && req.path === '/api/providers') || (req.method === 'PATCH' && /^\/api\/providers\/[^/]+$/.test(req.path))) {
       return express.json({ limit: '1mb' })(req, res, () => {
         const url = typeof req.body?.baseUrl === 'string' ? req.body.baseUrl : null;
         if (url && privateUrl(url)) return res.status(403).json({ error: { kind: 'permission', message: 'Provider addresses on a private network are not allowed on a shared server.' } });
-        spaces.get(id).app(req, res, next);
+        spaces.handle(id, req, res, next);
       });
     }
-    spaces.get(id).app(req, res, next);
+    spaces.handle(id, req, res, next);
   });
 
   return { app, spaces, async stop() { await spaces.stopAll(); } };
