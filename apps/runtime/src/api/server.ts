@@ -1,6 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { spawn } from 'node:child_process';
-import { addBill, bills, exportEntries, recentFailures, removeBill } from '../services/care.js';
+import { addBill, bills, dirBytes, diskStatus, openAiMonthCost, exportEntries, recentFailures, removeBill } from '../services/care.js';
 import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +25,7 @@ const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) =
 const param = (req: Request, k: string) => String(req.params[k]);
 const q = (req: Request, k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string) : undefined);
 
+const exporting = new Set<string>();
 export function createApp(f: Foundry) {
   const app = express();
   app.disable('x-powered-by');
@@ -171,6 +172,11 @@ export function createApp(f: Foundry) {
   // Everything this space holds, as a .tar.gz: a fresh verified copy of the database plus uploaded and produced media.
   // Saved API keys stay encrypted in the database and the master key is never included, so keys in an export are unreadable.
   app.get('/api/data/export', async (_req, res) => {
+    // One export at a time per space, and a size ceiling, so a very large library can't tie up the server.
+    if (exporting.has(f.cfg.dataDir)) return res.status(429).json({ error: { kind: 'rate_limited', message: 'An export is already being prepared. Wait for it to finish, then try again.' } });
+    const maxMb = Math.max(50, Number(process.env.FOUNDRY_EXPORT_MAX_MB) || 4096); const size = dirBytes(f.cfg.dataDir);
+    if (size > maxMb * 1048576) return res.status(413).json({ error: { kind: 'limit', message: `Your data is ${Math.round(size / 1048576)} MB, over the ${maxMb} MB export limit. Delete old media or backups first, or ask the server owner for a full copy.` } });
+    exporting.add(f.cfg.dataDir);
     try {
       const file = await f.backup();
       res.setHeader('content-type', 'application/gzip');
@@ -178,13 +184,19 @@ export function createApp(f: Foundry) {
       const tar = spawn('tar', ['-czf', '-', '-C', f.cfg.dataDir, ...exportEntries(f.cfg.dataDir, file)], { stdio: ['ignore', 'pipe', 'ignore'] });
       tar.stdout.pipe(res);
       tar.on('error', () => { if (!res.headersSent) res.status(500).json({ error: { kind: 'server', message: 'Export needs the tar program on the server' } }); else res.end(); });
-      tar.on('close', () => { try { fs.rmSync(file, { force: true }); } catch { /* ignore */ } });
-    } catch (e) { if (!res.headersSent) res.status(500).json({ error: { kind: 'server', message: (e as Error).message } }); }
+      tar.on('close', () => { exporting.delete(f.cfg.dataDir); try { fs.rmSync(file, { force: true }); } catch { /* ignore */ } });
+      res.on('close', () => { if (tar.exitCode === null) tar.kill(); });
+    } catch (e) { exporting.delete(f.cfg.dataDir); if (!res.headersSent) res.status(500).json({ error: { kind: 'server', message: (e as Error).message } }); }
   });
   app.get('/api/env/health', wrap(() => f.intel.keyHealth));
   app.post('/api/env/health', wrap(() => f.intel.checkKeys()));
   app.get('/api/spend/bills', wrap((req) => ({ rows: bills(f.db, Math.min(24, Math.max(1, Number(req.query.months ?? 6)))) })));
   app.post('/api/spend/bills', wrap((req) => addBill(f.db, req.body ?? {})));
+  app.post('/api/spend/bills/import', wrap(async (req) => {
+    const month = String(req.body?.month ?? new Date().toISOString().slice(0, 7)); const key = f.env.value('OPENAI_ADMIN_KEY');
+    if (!key) throw new FoundryError('missing_input', 'Add an OpenAI admin key (OPENAI_ADMIN_KEY) under Connections to import the real bill.');
+    const usd = await openAiMonthCost(key, month); addBill(f.db, { month, provider: 'openai', actualUsd: usd, note: 'Imported from OpenAI Costs API' }); return { month, provider: 'openai', actualUsd: usd };
+  }));
   app.delete('/api/spend/bills/:id', wrap((req) => { removeBill(f.db, param(req, 'id')); return { ok: true }; }));
   // A support bundle with no keys, no content and no personal details: versions, health, key verdicts and recent failures.
   app.get('/api/diagnostics', wrap(() => ({
@@ -192,7 +204,7 @@ export function createApp(f: Foundry) {
     health: f.health(), killed: f.security.isKilled(),
     providers: f.providers.list().map((p) => ({ kind: (p as { kind?: string }).kind, name: (p as { name?: string }).name })),
     envKeysSet: f.env.list().filter((e) => e.source !== 'none').map((e) => e.name),
-    keyHealth: f.intel.keyHealth, ffmpeg: !!f.intel.media.ffmpeg,
+    keyHealth: f.intel.keyHealth, ffmpeg: !!f.intel.media.ffmpeg, disk: diskStatus(f.cfg.dataDir),
     failures: recentFailures(f.db),
   })));
 

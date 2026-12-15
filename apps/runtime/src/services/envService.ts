@@ -17,6 +17,7 @@ export interface EnvEntry extends EnvSpec { source: 'ui' | 'env' | 'none'; hint:
 /** The only names the Env tab may read or write. Anything else is rejected. */
 export const ENV_CATALOG: EnvSpec[] = [
   { name: 'OPENAI_API_KEY', label: 'OpenAI', group: 'ai', secret: true, help: 'Paid. platform.openai.com → API keys.', placeholder: 'sk-…', keyUrl: 'https://platform.openai.com/api-keys' },
+  { name: 'OPENAI_ADMIN_KEY', label: 'OpenAI admin key (bills)', group: 'ai', secret: true, help: 'Optional. Read-only use: imports your real monthly OpenAI cost into Settings → Your data → Provider bills. platform.openai.com → Admin keys.', placeholder: 'sk-admin-…', keyUrl: 'https://platform.openai.com/settings/organization/admin-keys' },
   { name: 'ANTHROPIC_API_KEY', label: 'Anthropic', group: 'ai', secret: true, help: 'Paid. console.anthropic.com → API keys.', placeholder: 'sk-ant-…', keyUrl: 'https://console.anthropic.com/settings/keys' },
   { name: 'GEMINI_API_KEY', label: 'Google Gemini', group: 'ai', secret: true, help: 'Google AI Studio key. Free-tier limits change — check Google’s terms.', placeholder: 'AIza…', keyUrl: 'https://aistudio.google.com/apikey' },
   { name: 'GROQ_API_KEY', label: 'Groq', group: 'ai', secret: true, help: 'OpenAI-compatible. Free tier availability changes.', placeholder: 'gsk_…', keyUrl: 'https://console.groq.com/keys' },

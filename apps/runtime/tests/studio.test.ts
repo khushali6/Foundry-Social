@@ -331,3 +331,27 @@ describe('knowledge graph from studio work', () => {
     expect(e(cpt.id, by('product', 'Glow Serum')!.id, 'features')).toBeTruthy();
   });
 });
+
+describe('script versions', () => {
+  it('restores an earlier version as a new one and asks for approval again', async () => {
+    const b = mkBrand();
+    h.script.on('ideas', concepts(['Slow Sunday', 'Myth: more steps', 'Sixty second routine', 'Serum vs toner', 'Why we made it'])).on('mira', script(0, 0), script(0, 0)).on('ava', revise('Hook is flat'), approve);
+    const p0 = start(b); await run();
+    const p = h.f.intel.studio.get(b.id, p0.id); expect(p.status).toBe('awaiting_approval'); expect(p.scripts.length).toBeGreaterThan(1);
+    const first = [...p.scripts].sort((x, y) => x.iteration - y.iteration)[0]; const oldApproval = p.approvalId;
+    const r = h.f.intel.studio.restoreScript(b.id, p.id, first.id);
+    expect(r.script!.iteration).toBe(Math.max(...p.scripts.map((s) => s.iteration)) + 1);
+    expect(r.script!.caption).toBe(first.caption);
+    expect(r.approvalId).not.toBe(oldApproval); expect(h.f.approvals.get(oldApproval!)?.status).toBe('rejected');
+    expect(() => h.f.intel.studio.restoreScript(b.id, p.id, r.script!.id)).toThrow(/already the current/);
+    expect(() => h.f.intel.studio.restoreScript(b.id, p.id, 'scr_nope')).toThrow(/does not belong/);
+  });
+  it('warns about product photos that are too small', async () => {
+    const b = mkBrand();
+    const png = (w: number, hh: number) => { const x = Buffer.alloc(64); x.writeUInt32BE(0x89504e47, 0); x.writeUInt32BE(0x0d0a1a0a, 4); x.write('IHDR', 12); x.writeUInt32BE(w, 16); x.writeUInt32BE(hh, 20); return x; };
+    const small = h.f.intel.media.upload(b.id, { filename: 'small.png', mime: 'image/png', data: png(400, 300), rightsConfirmed: true }).asset;
+    const big = h.f.intel.media.upload(b.id, { filename: 'big.png', mime: 'image/png', data: png(1200, 1600), rightsConfirmed: true }).asset;
+    const r = { ...req(), ugc: { productName: 'Glow Serum', productAssetIds: [small.id, big.id] } } as never;
+    expect(h.f.intel.studio.smallPhotos(b.id, r)).toEqual(['“small.png” (400×300)']);
+  });
+});

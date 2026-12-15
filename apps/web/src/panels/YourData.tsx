@@ -23,10 +23,16 @@ export const RETENTION = [
   'Delete my data removes your whole space (database, media and backups) at once. It cannot be undone, so export first if you want a copy.',
 ];
 
-export function YourData() {
-  const toast = useStore((s) => s.toast);
+/** True when Foundry runs as a shared, signed-in server (each user has a private space) rather than on the owner's computer. */
+export function useMultiUser() {
   const [multi, setMulti] = useState(false);
   useEffect(() => { fetch('/auth/me').then(async (r) => setMulti(r.ok && !!(await r.json().catch(() => null))?.userId)).catch(() => setMulti(false)); }, []);
+  return multi;
+}
+
+export function YourData() {
+  const toast = useStore((s) => s.toast);
+  const multi = useMultiUser();
   const remove = async () => {
     const typed = await askText('This permanently deletes every brand, project, file and backup in your space. Type DELETE MY DATA to confirm.');
     if (typed !== 'DELETE MY DATA') { if (typed !== null) toast({ kind: 'error', title: 'Not deleted', body: 'The confirmation text did not match.' }); return; }
@@ -80,12 +86,13 @@ function BillsCard() {
   };
   return (
     <Card title="Provider bills">
-      <p className="muted" style={{ marginTop: 0 }}>Foundry’s spend figures are estimates. Type in the amount on each provider’s real invoice to see how far off they were.</p>
+      <p className="muted" style={{ marginTop: 0 }}>Foundry’s spend figures are estimates. Type in the amount on each provider’s real invoice, or import OpenAI’s with an admin key, to see how far off they were.</p>
       <div className="hstack" style={{ alignItems: 'flex-end', flexWrap: 'wrap', gap: 8 }}>
         <Field label="Month"><input type="month" value={f.month} onChange={(e) => setF({ ...f, month: e.target.value })} /></Field>
         <Field label="Provider"><input placeholder="openai" value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value })} /></Field>
         <Field label="Billed (USD)"><input type="number" min={0} step="0.01" value={f.actualUsd} onChange={(e) => setF({ ...f, actualUsd: e.target.value })} /></Field>
         <Btn kind="primary" disabled={!f.provider || f.actualUsd === ''} onClick={() => void save()}>Save</Btn>
+        <Btn onClick={async () => { try { const r = await call<{ actualUsd: number }>('/api/spend/bills/import', 'POST', { month: f.month }); toast({ kind: 'success', title: 'OpenAI bill imported', body: `${f.month}: ${money(r.actualUsd)}` }); reload(); } catch (e) { toast({ kind: 'error', title: 'Could not import', body: (e as Error).message }); } }}>Import from OpenAI</Btn>
       </div>
       {!data ? <Loading /> : !data.rows.length ? <Empty compact>No spend recorded yet.</Empty> : (
         <div className="tbl-wrap" style={{ marginTop: 12 }}><table className="t">

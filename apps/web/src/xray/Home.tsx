@@ -1,4 +1,5 @@
 import type { CreativeProjectDto, LearningDto } from '@foundry/shared';
+import { useMultiUser } from '../panels/YourData';
 import { useStore } from '../store';
 import { Btn, Card, Loading, Status, ago } from '../ui';
 import { NeedBrand, Page, useBrand, useLoad } from '../intel/common';
@@ -17,11 +18,12 @@ const ROLE_LINE: Record<string, string> = {
 
 /** First run: three fields, meet the team, get a result. Shown when there is no brand yet. */
 export function FirstRun() {
+  const multi = useMultiUser();
   const order = useStore((s) => s.order); const byId = useStore((s) => s.agents); const agents = order.map((id) => byId[id]).filter(Boolean);
   return (
     <div className="view"><div className="view-inner xr-first">
       <header className="stack sm" style={{ marginBottom: 24 }}>
-        <span className="eyebrow">Free forever · runs on your computer · no keys</span>
+        <span className="eyebrow">{multi ? 'Free to start · your own private space · no keys needed' : 'Free forever · runs on your computer · no keys'}</span>
         <h1 className="xr-h1">See what your brand is missing — in about a minute.</h1>
         <p className="xr-lede">Enter your website. Your AI marketing team reads it and shows you what is missing, five things worth posting, ten hooks and a plan for the next seven days. Everything it says is tied to what your site actually says.</p>
       </header>

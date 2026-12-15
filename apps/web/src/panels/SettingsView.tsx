@@ -23,7 +23,7 @@ export function SettingsView({ onSetup }: { onSetup?: () => void }) {
   const pick = (k: Sub) => { setSub(k); try { localStorage.setItem('foundry.settings', k); } catch { /* ignore */ } };
   const title = GROUPS.flatMap((g) => g.items).find(([k]) => k === sub)?.[1] ?? 'Settings';
   return (
-    <Page title="Settings" sub="Everything is stored locally. API keys never leave the backend and are never shown again after saving.">
+    <Page title="Settings" sub="Everything is stored in your own space. API keys never leave the backend and are never shown again after saving.">
       <div className="setlayout">
         <nav className="setnav" aria-label="Settings categories">{GROUPS.map((g) => <div key={g.label}><h5>{g.label}</h5>{g.items.map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} aria-current={sub === k ? 'page' : undefined} onClick={() => pick(k)}>{l}</button>)}</div>)}</nav>
         <section className="setbody" aria-label={title}>

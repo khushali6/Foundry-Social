@@ -54,7 +54,7 @@ export function imageSizeOfFile(file: string): { width: number; height: number }
 export function captionMarginV(platform: string | undefined, ugc: boolean, vertical: boolean): number {
   if (!vertical) return ugc ? 30 : 22;
   const p = (platform ?? '').toLowerCase();
-  const base = p.includes('tiktok') ? 72 : p.includes('instagram') || p.includes('reel') ? 64 : p.includes('youtube') || p.includes('short') ? 56 : 46;
+  const base = p.includes('tiktok') ? 72 : p.includes('instagram') || p.includes('reel') ? 64 : p.includes('youtube') || p.includes('short') ? 64 : 60;
   return ugc ? Math.max(base, 84) : base;
 }
 
@@ -96,7 +96,7 @@ export function bills(db: DB, months = 6): BillRow[] {
   const since = new Date(); since.setUTCDate(1); since.setUTCMonth(since.getUTCMonth() - (months - 1)); const from = since.toISOString().slice(0, 7);
   const est = new Map<string, number>(); const k = (m: string, p: string) => `${m}|${p.toLowerCase()}`;
   const add = (m: string, p: string, v: number) => est.set(k(m, p), (est.get(k(m, p)) ?? 0) + v);
-  for (const r of db.prepare(`SELECT substr(u.ts,1,7) m, COALESCE(p.kind, u.provider_id, 'unknown') p, SUM(u.est_cost_usd) v FROM usage_records u LEFT JOIN model_providers p ON p.id=u.provider_id WHERE substr(u.ts,1,7) >= ? GROUP BY 1,2`).all(from) as { m: string; p: string; v: number }[]) add(r.m, r.p, r.v);
+  for (const r of db.prepare(`SELECT substr(u.ts,1,7) m, LOWER(COALESCE(p.name, p.kind, u.provider_id, 'unknown')) p, SUM(u.est_cost_usd) v FROM usage_records u LEFT JOIN model_providers p ON p.id=u.provider_id WHERE substr(u.ts,1,7) >= ? GROUP BY 1,2`).all(from) as { m: string; p: string; v: number }[]) add(r.m, r.p, r.v);
   for (const r of db.prepare(`SELECT substr(ts,1,7) m, provider p, SUM(est_usd) v FROM spend_ledger WHERE status='charged' AND substr(ts,1,7) >= ? GROUP BY 1,2`).all(from) as { m: string; p: string; v: number }[]) add(r.m, r.p, r.v);
   const out = new Map<string, BillRow>();
   for (const [key, v] of est) { const [month, provider] = key.split('|'); out.set(key, { month, provider, estimateUsd: round(v), actualUsd: null, diffUsd: null, note: null, id: null }); }
@@ -109,7 +109,9 @@ export function bills(db: DB, months = 6): BillRow[] {
 const round = (n: number) => Math.round(n * 10000) / 10000;
 
 /* ── diagnostics ── */
-const SECRETISH = /(sk-[A-Za-z0-9_-]{8,}|pk_(live|test)_[A-Za-z0-9]+|AIza[0-9A-Za-z_-]{20,}|Bearer\s+[A-Za-z0-9._-]+|[A-Za-z0-9_-]{32,})/g;
+// Known key shapes, plus long random-looking runs that mix letters and digits. Plain IDs (prefix_hex, UUIDs) are kept so a
+// support person can still match an error to a project.
+const SECRETISH = /(sk-[A-Za-z0-9_-]{8,}|sk_(live|test)_[A-Za-z0-9]+|pk_(live|test)_[A-Za-z0-9]+|AIza[0-9A-Za-z_-]{20,}|xox[abp]-[A-Za-z0-9-]+|gh[pousr]_[A-Za-z0-9]{20,}|Bearer\s+[A-Za-z0-9._-]+|(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*[a-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{32,})/g;
 /** Removes anything that looks like a key or token, plus email addresses, from free text. */
 export function redact(s: unknown): string { return String(s ?? '').replace(SECRETISH, '[redacted]').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').slice(0, 400); }
 
@@ -131,4 +133,74 @@ export function exportEntries(dataDir: string, backupFile: string): string[] {
     out.push(n);
   }
   return out;
+}
+
+/** Bytes used by a folder and everything under it. */
+export function dirBytes(d: string): number {
+  if (!fs.existsSync(d)) return 0; let n = 0;
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); n += e.isDirectory() ? dirBytes(p) : e.isFile() ? fs.statSync(p).size : 0; }
+  return n;
+}
+
+/* ── originality ── */
+const shingles = (t: string, n = 3): Set<string> => { const w = t.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean); const out = new Set<string>(); for (let i = 0; i + n <= w.length; i++) out.add(w.slice(i, i + n).join(' ')); return out; };
+/** Share of the new text's three-word phrases that also appear in the other text (0 = nothing shared, 1 = same wording). */
+export function overlap(text: string, other: string): number {
+  const a = shingles(text); if (a.size < 4) return 0; const b = shingles(other); let hit = 0; for (const x of a) if (b.has(x)) hit++; return hit / a.size;
+}
+/** The closest earlier text and how much wording they share. */
+export function closest(text: string, others: { label: string; text: string }[]): { label: string; similarity: number } | null {
+  let best: { label: string; similarity: number } | null = null;
+  for (const o of others) { const v = overlap(text, o.text); if (!best || v > best.similarity) best = { label: o.label, similarity: v }; }
+  return best;
+}
+
+/* ── research freshness and conflicts ── */
+/** How long a fact stays usable, by research stage: trends go stale fast, brand basics slowly. */
+export function factMaxAgeDays(stage: string | null | undefined): number {
+  const s = (stage ?? '').toLowerCase();
+  return s.includes('trend') ? 30 : s.includes('social') || s.includes('competitor') || s.includes('comment') || s.includes('audience') ? 120 : 365;
+}
+export function isStale(f: { stage?: string | null; createdAt: string }, now = Date.now()): boolean { return now - Date.parse(f.createdAt) > factMaxAgeDays(f.stage) * 86_400_000; }
+const words = (t: string) => new Set(t.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 3 && !/^\d/.test(w)));
+const numbers = (t: string) => new Set((t.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, '')));
+/** Pairs of facts about the same thing (three or more shared words) that state different numbers. */
+export function conflicts<T extends { id: string; statement: string }>(facts: T[]): [T, T][] {
+  const out: [T, T][] = [];
+  for (let i = 0; i < facts.length; i++) for (let j = i + 1; j < facts.length; j++) {
+    const a = facts[i], b = facts[j]; const na = numbers(a.statement), nb = numbers(b.statement); if (!na.size || !nb.size) continue;
+    const wa = words(a.statement); let shared = 0; for (const w of words(b.statement)) if (wa.has(w)) shared++;
+    if (shared >= 3 && ![...na].some((n) => nb.has(n))) out.push([a, b]);
+  }
+  return out;
+}
+
+/* ── server disk ── */
+/** Free space where data lives. `low` under 10% or 5 GB free, `critical` under 3% or 1 GB: then new production is refused. */
+export function diskStatus(dir: string): { freeMb: number; totalMb: number; level: 'ok' | 'low' | 'critical' } | null {
+  try {
+    const s = fs.statfsSync(dir); const free = s.bavail * s.bsize, total = s.blocks * s.bsize; const pct = total ? free / total : 1;
+    const level = pct < 0.03 || free < 1024 ** 3 ? 'critical' : pct < 0.1 || free < 5 * 1024 ** 3 ? 'low' : 'ok';
+    return { freeMb: Math.round(free / 1048576), totalMb: Math.round(total / 1048576), level };
+  } catch { return null; }
+}
+
+/**
+ * The real amount OpenAI charged for a month, from its organization Costs API (needs an admin key; read-only).
+ * Sums every daily bucket's amounts in USD, following pagination.
+ */
+export async function openAiMonthCost(adminKey: string, month: string, fetchImpl: typeof fetch = fetch): Promise<number> {
+  if (!MONTH.test(month)) throw new FoundryError('bad_request', 'Month must look like 2026-12');
+  const [y, m] = month.split('-').map(Number); const start = Date.UTC(y, m - 1, 1) / 1000; const end = Date.UTC(y, m, 1) / 1000;
+  let page: string | null = null; let usd = 0; let guard = 0;
+  do {
+    const u = new URL('https://api.openai.com/v1/organization/costs'); u.searchParams.set('start_time', String(start)); u.searchParams.set('end_time', String(end)); u.searchParams.set('bucket_width', '1d'); u.searchParams.set('limit', '31'); if (page) u.searchParams.set('page', page);
+    const r = await fetchImpl(u, { headers: { authorization: `Bearer ${adminKey}` } });
+    if (r.status === 401 || r.status === 403) throw new FoundryError('auth', 'OpenAI refused the admin key. Costs need an organization admin key, not a normal API key.');
+    if (!r.ok) throw new FoundryError('server', `OpenAI costs request failed (${r.status})`);
+    const body = await r.json() as { data?: { results?: { amount?: { value?: number; currency?: string } }[] }[]; has_more?: boolean; next_page?: string | null };
+    for (const b of body.data ?? []) for (const x of b.results ?? []) if ((x.amount?.currency ?? 'usd').toLowerCase() === 'usd') usd += Number(x.amount?.value ?? 0);
+    page = body.has_more ? body.next_page ?? null : null;
+  } while (page && ++guard < 12);
+  return Math.round(usd * 100) / 100;
 }

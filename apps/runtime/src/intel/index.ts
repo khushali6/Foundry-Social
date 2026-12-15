@@ -132,6 +132,7 @@ export class Intel {
       for (const b of brands) try { this.social.enqueueSync(b.brand_id); } catch { /* not configured */ }
     }, 6 * 3600_000); this.timer.unref();
     // Scheduled research watches (trends / competitors): check every 15 minutes which are due.
+    this.loadKeyHealth(); this.sweepLate();
     this.careTimer = setInterval(() => this.sweepLate(), 5 * 60_000); this.careTimer.unref();
     this.keyTimer = setInterval(() => { void this.checkKeys(); }, 12 * 3600_000); this.keyTimer.unref();
     this.watchTimer = setInterval(() => { try { this.watches.tick(); } catch { /* logged per watch */ } }, 15 * 60_000); this.watchTimer.unref();
@@ -139,7 +140,17 @@ export class Intel {
   /** Scheduled posts that missed their slot get a plain message and an event, once. */
   sweepLate() { try { for (const r of sweepLateSchedules(this.d.db)) this.d.bus.emit({ type: 'intel.updated', payload: { brandId: r.brandId, area: 'publishing', late: r.id } }); } catch { /* next round */ } }
   /** Checks every saved key that has a free check (a models list), so a revoked or expired key shows up before a project needs it. */
-  async checkKeys() { const names = Object.keys(KEY_CHECKS).filter((k) => !!this.generator.keyOf(k)); this.keyHealth = await checkKeys(names, (k) => this.generator.verifyKey(k)); return this.keyHealth; }
+  async checkKeys() {
+    const names = Object.keys(KEY_CHECKS).filter((k) => !!this.generator.keyOf(k)); this.keyHealth = await checkKeys(names, (k) => this.generator.verifyKey(k));
+    // Kept in the database so a restart (or an idle space being closed) doesn't forget the last result.
+    try { this.d.db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at').run('key_health', JSON.stringify(this.keyHealth), new Date().toISOString()); } catch { /* best effort */ }
+    return this.keyHealth;
+  }
+  private loadKeyHealth() {
+    try { const r = this.d.db.prepare("SELECT value FROM settings WHERE key='key_health'").get() as { value: string } | undefined; if (r) this.keyHealth = JSON.parse(r.value) as KeyHealth; } catch { /* none yet */ }
+    const stale = !this.keyHealth.checkedAt || Date.now() - Date.parse(this.keyHealth.checkedAt) > 12 * 3600_000;
+    if (stale && Object.keys(KEY_CHECKS).some((k) => !!this.generator.keyOf(k))) { const t = setTimeout(() => { void this.checkKeys().catch(() => undefined); }, 5_000); t.unref(); }
+  }
   stop() { if (this.careTimer) clearInterval(this.careTimer); if (this.keyTimer) clearInterval(this.keyTimer); if (this.stuckTimer) clearInterval(this.stuckTimer); if (this.timer) clearInterval(this.timer); if (this.watchTimer) clearInterval(this.watchTimer); this.jobs.stop(); }
   /** Job: pull fresh metrics for one account (when Zernio is connected), then re-normalise and update learnings. */
   async collect(p: { brandId: string; accountId: string; day: number }, ctx: JobCtx) {

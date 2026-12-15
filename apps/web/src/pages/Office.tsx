@@ -14,6 +14,8 @@ import { Btn, Progress, dur, money, useAsync, useTick, ask } from '../ui';
 
 const OfficeScene = lazy(() => import('../office/OfficeScene').then((m) => ({ default: m.OfficeScene })));
 let backdropCache = '';
+/** Phones and data-saver connections skip the 3D scene (about 1.4 MB) until asked; the office still works without it. */
+const lightMode = () => { try { return matchMedia('(max-width: 760px)').matches || !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData; } catch { return false; } };
 const LIVE_TYPES = new Set(['agent.task_started', 'agent.task_completed', 'agent.task_failed', 'approval.requested', 'approval.resolved', 'workflow.completed', 'workflow.failed', 'workflow.needs_attention', 'deliverable.created', 'task.revision_requested', 'agent.message_created', 'research.updated']);
 const COLOR: Record<string, string> = { 'agent.task_failed': 'var(--red)', 'workflow.failed': 'var(--red)', 'approval.requested': 'var(--amber)', 'workflow.needs_attention': 'var(--amber)', 'agent.task_completed': 'var(--teal)', 'workflow.completed': 'var(--teal)' };
 
@@ -66,6 +68,7 @@ function Roster() {
 
 /** Home: the cinematic Office is the product. Panels are compact, solid and stay out of the characters' way. */
 export function OfficePage() {
+  const [scene, setScene] = useState(() => !lightMode());
   useTick(5000);
   if (!backdropCache) backdropCache = backdropUrl();
   const wf = useStore((s) => activeWorkflow(s.workflows)); const events = useStore((s) => s.events); const agents = useStore((s) => s.agents); const order = useStore((s) => s.order);
@@ -87,7 +90,9 @@ export function OfficePage() {
   const fmtTok = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
   return (
     <div className={`office${selected ? ' inspecting' : ''}`} style={{ backgroundImage: `url(${backdropCache})` }}>
-      <div className="scene"><Suspense fallback={null}><OfficeScene /></Suspense></div>
+      <div className="scene">{scene ? <Suspense fallback={null}><OfficeScene /></Suspense> : (
+        <div style={{ position: 'absolute', left: '50%', top: '38%', transform: 'translateX(-50%)', zIndex: 2 }}><button className="btn" onClick={() => setScene(true)}>Show the 3D office (about 1.4 MB)</button></div>
+      )}</div>
 
       <section className="hud hud-mission" aria-label="Current project">
         <span className="k">{proj ? 'Project' : wf ? 'Mission' : run ? 'Brand research' : 'Studio'}</span>

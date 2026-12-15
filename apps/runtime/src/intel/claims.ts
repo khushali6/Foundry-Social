@@ -33,8 +33,22 @@ export function findClaims(i: { beats: Beat[]; caption: string; cta?: string }, 
       out.push({ category, sentence: s.slice(0, 300), supported: !!sup, support: sup ? sup.text.slice(0, 200) : null, severity: 'blocker' });
     }
   }
+  // Numbers and statistics ("93% of users", "3x faster", "10,000 customers") need the same number in the evidence. When evidence
+  // about the same subject gives a different number, the sentence contradicts what we know and blocks approval.
+  for (const s of texts) {
+    if (out.some((o) => o.sentence === s.slice(0, 300))) continue;
+    const nums = [...s.matchAll(STAT)].map((m) => m[1].replace(/,/g, '')); if (!nums.length) continue;
+    const subject = tokens(s).filter((t) => !own.has(t) && !/^\d/.test(t));
+    const related = ev.filter((e) => subject.filter((t) => e.tok.has(t)).length >= Math.min(2, Math.max(1, Math.ceil(subject.length / 3))));
+    const same = related.find((e) => nums.every((n) => e.text.replace(/,/g, '').includes(n)));
+    if (same) { out.push({ category: 'stat', sentence: s.slice(0, 300), supported: true, support: same.text.slice(0, 200), severity: 'major' }); continue; }
+    const other = related.find((e) => /\d/.test(e.text));
+    if (other) out.push({ category: 'contradiction', sentence: s.slice(0, 300), supported: false, support: other.text.slice(0, 200), severity: 'blocker' });
+    else out.push({ category: 'stat', sentence: s.slice(0, 300), supported: false, support: null, severity: 'blocker' });
+  }
   return out;
 }
+const STAT = /(\d[\d,]*(?:\.\d+)?)\s?(?:%|percent\b|x\b|times (?:more|faster|better|longer|stronger)|\+?\s*(?:customers|users|people|reviews|buyers|clients|sold|orders|five-star|5-star))/gi;
 
 /** Platform policy and rights checks for a finished plan or script, plus the AI-content disclosure to use when posting. */
 export function policyCheck(i: { platform: string; caption: string; beats: Beat[]; hashtags: string[]; brief: string; archetype?: string | null; category?: string | null;

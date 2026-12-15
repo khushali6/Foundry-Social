@@ -1,4 +1,4 @@
-import { withRender } from '../media/renderGate.js';
+import { FFMPEG, withRender } from '../media/renderGate.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
@@ -22,7 +22,8 @@ export function parseSrt(srt: string): { start: number; end: number; text: strin
   return out;
 }
 const run = (bin: string, args: string[], signal: AbortSignal, timeoutMs = 300_000) => withRender(() => new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-  execFile(bin, args, { signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stderr })) : resolve({ stdout, stderr })));
+  const cmd: string[] = bin === 'ffmpeg' ? FFMPEG : [bin];
+  execFile(cmd[0], [...cmd.slice(1), ...args], { signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stderr })) : resolve({ stdout, stderr })));
 }));
 const which = (bin: string) => { try { const r = spawnSync(bin, ['-version'], { timeout: 5000 }); return r.status === 0 || (r.stdout?.length ?? 0) > 0; } catch { return false; } };
 const ALLOWED = /^(video\/(mp4|quicktime|webm|x-matroska|x-msvideo)|audio\/(mpeg|mp4|wav|x-wav|webm|ogg|aac)|image\/(jpeg|png|webp|gif))$/;

@@ -1,4 +1,5 @@
 import type { Beat, BrandDto, ClaimFinding, CreativeRequest, CritiqueIssue, EvidenceRef, HookOption, PromptStage, ReferenceDto, ScoreLine } from '@foundry/shared';
+import { closest } from '../services/care.js';
 import { ARCHETYPES, ugcStyle } from '@foundry/shared';
 import { ugcCritiqueRules, ugcIdeationRules, ugcRuleCheck, ugcScriptRules } from './ugc.js';
 import type { ModelGateway } from '../providers/gateway.js';
@@ -37,6 +38,7 @@ export interface CraftCtx {
   scoreFeedback: (c: { fp: string[]; archetype: string }) => { value: number; why: string };
   scoreHistory: (archetype: string, hook: string) => { value: number; why: string };
   copyCheck: (fp: string[]) => { title: string; similarity: number; copy: boolean } | null;
+  /** This brand's earlier scripts (other projects) and outside copy (saved references, collected posts) for wording checks. */ pastScripts?: { label: string; text: string }[]; outsideCopy?: { label: string; text: string }[];
   voiceFit: (line: string) => { value: number; why: string };
   competitors: string[];
   onInjection?: (where: string, detail: Record<string, unknown>) => void;
@@ -318,7 +320,7 @@ export function draftFrom(out: Record<string, unknown>, fallbackVisual = ''): Sc
 
 /* ───────── 5. rules + critique ───────── */
 /** Deterministic checks the critic cannot talk its way out of: timing, platform limits, restrictions, unsupported numbers and claims, policy. */
-export function ruleCheck(s: { durationSec: number | null; beats: Beat[]; caption: string; hashtags: string[]; cta?: string }, req: CreativeRequest, brand: BrandDto, evidence: string[], opts: { competitors?: string[]; archetype?: string | null } = {}): { issues: CritiqueIssue[]; claims: ClaimFinding[] } {
+export function ruleCheck(s: { durationSec: number | null; beats: Beat[]; caption: string; hashtags: string[]; cta?: string }, req: CreativeRequest, brand: BrandDto, evidence: string[], opts: { competitors?: string[]; archetype?: string | null; pastScripts?: { label: string; text: string }[]; outsideCopy?: { label: string; text: string }[] } = {}): { issues: CritiqueIssue[]; claims: ClaimFinding[] } {
   const out: CritiqueIssue[] = []; const vo = s.beats.map((b) => b.voiceover).join(' ');
   if (s.durationSec) {
     const end = s.beats.at(-1)?.t1 ?? 0; const speech = words(vo) / WORDS_PER_SEC;
@@ -344,10 +346,14 @@ export function ruleCheck(s: { durationSec: number | null; beats: Beat[]; captio
   const pol = policyCheck({ platform: req.platform, caption: s.caption, beats: s.beats, hashtags: s.hashtags, brief: req.brief, archetype: opts.archetype ?? null, category: brand.category, generated: [], music: null, brandAssets: [] });
   for (const f of pol.findings.filter((x) => x.severity === 'major' || x.severity === 'blocker')) out.push({ severity: f.severity === 'blocker' ? 'blocker' : 'major', area: 'policy', detail: f.detail, fix: f.fix, source: 'rule' });
   out.push(...ugcRuleCheck(s.beats, s.caption, req));
+  // Originality: the same wording as an earlier video of this brand reads as a repeat; the same wording as someone else's post is copying.
+  const mine = `${vo} ${s.caption}`;
+  const rep = closest(mine, opts.pastScripts ?? []); if (rep && rep.similarity >= 0.45) out.push({ severity: 'major', area: 'originality', detail: `${Math.round(rep.similarity * 100)}% of the wording repeats an earlier video (“${rep.label.slice(0, 80)}”)`, fix: 'Rewrite with a new hook, example and line of argument', source: 'rule' });
+  const cp = closest(mine, opts.outsideCopy ?? []); if (cp && cp.similarity >= 0.3) out.push({ severity: 'blocker', area: 'originality', detail: `${Math.round(cp.similarity * 100)}% of the wording matches someone else’s post (“${cp.label.slice(0, 80)}”)`, fix: 'Write it in your own words; take the idea, never the sentences', source: 'rule' });
   return { issues: out, claims };
 }
 export async function critiqueDraft(ctx: CraftCtx, concept: { title: string; angle: string; archetype?: string }, s: ScriptDraft): Promise<{ verdict: 'approve' | 'revise'; issues: CritiqueIssue[]; claims: ClaimFinding[] }> {
-  const rules = ruleCheck({ durationSec: ctx.req.durationSec ?? null, ...s }, ctx.req, ctx.brand, ctx.pack.evidence.map((e) => e.label), { competitors: ctx.competitors, archetype: concept.archetype });
+  const rules = ruleCheck({ durationSec: ctx.req.durationSec ?? null, ...s }, ctx.req, ctx.brand, ctx.pack.evidence.map((e) => e.label), { competitors: ctx.competitors, archetype: concept.archetype, pastScripts: ctx.pastScripts, outsideCopy: ctx.outsideCopy });
   const sys = withAddendum(`You are Ava, the studio's critic. Review the script against the brief, the brand and the evidence. Be specific and fair. Flag: off-brief, off-brand tone, weak hook, unclear CTA, claims not supported by the evidence, anything that sounds like every other brand. Do not nitpick style when it works.${ctx.req.ugc ? `\n${ugcCritiqueRules(ctx.req)}` : ''}
 Return JSON {"verdict":"approve|revise","issues":[{"severity":"blocker|major|minor","area":"","detail":"","fix":""}]}. Use "revise" only if there is at least one blocker or major issue.`, ctx.addendum('critique'));
   const user = [`${brandBlock(ctx.brand, ctx.req)}\n\nBRIEF: ${ctx.req.brief}\nCONCEPT: ${concept.title} — ${concept.angle}\nSCRIPT:\n${JSON.stringify({ durationSec: ctx.req.durationSec ?? null, beats: s.beats, caption: s.caption, hashtags: s.hashtags, cta: s.cta })}`, extras(ctx, ['voice', 'feedback']), evidenceSection(ctx.pack), `Automatic checks already found:\n${rules.issues.map((x) => `- ${x.detail}`).join('\n') || '(none)'}`].filter(Boolean).join('\n\n');

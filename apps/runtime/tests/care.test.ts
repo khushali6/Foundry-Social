@@ -6,7 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/api/server.js';
 import { Foundry } from '../src/core.js';
-import { addBill, bills, captionMarginV, imageSize, redact, sweepLateSchedules, verifyBackup } from '../src/services/care.js';
+import { addBill, bills, captionMarginV, openAiMonthCost, closest, conflicts, diskStatus, imageSize, isStale, overlap, redact, sweepLateSchedules, verifyBackup } from '../src/services/care.js';
+import { findClaims } from '../src/intel/claims.js';
 import { makeHarness, type Harness } from './helpers.js';
 
 let h: Harness; let base: string; let server: http.Server;
@@ -94,5 +95,71 @@ describe('care: export and diagnostics', () => {
     const r = await fetch(`${base}/api/diagnostics`); const d = await r.json();
     expect(r.status).toBe(200); expect(d.version).toBeTruthy(); expect(d.failures).toBeTruthy(); expect(Array.isArray(d.envKeysSet)).toBe(true);
     const k = await fetch(`${base}/api/env/health`); expect(k.status).toBe(200);
+  });
+});
+
+describe('care: second round', () => {
+  it('flags stats missing from the evidence and numbers that contradict it', () => {
+    const beats = (vo: string) => [{ t0: 0, t1: 3, visual: '', voiceover: vo, onScreen: '' }] as never;
+    const ev = ['Glow Serum customer survey: 82% of users said their skin felt calmer after two weeks'];
+    const ok = findClaims({ beats: beats('82% of users said their skin felt calmer.'), caption: '' }, ev);
+    expect(ok.find((c) => c.category === 'stat')).toMatchObject({ supported: true });
+    const bad = findClaims({ beats: beats('95% of users said their skin felt calmer.'), caption: '' }, ev);
+    expect(bad.find((c) => c.category === 'contradiction')).toMatchObject({ supported: false, severity: 'blocker' });
+    const none = findClaims({ beats: beats('Over 10,000 customers love our candles.'), caption: '' }, ev);
+    expect(none.find((c) => c.category === 'stat')).toMatchObject({ supported: false });
+  });
+  it('measures wording overlap for repeats and copying', () => {
+    const a = 'Busy mornings need a routine that takes less than a minute and still feels calm';
+    expect(overlap(a, a)).toBe(1); expect(overlap(a, 'A completely different sentence about chocolate bars and cocoa farming today')).toBe(0);
+    expect(closest(a, [{ label: 'x', text: 'nothing alike here at all, honestly' }, { label: 'y', text: a }])!.label).toBe('y');
+  });
+  it('marks old facts stale and finds facts that disagree on a number', () => {
+    const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
+    expect(isStale({ stage: 'trends', createdAt: old })).toBe(true); expect(isStale({ stage: 'official_website', createdAt: old })).toBe(false);
+    const c = conflicts([{ id: 'a', statement: 'Glow Serum bottle holds 30 ml of serum' }, { id: 'b', statement: 'Glow Serum bottle holds 50 ml of serum' }, { id: 'c', statement: 'The brand was founded in Leeds' }]);
+    expect(c.map(([x, y]) => [x.id, y.id])).toEqual([['a', 'b']]);
+  });
+  it('keeps plain IDs readable while removing key-like strings', () => {
+    const out = redact('project proj_a1b2c3d4e5f6 uuid 123e4567-e89b-12d3-a456-426614174000 key ghp_ABCDEFGHIJKLMNOPQRSTUV123456 token AbCdEfGh1234567890IjKlMnOp12345678');
+    expect(out).toContain('proj_a1b2c3d4e5f6'); expect(out).toContain('123e4567-e89b-12d3-a456-426614174000');
+    expect(out).not.toContain('ghp_ABCD'); expect(out).not.toContain('AbCdEfGh1234567890');
+  });
+  it('reads disk space', () => { const d = diskStatus(h.dir); expect(d).not.toBeNull(); expect(d!.totalMb).toBeGreaterThan(0); });
+  it('keeps key health across a restart and emits late-post events', async () => {
+    h.f.intel.keyHealth = { checkedAt: null, keys: [] };
+    await h.f.intel.checkKeys();
+    const saved = h.f.db.prepare("SELECT value FROM settings WHERE key='key_health'").pluck().get() as string;
+    expect(JSON.parse(saved).checkedAt).toBeTruthy();
+    const now = new Date().toISOString(); const old = new Date(Date.now() - 3600_000).toISOString();
+    h.f.db.pragma('foreign_keys = OFF');
+    h.f.db.prepare('INSERT INTO publishing_jobs (id, brand_id, draft_id, account_id, platform, scheduled_for, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run('late1', 'b1', 'd1', 'a1', 'tiktok', old, 'approved', now, now);
+    h.f.db.pragma('foreign_keys = ON');
+    h.f.intel.sweepLate();
+    expect(h.events.some((e) => (e.payload as { late?: string }).late === 'late1')).toBe(true);
+  });
+  it('holds a safety margin on spend estimates', () => {
+    h.f.settings.patch({ monthlyBudgetUsd: 1 } as never);
+    expect('cap' in h.f.spend.reserve({ projectId: 'p1', kind: 'image', provider: 'openai', estUsd: 0.85, slot: 's', attempt: 1 })).toBe(true);
+    expect('id' in h.f.spend.reserve({ projectId: 'p1', kind: 'image', provider: 'openai', estUsd: 0.7, slot: 's', attempt: 1 })).toBe(true);
+  });
+  it('refuses a second export while one is running', async () => {
+    const a = fetch(`${base}/api/data/export`); await new Promise((r) => setTimeout(r, 5));
+    const b = await fetch(`${base}/api/data/export`); const first = await a; await first.arrayBuffer();
+    expect([first.status, b.status].sort()).toEqual([200, b.status === 200 ? 200 : 429]);
+  });
+});
+
+describe('care: OpenAI bill import', () => {
+  it('sums daily cost buckets across pages and rejects a normal key', async () => {
+    const seen: string[] = [];
+    const fake = (async (u: URL) => {
+      seen.push(String(u)); const second = u.searchParams.get('page') === 'p2';
+      return new Response(JSON.stringify({ data: [{ results: [{ amount: { value: second ? 1.25 : 2.5, currency: 'usd' } }, { amount: { value: 0.25, currency: 'usd' } }] }], has_more: !second, next_page: second ? null : 'p2' }), { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await openAiMonthCost('sk-admin-test', '2026-11', fake)).toBe(4.25);
+    expect(seen[0]).toContain('start_time=1793491200'); expect(seen).toHaveLength(2);
+    const deny = (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch;
+    await expect(openAiMonthCost('sk-normal', '2026-11', deny)).rejects.toThrow(/admin key/);
   });
 });

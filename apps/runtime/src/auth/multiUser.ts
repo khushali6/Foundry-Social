@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { diskStatus } from '../services/care.js';
 import net from 'node:net';
 import path from 'node:path';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
@@ -87,13 +88,20 @@ export class Workspaces {
       if (has(`SELECT 1 FROM jobs WHERE status='running' LIMIT 1`)) return true;
       if (has(`SELECT 1 FROM jobs WHERE status='queued' ${dueOnly ? 'AND run_after<=?' : ''} LIMIT 1`, ...(dueOnly ? [now] : []))) return true;
       if (has(`SELECT 1 FROM workflows WHERE status IN ('running','planning','queued') LIMIT 1`)) return true;
+      // Scheduled posts whose time has come (approved or still waiting) so the missed-slot alert reaches idle users too.
+      if (has(`SELECT 1 FROM publishing_jobs WHERE status IN ('approved','awaiting_approval') AND scheduled_for<=? AND (error IS NULL OR error NOT LIKE 'Missed its slot%') LIMIT 1`, now)) return true;
+      // Key health older than 12 hours (or never checked) while keys are saved: wake the space so the check runs.
+      if (has(`SELECT 1 FROM env_values LIMIT 1`) && !has(`SELECT 1 FROM settings WHERE key='key_health' AND json_extract(value,'$.checkedAt')>=?`, new Date(Date.now() - 12 * 3600_000).toISOString())) return true;
       if (has(`SELECT 1 FROM watches WHERE enabled=1 ${dueOnly ? 'AND next_run_at<=?' : ''} LIMIT 1`, ...(dueOnly ? [now] : []))) return true;
       return false;
     } catch { return false; } finally { try { db?.close(); } catch { /* ignore */ } }
   }
   /** Close idle workspaces and wake ones with due work. Runs every few minutes. */
+  /** Last server disk reading; logged when it is low so the operator hears about it before uploads start failing. */
+  disk: ReturnType<typeof diskStatus> = null;
   async sweep() {
     const now = Date.now();
+    this.disk = diskStatus(this.root()); if (this.disk && this.disk.level !== 'ok') console.error(`[foundry] disk ${this.disk.level}: ${this.disk.freeMb} MB free of ${this.disk.totalMb} MB under ${this.root()}`);
     for (const [id, w] of this.live) {
       if (w.open > 0 || now - w.lastUsed < this.idleMs) continue;
       if (Workspaces.hasPendingWork(w.foundry.cfg.dbPath, true)) continue;
@@ -191,6 +199,13 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
       });
     }
     // Per-user storage cap (FOUNDRY_USER_STORAGE_MB, default 2048) so one person's uploads can't fill the server.
+    // When the server disk is nearly full, uploads and new production are refused for everyone until space is freed.
+    if (req.method === 'POST' && spaces.disk?.level === 'critical' && /^\/api\/(intel\/[^/]+\/media|studio\/[^/]+\/(projects|plans))/.test(req.path)) return res.status(507).json({ error: { kind: 'limit', message: 'The server is almost out of disk space, so new uploads and videos are paused. The operator has been alerted; please try again later.' } });
+    // Generated media counts too: new projects, plans and retries are refused once the space is full, before anything is paid for.
+    if (req.method === 'POST' && /^\/api\/studio\/[^/]+\/(projects|plans)(\/[^/]+\/(retry|retry-parts))?$/.test(req.path)) {
+      const cap = Math.max(50, Number(process.env.FOUNDRY_USER_STORAGE_MB) || 2048) * 1024 * 1024;
+      if (spaces.usage(id) > cap * 0.98) return res.status(413).json({ error: { kind: 'limit', message: `Your storage is full (${Math.round(cap / 1048576)} MB), so new videos and images can't be made. Delete old media or backups, then try again.` } });
+    }
     if (req.method === 'POST' && /^\/api\/intel\/[^/]+\/media$/.test(req.path)) {
       const cap = Math.max(50, Number(process.env.FOUNDRY_USER_STORAGE_MB) || 2048) * 1024 * 1024;
       const incoming = Number(req.headers['content-length'] ?? 0);
