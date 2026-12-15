@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ugcRequestSchema } from './ugc.js';
 
 /** Creative angles tracked across projects so the studio does not keep proposing the same kind of idea. */
 export const ARCHETYPES = ['storytelling', 'tutorial', 'behind_the_scenes', 'myth_bust', 'ugc_testimonial', 'trend_riff', 'humor_skit', 'product_demo', 'founder_pov', 'challenge', 'asmr_sensory', 'comparison', 'day_in_the_life', 'quiz_poll', 'transformation'] as const;
@@ -28,6 +29,8 @@ export const creativeRequestSchema = z.object({
   extraPresets: z.array(z.string().max(40)).max(4).optional(),
   /** Provider chosen per media kind for this project (set when the owner retries failed parts with another provider). */
   providerPrefs: z.object({ image: z.string().max(40), video: z.string().max(40), audio: z.string().max(40) }).partial().optional(),
+  /** Product video in a UGC style: the owner's product photos, the chosen style and who appears on screen. */
+  ugc: ugcRequestSchema.nullish(),
   /** Client-supplied key so a double-click or retried request cannot create two projects. */
   idempotencyKey: z.string().max(80).optional(),
 });

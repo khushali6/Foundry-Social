@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AssetDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CritiqueIssue, EvidenceRef, PolicyFinding, ProjectStatus } from '@foundry/shared';
+import { ugcStyle } from '@foundry/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, KeyFigures, Loading, Status, Tag, ago, askText, ask, cx, money } from '../ui';
 import { AGENT_NAME, NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';
@@ -53,7 +54,7 @@ function Inner({ b }: { b: string }) {
               <button key={p.id} role="listitem" className={p.id === sel && !showForm ? 'on' : ''} onClick={() => { setCreating(false); open(p.id); }}>
                 <b>{p.title}</b>
                 <Status color={statusColor(p)} live={LIVE.has(p.status)}>{statusText(p)}</Status>
-                <small>{p.request.platform} · {p.request.deliverables.join(', ')} · {ago(p.createdAt)}</small>
+                <small>{p.request.platform} · {p.request.ugc ? `product video · ${ugcStyle(p.request.ugc.style)?.label.toLowerCase() ?? p.request.ugc.style}` : p.request.deliverables.join(', ')} · {ago(p.createdAt)}</small>
               </button>))}</div>}
         </nav>
         <div className="cs-main">

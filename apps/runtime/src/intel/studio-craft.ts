@@ -1,5 +1,6 @@
 import type { Beat, BrandDto, ClaimFinding, CreativeRequest, CritiqueIssue, EvidenceRef, HookOption, PromptStage, ReferenceDto, ScoreLine } from '@foundry/shared';
-import { ARCHETYPES } from '@foundry/shared';
+import { ARCHETYPES, ugcStyle } from '@foundry/shared';
+import { ugcCritiqueRules, ugcIdeationRules, ugcRuleCheck, ugcScriptRules } from './ugc.js';
 import type { ModelGateway } from '../providers/gateway.js';
 import { presetOf } from '../media/generation.js';
 import { FoundryError } from '../errors.js';
@@ -164,7 +165,7 @@ export async function wideIdeas(ctx: CraftCtx, n: number): Promise<RoughConcept[
   const { brand, req, pack } = ctx; const recentArch = [...new Set(ctx.past.slice(0, 15).map((h) => h.archetype))];
   const sys = withAddendum(`You are Mira, the creative lead at an independent creative studio. Brainstorm ${n} ROUGH, ORIGINAL social content concepts for the brief — quantity and range first; the team judges them afterwards and develops only the best three.
 Rules:
-- Spread them across these archetypes (at most ${MAX_PER_ARCHETYPE} per archetype): ${ARCHETYPES.join(', ')}.${recentArch.length ? `\n- This brand recently used: ${recentArch.join(', ')}. Lean towards others unless the brief demands one.` : ''}
+${req.ugc ? ugcIdeationRules(req) : `- Spread them across these archetypes (at most ${MAX_PER_ARCHETYPE} per archetype): ${ARCHETYPES.join(', ')}.${recentArch.length ? `\n- This brand recently used: ${recentArch.join(', ')}. Lean towards others unless the brief demands one.` : ''}`}
 - Ground each concept in the numbered evidence: cite the ids that support it in "evidence" (e.g. ["F2","F5"]). Cite nothing you are not using. If the evidence is empty or irrelevant, return an empty list for that concept — do not invent data, statistics, quotes, customers or results.${ctx.refs.length ? '\n- If an owner reference inspired the structure, cite it in "references" (e.g. ["R1"]) — never copy its wording, characters or footage.' : ''}
 - Never promise reach, virality or results. Respect the brand's restrictions absolutely.${ctx.past.length ? `\n- Do NOT repeat these previous hooks or close variants: ${ctx.past.slice(0, 12).map((h) => `“${h.hook.slice(0, 80)}”`).join('; ')}` : ''}
 Return JSON {"concepts":[{"title":"","angle":"one sentence: the idea","hook":"the first line/first 2 seconds","archetype":"","tone":"","visual":"what we see","evidence":["F1"],"references":[]}]}`, ctx.addendum('ideation'));
@@ -186,7 +187,8 @@ export function scoreConcepts(ctx: CraftCtx, raw: Record<string, unknown>[]): Ro
   const scored = raw.map((c, i) => {
     const s = (k: string) => String(c[k] ?? '').trim();
     const title = s('title').slice(0, 120) || 'Untitled'; const angle = s('angle').slice(0, 600); const hook = s('hook').slice(0, 300);
-    const archetype = (ARCHETYPES as readonly string[]).includes(s('archetype')) ? s('archetype') : 'storytelling';
+    // A UGC project is one format by the owner's choice, so every concept is filed under that style's archetype.
+    const archetype = req.ugc ? ugcStyle(req.ugc.style)!.archetype : (ARCHETYPES as readonly string[]).includes(s('archetype')) ? s('archetype') : 'storytelling';
     const cited = (Array.isArray(c.evidence) ? c.evidence : []).map((x) => String(x).trim().toUpperCase()).filter((x) => byLocal.has(x));
     const refCited = (Array.isArray(c.references) ? c.references : []).map((x) => String(x).trim().toUpperCase()).filter((x) => byRef.has(x));
     const evidence: EvidenceRef[] = [...[...new Set(cited)].map((x) => byLocal.get(x)!), ...[...new Set(refCited)].map((x) => { const r = byRef.get(x)!; return { id: r.id, kind: 'reference' as const, label: `Reference: ${r.title}`, url: r.url }; })];
@@ -218,7 +220,7 @@ export function scoreConcepts(ctx: CraftCtx, raw: Record<string, unknown>[]): Ro
     else if (copy?.copy) { status = 'rejected'; reason = `Too close to your reference “${copy.title}” (${Math.round(copy.similarity * 100)}% overlap) — references inspire, they are not copied`; }
     else if (sim > 0.55) { status = 'rejected'; reason = `Too close to “${prior!.title}” (${Math.round(sim * 100)}% overlap)`; }
     else if (fb.value <= 0.1) { status = 'rejected'; reason = fb.why; }
-    else if (accepted.filter((a) => a.archetype === c.archetype).length >= MAX_PER_ARCHETYPE) { status = 'rejected'; reason = `Already ${MAX_PER_ARCHETYPE} ${c.archetype.replace(/_/g, ' ')} ideas in this set`; }
+    else if (!req.ugc && accepted.filter((a) => a.archetype === c.archetype).length >= MAX_PER_ARCHETYPE) { status = 'rejected'; reason = `Already ${MAX_PER_ARCHETYPE} ${c.archetype.replace(/_/g, ' ')} ideas in this set`; }
     if (status === 'candidate') accepted.push({ fp: c.fp, archetype: c.archetype, title: c.title });
     out.push({ ...c, score: { total, lines, note: SCORE_NOTE }, novelty: { closest: prior?.title ?? null, similarity: +sim.toFixed(2) }, status, reason });
   }
@@ -248,7 +250,10 @@ Return JSON {"scores":[{"id":"C1","hook":0,"originality":0,"brand_fit":0,"eviden
 export const combined = (rule: number, judge: JudgeScore | undefined) => (judge ? Math.round(rule * 0.6 + judge.score * 100 * 0.4) : rule);
 /** Top N candidates with distinct archetypes. */
 export function shortlist<T extends { archetype: string; total: number }>(cands: T[], n = SHORTLIST): T[] {
-  const out: T[] = []; for (const c of [...cands].sort((a, b) => b.total - a.total)) { if (out.length >= n) break; if (!out.some((o) => o.archetype === c.archetype)) out.push(c); }
+  const ranked = [...cands].sort((a, b) => b.total - a.total);
+  const out: T[] = []; for (const c of ranked) { if (out.length >= n) break; if (!out.some((o) => o.archetype === c.archetype)) out.push(c); }
+  // One archetype per slot first; when there are fewer archetypes than slots (a single-format UGC project), fill with the next best.
+  for (const c of ranked) { if (out.length >= n) break; if (!out.includes(c)) out.push(c); }
   return out;
 }
 
@@ -292,7 +297,7 @@ export async function writeScriptDraft(ctx: CraftCtx, concept: { title: string; 
 - ${d ? `Total length EXACTLY ${d} seconds. Beats are consecutive with t0/t1 in seconds, first beat starts at 0, last ends at ${d}. Voice-over must fit: at most ${Math.floor(d * WORDS_PER_SEC)} words in total.` : 'This is a still/carousel post: use 1 beat per slide/frame (t0/t1 may be 0) and keep voiceover empty.'}
 - Open with the chosen hook in the first 2–3 seconds. Use only facts from the evidence list; no invented numbers, quotes, customers or results. No promises of reach or virality. Health, money and comparison claims only when the evidence states them.
 - Respect the brand restrictions absolutely. Caption ≤ ${CAPTION_LIMIT[req.platform] ?? 2200} characters; at most ${HASHTAG_LIMIT[req.platform] ?? 15} hashtags. Write in the brand's measured voice when one is given.
-- "image_prompt": a detailed prompt for an image/video model for the key visual (no logos or text rendering requested, no real people's likeness).
+- "image_prompt": a detailed prompt for an image/video model for the key visual (no logos or text rendering requested, no real people's likeness).${req.ugc ? `\n${ugcScriptRules(req)}` : ''}
 Return JSON {"beats":[{"t0":0,"t1":0,"visual":"","voiceover":"","on_screen":""}],"caption":"","hashtags":["#tag"],"cta":"","image_prompt":""}`, ctx.addendum('scripting'));
   const user = [`${brandBlock(ctx.brand, req)}\n\nBRIEF: ${req.brief}\nPlatform: ${req.platform} · ${presetOf(req.preset)?.label}\nCONCEPT: ${concept.title} — ${concept.angle}\nHook: ${concept.hook}\nVisual direction: ${concept.visual}\nTone: ${concept.tone}`, extras(ctx, ['voice', 'feedback']), evidenceSection(ctx.pack),
     revise ? `REVISION ${iteration}. Previous script:\n${JSON.stringify({ beats: revise.previous.beats, caption: revise.previous.caption, hashtags: revise.previous.hashtags })}\nFix ALL of these:\n${revise.issues.map((x) => `- [${x.severity}] ${x.area}: ${x.detail} → ${x.fix}`).join('\n')}${revise.ownerNote ? `\nOwner's note: ${revise.ownerNote}` : ''}` : ''].filter(Boolean).join('\n\n');
@@ -338,11 +343,12 @@ export function ruleCheck(s: { durationSec: number | null; beats: Beat[]; captio
   for (const c of claims.filter((x) => !x.supported)) out.push({ severity: 'blocker', area: 'claims', detail: `Unsupported ${c.category} claim: “${c.sentence.slice(0, 160)}”`, fix: 'Remove it, or add research evidence that states it, then revise', source: 'rule' });
   const pol = policyCheck({ platform: req.platform, caption: s.caption, beats: s.beats, hashtags: s.hashtags, brief: req.brief, archetype: opts.archetype ?? null, category: brand.category, generated: [], music: null, brandAssets: [] });
   for (const f of pol.findings.filter((x) => x.severity === 'major' || x.severity === 'blocker')) out.push({ severity: f.severity === 'blocker' ? 'blocker' : 'major', area: 'policy', detail: f.detail, fix: f.fix, source: 'rule' });
+  out.push(...ugcRuleCheck(s.beats, s.caption, req));
   return { issues: out, claims };
 }
 export async function critiqueDraft(ctx: CraftCtx, concept: { title: string; angle: string; archetype?: string }, s: ScriptDraft): Promise<{ verdict: 'approve' | 'revise'; issues: CritiqueIssue[]; claims: ClaimFinding[] }> {
   const rules = ruleCheck({ durationSec: ctx.req.durationSec ?? null, ...s }, ctx.req, ctx.brand, ctx.pack.evidence.map((e) => e.label), { competitors: ctx.competitors, archetype: concept.archetype });
-  const sys = withAddendum(`You are Ava, the studio's critic. Review the script against the brief, the brand and the evidence. Be specific and fair. Flag: off-brief, off-brand tone, weak hook, unclear CTA, claims not supported by the evidence, anything that sounds like every other brand. Do not nitpick style when it works.
+  const sys = withAddendum(`You are Ava, the studio's critic. Review the script against the brief, the brand and the evidence. Be specific and fair. Flag: off-brief, off-brand tone, weak hook, unclear CTA, claims not supported by the evidence, anything that sounds like every other brand. Do not nitpick style when it works.${ctx.req.ugc ? `\n${ugcCritiqueRules(ctx.req)}` : ''}
 Return JSON {"verdict":"approve|revise","issues":[{"severity":"blocker|major|minor","area":"","detail":"","fix":""}]}. Use "revise" only if there is at least one blocker or major issue.`, ctx.addendum('critique'));
   const user = [`${brandBlock(ctx.brand, ctx.req)}\n\nBRIEF: ${ctx.req.brief}\nCONCEPT: ${concept.title} — ${concept.angle}\nSCRIPT:\n${JSON.stringify({ durationSec: ctx.req.durationSec ?? null, beats: s.beats, caption: s.caption, hashtags: s.hashtags, cta: s.cta })}`, extras(ctx, ['voice', 'feedback']), evidenceSection(ctx.pack), `Automatic checks already found:\n${rules.issues.map((x) => `- ${x.detail}`).join('\n') || '(none)'}`].filter(Boolean).join('\n\n');
   let out: { verdict?: string; issues?: Record<string, unknown>[] };
