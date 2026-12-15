@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { imageSizeOfFile, MIN_PRODUCT_SIDE } from '../services/care.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { PreflightCheck, PreflightDto, PreflightKey, ProjectRunLog, RunLogStep } from '@foundry/shared';
@@ -194,7 +195,7 @@ export class CreativeStudio {
     }
     if (req.deliverables.includes('video') && !this.d.media.ffmpeg) checks.push({ id: 'ffmpeg', label: 'FFmpeg (joins clips, adds voice-over and captions)', status: 'missing', detail: 'FFmpeg is not installed on this computer. Install it (macOS: brew install ffmpeg), then restart Foundry.' });
     else if (!this.d.media.ffmpeg && need.length) checks.push({ id: 'ffmpeg', label: 'FFmpeg (exact placement sizes)', status: 'warn', detail: "FFmpeg is not installed, so generated media keeps the provider's size instead of being cropped to the exact placement. Install it (macOS: brew install ffmpeg)." });
-    if (req.ugc) { try { this.productPhotos(brandId, req, true); checks.push({ id: 'product', label: 'Product photos', status: 'ok', detail: `${req.ugc.productAssetIds.length} photo(s) of ${req.ugc.productName}, sent to the provider as references.` }); } catch (e) { checks.push({ id: 'product', label: 'Product photos', status: 'missing', detail: (e as Error).message }); } }
+    if (req.ugc) { try { this.productPhotos(brandId, req, true); const small = this.smallPhotos(brandId, req); checks.push({ id: 'product', label: 'Product photos', status: small.length ? 'warn' : 'ok', detail: `${req.ugc.productAssetIds.length} photo(s) of ${req.ugc.productName}, sent to the provider as references.${small.length ? ` ${small.join(', ')} ${small.length > 1 ? 'are' : 'is'} under ${MIN_PRODUCT_SIDE}px on the short side and may look soft in the video; a sharper photo gives better results.` : ''}` }); } catch (e) { checks.push({ id: 'product', label: 'Product photos', status: 'missing', detail: (e as Error).message }); } }
     if (req.musicAssetId) { try { const a = this.d.media.asset(brandId, req.musicAssetId); if (!a.rightsConfirmed) checks.push({ id: 'music', label: 'Music', status: 'warn', detail: `“${a.filename}” is not marked as rights-confirmed, so it will not be used.` }); } catch { checks.push({ id: 'music', label: 'Music', status: 'warn', detail: 'The chosen music file was not found.' }); } }
     const estUsd = +this.productionPlan(req, brandId, null).reduce((a, x) => a + (x.source === 'generate' && x.adapter ? x.estUsd : 0), 0).toFixed(2);
     const cap = req.budgetUsd ?? this.d.settings.get().defaultProjectBudgetUsd ?? null;
@@ -673,6 +674,10 @@ export class CreativeStudio {
     }
     return out;
   }
+  /** Product photos too small to hold up in a full-frame video (name and size), read from the file header. */
+  smallPhotos(brandId: string, req: CreativeRequest): string[] {
+    return this.productPhotos(brandId, req).flatMap((p) => { const d = imageSizeOfFile(p.path); return d && Math.min(d.width, d.height) < MIN_PRODUCT_SIDE ? [`“${p.filename}” (${d.width}×${d.height})`] : []; });
+  }
   /** Which source makes each deliverable — your asset, a paid provider, local assembly or a resize — decided before approval. */
   productionPlan(req: CreativeRequest, brandId?: string, script?: ScriptDto | null): PlanSlot[] {
     const preset = presetOf(req.preset)!; const defaults = this.d.settings.get().jobModelDefaults ?? {}; const own = req.useBrandAssets !== false && !!brandId;
@@ -834,7 +839,7 @@ export class CreativeStudio {
         if (req.musicAssetId) { try { const m = this.d.media.asset(brand.id, req.musicAssetId); if (m.rightsConfirmed && m.mime.startsWith('audio/')) music = m.path; else notes.push(`Music “${m.filename}” left out: ${m.rightsConfirmed ? 'it is not an audio file' : 'its rights are not confirmed'}`); } catch { notes.push('Music file not found'); } }
         this.d.crew.work('leo', wf, 'working', `Editing ${parts.length} clip(s) into one video`);
         try {
-          const res = await assemble({ scenes: parts.map((x) => ({ file: x.path, kind: x.kind === 'video' ? 'video' : 'image' })), beats: script.beats, width: preset.width, height: preset.height, durationSec: req.durationSec ?? 8, voiceover: vo?.path ?? null, music, captions: true, captionStyle: req.ugc ? 'ugc' : 'standard', out: path.join(outDir, `video-${id}.mp4`), signal: ctx.signal });
+          const res = await assemble({ scenes: parts.map((x) => ({ file: x.path, kind: x.kind === 'video' ? 'video' : 'image' })), beats: script.beats, width: preset.width, height: preset.height, durationSec: req.durationSec ?? 8, voiceover: vo?.path ?? null, music, captions: true, captionStyle: req.ugc ? 'ugc' : 'standard', platform: req.platform, out: path.join(outDir, `video-${id}.mp4`), signal: ctx.signal });
           upd(id, { status: 'ready', provider: 'ffmpeg', model: 'assembly', path: res.file, mime: 'video/mp4', width: res.width, height: res.height, duration_sec: res.durationSec, bytes: fs.statSync(res.file).size, attempts: 1, meta: { scenes: parts.map((x) => x.slot), captions: res.captions.length, notes: [...res.notes, ...notes], timing: res.timing, cost: 0 } });
         } catch (e) { if (isAbort(e) || ctx.signal.aborted) throw e; upd(id, { status: 'failed', error: (e as Error).message.slice(0, 500) }); }
       }

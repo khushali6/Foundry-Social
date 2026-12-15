@@ -312,7 +312,7 @@ export const KEY_CHECKS: Record<string, (key: string) => { url: string; headers:
 export type KeyVerdict = { status: 'ok' | 'bad' | 'unknown'; detail: string };
 
 export class MediaGenerator {
-  constructor(private keyOf: (envKey: string) => string | null, private hasFfmpeg: () => boolean, public adapters: MediaAdapter[] = MEDIA_ADAPTERS) {}
+  constructor(readonly keyOf: (envKey: string) => string | null, private hasFfmpeg: () => boolean, public adapters: MediaAdapter[] = MEDIA_ADAPTERS) {}
   verifyFetch: typeof fetch = (...a) => fetch(...a);
   private keyCache = new Map<string, { at: number; v: KeyVerdict }>();
   async verifyKey(envKey: string): Promise<KeyVerdict> {

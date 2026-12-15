@@ -7,13 +7,15 @@ import { Page, useBrand } from '../intel/common';
 import { intel } from '../intel/api';
 import { JobsPanel, LimitsPanel, UsagePanel } from '../intel/OpsView';
 import { KillSwitchCard } from './HarnessLab';
+import { Help, YourData } from './YourData';
 
-type Sub = 'workspace' | 'brand' | 'models' | 'claude' | 'ollama' | 'firecrawl' | 'zernio' | 'agents' | 'budgets' | 'storage' | 'backup' | 'appearance';
+type Sub = 'workspace' | 'brand' | 'models' | 'claude' | 'ollama' | 'firecrawl' | 'zernio' | 'agents' | 'budgets' | 'storage' | 'backup' | 'appearance' | 'data' | 'help';
 const GROUPS: { label: string; items: [Sub, string][] }[] = [
   { label: 'General', items: [['workspace', 'Workspace'], ['brand', 'Brand'], ['appearance', 'Appearance']] },
   { label: 'Models and connections', items: [['models', 'AI models'], ['claude', 'Claude API'], ['ollama', 'Ollama'], ['firecrawl', 'Firecrawl'], ['zernio', 'Zernio']] },
   { label: 'AI team', items: [['agents', 'Models per teammate']] },
-  { label: 'Limits and data', items: [['budgets', 'Budgets'], ['storage', 'Storage'], ['backup', 'Backup']] },
+  { label: 'Limits and data', items: [['budgets', 'Budgets'], ['storage', 'Storage'], ['backup', 'Backup'], ['data', 'Your data']] },
+  { label: 'Support', items: [['help', 'Help and diagnostics']] },
 ];
 
 export function SettingsView({ onSetup }: { onSetup?: () => void }) {
@@ -29,6 +31,7 @@ export function SettingsView({ onSetup }: { onSetup?: () => void }) {
           {sub === 'claude' && <Connector kind="anthropic" />}{sub === 'ollama' && <Connector kind="ollama" />}{sub === 'firecrawl' && <Connector kind="firecrawl" />}{sub === 'zernio' && <Connector kind="zernio" />}
           {sub === 'agents' && <Agents />}
           {sub === 'budgets' && <Budgets />}{sub === 'storage' && <Storage />}{sub === 'backup' && <Backup />}{sub === 'appearance' && <Appearance />}
+          {sub === 'data' && <YourData />}{sub === 'help' && <Help />}
         </section>
       </div>
     </Page>

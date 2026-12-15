@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { checkKeys, sweepLateSchedules, type KeyHealth } from '../services/care.js';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { EnvService } from '../services/envService.js';
@@ -31,7 +32,7 @@ import { ReportService } from './reports.js';
 import { Crew } from './crew.js';
 import { BrandXray } from './xray.js';
 import { CreativeStudio, type StudioDeps } from './studio.js';
-import { MediaGenerator } from '../media/generation.js';
+import { MediaGenerator, KEY_CHECKS } from '../media/generation.js';
 import { FeedbackService } from './feedback.js';
 import { HistoryService } from './history.js';
 import { ReferenceService } from './references.js';
@@ -63,6 +64,10 @@ export class Intel {
   private watchTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
   private stuckTimer: NodeJS.Timeout | null = null;
+  private careTimer: NodeJS.Timeout | null = null;
+  private keyTimer: NodeJS.Timeout | null = null;
+  /** Last periodic check of saved provider keys (names and verdicts only). */
+  keyHealth: KeyHealth = { checkedAt: null, keys: [] };
   /** Overridable (tests): whether a model is configured for extraction/generation. */
   hasModel: () => boolean;
 
@@ -127,9 +132,15 @@ export class Intel {
       for (const b of brands) try { this.social.enqueueSync(b.brand_id); } catch { /* not configured */ }
     }, 6 * 3600_000); this.timer.unref();
     // Scheduled research watches (trends / competitors): check every 15 minutes which are due.
+    this.careTimer = setInterval(() => this.sweepLate(), 5 * 60_000); this.careTimer.unref();
+    this.keyTimer = setInterval(() => { void this.checkKeys(); }, 12 * 3600_000); this.keyTimer.unref();
     this.watchTimer = setInterval(() => { try { this.watches.tick(); } catch { /* logged per watch */ } }, 15 * 60_000); this.watchTimer.unref();
   }
-  stop() { if (this.stuckTimer) clearInterval(this.stuckTimer); if (this.timer) clearInterval(this.timer); if (this.watchTimer) clearInterval(this.watchTimer); this.jobs.stop(); }
+  /** Scheduled posts that missed their slot get a plain message and an event, once. */
+  sweepLate() { try { for (const r of sweepLateSchedules(this.d.db)) this.d.bus.emit({ type: 'intel.updated', payload: { brandId: r.brandId, area: 'publishing', late: r.id } }); } catch { /* next round */ } }
+  /** Checks every saved key that has a free check (a models list), so a revoked or expired key shows up before a project needs it. */
+  async checkKeys() { const names = Object.keys(KEY_CHECKS).filter((k) => !!this.generator.keyOf(k)); this.keyHealth = await checkKeys(names, (k) => this.generator.verifyKey(k)); return this.keyHealth; }
+  stop() { if (this.careTimer) clearInterval(this.careTimer); if (this.keyTimer) clearInterval(this.keyTimer); if (this.stuckTimer) clearInterval(this.stuckTimer); if (this.timer) clearInterval(this.timer); if (this.watchTimer) clearInterval(this.watchTimer); this.jobs.stop(); }
   /** Job: pull fresh metrics for one account (when Zernio is connected), then re-normalise and update learnings. */
   async collect(p: { brandId: string; accountId: string; day: number }, ctx: JobCtx) {
     let synced = false; let note = '';

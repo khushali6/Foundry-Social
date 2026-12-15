@@ -6,6 +6,7 @@ import { Banner, Btn, Card, Modal, Status, ago } from '../ui';
 import { useLoad } from '../intel/common';
 import { LocalAiCard } from './LocalAi';
 import { XrayForm } from './XrayPage';
+import { Help, YourData } from '../panels/YourData';
 
 /** Paid AI services an owner may already have a key for. The model is picked automatically from what the key can use. */
 const PAID = [
@@ -18,7 +19,7 @@ const PAID = [
 const pickModel = (list: string[], prefer: readonly RegExp[]) => { const chat = list.filter((m) => !/embed|whisper|tts|audio|image|vision-only|moderation|dall-e|realtime/i.test(m)).sort().reverse(); for (const r of prefer) { const m = chat.find((x) => r.test(x)); if (m) return m; } return chat[0] ?? null; };
 
 /** Settings for people who are not technical: AI, brand, spending, backup. The full pages are one link away. */
-const SECTIONS = [['st-ai', 'AI', 'Who writes for your team'], ['st-brand', 'Your brand', 'Name, website, voice'], ['st-spend', 'Spending', 'Caps and limits'], ['st-backup', 'Backup', 'Your data, safe'], ['st-adv', 'Advanced', 'For power users']] as const;
+const SECTIONS = [['st-ai', 'AI', 'Who writes for your team'], ['st-brand', 'Your brand', 'Name, website, voice'], ['st-spend', 'Spending', 'Caps and limits'], ['st-backup', 'Backup', 'Your data, safe'], ['st-data', 'Your data', 'Export, keys, bills'], ['st-help', 'Help', 'Fixes and diagnostics'], ['st-adv', 'Advanced', 'For power users']] as const;
 export function SimpleSettingsView() {
   const setTab = useStore((s) => s.setTab); const setSimple = useStore((s) => s.setSimple);
   const [on, setOn] = useState<string>('st-ai');
@@ -45,8 +46,10 @@ export function SimpleSettingsView() {
           <div id="st-brand" className="st-sec"><BrandSection /></div>
           <div id="st-spend" className="st-sec"><SpendSection /></div>
           <div id="st-backup" className="st-sec"><BackupSection /></div>
+          <section id="st-data" className="st-sec stack sm"><h3 className="xr-subhead">5 · Your data</h3><YourData /></section>
+          <section id="st-help" className="st-sec stack sm"><h3 className="xr-subhead">6 · Help</h3><Help /></section>
           <section id="st-adv" className="st-sec stack sm">
-            <h3 className="xr-subhead">5 · Advanced</h3>
+            <h3 className="xr-subhead">7 · Advanced</h3>
             <Card>
               <p className="muted" style={{ marginTop: 0 }}>Model per job, usage logs, permissions, agents, connections (Firecrawl, Zernio, media generators) and more. You don’t need any of it to use Foundry.</p>
               <div className="hstack" style={{ flexWrap: 'wrap' }}><Btn small onClick={() => setTab('providers')}>Advanced AI settings</Btn><Btn small onClick={() => setTab('settings')}>All settings</Btn><Btn small onClick={() => setTab('env')}>Connections &amp; keys</Btn><Btn small kind="ghost" onClick={() => setSimple(false)}>Show all tools in the sidebar</Btn></div>

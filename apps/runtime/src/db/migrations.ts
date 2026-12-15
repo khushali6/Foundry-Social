@@ -505,4 +505,14 @@ CREATE TABLE xray_reports (
 CREATE INDEX idx_xray_brand ON xray_reports(brand_id, created_at);
 `,
   },
+  {
+    id: 14, name: 'provider_bills',
+    sql: `
+-- The amount on each provider's real invoice, typed in by the owner, to compare with Foundry's own estimate.
+CREATE TABLE provider_bills (
+  id TEXT PRIMARY KEY, month TEXT NOT NULL, provider TEXT NOT NULL, actual_usd REAL NOT NULL, note TEXT, created_at TEXT NOT NULL,
+  UNIQUE(month, provider)
+);
+`,
+  },
 ];
