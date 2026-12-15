@@ -102,6 +102,19 @@ export class Workspaces {
     }
     for (const id of this.existing()) if (!this.live.has(id) && Workspaces.hasPendingWork(path.join(this.root(), id, 'foundry.db'), true)) this.get(id);
   }
+  dir(userId: string) { return path.join(this.root(), userId); }
+  /** Bytes a user's workspace uses on disk (database, uploads, generated media, backups). */
+  usage(userId: string): number {
+    const walk = (d: string): number => { let n = 0; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); n += e.isDirectory() ? walk(p) : e.isFile() ? fs.statSync(p).size : 0; } return n; };
+    const d = this.dir(userId); return fs.existsSync(d) ? walk(d) : 0;
+  }
+  /** Delete a user's workspace for good: stop its work and timers, then remove every file. Scheduled posts and running jobs stop with it. */
+  async remove(userId: string) {
+    if (!/^[A-Za-z0-9_-]{3,80}$/.test(userId)) throw new Error('bad user id');
+    const w = this.live.get(userId); this.live.delete(userId);
+    if (w) { try { await w.foundry.stop(); } catch { /* already stopped */ } }
+    fs.rmSync(this.dir(userId), { recursive: true, force: true });
+  }
   startSweeper(everyMs = 5 * 60_000) { if (!this.timer) { this.timer = setInterval(() => void this.sweep(), everyMs); this.timer.unref(); } }
   async stopAll() { if (this.timer) clearInterval(this.timer); this.timer = null; for (const w of this.live.values()) await w.foundry.stop(); this.live.clear(); }
 }
@@ -168,6 +181,20 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
     if (req.path.startsWith('/api/') && !limiter.allow(id, !['GET', 'HEAD', 'OPTIONS'].includes(req.method))) {
       res.setHeader('Retry-After', '60');
       return res.status(429).json({ error: { kind: 'rate_limit', message: 'Too many requests. Please wait a minute.' } });
+    }
+    // Delete my account data: the whole workspace (brands, projects, keys, media, backups). Needs an explicit typed confirmation.
+    if (req.method === 'DELETE' && req.path === '/api/account') {
+      return express.json({ limit: '10kb' })(req, res, async () => {
+        if (req.body?.confirm !== 'DELETE MY DATA') return res.status(400).json({ error: { kind: 'bad_request', message: 'Type DELETE MY DATA to confirm. This cannot be undone.' } });
+        await spaces.remove(id);
+        res.json({ deleted: true, note: 'Your Foundry data is deleted. Your sign-in account itself is managed by Clerk.' });
+      });
+    }
+    // Per-user storage cap (FOUNDRY_USER_STORAGE_MB, default 2048) so one person's uploads can't fill the server.
+    if (req.method === 'POST' && /^\/api\/intel\/[^/]+\/media$/.test(req.path)) {
+      const cap = Math.max(50, Number(process.env.FOUNDRY_USER_STORAGE_MB) || 2048) * 1024 * 1024;
+      const incoming = Number(req.headers['content-length'] ?? 0);
+      if (spaces.usage(id) + incoming > cap) return res.status(413).json({ error: { kind: 'limit', message: `Your storage is full (${Math.round(cap / 1048576)} MB). Delete old media or backups, then try again.` } });
     }
     // Shared-server guards: a user may not point a model provider at the server's own network, or download models onto it.
     if (req.method === 'POST' && req.path === '/api/local-ai/pull') return res.status(403).json({ error: { kind: 'permission', message: 'Downloading local models is turned off on a shared server.' } });

@@ -400,9 +400,9 @@ describe('workspace data for the redesigned pages', () => {
     expect(h.f.intel.compare(brand.id, ['nope']).entities).toHaveLength(1);
     const server = createApp(h.f).listen(0, '127.0.0.1'); await new Promise((r) => server.once('listening', r)); const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     try {
-      const other = mkBrand('Other'); const up = h.f.intel.media.upload(brand.id, { filename: 'a.wav', mime: 'audio/wav', data: Buffer.from('RIFF0123456789abcdef') });
-      const full = await fetch(`${base}/api/intel/${brand.id}/media/${up.asset.id}/file`); expect(full.status).toBe(200); expect(full.headers.get('content-type')).toContain('audio/wav'); expect((await full.arrayBuffer()).byteLength).toBe(20);
-      const part = await fetch(`${base}/api/intel/${brand.id}/media/${up.asset.id}/file`, { headers: { range: 'bytes=4-9' } }); expect(part.status).toBe(206); expect(await part.text()).toBe('012345');
+      const other = mkBrand('Other'); const up = h.f.intel.media.upload(brand.id, { filename: 'a.wav', mime: 'audio/wav', data: Buffer.from('RIFF0123WAVEfmt 89abcdef') });
+      const full = await fetch(`${base}/api/intel/${brand.id}/media/${up.asset.id}/file`); expect(full.status).toBe(200); expect(full.headers.get('content-type')).toContain('audio/wav'); expect((await full.arrayBuffer()).byteLength).toBe(24);
+      const part = await fetch(`${base}/api/intel/${brand.id}/media/${up.asset.id}/file`, { headers: { range: 'bytes=4-9' } }); expect(part.status).toBe(206); expect(await part.text()).toBe('0123WA');
       expect((await fetch(`${base}/api/intel/${other.id}/media/${up.asset.id}/file`)).status).toBe(404);
     } finally { server.closeAllConnections(); await new Promise((r) => server.close(r)); }
   });

@@ -10,6 +10,7 @@ import type { BudgetService } from './budget.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { FoundryError } from '../errors.js';
 import { sha256 } from './text.js';
+import { sniff } from '../media/generation.js';
 
 /** Parse SubRip text into timestamped segments. */
 export function parseSrt(srt: string): { start: number; end: number; text: string }[] {
@@ -56,6 +57,9 @@ export class MediaService {
     const mime = i.mime.split(';')[0].trim().toLowerCase();
     if (!ALLOWED.test(mime)) throw new FoundryError('bad_request', `Unsupported media type ${mime}`);
     if (!i.data.length) throw new FoundryError('bad_request', 'Empty file');
+    // The browser's content type is only a claim: check the file's own bytes so a renamed or corrupt file is refused here, not mid-campaign.
+    const want: Record<string, string> = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mp4', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'mp4' };
+    if (want[mime] && sniff(i.data) !== want[mime]) throw new FoundryError('bad_request', `This file isn't a readable ${EXT[mime]?.toUpperCase() ?? mime} file. It may be damaged or renamed — export it again and re-upload.`);
     if (i.contentItemId && !this.db.prepare('SELECT 1 FROM content_items WHERE id=? AND brand_id=?').get(i.contentItemId, brandId)) throw new FoundryError('bad_request', 'Content item not found for this brand');
     const hash = sha256(i.data);
     const dup = this.db.prepare('SELECT * FROM media_assets WHERE brand_id=? AND sha256=?').get(brandId, hash) as Record<string, any> | undefined;
