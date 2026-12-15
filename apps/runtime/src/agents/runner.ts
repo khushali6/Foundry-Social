@@ -30,6 +30,9 @@ export type TaskOutcome =
   | { ok: false; error: FoundryError };
 
 export type ToolCtxBase = Omit<ToolContext, 'agent' | 'taskId' | 'workflowId' | 'signal' | 'hooks' | 'auth' | 'net' | 'proxy'>;
+/** JSON with sorted keys, so {a,b} and {b,a} count as the same tool arguments. */
+const stableJson = (v: unknown): string => Array.isArray(v) ? `[${v.map(stableJson).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`).join(',')}}` : JSON.stringify(v) ?? 'null';
+
 /** Everything that can differ between a live run, an evaluation and a replay. The loop itself is identical in all three. */
 export interface RunOptions {
   mode?: 'live' | 'eval' | 'replay'; profileVersionId?: string | null; skillVersionIds?: string[] | null; modelPort?: ModelPort; toolPort?: ToolPort;
@@ -119,6 +122,8 @@ export class AgentRunner {
     let repairs = 0; let openRepair = null as { id: string; kind: 'invalid_json' | 'invalid_deliverable' } | null;
     let tainted = cps.some((c) => c.kind === 'observation' && c.data.untrusted);
     const failStreak = new Map<string, number>();
+    // Loop guard: the same tool with the same arguments returns the same thing, so after maxRepeatCalls the harness stops running it.
+    const sigOf = (a: any) => `${a?.tool}:${stableJson(a?.args ?? {})}`; let repeatBlocks = 0;
     const traceCtx = { traceId: task.workflow_id, workflowId: wf.id, taskId: task.id, sessionId: session.id, agentId: agent.id };
 
     const finalize = (obj: any): TaskOutcome | { invalid: string } => this.validateFinal(task, obj, config, cps, base);
@@ -135,6 +140,11 @@ export class AgentRunner {
         const p = pending; pending = null;
         let obs: { ok: boolean; text: string; denied?: boolean; fatal?: FoundryError };
         if (p.action.tool === 'describe_tool' && config.tools.lazy) obs = this.describeTool(String(p.action.args?.name ?? ''), agent, config);
+        else if (p.action.tool !== 'describe_tool' && cps.filter((c) => c.kind === 'assistant' && c.seq < p.seq && c.data.action?.action === 'tool' && sigOf(c.data.action) === sigOf(p.action)).length >= (config.loop.maxRepeatCalls ?? 2)) {
+          repeatBlocks++;
+          if (repeatBlocks > 2) return { ok: false, error: new FoundryError('loop_exhausted', `Agent kept repeating the same action (${p.action.tool} with identical arguments) instead of changing approach`) };
+          obs = { ok: false, denied: true, text: `REPEATED ACTION: "${p.action.tool}" was already called with exactly these arguments ${config.loop.maxRepeatCalls ?? 2} time(s) in this task, so it was not run again (the result would not change). Use what you already have, try a different tool or arguments, or finish and state the limitation.` };
+        }
         else if (config.loop.maxToolCalls != null && toolCalls >= config.loop.maxToolCalls) obs = { ok: false, text: `TOOL BUDGET EXHAUSTED: this profile allows ${config.loop.maxToolCalls} tool call(s) per task and they are used up. Not executed. Finish with what you have and state the limitation.` };
         else { toolCalls++; obs = await toolPort.run({ agent, taskId: task.id, workflowId: task.workflow_id, step: p.seq, tool: String(p.action.tool), rawArgs: p.action.args ?? {}, signal, sessionId: session.id, mode: session.mode, env: opts.toolEnv, config, ctx: { ...this.toolCtx, hooks: this.hooks } as never }); }
         if (obs.fatal) return { ok: false, error: obs.fatal };

@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 
 /** Chart primitives (SVG, no dependencies). Restrained palette; axes, units and tooltips are explicit; no glow. */
-export const C = { cyan: '#505cf9', teal: '#304801', amber: '#8a5a00', red: '#c4320a', steel: '#4d4d4d', sky: '#505cf9', sand: '#8a5a00', slate: '#4d4d4d' };
+export const C = { cyan: '#145aff', teal: '#0f7a24', amber: '#a35a00', red: '#c23526', steel: '#374151', sky: '#145aff', sand: '#a35a00', slate: '#374151' };
 export const PALETTE = [C.cyan, C.amber, C.teal, C.steel, C.red, C.sand, C.sky, C.slate];
 const nice = (max: number) => { if (max <= 0) return 1; const p = 10 ** Math.floor(Math.log10(max)); const n = max / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; };
 const compact = (n: number) => (Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K` : Number.isInteger(n) ? String(n) : n.toFixed(2));

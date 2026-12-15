@@ -5,7 +5,7 @@
  */
 type Variant = 'next' | 'xray' | 'ideas' | 'create' | 'team' | 'growth' | 'empty' | 'settings';
 
-const C = { sky: '#add3e5', thistle: '#e3c7de', mint: '#00e9a7', mintT: '#c9f5e6', gold: '#ffba09', cream: '#f0f0ec', pearl: '#f7f7f3', ink: '#1a1a1a', royal: '#505cf9', forest: '#304801', tangerine: '#ff3b09' };
+const C = { sky: '#b6cbfd', thistle: '#dbe6ff', mint: '#16ca2e', mintT: '#d7f5dc', gold: '#145aff', cream: '#fcfcfc', pearl: '#f0f4fe', ink: '#020520', royal: '#145aff', forest: '#0f7a24', tangerine: '#f26052' };
 
 export function Illo({ v = 'next', className }: { v?: Variant; className?: string }) {
   return (
@@ -35,8 +35,8 @@ const SHAPES: Record<Variant, JSX.Element> = {
     <rect x="56" y="88" width="160" height="120" rx="18" fill="#ffffff" stroke={C.ink} strokeWidth="3" />
     <rect x="76" y="112" width="98" height="10" rx="5" fill={C.ink} />
     <rect x="76" y="134" width="120" height="12" rx="3" fill={C.gold} />
-    <rect x="76" y="156" width="84" height="8" rx="4" fill="#d4d4d0" />
-    <rect x="76" y="174" width="104" height="8" rx="4" fill="#d4d4d0" />
+    <rect x="76" y="156" width="84" height="8" rx="4" fill="#d6deea" />
+    <rect x="76" y="174" width="104" height="8" rx="4" fill="#d6deea" />
     <circle cx="258" cy="186" r="22" fill={C.mint} />
   </g>),
   // Three idea cards fanned out, one lifted.
@@ -81,6 +81,6 @@ const SHAPES: Record<Variant, JSX.Element> = {
   </g>),
   // Sliders.
   settings: (<g>
-    {[0, 1, 2].map((i) => <g key={i}><rect x="60" y={64 + i * 50} width="200" height="10" rx="5" fill="#d4d4d0" /><circle cx={[120, 210, 160][i]} cy={69 + i * 50} r="18" fill={[C.gold, C.sky, C.thistle][i]} stroke={C.ink} strokeWidth="3" /></g>)}
+    {[0, 1, 2].map((i) => <g key={i}><rect x="60" y={64 + i * 50} width="200" height="10" rx="5" fill="#d6deea" /><circle cx={[120, 210, 160][i]} cy={69 + i * 50} r="18" fill={[C.gold, C.sky, C.thistle][i]} stroke={C.ink} strokeWidth="3" /></g>)}
   </g>),
 };

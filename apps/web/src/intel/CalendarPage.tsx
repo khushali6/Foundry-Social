@@ -8,7 +8,7 @@ import { ScheduleModal } from './Production';
 
 type View = 'month' | 'week' | 'day' | 'list';
 interface Item { id: string; kind: 'post' | 'draft' | 'content'; at: string | null; platform: string; status: string; title: string; job?: PublishJobDto; draft?: DraftDto; url?: string | null }
-const COLOR: Record<string, string> = { awaiting_approval: '#8a5a00', approved: '#4d4d4d', publishing: '#505cf9', unknown: '#8a5a00', scheduled: '#505cf9', published: '#304801', partial: '#8a5a00', failed: '#c4320a', rejected: '#6d6868', cancelled: '#6d6868', draft: '#6d6868', qa_failed: '#c4320a', qa_passed: '#304801' };
+const COLOR: Record<string, string> = { awaiting_approval: '#a35a00', approved: '#374151', publishing: '#145aff', unknown: '#a35a00', scheduled: '#145aff', published: '#0f7a24', partial: '#a35a00', failed: '#c23526', rejected: '#6b7280', cancelled: '#6b7280', draft: '#6b7280', qa_failed: '#c23526', qa_passed: '#0f7a24' };
 const LABEL: Record<string, string> = { unknown: 'Checking if it went out', publishing: 'Sending', partial: 'Partly published', awaiting_approval: 'Awaiting approval', approved: 'Approved', scheduled: 'Scheduled', published: 'Published', failed: 'Failed', draft: 'Draft', qa_failed: 'Draft · needs changes', qa_passed: 'Draft · ready', rejected: 'Rejected', cancelled: 'Cancelled' };
 const startOfWeek = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -34,7 +34,7 @@ function Inner({ b }: { b: string }) {
   const inDay = (d: Date) => dated.filter((i) => same(new Date(i.at!), d)).sort((a, c) => a.at!.localeCompare(c.at!));
   const nav = (n: number) => setAnchor((a) => { const x = new Date(a); if (view === 'month') x.setMonth(x.getMonth() + n); else if (view === 'week') x.setDate(x.getDate() + 7 * n); else x.setDate(x.getDate() + n); return x; });
   const title = view === 'month' ? anchor.toLocaleString(undefined, { month: 'long', year: 'numeric' }) : view === 'week' ? `${startOfWeek(anchor).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${addDays(startOfWeek(anchor), 6).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : view === 'day' ? anchor.toLocaleDateString(undefined, { dateStyle: 'full' }) : 'All dated items';
-  const chip = (i: Item) => <button key={i.id} className="cal-e" style={{ ['--c' as string]: COLOR[i.status] ?? '#6d6868' }} onClick={() => setOpen(i)} title={`${LABEL[i.status] ?? i.status} · ${i.title.slice(0, 80)}`}><Plat p={i.platform} /><span>{i.at ? hm(i.at) : ''} {i.title.slice(0, 24)}</span></button>;
+  const chip = (i: Item) => <button key={i.id} className="cal-e" style={{ ['--c' as string]: COLOR[i.status] ?? '#6b7280' }} onClick={() => setOpen(i)} title={`${LABEL[i.status] ?? i.status} · ${i.title.slice(0, 80)}`}><Plat p={i.platform} /><span>{i.at ? hm(i.at) : ''} {i.title.slice(0, 24)}</span></button>;
   const days = view === 'month' ? Array.from({ length: 42 }, (_, k) => addDays(range.from, k)) : view === 'week' ? Array.from({ length: 7 }, (_, k) => addDays(range.from, k)) : [];
   const loading = (jobs.loading && !jobs.data) || (drafts.loading && !drafts.data);
   return (

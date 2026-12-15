@@ -1,4 +1,4 @@
-import type { ContentPlanDto, CreativeProjectDto, CreativeRequest, PreflightDto, FeedbackDto, FeedbackLesson, MediaAssetDto, PerformanceHistory, PromptVariantDto, ReferenceDto, StudioEvalCase, StudioEvalRunDto, VoiceProfile, WatchDto } from '@foundry/shared';
+import type { ProjectRunLog, ContentPlanDto, CreativeProjectDto, CreativeRequest, PreflightDto, FeedbackDto, FeedbackLesson, MediaAssetDto, PerformanceHistory, PromptVariantDto, ReferenceDto, StudioEvalCase, StudioEvalRunDto, VoiceProfile, WatchDto } from '@foundry/shared';
 import { ApiError } from '../api';
 
 async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -21,6 +21,7 @@ export const studio = {
   projects: (b: string) => req<CreativeProjectDto[]>(`/studio/${b}/projects`),
   project: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}`),
   plan: (b: string, id: string) => req<PlanItem[]>(`/studio/${b}/projects/${id}/plan`),
+  runlog: (b: string, id: string) => req<ProjectRunLog>(`/studio/${b}/projects/${id}/runlog`),
   create: (b: string, r: CreativeRequest) => req<CreativeProjectDto>(`/studio/${b}/projects`, 'POST', r),
   preflight: (b: string, body: CreativeRequest) => req<PreflightDto>(`/studio/${b}/preflight`, 'POST', body),
   retry: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/retry`, 'POST'),

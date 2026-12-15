@@ -99,6 +99,13 @@ describe('UGC product videos', () => {
     expect(video).toMatchObject({ status: 'ready', kind: 'video', width: 1080, height: 1920 });
     expect(done.assets.filter((a) => a.provider === 'brand-library').map((a) => a.meta.filename)).toEqual(['trail-mug-teal.png', 'trail-mug-navy.png']);
     expect(videoCalls).toHaveLength(0);
+    // The run log is built from the harness records: every model step, nothing paid, and the guardrails that applied.
+    const log = h.f.intel.studio.runLog(b.id, p.id);
+    expect(log.steps.map((s) => s.label)).toEqual(expect.arrayContaining(["Ideas (Mira)", "Judging ideas (Ava)", "Opening lines (Mira)", "Script (Mira)", "Critique (Ava)"]));
+    expect(log.totals.calls).toBe(log.steps.reduce((a, s) => a + s.calls, 0));
+    expect(log.totals.calls).toBeGreaterThanOrEqual(5);
+    expect(log.media).toHaveLength(0); expect(log.totals.mediaUsd).toBe(0);
+    expect(log.guardrails.map((g) => g.label)).toEqual(expect.arrayContaining(["Your approval", "Project budget", "Critique rounds"]));
   }, 60_000);
 
   it.skipIf(!hasFfmpeg)('with a video provider: the product photo is the first reference, prompts keep the product faithful, and Ava compares against it', async () => {
@@ -123,6 +130,10 @@ describe('UGC product videos', () => {
     expect(call.prompt).toMatch(/No people or body parts in frame/);
     expect(call.prompt).toMatch(/only lettering is what is printed on the product/);
     expect(call.prompt).not.toMatch(/No text, captions, watermarks or logos/);
+    const log = h.f.intel.studio.runLog(b.id, p.id);
+    expect(log.media.some((m) => m.provider === "fake-video" && m.status === "charged")).toBe(true);
+    expect(log.totals.mediaUsd).toBeGreaterThan(0);
+    expect(log.steps.map((s) => s.label)).toContain("Vision check (Ava)");
     expect(visionSys).not.toBe(''); { expect(visionSys).toMatch(/REFERENCE photos of the owner's real product “Trail Mug”/); expect(visionImages).toBeGreaterThanOrEqual(3); } // 2 frames + the product
   }, 60_000);
 

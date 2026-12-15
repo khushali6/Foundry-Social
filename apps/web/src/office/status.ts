@@ -1,6 +1,8 @@
 import type { AgentStatus } from '@foundry/shared';
+/** Status dots use the four Relate status colours: blue = in motion, amber = waiting, mint = done/healthy, coral = problem; slate for idle/paused. */
+const BLUE = '#3b82f6', AMBER = '#ffa64d', MINT = '#16ca2e', CORAL = '#f26052', SLATE = '#6b7280';
 export const STATUS_META: Record<AgentStatus, { label: string; color: string }> = {
-  idle: { label: 'Idle', color: '#7dd3fc' }, thinking: { label: 'Thinking', color: '#c4b5fd' }, working: { label: 'Working', color: '#34d399' }, reading: { label: 'Reading', color: '#60a5fa' },
-  talking: { label: 'Talking', color: '#f9a8d4' }, listening: { label: 'Listening', color: '#fbcfe8' }, collaborating: { label: 'Collaborating', color: '#f472b6' }, presenting: { label: 'Presenting', color: '#fcd34d' },
-  waiting_approval: { label: 'Waiting for approval', color: '#fbbf24' }, blocked: { label: 'Blocked', color: '#fb923c' }, error: { label: 'Error', color: '#f87171' }, celebrating: { label: 'Celebrating', color: '#a3e635' }, paused: { label: 'Paused', color: '#94a3b8' },
+  idle: { label: 'Idle', color: SLATE }, thinking: { label: 'Thinking', color: BLUE }, working: { label: 'Working', color: BLUE }, reading: { label: 'Reading', color: BLUE },
+  talking: { label: 'Talking', color: BLUE }, listening: { label: 'Listening', color: BLUE }, collaborating: { label: 'Collaborating', color: BLUE }, presenting: { label: 'Presenting', color: BLUE },
+  waiting_approval: { label: 'Waiting for approval', color: AMBER }, blocked: { label: 'Blocked', color: AMBER }, error: { label: 'Error', color: CORAL }, celebrating: { label: 'Celebrating', color: MINT }, paused: { label: 'Paused', color: SLATE },
 };

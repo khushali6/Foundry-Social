@@ -33,7 +33,7 @@ function Inner({ b }: { b: string }) {
           <div><dt>Category</dt><dd>{brand.category ?? brand.industry ?? <span className="dim">Not set</span>}</dd></div>
           <div><dt>Region</dt><dd>{brand.geography ?? <span className="dim">Not set</span>}</dd></div>
           <div><dt>Research freshness</dt><dd>{run ? ago(run.endedAt ?? run.createdAt) : <span className="dim">Never researched</span>}</dd></div>
-          <div><dt>Data coverage</dt><dd>{cov ? <span className="hstack" style={{ gap: 8 }}>{pct(cov.score)} <Tag color={cov.verdict === 'sufficient' ? '#304801' : cov.verdict === 'partial' ? '#8a5a00' : '#c4320a'}>{cov.verdict}</Tag></span> : <span className="dim">—</span>}</dd></div>
+          <div><dt>Data coverage</dt><dd>{cov ? <span className="hstack" style={{ gap: 8 }}>{pct(cov.score)} <Tag color={cov.verdict === 'sufficient' ? '#0f7a24' : cov.verdict === 'partial' ? '#a35a00' : '#c23526'}>{cov.verdict}</Tag></span> : <span className="dim">—</span>}</dd></div>
           <div><dt>Grounded facts</dt><dd>{st.data?.facts.grounded ?? 0}</dd></div>
         </dl>
       </div>
@@ -47,7 +47,7 @@ function Inner({ b }: { b: string }) {
         <section><h3>Brand voice</h3>{brand.tone ? <p className="lead">{brand.tone}<ClaimTag t="stated" /></p> : <p className="muted">No tone of voice defined.</p>}{brand.restrictions && <p className="muted" style={{ marginTop: 8 }}><b>Restrictions:</b> {brand.restrictions}</p>}</section>
         <section><h3>Messaging pillars</h3><FactList rows={pillars} empty="No messaging pillars found. They are extracted from the brand's own website and campaigns." /></section>
         <section><h3>Values</h3>{brand.values ? <div className="chips">{brand.values.split(/[,;\n]/).map((v) => v.trim()).filter(Boolean).map((v) => <span key={v} className="chipbtn static">{v}</span>)}</div> : <p className="muted">No values defined.</p>}</section>
-        <section><h3>Competitors</h3>{(comp.data ?? []).length ? <ul className="plain">{(comp.data ?? []).map((c) => <li key={c.id}><b style={{ fontWeight: 600 }}>{c.name}</b> {c.domain && <span className="dim mono">{c.domain}</span>} <Tag color={c.status === 'confirmed' ? '#304801' : c.status === 'suggested' ? '#8a5a00' : '#6d6868'}>{c.status}</Tag>{c.rationale && <span className="muted"> — {c.rationale}</span>}</li>)}</ul> : <p className="muted">No competitors yet.</p>}<div style={{ marginTop: 8 }}><button className="linkbtn" onClick={() => setTab('competitors')}>Open Competitors</button></div></section>
+        <section><h3>Competitors</h3>{(comp.data ?? []).length ? <ul className="plain">{(comp.data ?? []).map((c) => <li key={c.id}><b style={{ fontWeight: 600 }}>{c.name}</b> {c.domain && <span className="dim mono">{c.domain}</span>} <Tag color={c.status === 'confirmed' ? '#0f7a24' : c.status === 'suggested' ? '#a35a00' : '#6b7280'}>{c.status}</Tag>{c.rationale && <span className="muted"> — {c.rationale}</span>}</li>)}</ul> : <p className="muted">No competitors yet.</p>}<div style={{ marginTop: 8 }}><button className="linkbtn" onClick={() => setTab('competitors')}>Open Competitors</button></div></section>
       </div>
 
       <section className="section"><div className="section-h"><div><h3>Evidence</h3><p>Every grounded fact, with the quote it rests on. {all.length} total.</p></div><Download href={intel.exportUrl(b, 'facts')}>Export CSV</Download></div>

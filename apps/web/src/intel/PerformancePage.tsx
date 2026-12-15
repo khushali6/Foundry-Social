@@ -59,7 +59,7 @@ function Inner({ b }: { b: string }) {
 
       <Section title="Learnings" sub="Observed patterns with their sample sizes. Turning one into a brand guideline always needs your approval.">
         {(learn.data ?? []).length === 0 ? <Card><p className="muted" style={{ margin: 0 }}>Derive learnings once there are at least three posts per format.</p></Card> : <DataTable label="Learnings" rows={learn.data ?? []} rowKey={(l) => l.id} pageSize={8} cols={[{ key: 's', header: 'Learning', render: (l) => <div style={{ maxWidth: 560 }}>{l.statement}{l.proposedGuideline && <div className="dim" style={{ fontSize: 12.5 }}>Proposed guideline: {l.proposedGuideline}</div>}</div> }, { key: 't', header: 'Type', render: (l) => <ClaimTag t={l.claimType} /> }, { key: 'n', header: 'Sample', num: true, render: (l) => l.sampleSize },
-          { key: 'st', header: 'Status', render: (l) => l.status === 'proposed' ? (l.proposedGuideline ? <Btn small onClick={() => void propose(l.id)}>Propose guideline</Btn> : <span className="dim">observation</span>) : <Tag color={l.status === 'accepted' ? '#304801' : l.status === 'rejected' ? '#6d6868' : '#8a5a00'}>{l.status.replace('_', ' ')}</Tag> }]} />}
+          { key: 'st', header: 'Status', render: (l) => l.status === 'proposed' ? (l.proposedGuideline ? <Btn small onClick={() => void propose(l.id)}>Propose guideline</Btn> : <span className="dim">observation</span>) : <Tag color={l.status === 'accepted' ? '#0f7a24' : l.status === 'rejected' ? '#6b7280' : '#a35a00'}>{l.status.replace('_', ' ')}</Tag> }]} />}
       </Section>
       <Section title="Brand guidelines" sub="Used by Ava's quality checks when reviewing drafts.">
         <Card><GuidelineList b={b} /></Card></Section>

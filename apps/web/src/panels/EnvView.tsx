@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import { ask, Banner, Btn, Card, Field, Loading, Modal, Tabs, Tag } from '../ui';
 import { Page } from '../intel/common';
 
-const SRC: Record<EnvEntry['source'], { text: string; color: string }> = { ui: { text: 'Saved in Foundry', color: '#304801' }, env: { text: 'From .env', color: '#505cf9' }, none: { text: 'Not set', color: '#6d6868' } };
+const SRC: Record<EnvEntry['source'], { text: string; color: string }> = { ui: { text: 'Saved in Foundry', color: '#0f7a24' }, env: { text: 'From .env', color: '#145aff' }, none: { text: 'Not set', color: '#6b7280' } };
 
 /**
  * Env settings: every key the runtime can use, in one place. Values are sent once to the local backend, stored AES-256-GCM
@@ -152,9 +152,9 @@ export function EnvView() {
       <div style={{ height: 'var(--s4)' }} />
       <Tabs label="Integration sections" value={tab} onChange={setTab2} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'ai', label: 'AI models' }, { id: 'search', label: 'Web search' }, { id: 'email', label: 'Email' }, { id: 'social', label: 'Research and social' }, { id: 'media', label: 'Media' }, { id: 'import', label: 'Import .env' }]} />
       {tab === 'overview' && <div className="stack lg">
-        <Card title="Readiness" right={<Tag color={ov.ready ? '#304801' : '#8a5a00'}>{ov.ready ? 'Ready to run' : 'Not ready'}</Tag>}>
+        <Card title="Readiness" right={<Tag color={ov.ready ? '#0f7a24' : '#a35a00'}>{ov.ready ? 'Ready to run' : 'Not ready'}</Tag>}>
           <ul className="checks">{ov.checks.map((c) => <li key={c.id} className={c.ok ? 'ok' : c.required ? 'bad' : 'opt'}><span aria-hidden>{c.ok ? '✓' : c.required ? '✕' : '○'}</span><span><b>{c.label}</b>{!c.ok && <small className="muted"> — {c.hint}</small>}{c.required ? '' : <small className="muted"> (optional)</small>}</span></li>)}</ul></Card>
-        <div className="intgrid">{rows.map((r) => <button key={r.id} className="intcard" onClick={() => setTab2(r.id)}><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{r.name}</b><Tag color={r.ok ? '#304801' : '#6d6868'}>{r.ok ? 'connected' : 'not connected'}</Tag></div><p>{r.what}</p><small>{r.note}</small></button>)}</div>
+        <div className="intgrid">{rows.map((r) => <button key={r.id} className="intcard" onClick={() => setTab2(r.id)}><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{r.name}</b><Tag color={r.ok ? '#0f7a24' : '#6b7280'}>{r.ok ? 'connected' : 'not connected'}</Tag></div><p>{r.what}</p><small>{r.note}</small></button>)}</div>
         <small className="muted">Runtime variables like <code>FOUNDRY_HOST</code>, <code>FOUNDRY_PORT</code> and <code>FOUNDRY_MASTER_KEY</code> are read at startup from <code>.env</code> only; they cannot be changed from the browser.</small></div>}
       {tab === 'ai' && <div className="stack lg">
         <Card title="Provider keys" right={<span className="dim" style={{ fontSize: 13 }}>Bring your own key</span>}><div className="envgrid">{group('ai')}</div>
@@ -188,7 +188,7 @@ export function EnvView() {
           <Btn small onClick={async () => { await save(true); await runVerify('zernio'); }} disabled={busy === 'v-zernio'}>Save, test and list accounts</Btn><span className="dim" style={{ fontSize: 13 }}>{verify.zernio}</span></div>
         {zacc && <div style={{ marginTop: 16 }}><b>Social accounts connected to Zernio</b>
           {zacc.length === 0 ? <p className="muted" style={{ margin: '6px 0 0' }}>The key works, but no social accounts are connected yet. Connect them in your Zernio dashboard (Connections), then test again.</p>
-            : <table className="t" style={{ marginTop: 8 }}><thead><tr><th>Platform</th><th>Account</th><th>Profile</th><th>Status</th></tr></thead><tbody>{zacc.map((a) => <tr key={a.id}><td style={{ textTransform: 'capitalize' }}>{a.platform}</td><td>{a.username ?? a.displayName ?? a.id}{a.username && a.displayName ? <small className="muted"> · {a.displayName}</small> : null}</td><td className="muted">{a.profile ?? '—'}</td><td><Tag color={a.connected ? '#304801' : '#8a5a00'}>{a.connected ? 'Connected' : 'Needs reconnect'}</Tag></td></tr>)}</tbody></table>}</div>}
+            : <table className="t" style={{ marginTop: 8 }}><thead><tr><th>Platform</th><th>Account</th><th>Profile</th><th>Status</th></tr></thead><tbody>{zacc.map((a) => <tr key={a.id}><td style={{ textTransform: 'capitalize' }}>{a.platform}</td><td>{a.username ?? a.displayName ?? a.id}{a.username && a.displayName ? <small className="muted"> · {a.displayName}</small> : null}</td><td className="muted">{a.profile ?? '—'}</td><td><Tag color={a.connected ? '#0f7a24' : '#a35a00'}>{a.connected ? 'Connected' : 'Needs reconnect'}</Tag></td></tr>)}</tbody></table>}</div>}
         <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Tests are read-only (Firecrawl credit balance, Zernio connected-account list) and use no credits. Foundry never connects social accounts or publishes without your approval.</p></Card>}
       {tab === 'import' && <Card title="Import a .env file">
         <Field label="Paste .env contents" hint="Only Foundry's own settings are imported (API keys, SMTP). Everything else is ignored. The pasted text is not stored."><textarea rows={6} spellCheck={false} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'OPENAI_API_KEY=…\nBRAVE_API_KEY=…'} /></Field>
