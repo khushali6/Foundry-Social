@@ -5,8 +5,8 @@ import { useStore } from '../store';
 import { Btn, Card, Empty, Field, Modal, Progress, Tag, ago, dur, money, useAsync, ask } from '../ui';
 import { Page } from '../intel/common';
 
-export const TASK_COLOR: Record<string, string> = { done: '#0f7a24', running: '#145aff', failed: '#c23526', waiting_approval: '#a35a00', pending: '#6b7280', queued: '#6b7280', blocked: '#a35a00', cancelled: '#374151' };
-const WF_COLOR: Record<string, string> = { completed: '#0f7a24', running: '#145aff', planning: '#145aff', paused: '#6b7280', needs_attention: '#a35a00', failed: '#c23526', cancelled: '#6b7280' };
+export const TASK_COLOR: Record<string, string> = { done: '#0f7a24', running: '#0a1623', failed: '#c23526', waiting_approval: '#a35a00', pending: '#6b7280', queued: '#6b7280', blocked: '#a35a00', cancelled: '#374151' };
+const WF_COLOR: Record<string, string> = { completed: '#0f7a24', running: '#0a1623', planning: '#0a1623', paused: '#6b7280', needs_attention: '#a35a00', failed: '#c23526', cancelled: '#6b7280' };
 type Sub = 'graph' | 'messages' | 'recovery' | 'deliverables' | 'history';
 
 export function WorkflowsView() {
@@ -52,7 +52,7 @@ function Detail({ id, summary }: { id: string; summary: WorkflowDto }) {
       <div className="tabs" style={{ marginTop: 14 }}>{([['graph', 'Graph & tasks'], ['messages', 'Agent messages'], ['recovery', `Recovery${d?.recovery.length ? ` (${d.recovery.length})` : ''}`], ['deliverables', `Deliverables${d?.deliverables.length ? ` (${d.deliverables.length})` : ''}`], ['history', 'Execution history']] as [Sub, string][]).map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
       {sub === 'graph' && <><Graph tasks={summary.tasks} selected={taskId} onSelect={setTaskId} />{taskId && <TaskDetail key={taskId} task={summary.tasks.find((t) => t.id === taskId)!} onChange={reload} />}</>}
       {sub === 'messages' && <WfMessages id={id} sig={sig} />}
-      {sub === 'recovery' && (d?.recovery.length ? <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Failure</th><th>Action</th><th>Result</th></tr></thead><tbody>{d.recovery.map((r) => <tr key={r.id}><td>{ago(r.createdAt)}</td><td>{r.agentId ?? '—'}</td><td><Tag color="#c23526">{r.failureKind}</Tag><div className="muted" style={{ fontSize: 12 }}>{r.error.slice(0, 140)}</div></td><td>{r.strategy.replace(/_/g, ' ')}<div className="muted" style={{ fontSize: 12 }}>{r.detail}</div></td><td><Tag color={r.status === 'succeeded' ? '#0f7a24' : r.status === 'failed' ? '#c23526' : r.status === 'escalated' ? '#a35a00' : '#145aff'}>{r.status}</Tag></td></tr>)}</tbody></table> : <Empty art="workflow" compact>No failures or recovery actions — clean run.</Empty>)}
+      {sub === 'recovery' && (d?.recovery.length ? <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Failure</th><th>Action</th><th>Result</th></tr></thead><tbody>{d.recovery.map((r) => <tr key={r.id}><td>{ago(r.createdAt)}</td><td>{r.agentId ?? '—'}</td><td><Tag color="#c23526">{r.failureKind}</Tag><div className="muted" style={{ fontSize: 12 }}>{r.error.slice(0, 140)}</div></td><td>{r.strategy.replace(/_/g, ' ')}<div className="muted" style={{ fontSize: 12 }}>{r.detail}</div></td><td><Tag color={r.status === 'succeeded' ? '#0f7a24' : r.status === 'failed' ? '#c23526' : r.status === 'escalated' ? '#a35a00' : '#0a1623'}>{r.status}</Tag></td></tr>)}</tbody></table> : <Empty art="workflow" compact>No failures or recovery actions — clean run.</Empty>)}
       {sub === 'deliverables' && <Deliverables items={d?.deliverables ?? []} />}
       {sub === 'history' && (d ? <table className="t"><thead><tr><th>Run</th><th>Started</th><th>Ended</th><th>Status</th><th>Note</th></tr></thead><tbody>{d.executions.map((e) => <tr key={e.id}><td>#{e.runNumber}</td><td>{ago(e.startedAt)}</td><td>{e.endedAt ? ago(e.endedAt) : '—'}</td><td><Tag>{e.status}</Tag></td><td>{e.note}</td></tr>)}</tbody></table> : null)}
     </Card>
@@ -115,7 +115,7 @@ function WfMessages({ id, sig }: { id: string; sig: string }) {
   const agents = useStore((s) => s.agents); const nm = (x: string) => (x === 'user' ? 'Owner' : x === 'system' ? 'System' : agents[x]?.name ?? x);
   const { data } = useAsync(() => api.wfMessages(id), [id, sig, useStore((s) => s.messages.length)]);
   if (!data?.length) return <Empty art="workflow" compact>No messages yet.</Empty>;
-  return <div className="stack" style={{ gap: 8 }}>{data.map((m) => <div key={m.id} className={`msg${m.from === 'user' ? ' me' : ''}`}><div className="who"><b>{nm(m.from)}</b> → {nm(m.to)} <Tag>{m.type.replace(/_/g, ' ')}</Tag>{m.contextRefs.map((r) => <Tag key={r.id} color="#145aff">↳ {r.label}</Tag>)}<span style={{ marginLeft: 'auto' }}>{ago(m.createdAt)}</span></div>{m.content}</div>)}</div>;
+  return <div className="stack" style={{ gap: 8 }}>{data.map((m) => <div key={m.id} className={`msg${m.from === 'user' ? ' me' : ''}`}><div className="who"><b>{nm(m.from)}</b> → {nm(m.to)} <Tag>{m.type.replace(/_/g, ' ')}</Tag>{m.contextRefs.map((r) => <Tag key={r.id} color="#0a1623">↳ {r.label}</Tag>)}<span style={{ marginLeft: 'auto' }}>{ago(m.createdAt)}</span></div>{m.content}</div>)}</div>;
 }
 function Deliverables({ items }: { items: WorkflowDetail['deliverables'] }) {
   const [open, setOpen] = useState<string | null>(null); const { data } = useAsync(async () => (open ? api.deliverable(open) : null), [open]);

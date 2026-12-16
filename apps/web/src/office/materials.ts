@@ -58,7 +58,7 @@ function drawNeon(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#1a1a1a';
   const cx = 170; const cy = h / 2;
   ctx.beginPath(); ctx.moveTo(cx, cy - 150); ctx.quadraticCurveTo(cx + 16, cy - 16, cx + 118, cy); ctx.quadraticCurveTo(cx + 16, cy + 16, cx, cy + 150); ctx.quadraticCurveTo(cx - 16, cy + 16, cx - 118, cy); ctx.quadraticCurveTo(cx - 16, cy - 16, cx, cy - 150); ctx.fill();
-  ctx.font = '700 230px "Inter Variable", Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.font = '700 230px "Plus Jakarta Sans Variable", Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   ctx.fillText('Foundry', 340, cy + 6);
 }
 export function neonTexture(w = 1536, h = 460): THREE.CanvasTexture { const t = canvasTexture(w, h, drawNeon); t.anisotropy = 8; return t; }

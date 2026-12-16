@@ -7,7 +7,7 @@ import { Page } from '../intel/common';
 
 type Cat = 'all' | 'messages' | 'tasks' | 'tools' | 'models' | 'problems' | 'approvals' | 'deliverables';
 const CAT_OF = (t: string): Cat => t.startsWith('security.') ? 'problems' : t.startsWith('agent.message') ? 'messages' : t.startsWith('tool.') ? 'tools' : t.startsWith('model.') ? 'models' : t.startsWith('approval.') ? 'approvals' : t.startsWith('recovery.') || t === 'agent.task_failed' || t === 'budget.exceeded' || t === 'workflow.failed' || t === 'workflow.needs_attention' ? 'problems' : t.startsWith('deliverable') ? 'deliverables' : 'tasks';
-const COLOR: Record<Cat, string> = { all: '#145aff', messages: '#3b82f6', tasks: '#145aff', tools: '#145aff', models: '#145aff', problems: '#c23526', approvals: '#a35a00', deliverables: '#0f7a24' };
+const COLOR: Record<Cat, string> = { all: '#0a1623', messages: '#3b82f6', tasks: '#0a1623', tools: '#0a1623', models: '#0a1623', problems: '#c23526', approvals: '#a35a00', deliverables: '#0f7a24' };
 const SKIP = new Set(['agent.status_changed', 'agent.moved', 'task.updated', 'task.created', 'agent.updated', 'memory.changed', 'model.call_started', 'tool.started', 'intel.updated', 'job.updated']);
 
 export function describe(e: FoundryEvent, nm: (id: string | null) => string): string {

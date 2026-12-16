@@ -11,8 +11,8 @@ import { Btn, Empty, Field, Progress, Tag, ago, dur, money, useAsync, ask } from
 type Sub = 'overview' | 'tasks' | 'messages' | 'memory' | 'tools' | 'config';
 const SUBS: [Sub, string][] = [['overview', 'Overview'], ['tasks', 'Tasks'], ['messages', 'Messages'], ['memory', 'Memory'], ['tools', 'Tools'], ['config', 'Model']];
 const LEVELS: PermissionLevel[] = ['autonomous', 'notify', 'approval', 'restricted'];
-const LEVEL_COLOR: Record<string, string> = { autonomous: '#0f7a24', notify: '#145aff', approval: '#a35a00', restricted: '#c23526' };
-const TASK_COLOR: Record<string, string> = { done: '#0f7a24', running: '#145aff', failed: '#c23526', waiting_approval: '#a35a00', pending: '#6b7280', queued: '#6b7280', blocked: '#a35a00', cancelled: '#6b7280' };
+const LEVEL_COLOR: Record<string, string> = { autonomous: '#0f7a24', notify: '#0a1623', approval: '#a35a00', restricted: '#c23526' };
+const TASK_COLOR: Record<string, string> = { done: '#0f7a24', running: '#0a1623', failed: '#c23526', waiting_approval: '#a35a00', pending: '#6b7280', queued: '#6b7280', blocked: '#a35a00', cancelled: '#6b7280' };
 
 export function AgentPanel({ id, inline = false }: { id: string; inline?: boolean }) {
   const agent = useStore((s) => s.agents[id]); const presence = useStore((s) => s.presence[id]); const [sub, setSub] = useState<Sub>('overview');
@@ -67,7 +67,7 @@ function Overview({ p }: { p: AgentProfile }) {
       <div><small>ERRORS & RECOVERY</small>
         {p.errors.failedTasks.length + p.errors.recovery.length === 0 ? <div className="muted" style={{ marginTop: 3 }}>No errors recorded</div> : <div className="stack" style={{ marginTop: 6, gap: 6 }}>
           {p.errors.failedTasks.map((f) => <div key={f.id} className="msg" style={{ borderColor: 'rgba(196,50,10,.5)' }}><div className="who">FAILED · {f.title}</div>{f.error}</div>)}
-          {p.errors.recovery.slice(0, 6).map((r) => <div key={r.id} className="msg"><div className="who"><Tag color={r.status === 'succeeded' ? '#0f7a24' : r.status === 'failed' ? '#c23526' : r.status === 'escalated' ? '#a35a00' : '#145aff'}>{r.status}</Tag> {r.strategy.replace(/_/g, ' ')} · {r.failureKind} · {ago(r.createdAt)}</div>{r.detail ?? r.error}</div>)}
+          {p.errors.recovery.slice(0, 6).map((r) => <div key={r.id} className="msg"><div className="who"><Tag color={r.status === 'succeeded' ? '#0f7a24' : r.status === 'failed' ? '#c23526' : r.status === 'escalated' ? '#a35a00' : '#0a1623'}>{r.status}</Tag> {r.strategy.replace(/_/g, ' ')} · {r.failureKind} · {ago(r.createdAt)}</div>{r.detail ?? r.error}</div>)}
         </div>}
       </div>
     </div>

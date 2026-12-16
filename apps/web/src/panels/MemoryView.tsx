@@ -6,7 +6,7 @@ import { Btn, Card, DataTable, Drawer, Empty, Field, Loading, Modal, SearchInput
 import { Page } from '../intel/common';
 
 const KINDS: MemoryKind[] = ['fact', 'preference', 'decision', 'lesson', 'task_summary', 'note'];
-const KC: Record<string, string> = { fact: '#145aff', preference: '#3b82f6', decision: '#a35a00', lesson: '#a35a00', task_summary: '#6b7280', note: '#145aff' };
+const KC: Record<string, string> = { fact: '#0a1623', preference: '#3b82f6', decision: '#a35a00', lesson: '#a35a00', task_summary: '#6b7280', note: '#0a1623' };
 const label = (k: string) => k.replace('_', ' ');
 
 export function MemoryView() {

@@ -9,7 +9,7 @@ import { DiffView } from './ImprovementLab';
 
 type Sub = 'profiles' | 'skills' | 'policy' | 'security';
 const SUBS: [Sub, string][] = [['profiles', 'Profiles & versions'], ['skills', 'Skills'], ['policy', 'Tools & policy'], ['security', 'Security']];
-const DEC: Record<string, string> = { allow: '#0f7a24', notify: '#145aff', approval: '#a35a00', deny: '#c23526' };
+const DEC: Record<string, string> = { allow: '#0f7a24', notify: '#0a1623', approval: '#a35a00', deny: '#c23526' };
 
 export function HarnessLab() {
   const [sub, setSub] = useState<Sub>('profiles');

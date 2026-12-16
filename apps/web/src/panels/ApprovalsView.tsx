@@ -7,7 +7,7 @@ import { Page } from '../intel/common';
 import { Portrait } from '../art';
 import { Avatar, TEAM_COLOR, hasFace } from '../xray/brand';
 
-const ST: Record<string, string> = { approved: '#0f7a24', rejected: '#c23526', changes_requested: '#a35a00', pending: '#145aff' };
+const ST: Record<string, string> = { approved: '#0f7a24', rejected: '#c23526', changes_requested: '#a35a00', pending: '#0a1623' };
 
 export function ApprovalsView() {
   const pending = useStore((s) => s.approvals); const agents = useStore((s) => s.agents); const workflows = useStore((s) => s.workflows);
@@ -32,7 +32,7 @@ function ApprovalCard({ a, agentName, workflow, onDone }: { a: ApprovalDto; agen
     setBusy(true); try { await api.decide(a.id, d, comment.trim() || undefined); useStore.setState((s) => ({ approvals: s.approvals.filter((x) => x.id !== a.id) })); toast({ kind: d === 'approve' ? 'success' : 'info', title: d === 'approve' ? 'Approved' : d === 'reject' ? 'Rejected' : 'Changes requested', body: a.title }); onDone(); } catch (e) { toast({ kind: 'error', title: 'Could not record decision', body: (e as Error).message }); } finally { setBusy(false); }
   };
   const act = a.proposedAction as { tool?: string; args?: Record<string, unknown> }; const harness = a.kind === 'harness_change'; const regress = harness && a.description.includes('REGRESSES');
-  const kind = harness ? { t: 'Harness change', c: '#145aff' } : esc ? { t: 'Escalation', c: '#a35a00' } : { t: 'Action approval', c: '#a35a00' };
+  const kind = harness ? { t: 'Harness change', c: '#0a1623' } : esc ? { t: 'Escalation', c: '#a35a00' } : { t: 'Action approval', c: '#a35a00' };
   return (
     <section className="card approval" style={{ ['--accent' as string]: agent?.appearance.accent ?? '#a35a00' }} aria-label={`Approval: ${a.title}`}>
       <div className="hstack" style={{ gap: 14, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
