@@ -58,10 +58,14 @@ export class Workspaces {
   private root() { return path.join(this.base.dataDir, 'users'); }
   existing(): string[] { try { return fs.readdirSync(this.root()).filter((d) => /^[A-Za-z0-9_-]{3,80}$/.test(d) && fs.existsSync(path.join(this.root(), d, 'foundry.db'))); } catch { return []; } }
   loaded(): string[] { return [...this.live.keys()]; }
+  /** Spaces being deleted: no request or background wake may reopen them until the files are gone. */
+  private deleting = new Set<string>();
+  isDeleting(userId: string) { return this.deleting.has(userId); }
   get(userId: string) {
     let w = this.live.get(userId);
     if (!w) {
       if (!/^[A-Za-z0-9_-]{3,80}$/.test(userId)) throw new Error('bad user id');
+      if (this.deleting.has(userId)) throw new Error('workspace is being deleted');
       const dir = path.join(this.root(), userId); fs.mkdirSync(dir, { recursive: true });
       const cfg: RuntimeConfig = { ...this.base, dataDir: dir, dbPath: path.join(dir, 'foundry.db'), workspaceDir: path.join(dir, 'workspace'), allowPrivateNetworks: false, enableMockProvider: false, smtp: null, braveKey: null, tavilyKey: null };
       // Users only use keys they add themselves; the server's own environment keys are never shared with them.
@@ -108,7 +112,7 @@ export class Workspaces {
       this.live.delete(id);
       try { await w.foundry.stop(); } catch { /* already stopped */ }
     }
-    for (const id of this.existing()) if (!this.live.has(id) && Workspaces.hasPendingWork(path.join(this.root(), id, 'foundry.db'), true)) this.get(id);
+    for (const id of this.existing()) if (!this.live.has(id) && !this.deleting.has(id) && Workspaces.hasPendingWork(path.join(this.root(), id, 'foundry.db'), true)) this.get(id);
   }
   dir(userId: string) { return path.join(this.root(), userId); }
   /** Bytes a user's workspace uses on disk (database, uploads, generated media, backups). */
@@ -117,11 +121,26 @@ export class Workspaces {
     const d = this.dir(userId); return fs.existsSync(d) ? walk(d) : 0;
   }
   /** Delete a user's workspace for good: stop its work and timers, then remove every file. Scheduled posts and running jobs stop with it. */
-  async remove(userId: string) {
+  async remove(userId: string, graceMs = 15_000) {
     if (!/^[A-Za-z0-9_-]{3,80}$/.test(userId)) throw new Error('bad user id');
-    const w = this.live.get(userId); this.live.delete(userId);
-    if (w) { try { await w.foundry.stop(); } catch { /* already stopped */ } }
-    fs.rmSync(this.dir(userId), { recursive: true, force: true });
+    this.deleting.add(userId);
+    try {
+      const w = this.live.get(userId); this.live.delete(userId);
+      if (w) { try { await w.foundry.stop(); } catch { /* already stopped */ } }
+      // Move the folder aside in one step (so nothing can read half-deleted data), then delete it.
+      const dir = this.dir(userId);
+      if (fs.existsSync(dir)) {
+        const trash = path.join(this.root(), `.trash-${userId}-${Date.now()}`);
+        try { fs.renameSync(dir, trash); } catch { /* fall back to deleting in place */ }
+        fs.rmSync(fs.existsSync(trash) ? trash : dir, { recursive: true, force: true });
+      }
+      // A render that was already running when the space stopped can still write a file a moment later.
+      // Keep the space locked through a short grace period and sweep its folder again.
+      await new Promise((r) => setTimeout(r, Math.min(graceMs, 250)));
+      fs.rmSync(dir, { recursive: true, force: true });
+      if (graceMs > 250) setTimeout(() => { if (!this.live.has(userId)) fs.rmSync(dir, { recursive: true, force: true }); this.deleting.delete(userId); }, graceMs - 250).unref();
+      else this.deleting.delete(userId);
+    } catch (e) { this.deleting.delete(userId); throw e; }
   }
   startSweeper(everyMs = 5 * 60_000) { if (!this.timer) { this.timer = setInterval(() => void this.sweep(), everyMs); this.timer.unref(); } }
   async stopAll() { if (this.timer) clearInterval(this.timer); this.timer = null; for (const w of this.live.values()) await w.foundry.stop(); this.live.clear(); }
@@ -186,6 +205,7 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
       if (req.path.startsWith('/api/')) return res.status(401).json({ error: { kind: 'auth', message: 'Please sign in.' } });
       return res.redirect('/login');
     }
+    if (!/^[A-Za-z0-9_-]{3,80}$/.test(id)) return res.status(403).json({ error: { kind: 'permission', message: 'This sign-in account id is not supported.' } });
     if (req.path.startsWith('/api/') && !limiter.allow(id, !['GET', 'HEAD', 'OPTIONS'].includes(req.method))) {
       res.setHeader('Retry-After', '60');
       return res.status(429).json({ error: { kind: 'rate_limit', message: 'Too many requests. Please wait a minute.' } });
@@ -198,6 +218,7 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
         res.json({ deleted: true, note: 'Your Foundry data is deleted. Your sign-in account itself is managed by Clerk.' });
       });
     }
+    if (spaces.isDeleting(id)) return res.status(409).json({ error: { kind: 'conflict', message: 'Your data is being deleted. Please wait a few seconds before signing in again.' } });
     // Per-user storage cap (FOUNDRY_USER_STORAGE_MB, default 2048) so one person's uploads can't fill the server.
     // When the server disk is nearly full, uploads and new production are refused for everyone until space is freed.
     if (req.method === 'POST' && spaces.disk?.level === 'critical' && /^\/api\/(intel\/[^/]+\/media|studio\/[^/]+\/(projects|plans))/.test(req.path)) return res.status(507).json({ error: { kind: 'limit', message: 'The server is almost out of disk space, so new uploads and videos are paused. The operator has been alerted; please try again later.' } });
@@ -212,6 +233,8 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
       if (spaces.usage(id) + incoming > cap) return res.status(413).json({ error: { kind: 'limit', message: `Your storage is full (${Math.round(cap / 1048576)} MB). Delete old media or backups, then try again.` } });
     }
     // Shared-server guards: a user may not point a model provider at the server's own network, or download models onto it.
+    // The server's own Ollama is the operator's machine, not the user's: connecting to it is off unless the operator opts in.
+    if (req.method === 'POST' && req.path === '/api/local-ai/connect' && process.env.FOUNDRY_SHARED_LOCAL_AI !== '1') return res.status(403).json({ error: { kind: 'permission', message: 'Local AI on the server is turned off on a shared server. Add your own provider key instead.' } });
     if (req.method === 'POST' && req.path === '/api/local-ai/pull') return res.status(403).json({ error: { kind: 'permission', message: 'Downloading local models is turned off on a shared server.' } });
     if ((req.method === 'POST' && req.path === '/api/providers') || (req.method === 'PATCH' && /^\/api\/providers\/[^/]+$/.test(req.path))) {
       return express.json({ limit: '1mb' })(req, res, () => {
