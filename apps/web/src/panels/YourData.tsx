@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../api';
 import { useStore } from '../store';
+import { signOut } from '../auth';
 import { Banner, Btn, Card, Empty, Field, Loading, Tag, ago, askText, money, useAsync } from '../ui';
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -22,6 +23,8 @@ export const RETENTION = [
   'Text and media are sent to the AI and media providers you choose, under those providers’ own terms. Foundry sends nothing anywhere else.',
   'Delete my data removes your whole space (database, media and backups) at once. It cannot be undone, so export first if you want a copy.',
 ];
+/** On the owner's own computer there is no account to delete: the data is a folder they control. */
+const RETENTION_LOCAL = [...RETENTION.slice(0, 4), 'Everything lives in Foundry’s data folder on this computer. To remove it all, stop Foundry and delete that folder; export first if you want a copy.'];
 
 /** True when Foundry runs as a shared, signed-in server (each user has a private space) rather than on the owner's computer. */
 export function useMultiUser() {
@@ -34,9 +37,9 @@ export function YourData() {
   const toast = useStore((s) => s.toast);
   const multi = useMultiUser();
   const remove = async () => {
-    const typed = await askText('This permanently deletes every brand, project, file and backup in your space. Type DELETE MY DATA to confirm.');
+    const typed = await askText('This permanently deletes every brand, project, file and backup in your space. Type DELETE MY DATA to confirm.', { ok: 'Delete everything', danger: true });
     if (typed !== 'DELETE MY DATA') { if (typed !== null) toast({ kind: 'error', title: 'Not deleted', body: 'The confirmation text did not match.' }); return; }
-    try { await call('/api/account', 'DELETE', { confirm: 'DELETE MY DATA' }); window.location.href = '/'; }
+    try { await call('/api/account', 'DELETE', { confirm: 'DELETE MY DATA' }); toast({ kind: 'success', title: 'Your data was deleted', body: 'Signing you out.' }); await signOut(); }
     catch (e) { toast({ kind: 'error', title: 'Could not delete', body: (e as Error).message }); }
   };
   return (
@@ -46,7 +49,7 @@ export function YourData() {
         <a className="btn primary" href="/api/data/export" download>Download export</a>
       </Card>
       <Card title="Privacy and retention">
-        <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>{RETENTION.map((t) => <li key={t}>{t}</li>)}</ul>
+        <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>{(multi ? RETENTION : RETENTION_LOCAL).map((t) => <li key={t}>{t}</li>)}</ul>
       </Card>
       <KeyHealthCard />
       <BillsCard />
