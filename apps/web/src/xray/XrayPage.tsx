@@ -91,7 +91,7 @@ export function OpportunityCard({ o, r, n }: { o: XrayOpportunity; r: XrayReport
       <p>{o.idea}</p>
       <p className="muted"><b>Why:</b> {o.why}</p>
       {o.evidence.slice(0, 2).map((e) => <Quote key={e.quote} q={e.quote} url={e.url} />)}
-      <footer className="hstack"><Tag>{o.format}</Tag><span className="spacer" /><Btn small kind="primary" onClick={() => start(briefOfOpp(o, r))}>Create this</Btn></footer>
+      <footer className="hstack"><Tag>{o.format}</Tag><span className="spacer" /><Btn small onClick={() => start(briefOfOpp(o, r))}>Create this</Btn></footer>
     </article>
   );
 }
@@ -116,7 +116,7 @@ export function XrayReportView({ x, onRerun }: { x: XrayDto; onRerun?: () => voi
 
         <section id="xr-overview" className="xl-hero">
           <div className="xl-hero-l">
-            <span className="xl-meta mono">BRAND X-RAY · {r.brand.domain.toUpperCase()} · {ago(r.generatedAt).toUpperCase()}</span>
+            <span className="xl-meta">Brand X-Ray · {r.brand.domain} · {ago(r.generatedAt)}</span>
             <h2>{r.brand.name}</h2>
             <p className="xl-summary">{r.positioning.summary}</p>
             <div className="xl-terms">{r.positioning.keyTerms.map((t) => <span key={t}>{t}</span>)}</div>
@@ -171,7 +171,7 @@ export function XrayReportView({ x, onRerun }: { x: XrayDto; onRerun?: () => voi
             <article className="xr-opp" key={c.title}>
               <header><h4>{c.title}</h4></header><p className="muted">{c.angle}</p><p><b>Open with:</b> “{c.hook}”</p>
               <ol className="xr-beats">{c.beats.map((b) => <li key={b}>{b}</li>)}</ol><p><b>End with:</b> {c.cta}</p>
-              <footer className="hstack"><span className="spacer" /><Btn small kind="primary" onClick={() => start(briefOfConcept(c, r))}>Create this</Btn></footer>
+              <footer className="hstack"><span className="spacer" /><Btn small onClick={() => start(briefOfConcept(c, r))}>Create this</Btn></footer>
             </article>))}</div>
         </XlSection>
 
@@ -236,7 +236,7 @@ export function OpportunitiesView() {
   return (
     <div className="view"><div className="view-inner ig">
       <header className="ig-head">
-        <div><span className="ig-eyebrow mono">Creative discovery · {r.brand.name}</span><h1>Ideas</h1><p>Things worth posting, found in your Brand X-Ray. Open one to see why — then press <b>Create this</b> and your team writes it.</p></div>
+        <div><span className="ig-eyebrow">Creative discovery · {r.brand.name}</span><h1>Ideas</h1><p>Things worth posting, found in your Brand X-Ray. Open one to see why — then press <b>Create this</b> and your team writes it.</p></div>
         <input className="ig-search" type="search" placeholder="Search ideas…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search ideas" />
       </header>
       <div className="ig-filters" role="tablist" aria-label="Filter ideas">{(['all', 'site', 'gap', 'suggestion'] as IdeaFilter[]).map((k) => (
@@ -247,13 +247,13 @@ export function OpportunitiesView() {
             <button className="ig-cover" onClick={() => setOpen(i)} aria-label={`Open idea: ${o.title}`}>
               <span className="ig-n">{String(i + 1).padStart(2, '0')}</span>
               <span className="ig-fmt mono">{o.format}</span>
-              {o.evidence[0] ? <q>{o.evidence[0].quote}</q> : <q className="ig-q-dim">{o.basis === 'gap' ? 'Your site doesn’t say this yet.' : 'A reasoned idea for this kind of brand.'}</q>}
+              {o.evidence[0] ? <q><mark className="quote">{o.evidence[0].quote}</mark></q> : <q className="ig-q-dim">{o.basis === 'gap' ? 'Your site doesn’t say this yet.' : 'A reasoned idea for this kind of brand.'}</q>}
             </button>
             <div className="ig-body">
               <span className="ig-basis mono">{BASIS[o.basis].label}</span>
               <h3>{o.title}</h3>
               <p>{o.why}</p>
-              <footer><button className="linkbtn" onClick={() => setOpen(i)}>Why this idea</button><Btn small kind="primary" onClick={() => start(briefOfOpp(o, r))}>Create this</Btn></footer>
+              <footer><button className="linkbtn" onClick={() => setOpen(i)}>Why this idea</button><Btn small onClick={() => start(briefOfOpp(o, r))}>Create this</Btn></footer>
             </div>
           </article>))}</div>}
 
@@ -264,7 +264,7 @@ export function OpportunitiesView() {
             <span className="ig-n">{String.fromCharCode(65 + k)}</span>
             <div><h3>{c.title}</h3><p className="muted">{c.angle}</p><p className="ig-hook">“{c.hook}”</p>
               <ol className="xr-beats">{c.beats.map((bt) => <li key={bt}>{bt}</li>)}</ol></div>
-            <Btn small kind="primary" onClick={() => start(briefOfConcept(c, r))}>Create this</Btn>
+            <Btn small onClick={() => start(briefOfConcept(c, r))}>Create this</Btn>
           </article>))}</div>
       </section>
       <small className="dim" style={{ display: 'block', marginTop: 20 }}>From the X-Ray of {ago(r.generatedAt)}.</small>

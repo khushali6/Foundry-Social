@@ -26,7 +26,7 @@ const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#c23526', maj
 const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history' };
 const POL: Record<PolicyFinding['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280', info: '#145aff' };
 
-export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" eyebrow="Creative studio" sub="Brief → research → ideas → script → critique → your approval → production → report."><NeedBrand what="creative projects" /></Page>; }
+export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" eyebrow="Creative studio" sub="Brief → research → ideas → script → critique → your approval → production → report"><NeedBrand what="creative projects" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const sel = useStore((s) => s.selectedProject); const open = useStore((s) => s.openProject); const setTab = useStore((s) => s.setTab);
@@ -40,7 +40,7 @@ function Inner({ b }: { b: string }) {
   return (
     <div className="view"><div className="view-inner cs">
       <header className="cs-head">
-        <div><span className="ig-eyebrow mono">Creative studio</span><h1>Create</h1>
+        <div><span className="ig-eyebrow">Creative studio</span><h1>Create</h1>
           <p>Every project goes brief → evidence → original concepts → a timed script → up to 3 critique rounds → <b>your approval</b> → production → QA → report. Nothing paid is generated before you approve.</p></div>
         <div className="cs-head-r">
           {rows.length > 0 && <div className="cs-counts"><span><b>{rows.length}</b> project{rows.length === 1 ? '' : 's'}</span><span><b>{running}</b> in progress</span><span className={waiting ? 'warn' : ''}><b>{waiting}</b> need you</span></div>}

@@ -32,10 +32,10 @@ export function SimpleSettingsView() {
   return (
     <div className="view"><div className="view-inner st">
       <header className="st-head">
-        <span className="ig-eyebrow mono">Control room</span><h1>Settings</h1>
+        <span className="ig-eyebrow">Control room</span><h1>Settings</h1>
         <p>Just the essentials. {multi ? 'Everything is stored in your own private space on this server.' : 'Everything is stored on this computer.'}</p>
         <ul className="st-facts" aria-label="Always on">
-          <li><i className="ok" />{multi ? 'Your data is private to your account' : 'Data stays on this computer'}</li><li><i className="ok" />Nothing paid without your approval</li><li><i className="ok" />Nothing posts without your OK</li>
+          <li><i className="ok" />{multi ? 'Your data is private to your account' : 'Stored on this computer'}</li><li><i className="ok" />Nothing paid without your approval</li><li><i className="ok" />Nothing posts without your OK</li>
         </ul>
       </header>
       <div className="st-grid">

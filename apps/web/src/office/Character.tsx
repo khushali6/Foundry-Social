@@ -199,17 +199,18 @@ function Label({ agent, elRef, anchor }: { agent: AgentDto; elRef: React.Mutable
   return (
     <group ref={htmlRef}><Html center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
       <div ref={elRef} className={`agent-label${selected ? ' selected' : ''}`} style={{ ['--accent' as string]: b.color, ['--status' as string]: meta.color }}>
-        {fresh && <div className={`bubble${fresh.type === 'banter' ? ' banter' : ''}`} key={fresh.ts} title={fresh.type === 'banter' ? 'Small talk (template, not work)' : undefined}><span className="bubble-to">{fresh.type === 'banter' ? `💬 ${toName}` : `→ ${toName}`}</span>{fresh.text.length > 64 ? `${fresh.text.slice(0, 62)}…` : fresh.text}</div>}
+        {fresh && <div className={`bubble${fresh.type === 'banter' ? ' banter' : ''}`} key={fresh.ts} title={fresh.type === 'banter' ? 'Small talk (template, not work)' : undefined}><span className="bubble-to">{fresh.type === 'banter' ? `Small talk · ${toName}` : `→ ${toName}`}</span>{fresh.text.length > 64 ? `${fresh.text.slice(0, 62)}…` : fresh.text}</div>}
         <button ref={chipRef} className="label-card" style={{ pointerEvents: 'auto' }} aria-label={`Open ${agent.name}'s profile`} title={`${meta.label} — ${p.caption}${p.mood ? `\nFeeling ${p.mood}: ${p.moodReason ?? ''}` : ''}`}>
           <span className="lbadge" style={{ ['--c' as string]: b.color }}><B /></span>
-          <span className="chip-text"><span className="chip-name">{agent.name}{p.mood && <span className="mood" title={p.moodReason ?? p.mood} aria-label={`Feeling ${p.mood}${p.moodReason ? `: ${p.moodReason}` : ''}`}>{MOOD_GLYPH[p.mood]}</span>}</span><span className="chip-role">{p.status === 'idle' ? (agent.title || 'Idle') : p.caption}</span></span>
-          {approvals > 0 && <span className="chip-badge">!</span>}
+          <span className="chip-text"><span className="chip-name">{agent.name}{p.mood && <span className="mood" title={p.moodReason ?? p.mood} aria-label={`Feeling ${p.mood}${p.moodReason ? `: ${p.moodReason}` : ''}`}>· {MOOD_WORD[p.mood]}</span>}</span><span className="chip-role">{p.status === 'idle' ? (agent.title || 'Idle') : p.caption}</span></span>
+          {approvals > 0 && <span className="chip-badge" aria-label={`${approvals} waiting for you`}>{approvals}</span>}
         </button>
       </div>
     </Html></group>
   );
 }
-const MOOD_GLYPH: Record<NonNullable<AgentPresence['mood']>, string> = { happy: '😊', proud: '🎉', relieved: '😮‍💨', focused: '🧐', frustrated: '😤', disappointed: '😕' };
+/** Moods are shown as a quiet word next to the name (no emoji), so they read as information, not decoration. */
+const MOOD_WORD: Record<NonNullable<AgentPresence['mood']>, string> = { happy: 'happy', proud: 'proud', relieved: 'relieved', focused: 'focused', frustrated: 'frustrated', disappointed: 'disappointed' };
 function useNow(interval: number) {
   const ref = useRef(Date.now()); const [, force] = useReducerTick();
   useEffect(() => { if (!interval) return; const id = setInterval(() => { ref.current = Date.now(); force(); }, interval); return () => clearInterval(id); }, [interval, force]);

@@ -23,8 +23,8 @@ export function FirstRun() {
   return (
     <div className="view"><div className="view-inner xr-first">
       <header className="stack sm" style={{ marginBottom: 24 }}>
-        <span className="eyebrow">{multi ? 'Free to start · your own private space · no keys needed' : 'Free forever · runs on your computer · no keys'}</span>
-        <h1 className="xr-h1">See what your brand is missing — in about a minute.</h1>
+        <span className="eyebrow">{multi ? 'Free to start · your own private space · works without an AI key' : 'Free · runs on your computer · works without an AI key'}</span>
+        <h1 className="xr-h1">See what your brand is missing, in about a minute</h1>
         <p className="xr-lede">Enter your website. Your AI marketing team reads it and shows you what is missing, five things worth posting, ten hooks and a plan for the next seven days. Everything it says is tied to what your site actually says.</p>
       </header>
       <div className="xr-firstgrid">
@@ -119,7 +119,7 @@ function HomeInner({ b }: { b: string }) {
               <span className="hm-basis">{o.basis === 'site' ? 'From your site' : o.basis === 'gap' ? 'Fills a gap' : 'Suggestion'}</span>
               <h3>{o.title}</h3>
               <p>{o.idea}</p>
-              <footer><span className="mono">{o.format}</span><Btn small kind="primary" onClick={() => start(`${o.title}\n\n${o.idea}\n\nFormat: ${o.format}\nWhy: ${o.why}\nBrand: ${r.brand.name} — ${r.brand.sells}`.slice(0, 3900))}>Create this</Btn></footer>
+              <footer><span className="mono">{o.format}</span><Btn small onClick={() => start(`${o.title}\n\n${o.idea}\n\nFormat: ${o.format}\nWhy: ${o.why}\nBrand: ${r.brand.name} — ${r.brand.sells}`.slice(0, 3900))}>Create this</Btn></footer>
             </article>))}</div>}
       </section>
 
