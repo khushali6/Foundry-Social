@@ -73,6 +73,9 @@ function ItemDrawer({ b, item, onClose, onResched, reload }: { b: string; item: 
       {item.at && <dl className="kv"><dt>When</dt><dd>{fmtDate(item.at)}</dd>{j && <><dt>Attempts</dt><dd>{j.attempts}</dd></>}</dl>}
       <p style={{ whiteSpace: 'pre-wrap', fontSize: 15, lineHeight: 1.6 }}>{item.title}</p>
       {j?.error && <Banner kind="bad">{j.error}</Banner>}
+      {item.draft?.qa && !item.draft.qa.passed && <Banner kind="warn" action={<Btn small onClick={edit}>Fix in the draft</Btn>}>
+        <div className="stack sm"><b>Before this can be scheduled:</b><ul style={{ margin: 0, paddingLeft: 18 }}>{item.draft.qa.checks.filter((c) => !c.passed).map((c) => <li key={c.key}>{c.label}: {c.detail}</li>)}</ul></div>
+      </Banner>}
       {j?.status === 'scheduled' && <Banner>This post has been handed to Zernio. To change or cancel it, use Zernio.</Banner>}
       {j?.status === 'awaiting_approval' && <Banner kind="warn" action={<Btn small onClick={() => setTab('approvals')}>Review</Btn>}>Waiting for your approval in Approvals.</Banner>}
     </div></Drawer>;

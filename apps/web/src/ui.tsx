@@ -120,23 +120,23 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | 
 }
 
 /* ───────── In-app dialogs (replace window.confirm / window.prompt) ───────── */
-type DialogReq = { kind: 'confirm'; msg: string; done: (v: boolean) => void } | { kind: 'text'; msg: string; done: (v: string | null) => void };
+type DialogReq = { kind: 'confirm'; msg: string; done: (v: boolean) => void } | { kind: 'text'; msg: string; ok?: string; danger?: boolean; done: (v: string | null) => void };
 let dialogHost: ((r: DialogReq) => void) | null = null;
 /** Ask for confirmation. Resolves false when cancelled. */
 export const ask = (msg: string) => new Promise<boolean>((done) => (dialogHost ? dialogHost({ kind: 'confirm', msg, done }) : done(false)));
-/** Ask for a short piece of text. Resolves null when cancelled. */
-export const askText = (msg: string) => new Promise<string | null>((done) => (dialogHost ? dialogHost({ kind: 'text', msg, done }) : done(null)));
+/** Ask for a short piece of text. Resolves null when cancelled. `ok` labels the confirm button (default "Create"). */
+export const askText = (msg: string, o: { ok?: string; danger?: boolean } = {}) => new Promise<string | null>((done) => (dialogHost ? dialogHost({ kind: 'text', msg, ok: o.ok, danger: o.danger, done }) : done(null)));
 export function DialogHost() {
   const [req, setReq] = useState<DialogReq | null>(null); const [val, setVal] = useState('');
   useEffect(() => { dialogHost = (r) => { setVal(''); setReq(r); }; return () => { dialogHost = null; }; }, []);
   if (!req) return null;
   const close = (ok: boolean) => { const r = req; setReq(null); if (r.kind === 'confirm') r.done(ok); else r.done(ok && val.trim() ? val.trim() : null); };
-  const [title, ...rest] = req.msg.split('\n').filter((l) => l.trim()); const danger = req.kind === 'confirm' && /^(delete|remove|stop|emergency|disconnect|discard)/i.test(req.msg);
+  const [title, ...rest] = req.msg.split('\n').filter((l) => l.trim()); const danger = req.kind === 'confirm' ? /^(delete|remove|stop|emergency|disconnect|discard)/i.test(req.msg) : !!req.danger;
   return (
     <Modal label={title} onClose={() => close(false)}>
       <h3>{title}</h3>{rest.length > 0 && <p className="muted" style={{ margin: 0 }}>{rest.join(' ')}</p>}
       {req.kind === 'text' && <input autoFocus aria-label={title} value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && val.trim() && close(true)} />}
-      <div className="modal-f"><Btn onClick={() => close(false)}>Cancel</Btn><Btn kind={danger ? 'danger' : 'primary'} disabled={req.kind === 'text' && !val.trim()} onClick={() => close(true)}>{req.kind === 'text' ? 'Create' : danger ? title.split(' ')[0].replace(/[^a-zA-Z]/g, '') : 'Continue'}</Btn></div>
+      <div className="modal-f"><Btn onClick={() => close(false)}>Cancel</Btn><Btn kind={danger ? 'danger' : 'primary'} disabled={req.kind === 'text' && !val.trim()} onClick={() => close(true)}>{req.kind === 'text' ? (req.ok ?? 'Create') : danger ? title.split(' ')[0].replace(/[^a-zA-Z]/g, '') : 'Continue'}</Btn></div>
     </Modal>
   );
 }

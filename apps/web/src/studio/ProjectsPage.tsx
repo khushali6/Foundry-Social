@@ -11,6 +11,8 @@ const FLOW: { key: ProjectStatus; label: string }[] = [
   { key: 'gathering', label: 'Evidence' }, { key: 'ideating', label: 'Ideas' }, { key: 'scripting', label: 'Script' }, { key: 'critiquing', label: 'Critique' },
   { key: 'awaiting_approval', label: 'Your approval' }, { key: 'producing', label: 'Production' }, { key: 'qa', label: 'QA' }, { key: 'completed', label: 'Report' },
 ];
+/** Where in FLOW a project's recorded stage sits. */
+const STAGE_STEP: Record<string, number> = { evidence: 0, ideas: 1, script: 2, revision: 2, critique: 3, approval: 4, production: 5, resumed: 5, retry: 5, qa: 6 };
 const STATUS_COLOR: Record<ProjectStatus, string> = {
   queued: 'var(--dim)', gathering: 'var(--cyan)', ideating: 'var(--cyan)', scripting: 'var(--cyan)', critiquing: 'var(--cyan)', awaiting_approval: 'var(--amber)',
   producing: 'var(--cyan)', qa: 'var(--cyan)', completed: 'var(--teal)', failed: 'var(--red)', cancelled: 'var(--dim)', rejected: 'var(--dim)', paused_budget: 'var(--amber)', paused_confirm: 'var(--amber)',
@@ -73,11 +75,13 @@ function Inner({ b }: { b: string }) {
 function Steps({ p }: { p: CreativeProjectDto }) {
   const ref = useRef<HTMLOListElement>(null);
   useEffect(() => { const ol = ref.current; const now = ol?.querySelector<HTMLElement>('.now, .bad'); if (ol && now && ol.scrollWidth > ol.clientWidth) ol.scrollLeft = now.offsetLeft - ol.clientWidth / 2 + now.offsetWidth / 2; }, [p.status]);
-  const idx = FLOW.findIndex((s) => s.key === p.status); const terminalBad = ['failed', 'cancelled', 'rejected'].includes(p.status);
+  // Paused, failed or cancelled projects are placed at the stage they had reached, so finished steps still show as done.
+  const atStage = STAGE_STEP[(p.stage ?? '').split(' ')[0]] ?? (p.assets.length ? 5 : p.script ? 4 : p.concepts.length ? 2 : 0);
+  const idx = FLOW.findIndex((s) => s.key === p.status) >= 0 ? FLOW.findIndex((s) => s.key === p.status) : atStage; const terminalBad = ['failed', 'cancelled', 'rejected'].includes(p.status);
   const reached = (i: number) => (p.status === 'completed' ? true : idx >= 0 ? i < idx : false);
   return <ol ref={ref} className="pipe" aria-label="Project progress">
     <li className="done"><i aria-hidden>✓</i><span>Brief</span></li>
-    {FLOW.map((s, i) => { const st = p.status === s.key && s.key !== 'completed' ? 'now' : reached(i) ? 'done' : ''; return <li key={s.key} className={cx(st, s.key === 'awaiting_approval' && 'gate')} aria-current={st === 'now' ? 'step' : undefined}><i aria-hidden>{st === 'done' ? '✓' : i + 2}</i><span>{s.label}</span></li>; })}
+    {FLOW.map((s, i) => { const st = (p.status === s.key || (i === idx && !FLOW.some((f) => f.key === p.status) && !terminalBad)) && s.key !== 'completed' ? 'now' : reached(i) ? 'done' : ''; return <li key={s.key} className={cx(st, s.key === 'awaiting_approval' && 'gate')} aria-current={st === 'now' ? 'step' : undefined}><i aria-hidden>{st === 'done' ? '✓' : i + 2}</i><span>{s.label}</span></li>; })}
     {terminalBad && <li className="bad"><i aria-hidden>!</i><span>{STATUS_LABEL[p.status]}</span></li>}</ol>;
 }
 
@@ -87,6 +91,8 @@ function NextUp({ p }: { p: CreativeProjectDto }) {
   const m: [string, string, string?] | null =
     p.status === 'awaiting_approval' ? ['Your turn', 'The script is ready. Review the plan and approve, ask for changes, or reject.', 'cs-approval']
     : LIVE.has(p.status) ? ['Your team is working', `${STATUS_LABEL[p.status]}. You can leave this page — the project keeps going.`]
+    : p.status === 'completed' && p.assets.length > 0 && !p.assets.some((a) => a.status === 'ready') ? ['Nothing was made', 'No part could be produced. Use “Retry failed parts” below — you see the cost and approve it before anything is paid for.']
+    : p.status === 'completed' && p.assets.some((a) => a.status !== 'ready' && a.status !== 'skipped') ? ['Finished with gaps', 'Some parts could not be made. Retry them below, or use what is ready.', p.report ? 'cs-report' : 'cs-assets']
     : p.status === 'completed' ? ['Finished', 'Read the report, download the parts, or schedule it.', p.report ? 'cs-report' : 'cs-assets']
     : p.status === 'paused_budget' || p.status === 'paused_confirm' ? ['Paused for you', 'Answer the request in Approvals to continue — everything made so far is kept.']
     : null;
@@ -135,6 +141,7 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
       {p.status === 'awaiting_approval' && p.script && <Script p={p} />}
       {p.status === 'awaiting_approval' && <div id="cs-approval" className="cs-anchor"><Approval b={b} p={p} reload={reload} /></div>}
       {(p.status === 'awaiting_approval' || p.status === 'completed') && p.script && <EditBox b={b} p={p} reload={reload} />}
+      {p.scripts.length > 1 && <Versions b={b} p={p} reload={reload} />}
       {p.status === 'completed' && <Schedule b={b} p={p} />}
       {p.report && <div id="cs-report" className="cs-anchor"><Report p={p} /></div>}
       {p.assets.length > 0 && <div id="cs-assets" className="cs-anchor"><Assets assets={p.assets} /></div>}
@@ -142,7 +149,6 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
       {p.status !== 'queued' && <details className="cs-more" open={!p.script && (p.iterations.length > 0 || p.concepts.length > 0)}>
         <summary><span className="mono">Behind the scenes</span><b>How your team got here</b><small>{[p.concepts.length && `${p.concepts.length} ideas considered`, p.iterations.length && `${p.iterations.length} critique round${p.iterations.length === 1 ? '' : 's'}`, 'run log: every model call, cost and limit'].filter(Boolean).join(' · ')}</small></summary>
         <div className="stack" style={{ gap: 16, marginTop: 14 }}>
-          {p.scripts.length > 1 && <Versions b={b} p={p} reload={reload} />}
           {p.iterations.length > 0 && <Iterations p={p} />}
           {p.concepts.length > 0 && <Concepts p={p} selected={selected} />}
           <RunLog b={b} p={p} />
@@ -286,7 +292,7 @@ function Approval({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: 
   const [alt, setAlt] = useState('');
   const missing = [...new Set((plan.data ?? []).flatMap((x) => x.missing.map((m) => m.envKey)))];
   const decide = (d: 'approve' | 'reject' | 'request_changes', comment?: string, conceptId?: string) => run(d, () => studio.decide(b, p.id, d, comment, conceptId), d === 'approve' ? 'Approved — production started' : d === 'reject' ? 'Project rejected' : 'Sent back for changes').then(reload);
-  const changes = async () => { const c = await askText('What should change?\n\ne.g. “Make the hook about the 2-minute routine, drop the discount line.” Mira revises the script and Ava reviews it again.'); if (c?.trim()) await decide('request_changes', c.trim()); };
+  const changes = async () => { const c = await askText('What should change?\n\ne.g. “Make the hook about the 2-minute routine, drop the discount line.” Mira revises the script and Ava reviews it again.', { ok: 'Send to Mira' }); if (c?.trim()) await decide('request_changes', c.trim()); };
   const switchTo = async () => { const c = p.concepts.find((x) => x.id === alt); if (c && await ask(`Switch to “${c.title}”?\n\nMira writes a new script for it and Ava reviews it again before it comes back to you.`)) await decide('request_changes', `Switch to concept: ${c.title}`, c.id); };
   return (
     <Card title="Approve production" right={<Tag color="#a35a00">waiting for you</Tag>}>
@@ -300,7 +306,7 @@ function Approval({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: 
         {missing.length > 0 && <Banner kind="warn">Missing keys: <b>{missing.join(', ')}</b>. Those deliverables will be marked “missing key” rather than faked. Add keys in Settings → Integrations, then approve.</Banner>}
         {unresolved.length > 0 && <div><b style={{ fontWeight: 600 }}>Unresolved after {p.iterations.length} round(s)</b><Issues issues={unresolved} /></div>}
         <div className="hstack" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <Btn kind="primary" onClick={() => void decide('approve')} disabled={!!busy}>{busy === 'approve' ? 'Approving…' : 'Approve & produce'}</Btn>
+          <Btn kind="primary" onClick={() => void decide('approve')} disabled={!!busy}>{busy === 'approve' ? 'Approving…' : blocked.length ? 'Send back to fix the claims' : 'Approve & produce'}</Btn>
           <Btn onClick={() => void changes()} disabled={!!busy || p.iterations.length >= 3} title={p.iterations.length >= 3 ? 'The 3-iteration limit is reached — approve, switch concept or reject' : undefined}>Request changes</Btn>
           <Btn kind="danger" onClick={() => void decide('reject')} disabled={!!busy}>Reject</Btn>
         </div>
