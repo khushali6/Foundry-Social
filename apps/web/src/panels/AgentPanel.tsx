@@ -56,8 +56,8 @@ function Overview({ p }: { p: AgentProfile }) {
   const u = p.usage.totals; const t = p.currentTask;
   return (
     <div className="stack">
-      <div><small>CURRENT OBJECTIVE</small><div style={{ marginTop: 3 }}>{p.currentObjective ?? <span className="muted">None — idle</span>}</div></div>
-      <div><small>CURRENT TASK</small>{t ? <div style={{ marginTop: 3 }}><b>{t.title}</b> <Tag color={TASK_COLOR[t.status]}>{t.status.replace('_', ' ')}</Tag><Progress value={t.progress} />{t.attempt > 1 && <small>attempt {t.attempt}</small>}</div> : <div className="muted" style={{ marginTop: 3 }}>No task right now</div>}</div>
+      <div><small className="lbl">Current objective</small><div style={{ marginTop: 3 }}>{p.currentObjective ?? <span className="muted">None — idle</span>}</div></div>
+      <div><small className="lbl">Current task</small>{t ? <div style={{ marginTop: 3 }}><b>{t.title}</b> <Tag color={TASK_COLOR[t.status]}>{t.status.replace('_', ' ')}</Tag><Progress value={t.progress} />{t.attempt > 1 && <small>attempt {t.attempt}</small>}</div> : <div className="muted" style={{ marginTop: 3 }}>No task right now</div>}</div>
       <dl className="kv">
         <dt>Personality</dt><dd>{p.agent.personality || '—'}</dd>{PERSONAS[p.agent.id] && <><dt>In the office</dt><dd>{PERSONAS[p.agent.id].vibe}<div className="hstack" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6 }}>{PERSONAS[p.agent.id].traits.map((t) => <Tag key={t}>{t}</Tag>)}</div><small className="muted">Hangs out {PERSONAS[p.agent.id].hangout === 'shelves' ? 'by the bookshelves' : PERSONAS[p.agent.id].hangout === 'beanbag' ? 'on the bean bags' : 'on the sofa'}{PERSONAS[p.agent.id].game ? ` · plays ${PERSONAS[p.agent.id].game === 'pingpong' ? 'ping pong' : 'foosball'}` : ''}</small></dd></>}<dt>Model</dt><dd>{p.model ? `${p.model.model} · ${p.model.providerName}` : <span className="muted">none configured</span>}</dd>
         <dt>Tasks</dt><dd>{p.stats.done} done · {p.stats.running} running · {p.stats.failed} failed</dd><dt>Model calls</dt><dd>{u.calls} ({u.failedCalls} failed, {u.rateLimited} rate-limited)</dd>
@@ -99,9 +99,9 @@ function ToolsTab({ p }: { p: AgentProfile }) {
   return (
     <div className="stack">
       <div className="muted" style={{ fontSize: 12.5 }}>What {p.agent.name} can do is set by Foundry and enforced on every tool call. Anything paid or public waits for your approval.</div>
-      <small>TOOLS CURRENTLY AVAILABLE</small>
+      <small className="lbl">Tools available now</small>
       <div className="hstack">{p.tools.map((t) => <Tag key={t.name} color={LEVEL_COLOR[t.level]}>{t.name} · {t.level}</Tag>)}</div>
-      <small>RECENT TOOL CALLS</small>
+      <small className="lbl">Recent tool calls</small>
       {p.toolExecutions.length === 0 ? <div className="muted">None yet</div> : p.toolExecutions.slice(0, 10).map((t) => <div key={t.id} className="msg"><div className="who"><Tag color={t.status === 'ok' ? '#0f7a24' : t.status === 'error' || t.status === 'denied' ? '#c23526' : '#a35a00'}>{t.status}</Tag> {t.tool} · {t.level} · {ago(t.startedAt)}</div><span className="mono">{JSON.stringify(t.args).slice(0, 160)}</span></div>)}
     </div>
   );

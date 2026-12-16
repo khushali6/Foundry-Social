@@ -18,6 +18,9 @@ import { STATUS_META } from './status';
 type V3 = [number, number, number];
 const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
 const NAVY = '#0a1623', SKY = '#74c7e6', MINT = '#5fc9b8', APRICOT = '#f1b28f', SUN = '#f2cf6b';
+/** Under reduced motion the stations hold still: status still shows through colour, but nothing loops. */
+const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const now = (clock: THREE.Clock) => (REDUCED ? 0 : clock.elapsedTime);
 const BUSY = new Set<AgentStatus>(['thinking', 'working', 'reading', 'talking', 'listening', 'collaborating', 'presenting']);
 
 /** The status for one agent id, read each frame (cheap: a store read, no React render). */
@@ -52,7 +55,7 @@ function MiraStation() {
   const tex = useMemo(() => canvasTexture(512, 512, (c, w, h) => drawMood(c, w, h, false, '')), []);
   const glow = useRef<THREE.MeshBasicMaterial>(null!);
   usePresence('mira', () => { const st = statusOf('mira'); redraw(tex, (c, w, h) => drawMood(c, w, h, BUSY.has(st), useStore.getState().presence.mira?.caption ?? '')); });
-  useFrame(({ clock }) => { const busy = BUSY.has(statusOf('mira')); if (glow.current) { glow.current.color.set(STATUS_META[statusOf('mira')].color); glow.current.opacity = busy ? 0.55 + Math.sin(clock.elapsedTime * 3) * 0.25 : 0.18; } });
+  useFrame(({ clock }) => { const busy = BUSY.has(statusOf('mira')); if (glow.current) { glow.current.color.set(STATUS_META[statusOf('mira')].color); glow.current.opacity = busy ? 0.55 + Math.sin(now(clock) * 3) * 0.25 : 0.18; } });
   const d = deskOf('mira'); if (!d) return null;
   return (
     <group position={[d.x - 1.35, 0, d.z + 0.15]} rotation={[0, 0.35, 0]}>
@@ -73,7 +76,7 @@ function NoahStation() {
   const thread = useMemo(() => { const g = new THREE.BufferGeometry(); const pts: number[] = []; LINKS.forEach(([a, b]) => { pts.push(NODES[a][0], NODES[a][1], 0.03, NODES[b][0], NODES[b][1], 0.03); }); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); return g; }, []);
   const card = useMemo(() => canvasTexture(256, 160, (c, w, h) => { c.fillStyle = '#fffdf8'; c.fillRect(0, 0, w, h); c.fillStyle = SKY; c.fillRect(0, 0, w, 18); c.fillStyle = 'rgba(10,22,35,.55)'; for (let i = 0; i < 5; i++) c.fillRect(16, 36 + i * 22, w - 32 - (i % 2) * 60, 8); }), []);
   useFrame(({ clock }) => {
-    const st = statusOf('noah'); const busy = BUSY.has(st); const t = clock.elapsedTime;
+    const st = statusOf('noah'); const busy = BUSY.has(st); const t = now(clock);
     nodes.current.forEach((m, i) => { if (!m) return; const mat = m.material as THREE.MeshBasicMaterial; const k = busy ? (Math.sin(t * 2.4 - i * 0.8) + 1) / 2 : 0; mat.color.set(busy ? SKY : '#9aa3ad').lerp(new THREE.Color('#ffffff'), k * 0.5); m.scale.setScalar(1 + k * 0.45); });
   });
   const d = deskOf('noah'); if (!d) return null;
@@ -105,7 +108,7 @@ function AvaStation() {
   const tex = useMemo(() => canvasTexture(512, 440, (c, w, h) => drawReview(c, w, h, 0, 'Idle', STATUS_META.idle.color)), []);
   const lamp = useRef<THREE.MeshBasicMaterial>(null!); const tick = useRef({ n: -1, last: 0 });
   useFrame(({ clock }) => {
-    const st = statusOf('ava'); const meta = STATUS_META[st]; const busy = BUSY.has(st); const t = clock.elapsedTime;
+    const st = statusOf('ava'); const meta = STATUS_META[st]; const busy = BUSY.has(st); const t = now(clock);
     // While Ava is reviewing, the checklist steps through as a sign of work in progress (not a result); at rest it is clear.
     const n = busy ? Math.floor(t / 1.2) % 6 : st === 'celebrating' ? 5 : 0;
     if (n !== tick.current.n) { tick.current.n = n; const cap = useStore.getState().presence.ava?.caption; redraw(tex, (c, w, h) => drawReview(c, w, h, n, busy && cap ? cap : meta.label, meta.color)); }
@@ -135,7 +138,7 @@ function LeoStation() {
   const tex = useMemo(() => canvasTexture(400, 250, (c, w, h) => drawEdit(c, w, h, 0)), []);
   const tally = useRef<THREE.MeshBasicMaterial>(null!); const head = useRef<THREE.Group>(null!); const last = useRef(0);
   useFrame(({ clock }) => {
-    const busy = BUSY.has(statusOf('leo')); const t = clock.elapsedTime;
+    const busy = BUSY.has(statusOf('leo')); const t = now(clock);
     if (tally.current) { tally.current.color.set(busy ? (Math.sin(t * 5) > 0 ? '#ff3b30' : '#5a1410') : '#3a3f46'); }
     if (head.current) head.current.rotation.y = busy ? Math.sin(t * 0.6) * 0.18 : 0;
     if (busy && t - last.current > 0.12) { last.current = t; redraw(tex, (c, w, h) => drawEdit(c, w, h, (t * 0.08) % 1)); }

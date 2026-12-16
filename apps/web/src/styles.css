@@ -810,7 +810,7 @@ button.hm-row:hover { color: var(--hi); background: color-mix(in srgb, var(--sur
 
 /* v3 · My AI Team: navy glass HUDs, a bottom dock with Run/Stop and the live roster */
 .office .hud { background: rgba(255, 255, 255, 0.78);   border-color: rgba(10, 22, 35, 0.08); box-shadow: none; }
-.office .hud-mission .k { font-family: var(--font-mono); color: var(--text-3); letter-spacing: 0; font-size: 12px; }
+.office .hud-mission .k { color: var(--text-3); letter-spacing: 0; font-size: 12px; }
 .office .hud-mission .t { font: 600 20px/1.2 var(--font); letter-spacing: -0.01em; }
 .office .hud-mission .sub { font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
 .office-dock { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; z-index: 5; }
@@ -969,3 +969,6 @@ h1, h2, .ig-concepts h2 { font-family: var(--font); font-weight: 500; letter-spa
 .sb-mate-t { min-width: 0; display: grid; line-height: 1.25; }
 .sb-mate-t b { font-weight: 600; font-size: 13px; }
 .sb-mate-t small { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* sentence-case field labels in panels (replaces all-caps small labels) */
+small.lbl { display: block; font-size: 12px; font-weight: 600; color: var(--text-3); letter-spacing: 0; }

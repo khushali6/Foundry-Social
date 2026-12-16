@@ -44,8 +44,8 @@ function ApprovalCard({ a, agentName, workflow, onDone }: { a: ApprovalDto; agen
         </div>
       </div>
       <div className="grid2" style={{ marginTop: 14, gridTemplateColumns: !esc && act.tool ? '1.2fr 1fr' : '1fr' }}>
-        <div><small>CONTEXT</small><pre className="block" style={{ marginTop: 6 }}>{a.description}</pre></div>
-        {!esc && act.tool && <div><small>ACTION DETAILS</small><div className="hstack" style={{ margin: '6px 0' }}><Tag color="#a35a00">{act.tool}</Tag></div><pre className="block">{JSON.stringify(act.args, null, 2)}</pre></div>}
+        <div><small className="lbl">Context</small><pre className="block" style={{ marginTop: 6 }}>{a.description}</pre></div>
+        {!esc && act.tool && <div><small className="lbl">Action details</small><div className="hstack" style={{ margin: '6px 0' }}><Tag color="#a35a00">{act.tool}</Tag></div><pre className="block">{JSON.stringify(act.args, null, 2)}</pre></div>}
       </div>
       <div className="stack" style={{ marginTop: 14, gap: 10 }}>
         <input value={comment} onChange={(e) => setComment(e.target.value)} aria-label="Comment" placeholder={esc ? 'Optional guidance (required for “Request changes”)…' : 'Comment or requested changes (required for “Request changes”)…'} />
