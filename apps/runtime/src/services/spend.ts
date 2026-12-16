@@ -10,9 +10,12 @@ export type LedgerStatus = 'reserved' | 'charged' | 'released' | 'unknown';
 const COUNTS = "status IN ('reserved','charged','unknown')";
 /** Failure kinds that mean the provider refused the request before doing paid work. */
 const NOT_CHARGED_KINDS = new Set(['auth', 'quota', 'rate_limit', 'bad_request', 'context_overflow', 'permission', 'missing_input']);
-export function settleFor(e: unknown): 'released' | 'unknown' {
-  const k = (e as { kind?: string })?.kind; const d = (e as { opts?: { detail?: string } })?.opts?.detail;
-  if (d === 'not_charged' || (k && NOT_CHARGED_KINDS.has(k))) return 'released';
+export function settleFor(e: unknown, o: { submitted?: boolean } = {}): 'released' | 'unknown' {
+  const k = (e as { kind?: string })?.kind; const opts = (e as { opts?: { detail?: string; status?: number } })?.opts;
+  if (opts?.detail === 'not_charged' || (k && NOT_CHARGED_KINDS.has(k))) return 'released';
+  // 503 Service Unavailable on the request itself: the provider turned the call away before doing any work. Once a job id
+  // came back (submitted), a later 503 while polling says nothing about the job, so that stays 'unknown'.
+  if (o.submitted === false && opts?.status === 503) return 'released';
   return 'unknown'; // network loss, timeout, cancel after sending, server error, bad output: assume it may have been billed
 }
 
