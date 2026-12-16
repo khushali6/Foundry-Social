@@ -8,7 +8,7 @@ import { ClaimTag, Conf, NeedBrand, Page, PLATFORMS, useAct, useBrand, useLoad }
 const WLABEL: Record<string, string> = { brandFit: 'Brand fit', audienceResonance: 'Audience resonance', evidenceStrength: 'Evidence strength', culturalRelevance: 'Cultural relevance', distinctiveness: 'Distinctiveness', feasibility: 'Feasibility', brandSafety: 'Brand safety' };
 const FORMATS = ['short_video', 'video', 'image', 'carousel', 'meme', 'ugc', 'story', 'text'];
 const CAMPAIGN_WORDS: Record<string, string> = { draft: 'Draft', concepts_ready: 'Ideas ready', approved: 'Approved', in_production: 'Being made', completed: 'Done' };
-const STATUS_COLOR: Record<string, string> = { draft: '#6b7280', concepts_ready: '#145aff', approved: '#0f7a24', in_production: '#a35a00', completed: '#0f7a24' };
+const STATUS_COLOR: Record<string, string> = { draft: '#6b7280', concepts_ready: '#0a1623', approved: '#0f7a24', in_production: '#a35a00', completed: '#0f7a24' };
 const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]{4,}/g) ?? []);
 
 export function StudioView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Campaign Studio" sub="Plan campaigns from verified research."><NeedBrand what="campaigns" /></Page>; }

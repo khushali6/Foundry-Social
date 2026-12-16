@@ -87,14 +87,14 @@ function MissionTV() {
     const wf = list.find((x) => ['planning', 'running', 'paused', 'needs_attention'].includes(x.status)) ?? list[0];
     const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#ffffff'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = 'rgba(8,6,30,.72)'; ctx.fillRect(28, 28, w - 56, h - 56);
-    ctx.fillStyle = '#4d4d4d'; ctx.font = '700 30px "Inter Variable", system-ui'; ctx.fillText('CURRENT MISSION', 56, 84);
-    if (!wf) { ctx.fillStyle = '#1a1a1a'; ctx.font = '700 46px "Inter Variable", system-ui'; ctx.fillText('No active mission', 56, 170); ctx.fillStyle = '#4d4d4d'; ctx.font = '500 28px "Inter Variable", system-ui'; ctx.fillText('Give your team an objective.', 56, 220); return; }
-    ctx.fillStyle = '#1a1a1a'; ctx.font = '700 44px "Inter Variable", system-ui'; wrapText(ctx, wf.title, 56, 150, w - 112, 52, 2);
+    ctx.fillStyle = '#4d4d4d'; ctx.font = '700 30px "Plus Jakarta Sans Variable", system-ui'; ctx.fillText('CURRENT MISSION', 56, 84);
+    if (!wf) { ctx.fillStyle = '#1a1a1a'; ctx.font = '700 46px "Plus Jakarta Sans Variable", system-ui'; ctx.fillText('No active mission', 56, 170); ctx.fillStyle = '#4d4d4d'; ctx.font = '500 28px "Plus Jakarta Sans Variable", system-ui'; ctx.fillText('Give your team an objective.', 56, 220); return; }
+    ctx.fillStyle = '#1a1a1a'; ctx.font = '700 44px "Plus Jakarta Sans Variable", system-ui'; wrapText(ctx, wf.title, 56, 150, w - 112, 52, 2);
     const color = wf.status === 'completed' ? '#304801' : wf.status === 'failed' ? '#c4320a' : wf.status === 'needs_attention' ? '#ffba09' : '#505cf9';
-    ctx.fillStyle = color; ctx.font = '700 28px "Inter Variable", system-ui'; ctx.fillText(wf.status.replace('_', ' ').toUpperCase(), 56, 300);
+    ctx.fillStyle = color; ctx.font = '700 28px "Plus Jakarta Sans Variable", system-ui'; ctx.fillText(wf.status.replace('_', ' ').toUpperCase(), 56, 300);
     ctx.fillStyle = '#eaeae6'; ctx.fillRect(56, 330, w - 112, 28); ctx.fillStyle = color; ctx.fillRect(56, 330, (w - 112) * wf.progress, 28);
-    ctx.fillStyle = '#1a1a1a'; ctx.font = '700 34px "Inter Variable", system-ui'; ctx.textAlign = 'right'; ctx.fillText(`${Math.round(wf.progress * 100)}%`, w - 56, 300); ctx.textAlign = 'left';
-    const done = wf.tasks.filter((t) => t.status === 'done').length; ctx.font = '500 26px "Inter Variable", system-ui'; ctx.fillStyle = '#4d4d4d'; ctx.fillText(`${done}/${wf.tasks.length} tasks done · ${wf.tokensUsed.toLocaleString()} tokens`, 56, 410);
+    ctx.fillStyle = '#1a1a1a'; ctx.font = '700 34px "Plus Jakarta Sans Variable", system-ui'; ctx.textAlign = 'right'; ctx.fillText(`${Math.round(wf.progress * 100)}%`, w - 56, 300); ctx.textAlign = 'left';
+    const done = wf.tasks.filter((t) => t.status === 'done').length; ctx.font = '500 26px "Plus Jakarta Sans Variable", system-ui'; ctx.fillStyle = '#4d4d4d'; ctx.fillText(`${done}/${wf.tasks.length} tasks done · ${wf.tokensUsed.toLocaleString()} tokens`, 56, 410);
   };
   const tex = useMemo(() => canvasTexture(768, 440, draw), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { let t: ReturnType<typeof setTimeout> | null = null; const unsub = useStore.subscribe((s, p) => { if (s.workflows !== p.workflows && !t) t = setTimeout(() => { t = null; redraw(tex, draw); }, 300); }); return () => { unsub(); if (t) clearTimeout(t); }; }, [tex]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -138,7 +138,7 @@ function CorkBoard() {
 function NeonSign() {
   const tex = useMemo(() => neonTexture(), []);
   const mat = useRef<THREE.MeshBasicMaterial>(null!);
-  useEffect(() => { let live = true; void document.fonts?.load('700 120px "Inter Variable"').then(() => { if (live) redrawNeon(tex); }); return () => { live = false; }; }, [tex]);
+  useEffect(() => { let live = true; void document.fonts?.load('700 120px "Plus Jakarta Sans Variable"').then(() => { if (live) redrawNeon(tex); }); return () => { live = false; }; }, [tex]);
   useFrame((s) => { if (mat.current) mat.current.opacity = 0.94 + Math.sin(s.clock.elapsedTime * 2.2) * 0.05; });
   return <mesh position={[3.0, 3.4, W.z0 - 0.4]}><planeGeometry args={[6.2, 1.86]} /><meshBasicMaterial ref={mat} map={tex} transparent toneMapped={false} depthWrite={false} /></mesh>;
 }

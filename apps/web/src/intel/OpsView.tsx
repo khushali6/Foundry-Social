@@ -4,7 +4,7 @@ import { intel, type IntelSettings } from './api';
 import { Page, useAct, useLoad } from './common';
 
 const RES: Record<string, string> = { firecrawl_credits: 'Firecrawl credits', zernio_requests: 'Zernio requests', web_fetches: 'Direct web fetches', search_queries: 'Search queries' };
-const STATUS_C: Record<string, string> = { queued: '#6b7280', running: '#145aff', succeeded: '#0f7a24', failed: '#c23526', dead: '#c23526', cancelled: '#6b7280' };
+const STATUS_C: Record<string, string> = { queued: '#6b7280', running: '#0a1623', succeeded: '#0f7a24', failed: '#c23526', dead: '#c23526', cancelled: '#6b7280' };
 
 /** Monthly metered usage against the hard limits that are checked before any metered call. */
 export function UsagePanel() {

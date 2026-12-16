@@ -8,7 +8,7 @@ import { ScheduleModal } from './Production';
 
 type View = 'month' | 'week' | 'day' | 'list';
 interface Item { id: string; kind: 'post' | 'draft' | 'content'; at: string | null; platform: string; status: string; title: string; job?: PublishJobDto; draft?: DraftDto; url?: string | null }
-const COLOR: Record<string, string> = { awaiting_approval: '#a35a00', approved: '#374151', publishing: '#145aff', unknown: '#a35a00', scheduled: '#145aff', published: '#0f7a24', partial: '#a35a00', failed: '#c23526', rejected: '#6b7280', cancelled: '#6b7280', draft: '#6b7280', qa_failed: '#c23526', qa_passed: '#0f7a24' };
+const COLOR: Record<string, string> = { awaiting_approval: '#a35a00', approved: '#374151', publishing: '#0a1623', unknown: '#a35a00', scheduled: '#0a1623', published: '#0f7a24', partial: '#a35a00', failed: '#c23526', rejected: '#6b7280', cancelled: '#6b7280', draft: '#6b7280', qa_failed: '#c23526', qa_passed: '#0f7a24' };
 const LABEL: Record<string, string> = { unknown: 'Checking if it went out', publishing: 'Sending', partial: 'Partly published', awaiting_approval: 'Awaiting approval', approved: 'Approved', scheduled: 'Scheduled', published: 'Published', failed: 'Failed', draft: 'Draft', qa_failed: 'Draft · needs changes', qa_passed: 'Draft · ready', rejected: 'Rejected', cancelled: 'Cancelled' };
 const startOfWeek = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };

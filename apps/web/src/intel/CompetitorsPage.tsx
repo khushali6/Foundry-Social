@@ -26,7 +26,7 @@ function Inner({ b }: { b: string }) {
         {confirmed.length > 0 && <div style={{ marginTop: 24 }}>
           <Tabs label="Comparison" value={view} onChange={setView} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'positioning', label: 'Positioning' }, { id: 'messaging', label: 'Messaging' }, { id: 'gaps', label: 'Content gaps' }, { id: 'content', label: 'Content strategy' }]} />
           {cmp.loading && !cmp.data ? <Loading /> : !cmp.data ? null : <>
-            {view === 'overview' && <div className="tbl-wrap"><table className="t cmp"><thead><tr><th />{ents.map((e) => <th key={e.id}>{e.name}{e.kind === 'brand' && <Tag color="#145aff">your brand</Tag>}</th>)}</tr></thead><tbody>
+            {view === 'overview' && <div className="tbl-wrap"><table className="t cmp"><thead><tr><th />{ents.map((e) => <th key={e.id}>{e.name}{e.kind === 'brand' && <Tag color="#0a1623">your brand</Tag>}</th>)}</tr></thead><tbody>
               <tr><th scope="row">Website</th>{ents.map((e) => <td key={e.id}>{e.domain ? <span className="mono">{e.domain}</span> : <span className="dim">not on file</span>}</td>)}</tr>
               <tr><th scope="row">Verified facts</th>{ents.map((e) => <td key={e.id}>{e.factCount || <span className="dim">none collected</span>}</td>)}</tr>
               <tr><th scope="row">Products found</th>{ents.map((e) => <td key={e.id}>{e.products.length ? e.products.slice(0, 6).join(', ') : <span className="dim">none found</span>}</td>)}</tr>

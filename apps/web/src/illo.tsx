@@ -5,7 +5,7 @@
  */
 type Variant = 'next' | 'xray' | 'ideas' | 'create' | 'team' | 'growth' | 'empty' | 'settings';
 
-const C = { sky: '#b6cbfd', thistle: '#dbe6ff', mint: '#16ca2e', mintT: '#d7f5dc', gold: '#145aff', cream: '#fcfcfc', pearl: '#f0f4fe', ink: '#020520', royal: '#145aff', forest: '#0f7a24', tangerine: '#f26052' };
+const C = { sky: '#bfe3f1', thistle: '#e3f3f9', mint: '#16ca2e', mintT: '#d7f5dc', gold: '#0a1623', cream: '#fcfcfc', pearl: '#f0f4fe', ink: '#020520', royal: '#0a1623', forest: '#0f7a24', tangerine: '#f26052' };
 
 export function Illo({ v = 'next', className }: { v?: Variant; className?: string }) {
   return (

@@ -15,7 +15,7 @@ export function AnalyticsView() {
   const u = a.usage; const tok = u.totals.inputTokens + u.totals.outputTokens; const nm = (id: string) => agents[id]?.name ?? id; const priced = u.totals.costUsd > 0;
   const series = [...u.recent].reverse().map((r) => r.inputTokens + r.outputTokens);
   const stat = (label: string, value: string, sub: string, tone?: string, spark?: number[]) => (
-    <div className="stat"><span>{label}</span><b style={tone ? { color: tone } : undefined}>{value}</b><div className="hstack" style={{ justifyContent: 'space-between' }}><small>{sub}</small>{spark && spark.length > 1 && <Sparkline points={spark} color={tone ?? '#145aff'} />}</div></div>
+    <div className="stat"><span>{label}</span><b style={tone ? { color: tone } : undefined}>{value}</b><div className="hstack" style={{ justifyContent: 'space-between' }}><small>{sub}</small>{spark && spark.length > 1 && <Sparkline points={spark} color={tone ?? '#0a1623'} />}</div></div>
   );
   return (
     <div className="view"><div className="view-inner">
@@ -31,7 +31,7 @@ export function AnalyticsView() {
           {series.length < 2 ? <Empty art="chart" compact>Not enough calls yet to draw a trend.</Empty> : <AreaChart points={series} height={190} fmt={(n) => n.toLocaleString()} labels={['older', 'latest']} />}
         </Card>
         <Card title="Task outcomes">
-          <Donut parts={[{ label: 'Done', value: a.tasks.done, color: '#0f7a24' }, { label: 'Running', value: a.tasks.running, color: '#145aff' }, { label: 'Failed', value: a.tasks.failed, color: '#c23526' }, { label: 'Other', value: Math.max(0, a.tasks.total - a.tasks.done - a.tasks.running - a.tasks.failed), color: '#6b7280' }]} center={<div><b style={{ fontFamily: 'var(--font-head)', fontSize: 26 }}>{a.tasks.total}</b><small style={{ display: 'block' }}>tasks</small></div>} />
+          <Donut parts={[{ label: 'Done', value: a.tasks.done, color: '#0f7a24' }, { label: 'Running', value: a.tasks.running, color: '#0a1623' }, { label: 'Failed', value: a.tasks.failed, color: '#c23526' }, { label: 'Other', value: Math.max(0, a.tasks.total - a.tasks.done - a.tasks.running - a.tasks.failed), color: '#6b7280' }]} center={<div><b style={{ fontFamily: 'var(--font-head)', fontSize: 26 }}>{a.tasks.total}</b><small style={{ display: 'block' }}>tasks</small></div>} />
         </Card>
       </div>
       <Card title="Agent performance" right={<small>ring = share of finished tasks that succeeded</small>}>

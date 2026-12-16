@@ -8,10 +8,30 @@ import { ALL_NAV, DEFAULT_SHUT, NAV, SIMPLE, SIMPLE_PINNED } from './nav';
 import { BriefForm } from './studio/BriefForm';
 import { I, Logo } from './icons';
 import { Btn, Field, Menu, Modal, cx, useAsync, ask } from './ui';
+import { STATUS_META } from './office/status';
+import { Avatar, TEAM_COLOR } from './xray/brand';
 
 export function activeWorkflow(workflows: Record<string, WorkflowDto>): WorkflowDto | undefined {
   const list = Object.values(workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return list.find((w) => ['planning', 'running', 'paused', 'needs_attention'].includes(w.status));
+}
+
+/* ───────── the team, on every page: live status from real agent presence ───────── */
+function TeamStrip({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: () => void }) {
+  const order = useStore((s) => s.order); const agents = useStore((s) => s.agents); const presence = useStore((s) => s.presence);
+  if (!order.length) return null;
+  return (
+    <div className="sb-team" role="group" aria-label="Your AI team">
+      {!collapsed && <div className="sb-label">Your team</div>}
+      <ul>{order.map((id) => { const a = agents[id]; if (!a) return null; const p = presence[id]; const st = p?.paused ? 'paused' : p?.status ?? 'idle'; const meta = STATUS_META[st]; const busy = !['idle', 'paused'].includes(st);
+        return <li key={id}><button className={cx('sb-mate', busy && 'busy')} style={{ ['--tc' as string]: TEAM_COLOR[id] ?? 'var(--sky)', ['--sc' as string]: meta.color }} data-tip={`${a.name} · ${meta.label}`}
+          title={`${a.name}, ${a.title || a.role}: ${p?.caption && busy ? p.caption : meta.label}`}
+          onClick={() => { useStore.getState().setTab('office'); useStore.getState().selectAgent(id, true); onNavigate(); }}>
+          <span className="sb-mate-av"><Avatar id={id} name={a.name} size={26} /><i aria-hidden /></span>
+          {!collapsed && <span className="sb-mate-t"><b>{a.name}</b><small>{p?.caption && busy ? p.caption : meta.label}</small></span>}
+        </button></li>; })}</ul>
+    </div>
+  );
 }
 
 /* ───────── sidebar ───────── */
@@ -40,6 +60,7 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
           </div>); })}
         {collapsed && <button className="sb-item" data-tip="Expand navigation" onClick={onToggle} aria-label="Expand navigation" style={{ marginTop: 16 }}><I n="chev" /></button>}
       </nav>
+      <TeamStrip collapsed={collapsed} onNavigate={onNavigate} />
       <div className="sb-pinned" role="group" aria-label="Advanced">{!collapsed && <div className="sb-label">Advanced</div>}{(simple ? SIMPLE_PINNED : sys.items).map(item)}
         <button className="sb-item sb-mode" data-tip={simple ? 'Show all tools' : 'Simple view'} onClick={() => { if (simple) { useStore.getState().setTab('tools'); return; } setSimple(true); }}
           title={simple ? 'See every tool (research, calendar, analytics, advanced AI tools)' : 'Back to the essentials'}><I n={simple ? 'grid' : 'focus'} /><span className="t">{simple ? 'Show all tools' : 'Simple view'}</span></button>
