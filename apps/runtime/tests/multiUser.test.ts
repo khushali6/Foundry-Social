@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import { clerkFrontendApi, createMultiUserApp, Workspaces } from '../src/auth/multiUser.js';
 import { renderQueue, withRender } from '../src/media/renderGate.js';
+import { moveSpace } from '../src/auth/moveSpace.js';
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const ORIGIN = 'http://127.0.0.1';
@@ -98,6 +99,104 @@ describe('multi-user mode (Clerk sign-in)', () => {
     expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(false);
   });
 
+  it("never lets one user reach another user's records, files or keys", async () => {
+    // User A builds up real data: a brand, a saved key, a provider key, an uploaded photo and a project.
+    const brand = (await call('/api/brands', { method: 'POST', as: 'user_aa', body: { name: 'Secret Alpha Brand' } })).json;
+    const b = brand.id ?? brand.brand?.id; expect(b).toBeTruthy();
+    const FAKE = 'gsk_FAKE_test_value_0123456789abcdef';
+    expect((await call('/api/env', { method: 'PUT', as: 'user_aa', body: { values: { GROQ_API_KEY: FAKE } } })).status).toBe(200);
+    const prov = (await call('/api/providers', { method: 'POST', as: 'user_aa', body: { kind: 'openai_compatible', name: 'Mine', baseUrl: 'https://api.groq.com/openai/v1', apiKey: 'sk-FAKE-provider-key-987654321' } })).json;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const up = await fetch(`${base}/api/intel/${b}/media`, { method: 'POST', headers: { cookie: `__session=${token('user_aa')}`, 'content-type': 'image/png', 'x-filename': 'a.png', origin: ORIGIN }, body: png });
+    const media = await up.json() as any; const mediaId = media.id ?? media.asset?.id ?? media.media?.id;
+    // No AI model is set up in this test, so put A's project in A's database directly.
+    const projectId = 'proj_alpha_secret';
+    const wsA = (mu.spaces as unknown as { live: Map<string, { foundry: { db: any } }> }).live.get('user_aa')!;
+    const nowIso = new Date().toISOString();
+    wsA.foundry.db.prepare("INSERT INTO creative_projects (id,brand_id,title,request,status,stage,workflow_id,idempotency_key,budget_usd,plan_item_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(projectId, b, 'Secret Alpha Brand launch', '{}', 'awaiting_approval', 'approval', null, null, 5, null, nowIso, nowIso);
+    expect(up.status).toBe(201); expect(mediaId).toBeTruthy();
+    expect((await call(`/api/studio/${b}/projects/${projectId}`, { as: 'user_aa' })).status).toBe(200);
+    expect((await call(`/api/intel/${b}/media/${mediaId}/file`, { as: 'user_aa' })).status).toBe(200);
+
+    // A can see their own data, and nothing A owns ever echoes a saved key back.
+    const own = JSON.stringify([(await call('/api/env', { as: 'user_aa' })).json, (await call('/api/providers', { as: 'user_aa' })).json, (await call(`/api/brands/${b}`, { as: 'user_aa' })).json]);
+    expect(own).toContain('Secret Alpha Brand');
+    expect(own).not.toContain(FAKE); expect(own).not.toContain('sk-FAKE-provider-key-987654321');
+
+    // User B tries A's ids on every kind of route, and tries to claim to be A in headers, query and body.
+    const spoof = { 'x-user-id': 'user_aa', 'x-clerk-user-id': 'user_aa', 'x-forwarded-user': 'user_aa' };
+    const tries: [string, string, unknown?][] = [
+      ['GET', `/api/brands/${b}`], ['PATCH', `/api/brands/${b}`, { name: 'hijack' }], ['DELETE', `/api/brands/${b}`],
+      ['GET', `/api/intel/${b}/media`], ['GET', `/api/intel/${b}/media/${mediaId}/file`], ['DELETE', `/api/intel/${b}/media/${mediaId}`],
+      ['GET', `/api/studio/${b}/projects`], ['GET', `/api/studio/${b}/projects/${projectId}`], ['GET', `/api/studio/${b}/projects/${projectId}/runlog`],
+      ['POST', `/api/studio/${b}/projects/${projectId}/cancel`, {}], ['GET', `/api/intel/${b}/export/content`],
+      ['GET', `/api/providers/${prov?.id ?? 'x'}/models`], ['PATCH', `/api/providers/${prov?.id ?? 'x'}`, { name: 'hijack' }], ['DELETE', `/api/providers/${prov?.id ?? 'x'}`],
+      ['GET', `/api/brands?userId=user_aa`], ['POST', '/api/brands', { name: 'B brand', userId: 'user_aa', ownerId: 'user_aa' }],
+    ];
+    for (const [method, p, body] of tries) {
+      const r = await fetch(base + p, { method, redirect: 'manual', headers: { 'content-type': 'application/json', cookie: `__session=${token('user_bb')}`, origin: ORIGIN, ...spoof }, body: body === undefined ? undefined : JSON.stringify(body) });
+      const text = await r.text();
+      expect(text, `${method} ${p}`).not.toContain('Secret Alpha Brand');
+      expect(text).not.toContain(FAKE); expect(text).not.toContain('sk-FAKE-provider-key');
+      // Reads and changes of A's ids fail; a delete of an id that doesn't exist in B's space is a harmless no-op.
+      if (method !== 'DELETE' && (!p.startsWith('/api/brands') || p.includes(b))) expect(r.status, `${method} ${p}`).toBeGreaterThanOrEqual(400);
+    }
+    expect((await call('/api/providers', { as: 'user_aa' })).json.providers.map((x: any) => x.name)).toContain('Mine');
+    expect((await call(`/api/intel/${b}/media`, { as: 'user_aa' })).status).toBe(200);
+    const env = (await call('/api/env', { as: 'user_bb' })).json;
+    expect(JSON.stringify(env)).not.toContain(FAKE);
+    expect((await call('/api/providers', { as: 'user_bb' })).json.providers?.map((x: any) => x.name) ?? []).not.toContain('Mine');
+    // B's write landed in B's own space, not A's; A's data is untouched.
+    expect((await call('/api/brands', { as: 'user_aa' })).json.brands.map((x: any) => x.name)).toEqual(['Secret Alpha Brand']);
+    expect(fs.existsSync(path.join(dir, 'users', 'user_bb', 'foundry.db'))).toBe(true);
+    // A's whole-space export is A's only, and the saved key is not in it in plain text.
+    const exp = await fetch(`${base}/api/data/export`, { headers: { cookie: `__session=${token('user_bb')}` } });
+    const zip = Buffer.from(await exp.arrayBuffer()).toString('latin1');
+    expect(zip).not.toContain('Secret Alpha Brand'); expect(zip).not.toContain(FAKE);
+  });
+
+  it('refuses user ids that could escape the data folder', async () => {
+    for (const bad of ['../etc', 'a/b', '..', 'x'.repeat(90)]) {
+      const r = await call('/api/brands', { tok: token(bad) });
+      expect(r.status).toBe(403);
+    }
+    expect(fs.readdirSync(path.join(dir)).filter((d) => d === 'etc')).toEqual([]);
+  });
+
+  it('turns off the server-side local AI on a shared server', async () => {
+    expect((await call('/api/local-ai/connect', { method: 'POST', as: 'user_l', body: { model: 'llama3' } })).status).toBe(403);
+  });
+
+  it('keeps a space locked while it is being deleted, so nothing reopens it', async () => {
+    await call('/api/brands', { method: 'POST', as: 'user_del', body: { name: 'Gone Co' } });
+    const sp = mu.spaces;
+    const p = sp.remove('user_del', 400);
+    expect(sp.isDeleting('user_del')).toBe(true);
+    expect(() => sp.get('user_del')).toThrow(/being deleted/);
+    await p;
+    // A late write from work that was already running when the space stopped.
+    fs.mkdirSync(path.join(dir, 'users', 'user_del', 'workspace'), { recursive: true }); fs.writeFileSync(path.join(dir, 'users', 'user_del', 'workspace', 'late.mp4'), 'x');
+    expect((await call('/api/brands', { as: 'user_del' })).status).toBe(409);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fs.existsSync(path.join(dir, 'users', 'user_del'))).toBe(false);
+    expect(sp.isDeleting('user_del')).toBe(false);
+    expect((await call('/api/brands', { as: 'user_del' })).json.brands).toEqual([]);
+    expect(fs.readdirSync(path.join(dir, 'users')).filter((d) => d.startsWith('.trash'))).toEqual([]);
+  });
+
+  it('moves a duplicate sign-in to the right account, and never merges two people', async () => {
+    await call('/api/brands', { method: 'POST', as: 'user_dup_email', body: { name: 'Dup Co' } });
+    await call('/api/brands', { as: 'user_dup_google' }); // opened once, nothing made in it
+    await call('/api/brands', { method: 'POST', as: 'user_someone', body: { name: 'Someone Else' } });
+    await mu.stop();
+    expect(() => moveSpace(dir, 'user_dup_email', 'user_someone')).toThrow(/already has its own data/);
+    expect(() => moveSpace(dir, '../x', 'user_dup_google')).toThrow();
+    expect(moveSpace(dir, 'user_dup_email', 'user_dup_google')).toEqual({ moved: true, replacedEmpty: true });
+    expect(fs.existsSync(path.join(dir, 'users', 'user_dup_email'))).toBe(false);
+    expect((await call('/api/brands', { as: 'user_dup_google' })).json.brands.map((x: any) => x.name)).toEqual(['Dup Co']);
+    expect((await call('/api/brands', { as: 'user_someone' })).json.brands.map((x: any) => x.name)).toEqual(['Someone Else']);
+  });
+
   it('limits requests per user', async () => {
     let last = 0;
     for (let i = 0; i < 125; i++) last = (await call('/api/brands', { method: 'POST', as: 'user_r', body: { name: `B${i}` } })).status;
@@ -122,7 +221,8 @@ describe('render queue', () => {
     expect(r.status).toBe(200);
     expect(fs.existsSync(path.join(dir, 'users', 'user_alice'))).toBe(false);
     expect((await call('/api/brands', { as: 'user_bob' })).json.brands.map((b: any) => b.name)).toEqual(['Bob Co']);
-    expect((await call('/api/brands', { as: 'user_alice' })).json.brands).toEqual([]);
+    // Locked for a short grace period while late writes are swept, then a fresh empty space.
+    expect((await call('/api/brands', { as: 'user_alice' })).status).toBe(409);
   });
 
   it('refuses uploads past the per-user storage cap', async () => {
