@@ -7,7 +7,8 @@ import { I } from '../icons';
 import { intel } from './api';
 import { ClaimTag, Conf, FactRow, NeedBrand, Page, useAct, useBrand, useLoad } from './common';
 
-const TYPE_COLOR: Record<string, string> = { brand: '#020520', product: '#0a1623', competitor: '#c23526', audience: '#a35a00', theme: '#3b82f6', platform: '#374151', account: '#bfe3f1', content: '#16ca2e', format: '#0f7a24', trend: '#f26052', claim: '#d6deea', value: '#0a1623', campaign: '#e3f3f9', concept: '#b98bb0', insight: '#a35a00', source: '#6b7280' };
+/** Node colours from the studio palette: ink for the brand and what it sells, sea colours for channels, warm colours for ideas and risks. */
+const TYPE_COLOR: Record<string, string> = { brand: '#0a1623', product: '#1d6f91', competitor: '#b3402c', audience: '#96600f', theme: '#5fc9b8', platform: '#46505c', account: '#74c7e6', content: '#1b7a6c', format: '#0f4a41', trend: '#e5674f', claim: '#b8c2cc', value: '#6b7480', campaign: '#f1b28f', concept: '#c98a5e', insight: '#e0b84a', source: '#9aa3ad' };
 const LAYOUTS = { cose: 'Force-directed', concentric: 'Concentric (by connections)', breadthfirst: 'Hierarchy', circle: 'Circle', grid: 'Grid' } as const;
 type Layout = keyof typeof LAYOUTS;
 const rel = (r: string) => r.replace(/_/g, ' ');
@@ -44,15 +45,24 @@ function Inner({ b }: { b: string }) {
         { selector: 'node[type = "brand"]', style: { width: 44, height: 44, 'font-size': 13, 'font-weight': 600 } as any },
         { selector: 'edge', style: { width: (el: any) => 1 + el.data('conf') * 1.8, 'line-color': 'rgba(26,26,26,.22)', 'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'target-arrow-color': 'rgba(26,26,26,.4)', 'arrow-scale': 0.7, opacity: 0.9 } as any },
         { selector: 'edge[kind = "hypothesis"]', style: { 'line-style': 'dotted', 'line-color': 'rgba(138,90,0,.7)', 'target-arrow-color': 'rgba(138,90,0,.85)' } as any },
-        { selector: 'edge[kind = "stated"]', style: { 'line-color': 'rgba(20,90,255,.65)', 'target-arrow-color': 'rgba(20,90,255,.8)' } as any },
+        { selector: 'edge[kind = "stated"]', style: { 'line-color': 'rgba(29,111,145,.7)', 'target-arrow-color': 'rgba(29,111,145,.85)' } as any },
         { selector: 'edge[status != "active"]', style: { 'line-style': 'dashed', 'line-color': 'rgba(196,50,10,.55)', 'target-arrow-color': 'rgba(196,50,10,.7)' } as any },
         { selector: '.dim', style: { opacity: 0.12 } }, { selector: 'node:selected', style: { 'border-color': '#020520', 'border-width': 3 } }, { selector: 'edge:selected', style: { 'line-color': '#020520', 'target-arrow-color': '#020520', width: 3 } },
         { selector: '.match', style: { 'border-color': '#a35a00', 'border-width': 4 } }, { selector: '.onpath', style: { 'line-color': '#a35a00', 'target-arrow-color': '#a35a00', 'border-color': '#a35a00', 'border-width': 4, opacity: 1, width: 4 } as any },
       ],
-      layout: layout === 'cose' ? { name: 'cose', animate: false, nodeRepulsion: () => 22000, idealEdgeLength: () => 130, nodeOverlap: 24, gravity: 0.6, numIter: 1500, padding: 40, randomize: false } as any : layout === 'concentric' ? { name: 'concentric', animate: false, padding: 40, minNodeSpacing: 24, concentric: (n: any) => n.degree(), levelWidth: () => 2 } as any : layout === 'breadthfirst' ? { name: 'breadthfirst', animate: false, padding: 40, directed: true, spacingFactor: 1.1, roots: view.nodes.filter((n) => n.type === 'brand').map((n) => `#${n.id}`) } as any : { name: layout, animate: false, padding: 40 } as any });
+      layout: layout === 'cose' ? { name: 'cose', animate: false, nodeRepulsion: () => (view.nodes.length < 25 ? 90000 : 22000), idealEdgeLength: () => (view.nodes.length < 25 ? 190 : 130), nodeOverlap: 40, gravity: 0.6, numIter: 1500, padding: 40, randomize: view.nodes.length < 25 } as any : layout === 'concentric' ? { name: 'concentric', animate: false, padding: 40, minNodeSpacing: 24, concentric: (n: any) => n.degree(), levelWidth: () => 2 } as any : layout === 'breadthfirst' ? { name: 'breadthfirst', animate: false, padding: 40, directed: true, spacingFactor: 1.1, roots: view.nodes.filter((n) => n.type === 'brand').map((n) => `#${n.id}`) } as any : { name: layout, animate: false, padding: 40 } as any });
     inst.on('tap', 'node', (e) => setSel({ kind: 'node', id: e.target.id() })); inst.on('tap', 'edge', (e) => setSel({ kind: 'edge', id: e.target.id() })); inst.on('tap', (e) => { if (e.target === inst) setSel(null); });
     inst.on('mouseover', 'node', (e) => { e.target.addClass('hover'); e.target.neighborhood('node').addClass('nbr'); }); inst.on('mouseout', 'node', () => inst.elements().removeClass('hover nbr'));
     inst.on('dbltap', 'node', (e) => setFocus({ id: e.target.id(), depth: 1 }));
+    // a small graph would otherwise be fitted at 3–4x and its labels blown up to headline size
+    // so spread the layout out until it fills the canvas at a normal reading size instead
+    const calm = () => {
+      inst.fit(undefined, 60); const z = inst.zoom(); if (z <= 1.35) return;
+      const bb = inst.nodes().boundingBox({ includeLabels: false }); const cx = (bb.x1 + bb.x2) / 2, cy0 = (bb.y1 + bb.y2) / 2; const k = z / 1.35;
+      inst.nodes().positions((n) => { const p = n.position(); return { x: cx + (p.x - cx) * k, y: cy0 + (p.y - cy0) * k }; });
+      inst.fit(undefined, 60); if (inst.zoom() > 1.35) { inst.zoom(1.35); inst.center(); }
+    };
+    calm(); inst.one('layoutstop', calm);
     cy.current = inst; return () => { inst.destroy(); cy.current = null; };
   }, [view, layout]);
 
@@ -82,7 +92,7 @@ function Inner({ b }: { b: string }) {
         <span className="dim nowrap" style={{ fontSize: 12 }} title="Edge styles">― fact · <span style={{ color: '#0a1623' }}>― stated</span> · <span style={{ color: '#a35a00' }}>··· hypothesis</span></span>
         <span className="spacer" />
         {focus && <Btn small onClick={() => setFocus(null)} icon="x">Collapse focus</Btn>}
-        <Btn small kind="ghost" icon="zoomout" title="Zoom out" onClick={() => zoom(0.8)} /><Btn small kind="ghost" icon="zoomin" title="Zoom in" onClick={() => zoom(1.25)} /><Btn small kind="ghost" icon="focus" title="Fit to screen" onClick={() => cy.current?.animate({ fit: { eles: cy.current.elements(), padding: 40 }, duration: 200 })} />
+        <Btn small kind="ghost" icon="zoomout" title="Zoom out" onClick={() => zoom(0.8)} /><Btn small kind="ghost" icon="zoomin" title="Zoom in" onClick={() => zoom(1.25)} /><Btn small kind="ghost" icon="focus" title="Fit to screen" onClick={() => { const c = cy.current; if (!c) return; c.fit(c.elements(), 40); const z = Math.min(c.zoom(), 1.35); c.zoom(z); c.center(); }} />
         <a className="btn small" href={`/api/intel/${b}/graph/export`} download>Export</a>
       </div>
       <div className="gmain">
@@ -101,7 +111,7 @@ function Inner({ b }: { b: string }) {
 
 /* ───────── evidence inspector ───────── */
 function Inspector({ b, sel, labels, onClose, onFocus, onSelect, onChanged }: { b: string; sel: { kind: 'node' | 'edge'; id: string }; labels: Map<string, string>; onClose: () => void; onFocus: (id: string, depth: number) => void; onSelect: (id: string) => void; onChanged: () => void }) {
-  return <aside className="ginspect" aria-label="Inspector"><div className="hstack" style={{ justifyContent: 'space-between' }}><span className="dim" style={{ fontSize: 12, letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 600 }}>{sel.kind}</span><Btn kind="ghost" small icon="x" ariaLabel="Close inspector" onClick={onClose} /></div>
+  return <aside className="ginspect" aria-label="Inspector"><div className="hstack" style={{ justifyContent: 'space-between' }}><span className="dim" style={{ fontSize: 12.5, fontWeight: 600 }}>{sel.kind === 'node' ? 'Node' : 'Relationship'}</span><Btn kind="ghost" small icon="x" ariaLabel="Close inspector" onClick={onClose} /></div>
     {sel.kind === 'node' ? <NodeDetail b={b} id={sel.id} labels={labels} onFocus={onFocus} onSelect={onSelect} /> : <EdgeDetail b={b} id={sel.id} labels={labels} onChanged={onChanged} onSelect={onSelect} />}</aside>;
 }
 const NODE_WHY: Record<string, string> = { brand: 'The brand this workspace is about.', product: 'A product the brand or a competitor offers, from the brand profile or a verified source.', competitor: 'A competitor you confirmed.', audience: 'The audience Foundry is learning about.', theme: 'A topic the audience discusses, clustered from comments.', platform: 'A social platform.', account: 'A social account (authorized or discovered).', format: 'A content format with measurable performance.', trend: 'A cultural trend found on a third-party page.', claim: 'A claim the brand makes, quoted from its own sources.', value: 'A value stated in the brand profile.', insight: 'An analytical statement derived from evidence.', campaign: 'A campaign you created.', concept: 'A campaign concept you approved.' };

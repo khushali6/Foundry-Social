@@ -8,7 +8,6 @@ import { studio } from '../studio/api';
 import { XrayForm, XrayProgress, useXray } from './XrayPage';
 import { LocalAiCard } from './LocalAi';
 import { Avatar, Ring, greeting } from './brand';
-import { Illo } from '../illo';
 
 /** What each teammate does, in one line, for people meeting the team for the first time. */
 const ROLE_LINE: Record<string, string> = {
@@ -61,9 +60,17 @@ function NextStep({ hasXray, projects, waiting, live }: { hasXray: boolean; proj
     <section className="xr-next" aria-label="Your next step">
       <ol className="xr-stepper">{steps.map((t, k) => <li key={t} className={k < step ? 'done' : k === step ? 'now' : ''}><span>{k < step ? '✓' : k + 1}</span>{t}</li>)}</ol>
       <div className="xr-next-b"><div><span className="eyebrow">Your next step</span><h2>{next.title}</h2><p>{next.body}</p></div><Btn kind="primary" onClick={next.go}>{next.cta}</Btn></div>
-      <Illo v={!hasXray ? 'xray' : waiting.length ? 'create' : live.length ? 'team' : 'ideas'} className="xr-next-art" />
+      <Crew ids={!hasXray ? ['noah'] : waiting.length ? ['mira', 'ava'] : live.length ? ['mira', 'noah', 'ava', 'leo'] : ['mira', 'ava', 'leo']}
+        line={!hasXray ? 'Noah reads your site.' : waiting.length ? 'Mira wrote it, Ava checked it. The pick is yours.' : live.length ? 'The team is on it.' : 'Mira writes it, Ava checks it, Leo makes it.'} />
     </section>
   );
+}
+
+/** Who does this step: the real teammates' portraits, in the colours they wear everywhere else. */
+const TEAM_RING: Record<string, string> = { mira: 'var(--apricot)', noah: 'var(--sky)', ava: 'var(--mint)', leo: 'var(--sun)' };
+function Crew({ ids, line }: { ids: string[]; line: string }) {
+  const agents = useStore((s) => s.agents);
+  return <figure className="xr-next-crew" aria-label={line}><span className="crew-faces">{ids.map((id) => <Avatar key={id} id={id} name={agents[id]?.name ?? id} size={ids.length > 2 ? 64 : 84} ring={TEAM_RING[id]} />)}</span><figcaption>{line}</figcaption></figure>;
 }
 
 /** Home answers five questions: what the brand needs, what we found, what the team is doing, what needs you, and what we learned. */
