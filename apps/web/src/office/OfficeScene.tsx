@@ -8,6 +8,7 @@ import { useStore } from '../store';
 import { Character, LabelLayout } from './Character';
 import { preloadCore } from './models';
 import { Desk } from './Desk';
+import { Stations } from './Stations';
 import { Environment3D, Lights } from './Environment';
 
 const HOME = { pos: new THREE.Vector3(6.6, 9.4, 15.6), target: new THREE.Vector3(2.8, 0.6, 2.5) };
@@ -57,6 +58,7 @@ export function OfficeScene() {
         <Environment3D quality={quality} /><LabelLayout /><DebugHook />
         {DESK_SLOTS.filter((d) => bySlot.get(d.slot)).map((d) => <Desk key={d.slot} slot={d.slot} agent={bySlot.get(d.slot)} />)}
         {order.map((id) => agents[id]?.enabled ? <Character key={id} agent={agents[id]} /> : null)}
+        <Stations />
         <CameraRig />
         {hi && <EffectComposer multisampling={0}><N8AO aoRadius={0.45} distanceFalloff={1} intensity={1.3} halfRes quality="medium" /><SMAA /><Bloom intensity={0.3} luminanceThreshold={0.92} luminanceSmoothing={0.3} mipmapBlur /><Vignette eskil={false} offset={0.3} darkness={0.32} /></EffectComposer>}
       </Suspense>
