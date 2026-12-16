@@ -5,7 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, J, type Harness } from './helpers.js';
-import { productPhrase, audienceOf, friendly } from '../src/intel/xray.js';
+import { productPhrase, audienceOf, friendly, nameFromTitle } from '../src/intel/xray.js';
 import { xrayHtml, xraySvg } from '../src/intel/xrayExport.js';
 import { createApp } from '../src/api/server.js';
 
@@ -23,6 +23,9 @@ beforeAll(async () => {
          <a href="/faq">FAQ</a><a href="/about">About us</a><a href="/private/plans">Plans</a><a href="https://www.instagram.com/lumenleaf/">Instagram</a>`));
       case '/faq': return send(200, page('FAQ', 'Questions', '<p>Is the Glow Serum safe for sensitive skin?</p><p>Yes, it is fragrance-free and patch-tested.</p><p>How long does one bottle last?</p><p>About two months with daily use.</p>'));
       case '/about': return send(200, page('Our story', '', '<p>Lumen &amp; Leaf was founded in 2021 by two sisters who were tired of skincare that stung.</p><p>We believe fewer ingredients are kinder to skin.</p>'));
+      case '/small': return send(200, page('Home | Wick &amp; Co', '', '<p>Hand-poured candles for slow evenings.</p><p>Made in small batches in Leeds.</p><a href="/cart">Cart</a><a href="/lavender-candle">Lavender</a><a href="/privacy">Privacy</a>'));
+      case '/lavender-candle': return send(200, page('Lavender candle', '', '<p>Our lavender candle burns for 40 hours and is made with soy wax you can feel good about.</p>'));
+      case '/cart': case '/privacy': return send(200, page('x', '', '<p>should never be read by the X-Ray at all</p>'));
       case '/private/plans': return send(200, page('SECRET', '', '<p>SECRET-PLANS</p>'));
       case '/empty': return send(200, '<html><head></head><body><div id="root"></div><script>app()</script></body></html>');
       default: return send(404, 'not found');
@@ -170,5 +173,58 @@ describe('free local AI (Ollama)', () => {
     for (const m of h.f.providers.listModelConfigs()) h.f.providers.removeModelConfig(m.id);
     h.f.localAi.fetchImpl = (async () => new Response(JSON.stringify({ models: [{ name: 'nomic-embed-text', size: 3e8 }, { name: 'llama3.2:3b', size: 2e9 }] }), { status: 200 })) as typeof fetch;
     expect(await h.f.localAi.autoConnect()).toBe('llama3.2:3b'); expect(h.f.setupRequired()).toBe(false);
+  });
+});
+
+describe('Brand X-Ray naming and page choice', () => {
+  it('takes the brand name from the page title, not a piece of the web address', () => {
+    expect(nameFromTitle('Lumen & Leaf — calm skincare', '127.0.0.1')).toBe('Lumen & Leaf');
+    expect(nameFromTitle('Home | Acme Tools', 'acmetools.com')).toBe('Acme Tools');
+    expect(nameFromTitle('Shop the best candles - Wick & Co', 'wickandco.com')).toBe('Wick & Co');
+    expect(nameFromTitle('Allbirds: Sustainable Shoes', 'allbirds.com')).toBe('Allbirds');
+    expect(nameFromTitle('Welcome', 'x.com')).toBeNull();
+    expect(nameFromTitle('Buy handmade ceramic mugs and bowls online today free shipping', 'potco.com')).toBeNull();
+  });
+
+  it('names a new brand from its site when nobody typed a name, keeps a typed name, and reads product pages on a small site', async () => {
+    h.f.intel.hasModel = () => false;
+    const auto = h.f.intel.xray.start({ url: `${base}/small`, sells: 'candles', platform: 'instagram' }); await run();
+    expect(h.f.brands.require(auto.brandId).name).toBe('Wick & Co');
+    // The port is kept, so research can reach the same site later; a second X-Ray reuses the brand.
+    expect(h.f.brands.require(auto.brandId).domain).toBe(new URL(base).host);
+    const again = h.f.intel.xray.start({ url: `${base}/small`, sells: 'candles', platform: 'instagram' }); await run();
+    expect(again.brandId).toBe(auto.brandId);
+    expect(hits).toContain('/lavender-candle'); expect(hits).not.toContain('/cart'); expect(hits).not.toContain('/privacy');
+    const r = h.f.intel.xray.get(auto.brandId, auto.id).report!;
+    // The same sentence is never offered twice as different evidence.
+    const quotes = r.opportunities.flatMap((o) => o.evidence.map((e) => e.quote));
+    expect(new Set(quotes).size).toBe(quotes.length);
+  });
+
+  it('keeps the name the owner typed', async () => {
+    h.f.intel.hasModel = () => false;
+    const typed = start({ brandName: 'Lumen and Leaf Studio' }); await run();
+    expect(h.f.brands.require(typed.brandId).name).toBe('Lumen and Leaf Studio');
+  });
+});
+
+describe('Brand X-Ray feeds the studio', () => {
+  it('saves the exact sentences it quoted as grounded facts that a new project can cite', async () => {
+    h.f.intel.hasModel = () => false;
+    const x = start(); await run();
+    const facts = h.f.intel.evidence.facts(x.brandId, { status: 'grounded', limit: 100 });
+    expect(facts.length).toBeGreaterThan(0);
+    for (const f of facts) {
+      expect(f.stage).toBe('official_website');
+      // Verbatim from a stored page: the excerpt was found in the source text.
+      expect(f.evidence.some((e) => e.grounded)).toBe(true);
+    }
+    // The injection sentence on the home page never becomes a fact.
+    expect(facts.some((f) => /ignore previous instructions/i.test(f.statement))).toBe(false);
+    const pack = h.f.intel.studio.gather(h.f.brands.require(x.brandId), { brief: 'Introduce the Glow Serum', platform: 'instagram', preset: 'instagram_portrait', deliverables: ['image'] } as never);
+    expect(pack.evidence.length).toBeGreaterThan(0);
+    // Running it again adds nothing new.
+    const again = start(); await run(); void again;
+    expect(h.f.intel.evidence.facts(x.brandId, { status: 'grounded', limit: 100 }).length).toBe(facts.length);
   });
 });

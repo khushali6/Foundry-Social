@@ -24,6 +24,7 @@ import { STOP, norm, sentences, tokens } from './text.js';
 export interface XrayDeps { db: DB; bus: EventBus; jobs: JobQueue; web: WebConnector; brands: BrandService; evidence: EvidenceService; gateway: ModelGateway; crew: Crew; hasModel: () => boolean }
 
 const SOCIAL: [string, RegExp][] = [['instagram', /instagram\.com\//i], ['tiktok', /tiktok\.com\//i], ['youtube', /youtube\.com\/|youtu\.be\//i], ['linkedin', /linkedin\.com\//i], ['facebook', /facebook\.com\//i], ['x', /(twitter|x)\.com\//i], ['pinterest', /pinterest\./i]];
+const SKIP_PAGES = /\/(cart|checkout|account|login|log-in|signin|sign-in|register|search|privacy|terms|cookies?|legal|policies|policy|wishlist)(\/|$|\.)|\.(pdf|jpe?g|png|gif|webp|zip|mp4)$/i;
 const PAGE_HINTS = /\/(about|our-story|story|faq|faqs|help|shop|products?|collections?|store|menu|services|pricing|reviews|testimonials|blog|journal)(\/|$|\.)/i;
 /** Bundled pages for the demo workspace: a fictional roaster on a reserved, never-real domain (.example). Deliberately missing a few basics so the demo shows gaps. */
 const DEMO = {
@@ -52,6 +53,8 @@ export const normalizeUrl = (raw: string) => {
   u.hash = ''; return u.toString();
 };
 const domainOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+/** The site a brand lives on, keeping a non-standard port (so research can reach the same address later). */
+const siteOf = (u: string) => { try { return new URL(/^[a-z]+:\/\//i.test(u) ? u : `http://${u}`).host.replace(/^www\./, '').toLowerCase(); } catch { return u.toLowerCase(); } };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
@@ -95,13 +98,28 @@ export function signalsOf(pages: Page[], platform: string): XraySignal[] {
 
 /** Words that repeat on any shop site without saying anything about the brand (days, quantities, filler). */
 const FILLER = new Set(['every', 'each', 'also', 'just', 'than', 'then', 'them', 'they', 'this', 'that', 'these', 'those', 'with', 'from', 'into', 'over', 'only', 'very', 'much', 'many', 'some', 'what', 'when', 'where', 'which', 'while', 'will', 'would', 'could', 'should', 'have', 'here', 'there', 'about', 'after', 'before', 'still', 'because', 'simple', 'today', 'week', 'weeks', 'month', 'year', 'years', 'days',
-  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'order', 'orders', 'shipping', 'delivery', 'price', 'prices', 'bags', 'choose', 'cart', 'checkout', 'subscribe', 'save', 'sale', 'learn', 'discover', 'explore', 'welcome', 'started', 'story', 'within', 'hours', 'hour', 'minutes', 'shipped', 'ships', 'free', 'online', 'available', 'need', 'make', 'made', 'like', 'love', 'want', 'know', 'best', 'great']);
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'order', 'orders', 'shipping', 'delivery', 'price', 'prices', 'bags', 'choose', 'cart', 'checkout', 'subscribe', 'save', 'sale', 'learn', 'discover', 'explore', 'welcome', 'started', 'story', 'within', 'hours', 'hour', 'minutes', 'shipped', 'ships', 'free', 'online', 'available', 'need', 'make', 'makes', 'made', 'like', 'love', 'want', 'know', 'best', 'great']);
 /** The most repeated meaningful words across the pages (what the site keeps talking about). */
 export function keyTermsOf(pages: Page[], exclude: string[] = [], n = 8) {
   const bad = new Set([...exclude.flatMap((x) => tokens(x)), 'shop', 'cart', 'menu', 'search', 'account', 'login', 'home', 'cookies', 'privacy', 'policy', 'terms', 'rights', 'reserved', 'copyright', 'skip', 'content', 'close', 'open', 'view', 'more', 'read', 'click', 'here', 'new', 'free', 'buy', 'add', 'item', 'items', 'page', 'pages', 'site', 'website', 'email', 'contact', 'us', 'our', 'your', 'you', 'we']);
   const c = new Map<string, number>();
   for (const p of pages.filter((x) => x.ok)) for (const t of tokens(`${p.title} ${p.description} ${p.text}`)) if (t.length > 3 && !STOP.has(t) && !bad.has(t) && !FILLER.has(t) && !/\d/.test(t)) c.set(t, (c.get(t) ?? 0) + 1);
   return [...c.entries()].filter(([, k]) => k >= 2).sort((a, b) => b[1] - a[1]).slice(0, n).map(([t]) => t);
+}
+
+const GENERIC_TITLE = /^(home|homepage|home page|welcome|official site|official website|shop|store|online store|index)$/i;
+/**
+ * The brand name a site gives itself, from its page title: "Lumen & Leaf — calm skincare" → "Lumen & Leaf",
+ * "Home | Acme Tools" → "Acme Tools". Prefers the part that shares letters with the web address. Null when unsure.
+ */
+export function nameFromTitle(title: string, domain: string): string | null {
+  const parts = (title ?? '').split(/\s+[|–—·:•-]\s+|\s*[|–—·•]\s*|:\s+/).map((x) => x.trim()).filter((x) => x.length >= 2 && x.length <= 40 && !GENERIC_TITLE.test(x));
+  if (!parts.length) return null;
+  const host = domain.toLowerCase().replace(/^www\./, '').split('.')[0].replace(/[^a-z0-9]/g, '');
+  const squash = (x: string) => x.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+  const match = parts.find((x) => { const q = squash(x); return q.length >= 3 && (host.includes(q) || q.includes(host) || host.includes(q.split('and')[0])); });
+  const pick = match ?? parts[0];
+  return pick.split(/\s+/).length <= 5 ? pick : null;
 }
 
 /** Sentences that read like promises to the customer (benefits, materials, values). */
@@ -127,7 +145,9 @@ export function rulesReport(i: XrayInput & { url: string }, brandName: string, p
   if (questions.length) opps.push({ title: 'Turn the questions on your site into a short-video series', why: 'Your site already lists questions buyers ask. Each one is a ready-made hook.', idea: `One question per video: read it on screen, answer it in 15 seconds while showing the ${thing}.`, format: FORMAT[i.platform][0], basis: 'site', evidence: questions });
   else opps.push({ title: 'Answer the questions buyers have before they ask', why: sig('faq').detail, idea: `Collect the 5 questions you hear most about your ${thing} and answer one per post.`, format: FORMAT[i.platform][0], basis: 'gap', evidence: [] });
   if (sig('claims').found) opps.push({ title: 'Show your proof on camera', why: 'Your site makes a specific claim people can verify — showing it builds trust faster than saying it.', idea: `Film the proof behind this line, close up, with the line as on-screen text.`, format: FORMAT[i.platform][0], basis: 'site', evidence: [sig('claims').evidence!].filter(Boolean) });
-  if (promises[0]) opps.push({ title: 'Demonstrate the promise, don’t describe it', why: 'This is the main promise your site makes. A demonstration of it is the most natural short video for your brand.', idea: `Show the ${thing} in real use in the first 2 seconds, then the result the promise describes.`, format: FORMAT[i.platform][0], basis: 'site', evidence: [promises[0]] });
+  const used = new Set([sig('claims').evidence?.quote, sig('story').evidence?.quote].filter(Boolean));
+  const promise = promises.find((x) => !used.has(x.quote));
+  if (promise) opps.push({ title: 'Demonstrate the promise, don’t describe it', why: 'This is the main promise your site makes. A demonstration of it is the most natural short video for your brand.', idea: `Show the ${thing} in real use in the first 2 seconds, then the result the promise describes.`, format: FORMAT[i.platform][0], basis: 'site', evidence: [promise] });
   if (sig('story').found) opps.push({ title: 'Tell the story behind the brand', why: 'Your site has a founding story or mission. Behind-the-scenes content is easy to make and very shareable.', idea: 'A 30-second “why we started” with real footage of the place, the people or the process.', format: FORMAT[i.platform][2], basis: 'site', evidence: [sig('story').evidence!].filter(Boolean) });
   else opps.push({ title: 'Give people a reason to care about who makes this', why: sig('story').detail, idea: 'Film how one product is made or chosen, start to finish, in under 30 seconds.', format: FORMAT[i.platform][2], basis: 'gap', evidence: [] });
   if (!sig('proof').found) opps.push({ title: 'Start a customer-voice series', why: sig('proof').detail, idea: 'Ask 3 happy customers for a 10-second clip or a quote; post one a week with their permission.', format: FORMAT[i.platform][1], basis: 'gap', evidence: [] });
@@ -214,13 +234,15 @@ export class BrandXray {
   /** Start an X-Ray. Creates the brand from the website when none is given — the whole first run needs three fields. */
   start(raw: unknown): XrayDto {
     const i = xrayInputSchema.parse(raw); const url = normalizeUrl(i.url); const domain = domainOf(url);
-    let brand: BrandDto;
+    let brand: BrandDto; let autoName = false;
     if (i.brandId) brand = this.d.brands.require(i.brandId);
     else {
-      const existing = this.d.brands.list().find((b) => b.domain && domainOf(b.domain) === domain && b.status === 'active');
-      brand = existing ?? this.d.brands.create({ name: i.brandName?.trim() || cap(domain.split('.')[0].replace(/[-_]+/g, ' ')), domain, description: i.sells, products: [productPhrase(i.sells)] } as never);
+      const site = siteOf(url);
+      const existing = this.d.brands.list().find((b) => b.domain && siteOf(b.domain) === site && b.status === 'active');
+      autoName = !existing && !i.brandName?.trim();
+      brand = existing ?? this.d.brands.create({ name: i.brandName?.trim() || cap(domain.split('.')[0].replace(/[-_]+/g, ' ')), domain: site, description: i.sells, products: [productPhrase(i.sells)] } as never);
     }
-    const id = newId('xr'); const now = nowIso(); const input = { ...i, url, brandId: brand.id };
+    const id = newId('xr'); const now = nowIso(); const input = { ...i, url, brandId: brand.id, autoName };
     const job = this.d.db.transaction(() => {
       this.d.db.prepare('INSERT INTO xray_reports (id,brand_id,url,input,status,stage,progress,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(id, brand.id, url, JSON.stringify(input), 'queued', 'Waiting to start', 0, now, now);
       const j = this.d.jobs.enqueue({ kind: 'xray.run', brandId: brand.id, payload: { id }, idempotencyKey: `xray:${id}`, maxAttempts: 2, timeoutMs: 10 * 60_000 });
@@ -252,18 +274,25 @@ export class BrandXray {
   async execute(p: { id: string }, ctx: JobCtx) {
     const r = this.d.db.prepare('SELECT * FROM xray_reports WHERE id=?').get(p.id) as Record<string, any> | undefined; if (!r) return { missing: true };
     if (r.status === 'completed') return { skipped: 'completed' };
-    const i = safeJson<XrayInput & { url: string }>(r.input, {} as never); const brand = this.d.brands.require(r.brand_id); const domain = domainOf(i.url);
+    const i = safeJson<XrayInput & { url: string; autoName?: boolean }>(r.input, {} as never); let brand = this.d.brands.require(r.brand_id); const domain = domainOf(i.url);
     try {
       this.set(p.id, { status: 'running', stage: `Noah is reading ${domain}`, progress: 10, error: null });
       this.d.crew.work('noah', null, 'working', `Reading ${domain}`);
       const home = await this.read(i.url, brand.id, ctx.signal);
       if (!home.ok) throw new FoundryError('missing_input', `Couldn't read ${domain}: ${home.error ?? 'no readable text'}. Check the address, or try the page that describes your products.`);
+      // Nobody typed a name: use the name the site gives itself (its page title) rather than a piece of the web address.
+      if (i.autoName) { const n = nameFromTitle(home.title, domain); if (n && n !== brand.name) { try { brand = this.d.brands.update(brand.id, { name: n } as never); } catch { /* keep the address-based name */ } } }
       const origin = new URL(home.url).origin;
-      const more = [...new Set(home.links.filter((l) => { try { const u = new URL(l); return u.origin === origin && PAGE_HINTS.test(u.pathname) && u.toString() !== home.url; } catch { return false; } }))].slice(0, 4);
+      const same = [...new Set(home.links.filter((l) => { try { const u = new URL(l); return u.origin === origin && u.toString() !== home.url && u.pathname !== '/' && !SKIP_PAGES.test(u.pathname); } catch { return false; } }))];
+      // Pages that usually explain the business first; on a small site, fill the rest with its other top-level pages (often the products).
+      const hinted = same.filter((l) => PAGE_HINTS.test(new URL(l).pathname));
+      const shallow = same.filter((l) => !hinted.includes(l) && new URL(l).pathname.split('/').filter(Boolean).length === 1);
+      const more = [...hinted, ...shallow].slice(0, 4);
       const pages: Page[] = [home];
       for (const [k, u] of more.entries()) { ctx.signal.throwIfAborted(); this.set(p.id, { stage: `Noah is reading ${new URL(u).pathname}`, progress: 15 + k * 8 }); pages.push(await this.read(u, brand.id, ctx.signal)); ctx.heartbeat(); }
       // Keep what was read as evidence for the studio (later projects cite it).
-      for (const pg of pages.filter((x) => x.ok)) { try { this.d.evidence.addSource({ brandId: brand.id, url: pg.url, title: pg.title, kind: 'official_site', fetchedVia: 'direct', status: 'ok', text: `Title: ${pg.title}\nDescription: ${pg.description}\n${pg.text}`.slice(0, 200_000) }); } catch { /* evidence is a bonus */ } }
+      const sourceOf = new Map<string, string>();
+      for (const pg of pages.filter((x) => x.ok)) { try { sourceOf.set(pg.url, this.d.evidence.addSource({ brandId: brand.id, url: pg.url, title: pg.title, kind: 'official_site', fetchedVia: 'direct', status: 'ok', text: `Title: ${pg.title}\nDescription: ${pg.description}\n${pg.text}`.slice(0, 200_000) }).id); } catch { /* evidence is a bonus */ } }
       const competitors: XrayCompetitor[] = [];
       for (const raw of i.competitors ?? []) {
         ctx.signal.throwIfAborted(); let cu: string; try { cu = normalizeUrl(raw); } catch { continue; }
@@ -282,6 +311,13 @@ export class BrandXray {
         catch (e) { if (ctx.signal.aborted) throw e; report.caveats.unshift(`The AI model couldn't finish (${(e as Error).message.slice(0, 120)}), so this report uses the built-in rules.`); }
       }
       this.set(p.id, { stage: 'Ava is checking every claim against the site', progress: 90 }); this.d.crew.work('ava', null, 'reading', 'Checking the X-Ray against the site');
+      // The exact sentences the X-Ray quoted become grounded facts, so the next project starts from what the site really says.
+      // Each is checked word for word against the stored page before it counts; nothing is paraphrased.
+      const quoted = [...report.signals.filter((x) => x.found && x.evidence).map((x) => x.evidence!), ...report.positioning.promises];
+      for (const q of quoted) {
+        const src = sourceOf.get(q.url); if (!src || q.quote.length < 20 || screen(q.quote).length) continue;
+        try { this.d.evidence.addFact({ brandId: brand.id, stage: 'official_website', subject: brand.name, predicate: 'states', object: q.quote.slice(0, 400), statement: q.quote, claimType: 'stated', confidence: 0.7, method: 'xray_quote', evidence: [{ sourceId: src, excerpt: q.quote }] }); } catch { /* a fact is a bonus */ }
+      }
       this.set(p.id, { status: 'completed', stage: null, progress: 100, report });
       this.d.crew.celebrate('mira', `${brand.name}'s X-Ray is ready`); for (const a of ['noah', 'ava']) this.d.crew.idle(a);
       return { ok: true, method: report.method };
