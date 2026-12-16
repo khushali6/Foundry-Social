@@ -34,7 +34,7 @@ The team is exactly Mira, Noah, Ava and Leo. Owners can choose AI models, keys a
 | Section | Content | Data |
 |---|---|---|
 | A. Hero | Headline, both calls to action, a real app screenshot | Screenshot of the running app with the demo brand |
-| Office layer | Stills of the real in-app office (the same four characters), one per teammate as you scroll | Captured from the app; labelled as stills between tasks |
+| Team layer | The four teammates rendered live in 3D from the app's own models (`src/landing/studio.ts`); whoever is in view steps forward and waves | Labelled as a greeting, not activity; flat portraits without WebGL |
 | B. Brand X-Ray | A demo coffee site, the 11 real checks (7 found, 4 missing), evidence threads | Demo brand, labelled "made up"; check names match `apps/runtime/src/intel/xray.ts` |
 | C. Team | Portrait, role, real personality text from `apps/runtime/src/agents/defaults.ts` | Real |
 | D. Workflow | Eight steps; the sequence stops at the approval gate until you press Approve | Illustrative; describes the real backend gate |
