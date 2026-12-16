@@ -218,7 +218,11 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
         res.json({ deleted: true, note: 'Your Foundry data is deleted. Your sign-in account itself is managed by Clerk.' });
       });
     }
-    if (spaces.isDeleting(id)) return res.status(409).json({ error: { kind: 'conflict', message: 'Your data is being deleted. Please wait a few seconds before signing in again.' } });
+    if (spaces.isDeleting(id)) {
+      const msg = 'Your data is being deleted. Please wait a few seconds before signing in again.';
+      if (req.path.startsWith('/api/')) return res.status(409).json({ error: { kind: 'conflict', message: msg } });
+      return res.status(409).type('html').send(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Deleting your data</title><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 16px;color:#1f2430"><h1 style="font-size:1.25rem">Deleting your data</h1><p>${msg} This page checks again on its own.</p></body>`);
+    }
     // Per-user storage cap (FOUNDRY_USER_STORAGE_MB, default 2048) so one person's uploads can't fill the server.
     // When the server disk is nearly full, uploads and new production are refused for everyone until space is freed.
     if (req.method === 'POST' && spaces.disk?.level === 'critical' && /^\/api\/(intel\/[^/]+\/media|studio\/[^/]+\/(projects|plans))/.test(req.path)) return res.status(507).json({ error: { kind: 'limit', message: 'The server is almost out of disk space, so new uploads and videos are paused. The operator has been alerted; please try again later.' } });

@@ -26,7 +26,7 @@ import type { HistoryService } from './history.js';
 import type { ReferenceService } from './references.js';
 import type { PromptVariantService } from './promptVariants.js';
 import { settleFor } from '../services/spend.js';
-import { MediaGenerator, presetOf, type MediaAdapter, type MediaKind } from '../media/generation.js';
+import { MediaGenerator, presetOf, type MediaAdapter, type MediaKind, type MediaRequest } from '../media/generation.js';
 import { assemble, resizeTo } from '../media/assembly.js';
 import { visionCheck } from '../media/vision.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
@@ -66,6 +66,15 @@ export const STATUS_WORDS: Record<ProjectStatus, string> = {
 /** "a; a; a; b" → "3 × a; b" so the approval stays readable. */
 const groupLines = (xs: string[]) => { const out: { t: string; n: number }[] = []; for (const t of xs) { const l = out.find((o) => o.t === t); if (l) l.n++; else out.push({ t, n: 1 }); } return out.map((o) => (o.n > 1 ? `${o.n} × ${o.t}` : o.t)); };
 
+/**
+ * What a paid call is expected to cost. A provider that gives no estimate is priced cautiously (never as free),
+ * so project caps and the monthly limit still hold for it.
+ */
+export function estimateUsd(a: MediaAdapter, req: MediaRequest): number {
+  const v = a.estUsd?.(req);
+  if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+  return a.kind === 'video' ? 0.5 * Math.max(5, req.durationSec ?? 8) : a.kind === 'image' ? 0.25 : 0.1;
+}
 export const MAX_ITERATIONS = 3;
 const STEP_LABELS: [RegExp, string][] = [[/^research\./, 'Research (Noah)'], [/^studio\.ideation/, 'Ideas (Mira)'], [/^studio\.judge/, 'Judging ideas (Ava)'], [/^studio\.hooks/, 'Opening lines (Mira)'],
   [/^studio\.scripting/, 'Script (Mira)'], [/^studio\.critique/, 'Critique (Ava)'], [/^studio\.vision/, 'Vision check (Ava)'], [/^studio\.edit/, 'Your edits (Mira)'], [/^comments\./, 'Comment analysis (Noah)']];
@@ -702,7 +711,7 @@ export class CreativeStudio {
     // UGC product photos are references for generation, not finished shots, so the "your own assets first" matching skips them.
     const products = brandId ? this.productPhotos(brandId, req) : []; const used = new Set<string>(products.map((x) => x.id));
     const sel = (kind: MediaKind) => this.d.generator.select({ kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, req.providerPrefs?.[kind as 'image' | 'video' | 'audio'] ?? defaults[kind] ?? null);
-    const gen = (kind: MediaKind, slot: string, deliverable: string, extra: Partial<PlanSlot> = {}): PlanSlot => { const s = sel(kind); return { kind, slot, deliverable, source: 'generate', ...s, estUsd: s.adapter?.estUsd?.({ kind, prompt: '', durationSec: req.durationSec ?? undefined, text: script?.beats.map((b) => b.voiceover).join(' ') }) ?? 0, ...extra }; };
+    const gen = (kind: MediaKind, slot: string, deliverable: string, extra: Partial<PlanSlot> = {}): PlanSlot => { const s = sel(kind); return { kind, slot, deliverable, source: 'generate', ...s, estUsd: s.adapter ? estimateUsd(s.adapter, { kind, prompt: '', durationSec: req.durationSec ?? undefined, text: script?.beats.map((b) => b.voiceover).join(' ') }) : 0, ...extra }; };
     const ownOr = (kind: 'image' | 'video', slot: string, deliverable: string, visual: string, kinds: ('image' | 'video')[], beat?: number): PlanSlot => {
       const m = own ? this.brandMatch(brandId!, visual, kinds, used) : null;
       if (m) { used.add(m.id); return { kind: m.mime.startsWith('video/') ? 'video' : 'image', slot, deliverable, source: 'brand', adapter: null, missing: [], reason: 'Your own asset matches this shot', estUsd: 0, brandAsset: m, beat }; }
@@ -728,7 +737,7 @@ export class CreativeStudio {
         }
         if (!scenes.length) { out.push({ kind: 'video', slot: 'video', deliverable: dlv, source: 'generate', ...v, estUsd: 0 }); continue; }
         const per = Math.ceil((req.durationSec ?? maxD) / scenes.length);
-        for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; c.estUsd = c.adapter.estUsd?.({ kind: 'video', prompt: '', durationSec: Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }) ?? 0; }
+        for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; c.estUsd = estimateUsd(c.adapter, { kind: 'video', prompt: '', durationSec: Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }); }
         out.push(...scenes);
         out.push(this.d.media.ffmpeg ? { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'Assembled locally with FFmpeg', estUsd: 0 } : { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'SKIP FFmpeg is not installed, so clips cannot be joined into one video', estUsd: 0 });
       }
@@ -814,14 +823,14 @@ export class CreativeStudio {
           }
           upd(id, { status: 'generating', provider: item.adapter.id, error: null, prompt });
           const refList = item.kind !== 'audio' && item.adapter.capabilities.references ? [...refs, ...(keyVisual() ? [keyVisual()!] : [])].slice(0, 4) : [];
-          let res;
+          let res; let submitted = !!resume?.requestId;
           try {
             res = await this.d.generator.generate(item.adapter, { kind: item.kind, prompt, width: preset.width, height: preset.height, durationSec: item.kind === 'video' ? clipSec(item.adapter) : req.durationSec ?? undefined, text: item.kind === 'audio' ? script.beats.map((b) => b.voiceover).filter(Boolean).join(' ') : undefined, references: refList.length ? refList : undefined }, outDir, `${item.slot}-${id}${attempts ? `-r${attempts}` : ''}`, ctx.signal,
-              { idempotencyKey: `foundry:${p.projectId}:${item.slot}:${attempts + 1}`, resumeId: resume?.requestId ?? null, onSubmitted: (rid) => this.d.spend.attachRequest(reservation, rid) });
+              { idempotencyKey: `foundry:${p.projectId}:${item.slot}:${attempts + 1}`, resumeId: resume?.requestId ?? null, onSubmitted: (rid) => { submitted = true; this.d.spend.attachRequest(reservation, rid); } });
           } catch (e) {
             // Interrupted (cancel or shutdown): the reservation stays open, with the provider job id if we have one, for the next run to settle.
             if (isAbort(e) || ctx.signal.aborted) { upd(id, { status: 'pending' }); throw e; }
-            const fe = e instanceof FoundryError ? e : null; const billed = settleFor(e);
+            const fe = e instanceof FoundryError ? e : null; const billed = settleFor(e, { submitted });
             this.d.spend.settle(reservation, billed, { note: `${item.slot}: ${fe?.kind ?? 'error'}${billed === 'unknown' ? ' (may have been charged)' : ' (not charged)'}` });
             upd(id, { status: fe?.kind === 'auth' ? 'missing_key' : 'failed', error: `${fe?.kind ?? 'error'}: ${(e as Error).message}${billed === 'unknown' ? ' — this attempt may have been charged and is counted in the spend' : ''}`.slice(0, 500), attempts: attempts + 1, meta: { failedProvider: item.adapter.id, failureKind: fe?.kind ?? 'error' } });
             this.d.crew.say(wf, 'leo', 'mira', 'escalation', `${item.slot} failed on ${item.adapter.label}: ${(e as Error).message.slice(0, 200)}`);

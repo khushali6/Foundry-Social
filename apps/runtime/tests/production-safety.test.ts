@@ -137,6 +137,16 @@ describe('money: no blind double payment, atomic caps', () => {
     expect(got.assets[0].error).toMatch(/may have been charged/);
   });
 
+  it('a 503 that turns the request away is not counted; a 503 after the job was accepted still is', async () => {
+    const b = mkBrand();
+    use(provider('busy-img', async () => { throw new FoundryError('server', 'HTTP 503: overloaded', { status: 503 }); }));
+    const p = await toApproval(b); h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
+    expect(ledger(p.id)).toEqual([expect.objectContaining({ status: 'released' })]); expect(h.f.spend.projectSpend(p.id).media).toBe(0);
+    expect(h.f.intel.studio.get(b.id, p.id).assets[0].error).not.toMatch(/may have been charged/);
+    use(provider('accepted-then-503', async (_n: number, o?: GenerateOpts) => { o?.onSubmitted?.('job_1'); throw new FoundryError('server', 'HTTP 503 while polling', { status: 503 }); }));
+    const q = await toApproval(b); h.f.intel.studio.decide(b.id, q.id, 'approve'); await run();
+    expect(ledger(q.id)).toEqual([expect.objectContaining({ status: 'unknown' })]); expect(h.f.spend.projectSpend(q.id).media).toBeCloseTo(0.1);
+  });
   it('a provider answering 200 with an empty or wrong file is a failure, never a stored asset', async () => {
     const b = mkBrand();
     use(provider('bad-bytes', async () => Buffer.from('<html>error</html>')));
