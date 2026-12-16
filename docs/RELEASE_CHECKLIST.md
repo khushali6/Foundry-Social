@@ -6,7 +6,7 @@ Statuses: NOT STARTED · IN PROGRESS · FIXED — awaiting verification · VERIF
 
 VERIFIED means the code and an automated test that exercises the real behaviour both pass, and the test was re-run for this checklist. Anything that needs a real Clerk account, live provider keys, a deployed server or a lawyer cannot be VERIFIED from this repository, so it is marked BLOCKED with the exact step that remains.
 
-**Current release status: NOT READY.** Phase 1 is done, but the P0 items in Phases 2–4 have not been re-verified yet. Item 1 also needs a real Clerk account test before multiple users are invited.
+**Current release status: NOT READY.** Phase 1 is done, and the manual scenarios A–N were run end to end in a browser (see "End-to-end run" below). The P0 items in Phases 2–4 have not been formally re-verified yet. Item 1 also needs a real Clerk account test before multiple users are invited.
 
 ### Note on agent names
 The checklist mentions agents named Nia, Bobo and Pip. The team was deliberately cut to four agents: Mira (Creative Lead), Noah (Research), Ava (Critic & QA) and Leo (Production & Publishing). The removed agents were not brought back. Any checklist test that names them applies to the agent that now does that job.
@@ -122,3 +122,42 @@ The checklist says background jobs must not be able to recreate deleted data, so
 **Test.** "keeps a space locked while it is being deleted, so nothing reopens it" simulates a late render write and checks that it is cleared and that no trash folder is left.
 
 The rest of item 21 is re-checked in Phase 7: revoking connected social accounts at the provider, the record of deletion, and a real Clerk account.
+
+---
+
+## End-to-end run of the manual scenarios (A–O)
+
+The real app and web build were driven in a headless browser (Playwright), at 1440×900.
+
+**How it was run.**
+- Single-user: `tests/e2eHarness.ts`. This is the real Foundry, with a scripted mock text model, a fake image provider that returns real PNGs, and a small local brand website.
+- Multi-user: `tests/e2eMultiHarness.ts`. This is the real multi-user server, with session tokens signed by a local key instead of Clerk.
+
+Neither harness is part of the product.
+
+**What this run does not prove.**
+- No real AI model, media provider, Zernio account or Clerk sign-in page was used.
+- Writing quality was not judged.
+- Model wording came from the script.
+- Results show that the workflow, the guards and the screens behave correctly with these stand-ins.
+
+| Scenario | Result | Found and fixed during the run |
+|---|---|---|
+| A. First run | Pass | The Home AI card said "no AI" while a model was connected, and offered Ollama on the hosted server. It now shows the connected model; hosted users get "Your AI" with "Add an AI key". |
+| B. Brand X-Ray | Pass | (1) The brand was named "127" (from the host); it is now named from the page title, and a name the owner typed is kept. (2) Menu text was quoted as evidence; nav blocks are now stripped. (3) A quote could appear twice; repeats are removed. (4) Small sites with only a home page read too little; same-site product pages are now read, while cart, login, privacy and legal pages are skipped. (5) The port was lost from the brand address. (6) An invented model citation was correctly downgraded to "suggestion". |
+| C. Research | Runs and reports "not enough evidence" plainly | An "Invalid URL" error came from the lost port (fixed with B). Fact extraction is not scripted in the harness, so research depth was not judged. |
+| D/G. Create, approve, produce | Pass | (1) Evidence was empty after an X-Ray, so the sentences the X-Ray quoted are now saved as grounded facts (official website, exact quote). (2) Cost showed $0 for a provider without an estimate; such providers are now priced cautiously instead. |
+| E. Unsupported claim | Pass | "Clinically proven … 87%" was caught and forced a revision. |
+| F. Restore a version | Pass | Restoring v1 blocked its claims again. Versions moved out of the collapsed section. The approve button now says "Send back to fix the claims" when claims block approval. |
+| H. Budget cap | Pass | `paused_budget` with a clear message and no charge. Approving raised the cap and finished with exactly one more charge. The progress bar now shows the right step for paused projects. |
+| I. Publish | Partly blocked | No Zernio account. The draft was correctly blocked because an image post needs a public https media URL. The calendar did not say why; it now lists the failed checks with a "Fix in the draft" button. Grammar fixed ("An image post"). **Gap:** media Foundry produces is not at a public URL, so the owner must host it before scheduling. Signed, expiring media links would close this. |
+| J. Restart mid-render | Pass | After `kill -9` during a render: `paused_confirm`, "may already have been charged". Approving made the part once more. |
+| K. Export | Pass | The .tar.gz has a verified database copy and the PNG, and no key in plain text. The retention text now differs for local and hosted use (and `docs/PRIVACY.md` matches). |
+| L. Delete my data | Pass | (1) The typed-confirmation button said "Create"; it now says "Delete everything", in red. (2) Afterwards the browser showed raw JSON; it now signs out, and the brief lock shows a readable page that refreshes itself. The space was empty afterwards. |
+| M. Second user | Pass | User B saw none of user A's brands, before or after A deleted their data. An X-Ray of a private address (127.0.0.1) was refused on the shared server. |
+| N. Provider outage | Pass after a fix | A clean "503 Service unavailable" from the image provider was counted as "may have been charged", so the retry was held by the double-charge guard. A 503 on the request itself is now treated as not charged; a 503 after the provider accepted the job still counts as "may have been charged" (test added in `production-safety.test.ts`). The project page said "Finished — read the report" when nothing was made; it now says "Nothing was made" and points to "Retry failed parts". After the provider came back: retry → approval → done. |
+| O. Large render | Not run | Only a slow render (`SLOW_MS`) was tried during J, and the app stayed responsive. A real large video render and hard CPU/memory limits (item 19) still need a deployed server. |
+
+Small things noticed and left alone:
+- A failed X-Ray still leaves a brand named from the host.
+- The X-Ray form footnote was reworded so it no longer says "No account" to signed-in users.
