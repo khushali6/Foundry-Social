@@ -67,16 +67,22 @@ img{display:block;max-width:100%;height:auto}
 .nav .btn{height:42px;padding:0 16px;font-size:15px}
 @media (max-width:980px){.nav-links{display:none}.nav .btn-g{display:none}.nav .btn-p{margin-left:auto}}
 
-/* ───── the office: stills of the real in-app office, behind the hero and the team story ───── */
-.studio-layer{position:fixed;z-index:0;top:68px;right:0;width:54%;height:calc(100svh - 68px);transition:opacity .5s var(--ease),visibility .5s;-webkit-mask-image:linear-gradient(90deg,transparent,var(--navy) 14%);mask-image:linear-gradient(90deg,transparent,var(--navy) 14%)}
+/* ───── the team, live in 3D: the same bodies as the app's office (site/studio.js); portraits until it is ready, or without WebGL ───── */
+.studio-layer{position:fixed;z-index:0;top:68px;right:0;width:54%;height:calc(100svh - 68px);transition:opacity .5s var(--ease),visibility .5s;-webkit-mask-image:linear-gradient(90deg,transparent,var(--navy) 12%);mask-image:linear-gradient(90deg,transparent,var(--navy) 12%)}
 .studio-layer.off{opacity:0;visibility:hidden}
-.studio-layer .shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
-.studio-layer .shot+.shot{display:none}
-.js .studio-layer .shot+.shot{display:block}
-.js .studio-layer .shot{opacity:0;transition:opacity .7s var(--ease)}
-.js .studio-layer .shot.on{opacity:1}
-.studio-note{position:absolute;right:var(--gut);bottom:20px;max-width:360px;font-size:13px;color:var(--ink-2);text-align:right;background:var(--veil);padding:8px 12px;border-radius:12px}
-@media (max-width:900px){.studio-layer{width:100%;height:52svh;top:68px;-webkit-mask-image:none;mask-image:none}.studio-note{display:none}}
+.studio-layer .stage{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.1s var(--ease)}
+.studio-layer.ready .stage{opacity:1}
+.lineup{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:clamp(12px,2vw,28px);transition:opacity .6s var(--ease)}
+.lineup .av{width:clamp(72px,8vw,120px);aspect-ratio:1;box-shadow:0 0 0 2px var(--ivory),0 0 0 3.5px var(--c)}
+.lineup .av:nth-child(odd){transform:translateY(14px)}
+.studio-layer.ready .lineup{opacity:0;visibility:hidden}
+.studio-note{transition:opacity .4s var(--ease)}
+.studio-layer:not([data-focus=overview]) .studio-note{opacity:0}
+.studio-note{position:absolute;right:var(--gut);bottom:20px;max-width:340px;font-size:13px;line-height:1.45;color:var(--ink-3);text-align:right}
+@media (max-width:900px){.studio-layer{width:100%;height:46svh;-webkit-mask-image:none;mask-image:none}.studio-note{display:none}
+  .mate{min-height:auto}
+  /* on a phone the team stands above, and each teammate's text arrives as a sheet that slides over them */
+  .story .team-intro,.story .mate{margin-top:40svh;background:var(--ivory);box-shadow:0 -28px 28px var(--ivory);padding-top:28px;padding-bottom:28px}}
 .av{display:inline-block;flex:none;border-radius:50%;background:var(--ivory-2) url(assets/avatars-flat.webp) no-repeat;background-size:400% 100%;background-position:calc(var(--i) * 100% / 3) 0}
 
 .story{position:relative;z-index:1}
@@ -93,7 +99,7 @@ img{display:block;max-width:100%;height:auto}
 .rise{animation:rise .9s var(--ease) both}
 .rise.d1{animation-delay:.08s}.rise.d2{animation-delay:.16s}.rise.d3{animation-delay:.24s}
 @keyframes rise{from{opacity:0;transform:translate3d(0,18px,0)}}
-@media (max-width:900px){.hero{min-height:auto;padding-top:calc(52svh + 24px)}}
+@media (max-width:900px){.hero{min-height:auto;padding-top:calc(46svh + 24px)}}
 
 /* app preview */
 .solid{position:relative;z-index:2;background:var(--ivory)}
@@ -154,7 +160,7 @@ img{display:block;max-width:100%;height:auto}
 
 /* ───── C. the team story ───── */
 .team-intro{padding:120px 0 40px}
-.mate{min-height:92vh;display:flex;flex-direction:column;justify-content:center;padding:40px 0}
+.mate{min-height:92svh;display:flex;flex-direction:column;justify-content:center;padding:40px 0}
 .mate .who{display:flex;align-items:center;gap:14px}
 .mate .who .av{width:56px;height:56px;box-shadow:0 0 0 3px var(--ivory),0 0 0 5px var(--c)}
 .mate h2{font-size:clamp(56px,7vw,104px)}
@@ -164,7 +170,6 @@ img{display:block;max-width:100%;height:auto}
 .mate li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:12px;font-size:16px;color:var(--ink-2)}
 .mate li::before{content:'';width:8px;height:8px;margin-top:9px;border-radius:2px;background:var(--c)}
 .mate .desk{margin-top:26px;font-size:14px;color:var(--ink-3);max-width:460px}
-@media (max-width:900px){.mate{min-height:auto;padding:calc(52svh + 16px) 0 48px}.team-intro{padding-top:calc(52svh + 40px)}}
 
 /* ───── D. the workflow ───── */
 .flow{list-style:none;padding:0;position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0;margin-top:8px}
@@ -271,13 +276,9 @@ img{display:block;max-width:100%;height:auto}
   <a class="btn btn-p" href="#start">Start building free</a>
 </header>
 
-<div class="studio-layer" id="studioLayer" aria-hidden="true">
-  <img class="shot on" data-shot="overview" src="assets/landing/office-overview.webp" alt="" width="1432" height="990" fetchpriority="high">
-  <img class="shot" data-shot="mira" src="assets/landing/office-mira.webp" alt="" width="1432" height="990" loading="lazy">
-  <img class="shot" data-shot="noah" src="assets/landing/office-noah.webp" alt="" width="1432" height="990" loading="lazy">
-  <img class="shot" data-shot="ava" src="assets/landing/office-ava.webp" alt="" width="1432" height="990" loading="lazy">
-  <img class="shot" data-shot="leo" src="assets/landing/office-leo.webp" alt="" width="1432" height="990" loading="lazy">
-  <p class="studio-note">Stills from the office in the app, with the demo brand, between tasks. In the app, the office follows your team’s real activity.</p>
+<div class="studio-layer" id="studioLayer" data-focus="overview" aria-hidden="true">
+  <div class="lineup"><span class="av" style="--i:0;--c:var(--apricot)"></span><span class="av" style="--i:1;--c:var(--sky)"></span><span class="av" style="--i:2;--c:var(--mint)"></span><span class="av" style="--i:3;--c:var(--sun)"></span></div>
+  <p class="studio-note">The team in 3D, the same models as the office in the app. Here they only say hello; in the app they move with your team’s real activity.</p>
 </div>
 
 <main id="top">
@@ -352,28 +353,28 @@ img{display:block;max-width:100%;height:auto}
     <h2 id="h-mira">Mira</h2>
     <p class="pers">“Calm, decisive and playful with ideas. Thinks in stories and audiences, and explores several angles before picking one.”</p>
     <ul><li>Leads the team and turns your brief into a plan</li><li>Pitches concepts, writes the hooks and the timed script</li><li>Explains every choice in plain words</li></ul>
-    <p class="desk">In the still: between tasks, at the ping-pong table. While a project runs she works at her moodboard station.</p>
+    <p class="desk">In the app’s office she works at her moodboard station while a project runs, and plays ping-pong between tasks.</p>
   </article>
   <article class="col mate" data-agent="noah" style="--c:var(--sky)" aria-labelledby="h-noah">
     <div class="who"><span class="av" style="--i:1" role="img" aria-label="Portrait of Noah"></span><span class="kicker">Researcher</span></div>
     <h2 id="h-noah">Noah</h2>
     <p class="pers">“Curious, meticulous and sceptical. Prefers primary sources and says clearly what is verified versus assumed.”</p>
     <ul><li>Reads your website, competitors and audience signals</li><li>Keeps every quote as evidence, with its page</li><li>Marks what is a fact and what is a guess</li></ul>
-    <p class="desk">In the still: between tasks, at the foosball table. While a project runs he works at his research wall.</p>
+    <p class="desk">In the app’s office he works at his research wall while a project runs, and plays foosball between tasks.</p>
   </article>
   <article class="col mate" data-agent="ava" style="--c:var(--mint)" aria-labelledby="h-ava">
     <div class="who"><span class="av" style="--i:2" role="img" aria-label="Portrait of Ava"></span><span class="kicker">Critic and QA</span></div>
     <h2 id="h-ava">Ava</h2>
     <p class="pers">“Sharp, fair and constructive. Holds a high bar, explains exactly how to fix a problem.”</p>
     <ul><li>Checks every claim against what your site says</li><li>Sends scripts back with fixes, up to three rounds</li><li>Checks each finished part before it reaches you</li></ul>
-    <p class="desk">In the still: between tasks, on the lounge sofa. While a project runs she works at her review stand.</p>
+    <p class="desk">In the app’s office she works at her review stand while a project runs, and takes the lounge sofa between tasks.</p>
   </article>
   <article class="col mate" data-agent="leo" style="--c:var(--sun)" aria-labelledby="h-leo">
     <div class="who"><span class="av" style="--i:3" role="img" aria-label="Portrait of Leo"></span><span class="kicker">Production</span></div>
     <h2 id="h-leo">Leo</h2>
     <p class="pers">“Reliable, hands-on and deadline-driven. Closes loops and ships complete deliverables.”</p>
     <ul><li>Makes the approved parts: images, video, voice-over, captions</li><li>Uses your own photos and clips first</li><li>Publishes only with a service you connect, and your OK</li></ul>
-    <p class="desk">In the still: between tasks, at the foosball table. While a project runs he works at his camera and edit station.</p>
+    <p class="desk">In the app’s office he works at his camera and edit station while a project runs, and plays foosball between tasks.</p>
   </article>
 </section>
 
@@ -490,9 +491,9 @@ addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY 
 const rio = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); rio.unobserve(e.target); } }), { threshold: 0.12 });
 $$('.rv').forEach((el) => rio.observe(el));
 
-/* ───── the office layer: shown only while the hero or the team story is on screen; each teammate brings their still ───── */
-const layer = $('#studioLayer'); const shots = $$('#studioLayer .shot');
-const show = (id) => shots.forEach((im) => im.classList.toggle('on', im.dataset.shot === (id || 'overview')));
+/* ───── the team layer: shown only while the hero or the team story is on screen; whoever is in view steps forward ───── */
+const layer = $('#studioLayer');
+const show = (id) => { layer.dataset.focus = id || 'overview'; };
 const storyEls = $$('.story'); const onStory = new Set();
 const sio = new IntersectionObserver((es) => { es.forEach((e) => e.isIntersecting ? onStory.add(e.target) : onStory.delete(e.target)); layer.classList.toggle('off', onStory.size === 0); }, { threshold: 0 });
 storyEls.forEach((el) => sio.observe(el));
@@ -521,5 +522,6 @@ gateBtn.addEventListener('click', () => { gateBtn.hidden = true; $('#gateText').
 /* ───── production timeline plays while on screen ───── */
 new IntersectionObserver((es) => es.forEach((e) => $('#prod').classList.toggle('run', e.isIntersecting)), { threshold: 0.2 }).observe($('#prod'));
 </script>
+<script type="module" src="studio.js"></script>
 </body>
 </html>

@@ -16,3 +16,5 @@ Desks, chairs, monitors, keyboards, shelving, meeting/coffee tables, planters, r
 
 ## Rebuilding the characters
 `scripts/assets/rocketbox-convert.cjs` downloads the pinned Rocketbox commit from GitHub, converts FBX + TGA to meshopt GLB (1024 px textures, metres), and builds the shared animation libraries (`anims_f.glb`, `anims_m.glb`, in-place walk cycles). It is a dev-only tool; the app never downloads assets at runtime.
+
+Landing page clips: `site/assets/studio/greet_f.glb` and `greet_m.glb` are subsets (five clips each) of `models/people/anims_f.glb` and `anims_m.glb` above, re-saved with gltf-transform. Same source, same licence.
