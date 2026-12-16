@@ -3,28 +3,52 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#f7f5ef" />
 <title>Sign in · Foundry</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
-  :root { --bg: #fcfcfc; --ink: #14141e; --head: #020520; --muted: #6b7280; --bad: #c23526; --accent: #145aff; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: linear-gradient(180deg, rgba(20, 90, 255, 0.06), rgba(252, 252, 252, 0) 420px), var(--bg); color: var(--ink); font: 15px/1.5 Inter, system-ui, sans-serif; padding: 24px 16px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 22px; letter-spacing: -0.03em; color: var(--head); }
-  .brand i { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; }
-  .brand i svg { width: 16px; height: 16px; }
-  .sub { color: var(--muted); margin: -14px 0 0; text-align: center; }
-  #signin { min-height: 200px; max-width: 100%; }
-  .msg { color: var(--muted); }
-  .err { color: var(--bad); }
-  a { color: var(--accent); font-size: 14px; text-decoration: none; } a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  /* Same tokens and self-hosted fonts as the landing page (site/index.html) and the app (src/styles.css). */
+  @font-face{font-family:'Instrument Serif';font-style:normal;font-weight:400;font-display:swap;src:url(/site/assets/fonts/instrument-serif-latin-400-normal.woff2) format('woff2')}
+  @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:200 800;font-display:swap;src:url(/site/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2')}
+  :root{--ivory:#f7f5ef;--ivory-2:#efece3;--paper:#fffdf8;--navy:#0a1623;--ink-2:#46505c;--ink-3:#6b7480;--line:rgba(10,22,35,.1);--line-2:rgba(10,22,35,.18);
+    --apricot:#f1b28f;--sky:#74c7e6;--mint:#5fc9b8;--sun:#f2cf6b;--bad:#b3402c;
+    --serif:'Instrument Serif',Georgia,serif;--sans:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--ease:cubic-bezier(.22,1,.36,1)}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100svh;background:var(--ivory);color:var(--navy);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+  .page{min-height:100svh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:clamp(32px,6vw,96px);align-items:center;max-width:1180px;margin:0 auto;padding:40px clamp(16px,5vw,56px)}
+  .logo{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:19px;color:var(--navy);text-decoration:none}
+  .logo i{width:30px;height:30px;border-radius:8px;background:var(--navy);display:grid;place-items:center}
+  .logo svg{width:16px;height:16px;stroke:var(--ivory);stroke-width:2.4;stroke-linecap:round;fill:none}
+  h1{font:400 clamp(44px,6vw,76px)/.98 var(--serif);letter-spacing:-.01em;margin:56px 0 0}
+  h1 span{display:block;color:var(--ink-3)}
+  .lede{margin:24px 0 0;max-width:440px;font-size:18px;color:var(--ink-2)}
+  .team{display:flex;gap:10px;margin-top:36px}
+  .av{width:52px;height:52px;border-radius:50%;background:var(--ivory-2) url(/site/assets/avatars-flat.webp) no-repeat;background-size:400% 100%;background-position:calc(var(--i) * 100% / 3) 0;box-shadow:0 0 0 2px var(--ivory),0 0 0 3.5px var(--c)}
+  .fine{margin:28px 0 0;font-size:14px;color:var(--ink-3);max-width:420px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:28px;min-height:420px;display:flex;align-items:center;justify-content:center}
+  #signin{width:100%;display:flex;justify-content:center}
+  .msg{color:var(--ink-3);font-size:15px;margin:0}
+  .err{color:var(--bad)}
+  .more{display:inline-block;margin-top:20px;font-size:14px;color:var(--navy);text-underline-offset:3px}
+  .rise{animation:rise .8s var(--ease) both}.rise.d1{animation-delay:.06s}.rise.d2{animation-delay:.12s}
+  @keyframes rise{from{opacity:0;transform:translate3d(0,14px,0)}}
+  @media (max-width:860px){.page{grid-template-columns:1fr;align-items:start}h1{margin-top:36px}.card{min-height:0;padding:16px}}
+  @media (prefers-reduced-motion:reduce){.rise{animation:none}}
 </style>
 </head>
 <body>
-  <div class="brand"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/></svg></i>Foundry</div>
-  <p class="sub">Your own private workspace and AI team.</p>
-  <div id="signin"><p class="msg" id="msg">Loading sign-in…</p></div>
-  <a href="/site/">About Foundry</a>
+<main class="page">
+  <section>
+    <a class="logo" href="/site/" aria-label="About Foundry"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/></svg></i>Foundry</a>
+    <h1 class="rise">Sign in <span>to your studio.</span></h1>
+    <p class="lede rise d1">Your own private workspace: your brand, your drafts and your AI team, kept apart from everyone else’s.</p>
+    <div class="team rise d2" role="img" aria-label="Portraits of Mira, Noah, Ava and Leo"><span class="av" style="--i:0;--c:var(--apricot)"></span><span class="av" style="--i:1;--c:var(--sky)"></span><span class="av" style="--i:2;--c:var(--mint)"></span><span class="av" style="--i:3;--c:var(--sun)"></span></div>
+    <p class="fine rise d2">You can export or delete everything from Settings at any time.</p>
+    <a class="more" href="/site/">About Foundry</a>
+  </section>
+  <section class="card" aria-label="Sign in">
+    <div id="signin"><p class="msg" id="msg" role="status">Loading sign-in…</p></div>
+  </section>
+</main>
 <script>
 (async () => {
   const msg = document.getElementById('msg');
@@ -35,9 +59,12 @@
     if (new URLSearchParams(location.search).has('signout')) await window.Clerk.signOut();
     if (window.Clerk.user) { location.href = '/'; return; }
     const el = document.getElementById('signin'); el.innerHTML = '';
-    window.Clerk.mountSignIn(el, { routing: 'hash', forceRedirectUrl: '/', signUpForceRedirectUrl: '/', appearance: { variables: { colorPrimary: '#145aff', colorText: '#14141e', colorBackground: '#ffffff', colorInputBackground: '#ffffff', fontFamily: 'Inter, system-ui, sans-serif', borderRadius: '12px' } } });
+    window.Clerk.mountSignIn(el, { routing: 'hash', forceRedirectUrl: '/', signUpForceRedirectUrl: '/', appearance: {
+      variables: { colorPrimary: '#0a1623', colorText: '#0a1623', colorTextSecondary: '#46505c', colorBackground: '#fffdf8', colorInputBackground: '#ffffff', colorInputText: '#0a1623', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", borderRadius: '10px' },
+      elements: { card: { boxShadow: 'none', border: '0' }, rootBox: { width: '100%' } },
+    } });
   } catch (e) {
-    msg.className = 'err'; msg.textContent = 'Sign-in could not load. Check your connection and refresh.';
+    msg.className = 'msg err'; msg.textContent = 'Sign-in could not load. Check your connection and refresh.';
   }
 })();
 </script>

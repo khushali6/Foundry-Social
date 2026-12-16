@@ -972,3 +972,37 @@ h1, h2, .ig-concepts h2 { font-family: var(--font); font-weight: 500; letter-spa
 
 /* sentence-case field labels in panels (replaces all-caps small labels) */
 small.lbl { display: block; font-size: 12px; font-weight: 600; color: var(--text-3); letter-spacing: 0; }
+
+/* ───── v8 polish: fewer template tells, one voice with the landing page ───── */
+/* Second headline line: the soft half of the sentence, upright like the landing page, never a coloured italic. */
+.hm-hello h1 em, .xr-h1 em, .page-h h1 em { font-style: normal; color: var(--text-3); }
+/* Home, next step: the teammates who do it, not a clip-art card. */
+.xr-next-crew { position: absolute; right: 44px; bottom: 40px; margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 14px; pointer-events: none; }
+.xr-next-crew .crew-faces { display: flex; }
+.xr-next-crew .crew-faces > * + * { margin-left: -10px; }
+.xr-next-crew figcaption { font-size: 13px; color: var(--text-3); max-width: 320px; text-wrap: balance; text-align: right; }
+@media (max-width: 760px) { .xr-next-crew { position: static; align-items: flex-start; margin-top: 20px; } .xr-next-crew figcaption { text-align: left; } }
+/* Home, ideas: a ranked list you read down, not three numbered cards. */
+.hm-ideas { grid-template-columns: 1fr; gap: 0; background: var(--surface); }
+.hm-idea { display: grid; grid-template-columns: 32px 120px minmax(0, 1fr) auto; grid-template-areas: "n b t f" "n b p f"; column-gap: 20px; row-gap: 2px; align-items: center; padding: 18px 22px; border-top: 1px solid var(--line); }
+.hm-idea:first-child { border-top: 0; }
+.hm-idea::before { display: none; }
+.hm-idea-n { grid-area: n; font: 500 13px/1 var(--font-mono); color: var(--text-3); align-self: start; padding-top: 4px; }
+.hm-basis { grid-area: b; align-self: start; padding-top: 3px; }
+.hm-idea h3 { grid-area: t; font-size: 16px; }
+.hm-idea p { grid-area: p; -webkit-line-clamp: 1; }
+.hm-idea footer { grid-area: f; margin: 0; padding: 0; gap: 16px; }
+@media (max-width: 760px) { .hm-idea { grid-template-columns: 28px minmax(0, 1fr); grid-template-areas: "n b" "n t" "n p" "n f"; row-gap: 6px; } .hm-idea footer { justify-content: flex-start; } }
+/* Ideas: the quote is the cover; the index is a small mark, not a display number. */
+.ig-n, .ig-cover .ig-n { font: 500 12px/1 var(--font-mono); letter-spacing: 0; color: var(--text-3); }
+.b-gap .ig-cover .ig-n, .b-suggestion .ig-cover .ig-n { color: var(--text-3); }
+.ig-cover { min-height: 150px; }
+.ig-concept .ig-n { font-size: 13px; color: var(--text-3); }
+/* Calendar: days outside the month recede instead of turning grey blocks. */
+.cal-d.out { background: transparent; }
+.cal-d.out .cal-n { color: var(--text-3); opacity: 0.55; }
+.cal-d.today .cal-n { background: var(--navy); color: var(--ivory); }
+/* Moving between pages: the new page settles in once (opacity and a few pixels), no bounce, no stagger. Reduced motion turns it off above. */
+.view-inner, .page { animation: page-in 0.38s var(--ease) both; }
+@keyframes page-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
+.hm-idea, .ig-tile, .card, .hm-panel { transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease); }
