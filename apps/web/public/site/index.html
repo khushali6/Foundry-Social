@@ -238,7 +238,7 @@ img{display:block;max-width:100%;height:auto}
 .pr-top{display:grid;grid-template-columns:128px minmax(0,1fr);gap:14px;align-items:start}
 .ref img{border-radius:12px;width:100%;aspect-ratio:3/4;object-fit:cover}
 .ref figcaption{margin-top:8px;font-size:12px;line-height:1.35;color:var(--ink-3)}
-.scenes{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.scenes{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .scenes li{position:relative;border-radius:10px;overflow:hidden;background:var(--ivory-2);aspect-ratio:9/16}
 .scenes img{width:100%;height:100%;object-fit:cover;filter:blur(8px) saturate(.4);opacity:.45;transform:scale(1.08);transition:filter .7s var(--ease),opacity .7s var(--ease),transform .7s var(--ease)}
 .scenes li.done img{filter:none;opacity:1;transform:none}
@@ -255,9 +255,10 @@ img{display:block;max-width:100%;height:auto}
 .trk.on .wave{transform:scaleX(1)}
 .phone{position:relative;border-radius:22px;overflow:hidden;background:var(--navy);aspect-ratio:9/16;box-shadow:0 0 0 5px var(--navy),0 24px 50px -24px var(--shadow-ink)}
 .phone video,.phone .still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.cap{position:absolute;left:8%;right:8%;top:16%;text-align:center;font:700 clamp(13px,1.3vw,16px)/1.2 var(--sans);color:var(--navy);pointer-events:none}
-.cap span{background:var(--paper);padding:3px 7px;border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .ph-wait{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;font-size:13px;line-height:1.4;color:var(--on-navy-2)}
+.snd{position:absolute;left:8px;bottom:8px;z-index:2;min-height:30px;padding:5px 11px;border:0;border-radius:999px;font:600 12px var(--sans);color:var(--paper);background:rgba(10,22,35,.68);cursor:pointer}
+.snd:hover{background:rgba(10,22,35,.85)}.snd[aria-pressed=true]{background:var(--paper);color:var(--navy)}
+.phone video[data-t]:not(.on)~.snd{display:none}
 .ph-tag{position:absolute;right:8px;top:8px;font:600 11px var(--sans);color:var(--paper);background:rgba(10,22,35,.6);padding:2px 7px;border-radius:5px}
 .ph-tag .c2,.ph-tag.two .c1{display:none}.ph-tag.two .c2{display:inline}
 .js .ph-tag[data-t]:not(.on){opacity:1;transform:none}
@@ -519,7 +520,7 @@ img{display:block;max-width:100%;height:auto}
           <li data-agent="leo" style="--c:var(--sun)"><span class="av" style="--i:3"></span><span class="tm"><b>Leo</b><small>Production</small><em data-state="idle">Waiting</em></span></li>
         </ul>
         <dl class="ws-brief" aria-label="The brief">
-          <dt>Brief from you</dt><dd>A 20-second Instagram Reel in a UGC style for Yuzu Morning.</dd>
+          <dt>Brief from you</dt><dd>A 10-second Instagram Reel in a UGC style for Yuzu Morning.</dd>
           <dt>Brand rules</dt><dd>No health claims. No “detox”. Nothing aimed at under-16s.</dd>
           <dt>Spend</dt><dd>Estimated before you approve; capped by your monthly limit.</dd>
         </dl>
@@ -540,8 +541,8 @@ img{display:block;max-width:100%;height:auto}
               <div class="finds">
                 <article class="fd" data-t="3.4:on"><span class="tag fact">Fact · quoted</span><p>“Whole-leaf tea, brewed cold for 14 hours” · “Zero sugar” · “10–12 calories a can”</p></article>
                 <article class="fd" data-t="8.6:on"><span class="tag gap">Content gap</span><p>No video anywhere. The pour, the sparkle and the 14 hours are only described.</p></article>
-                <article class="fd" data-t="9.8:on"><span class="tag guess">Assumption</span><p>Office workers, 22–40, who want a 3 PM drink that isn’t coffee or sugar.</p></article>
-                <article class="fd" data-t="10.4:on"><span class="tag">Angles worth testing</span><p class="chips"><span>Not kombucha</span><span>The 3 PM reset</span><span>14 hours in 20 seconds</span></p></article>
+                <article class="fd" data-t="9.8:on"><span class="tag guess">Assumption</span><p>Adults, 22–40, who want something worth pouring that isn’t sugar or alcohol.</p></article>
+                <article class="fd" data-t="10.4:on"><span class="tag">Angles worth testing</span><p class="chips"><span>Not kombucha</span><span>Looks like a spritz</span><span>14 hours in 10 seconds</span></p></article>
               </div>
             </div>
           </section>
@@ -553,9 +554,9 @@ img{display:block;max-width:100%;height:auto}
               <li class="idea" data-t="11.5:on 13.5:rej"><b>Detox your afternoon</b><p>Before and after a 3 PM slump.</p><em class="why">Health claim. The brand rules out “detox”.</em></li>
               <li class="idea" data-t="11.8:on 15.0:rej"><b>Kombucha taste test</b><p>Strangers guess what’s in the glass.</p><em class="why">Puts a competitor in the hook.</em></li>
               <li class="idea" data-t="12.1:on 16.5:rej"><b>Unboxing the Mixed Box</b><p>Twelve cans, three flavours.</p><em class="why">Generic. Any drinks brand could post it.</em></li>
-              <li class="idea" data-t="12.4:on 17.3:short"><b>14 hours in 20 seconds</b><p>A time-lapse of the cold brew.</p><em class="why">Shortlisted · 7.8</em></li>
-              <li class="idea" data-t="12.7:on 17.7:short"><b>Desk-drawer pour</b><p>Can, ice, sparkle, no talking.</p><em class="why">Shortlisted · 7.4</em></li>
-              <li class="idea win" data-t="13.0:on 18.5:won"><b>The 3 PM reset</b><p>Skip the third coffee; open a Yuzu Morning.</p><em class="why">Chosen · 8.6</em>
+              <li class="idea" data-t="12.4:on 17.3:short"><b>The 3 PM reset</b><p>Skip the third coffee; open a Yuzu Morning.</p><em class="why">Shortlisted · 7.8</em></li>
+              <li class="idea" data-t="12.7:on 17.7:short"><b>14 hours in 10 seconds</b><p>A time-lapse of the cold brew.</p><em class="why">Shortlisted · 7.4</em></li>
+              <li class="idea win" data-t="13.0:on 18.5:won"><b>The double take</b><p>A friend sips, can’t place it. The can answers.</p><em class="why">Chosen · 8.6</em>
                 <span class="rubric" aria-label="Scores: brand fit 9, audience 8, hook 9, proof 8.5"><span style="--v:.9">Brand fit</span><span style="--v:.8">Audience</span><span style="--v:.9">Hook</span><span style="--v:.85">Proof</span></span></li>
             </ol>
           </section>
@@ -565,23 +566,22 @@ img{display:block;max-width:100%;height:auto}
             <header class="pn-h"><h3>Mira writes, Ava sends it back until it’s right</h3><p>Up to three rounds. Every rejection gives a reason.</p></header>
             <div class="drafts">
               <article class="draft" data-t="23.4:on 25.0:rej"><span class="ver">v1</span><p class="hook">“Tired of boring drinks? Meet Lumen &amp; Leaf!”</p><em class="why">Round 1 of 3 · generic hook, no product in the first 2 s</em></article>
-              <article class="draft" data-t="27.4:on 29.0:rej"><span class="ver">v2</span><p class="hook">“I swapped my 3 PM coffee for this.”</p><em class="why">Round 2 of 3 · a customer result with no proof behind it</em></article>
-              <article class="draft final" data-t="31.4:on 33.0:pass"><span class="ver">v3</span><em class="why">Passed · 47 words for 20 s · every claim from the site</em>
+              <article class="draft" data-t="27.4:on 29.0:rej"><span class="ver">v2</span><p class="hook">She: “It’s the healthy swap for wine.”</p><em class="why">Round 2 of 3 · a health claim; the brand rules them out</em></article>
+              <article class="draft final" data-t="31.4:on 33.0:pass"><span class="ver">v3</span><em class="why">Passed · 10 s · the drink in the first second, the can by 0:07, no claims</em>
                 <table class="beats">
-                  <thead><tr><th scope="col">Time</th><th scope="col">On screen</th><th scope="col">Voice-over</th></tr></thead>
+                  <thead><tr><th scope="col">Time</th><th scope="col">Shot</th><th scope="col">Sound</th></tr></thead>
                   <tbody>
-                    <tr><td>0–3 s</td><td>3 PM. Not another coffee.</td><td>“It’s three PM. Skip the third coffee.”</td></tr>
-                    <tr><td>3–8 s</td><td>White tea, yuzu, 14-hour cold brew</td><td>“This is Yuzu Morning: white tea and yuzu, brewed cold for fourteen hours.”</td></tr>
-                    <tr><td>8–13 s</td><td>Zero sugar · 12 calories</td><td>“Zero sugar, twelve calories, and a little sparkle.”</td></tr>
-                    <tr><td>13–17 s</td><td>Not kombucha. Just tea and time.</td><td>“And no, it isn’t kombucha. Just tea, water and time.”</td></tr>
-                    <tr><td>17–20 s</td><td>The Mixed Box · on our site</td><td>“Find it in the Mixed Box, on our site.”</td></tr>
+                    <tr><td>0–2 s</td><td>Living room, evening. He picks the glass up from the table.</td><td>Room tone</td></tr>
+                    <tr><td>2–5 s</td><td>He sips. Close on his face: he can’t place it.</td><td>He: “Wait, what is this?”</td></tr>
+                    <tr><td>5–7 s</td><td>He guesses. She smiles.</td><td>Unscripted, in their own words</td></tr>
+                    <tr><td>7–10 s</td><td>She holds up the can, label to camera: Yuzu Morning.</td><td>Her answer, no claims</td></tr>
                   </tbody>
                 </table>
               </article>
             </div>
             <div class="gate2" data-t="34.6:on 36.4:ok">
               <span class="g-k">Your approval</span>
-              <p>Script v3 and its sources · 5 video scenes from your product photo (Higgsfield) · voice-over (ElevenLabs) · captions and edit (FFmpeg, free). The estimate comes from your providers’ prices and is checked against your monthly limit.</p>
+              <p>Script v3 and its sources · 2 shots, with the can from your product photo (Higgsfield) · two voices (ElevenLabs) · the edit (FFmpeg, free). The estimate comes from your providers’ prices and is checked against your monthly limit.</p>
               <span class="g-btn"><span class="g-wait">Approve plan</span><span class="g-done">Approved by you</span></span>
             </div>
           </section>
@@ -592,23 +592,21 @@ img{display:block;max-width:100%;height:auto}
             <div class="pr">
               <div class="pr-main">
                 <div class="pr-top">
-                  <figure class="ref" data-t="38.4:on"><img src="assets/demo/product-yuzu-morning.webp" alt="Product photo: a pale yellow Lumen &amp; Leaf Yuzu Morning can on a marble block, with a cut yuzu beside it." width="432" height="576" loading="lazy" decoding="async"><figcaption>Your product photo, the reference for every scene</figcaption></figure>
-                  <ol class="scenes" aria-label="Scenes">
-                    <li data-t="39.6:on 41.0:done"><img src="assets/demo/scene-1.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>0–3 s</span></li>
-                    <li data-t="39.9:on 41.6:done"><img src="assets/demo/scene-2x.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>3–8 s</span></li>
-                    <li data-t="40.2:on 42.2:done"><img src="assets/demo/scene-3.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>8–13 s</span></li>
-                    <li data-t="40.5:on 42.8:done"><img src="assets/demo/scene-4.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>13–17 s</span></li>
-                    <li data-t="40.8:on 43.4:done"><img src="assets/demo/scene-5.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>17–20 s</span></li>
+                  <figure class="ref" data-t="38.4:on"><img src="assets/demo/product-yuzu-morning.webp" alt="Product photo: a pale yellow Lumen &amp; Leaf Yuzu Morning can on a marble block, with a cut yuzu beside it." width="432" height="576" loading="lazy" decoding="async"><figcaption>Your product photo, the reference for the can</figcaption></figure>
+                  <ol class="scenes" aria-label="Shots">
+                    <li data-t="39.6:on 41.2:done"><img src="assets/demo/shot-1.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>0–2 s</span></li>
+                    <li data-t="39.9:on 41.8:done"><img src="assets/demo/shot-2.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>2–5 s</span></li>
+                    <li data-t="40.2:on 42.4:done"><img src="assets/demo/shot-3.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>5–7 s</span></li>
+                    <li data-t="40.5:on 43.0:done"><img src="assets/demo/take1.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>7–10 s</span></li>
                   </ol>
                 </div>
                 <div class="tracks">
-                  <div class="trk" data-t="39.6:on 43.4:done"><b>Video</b><span>Higgsfield · image to video · 5 scenes</span></div>
-                  <div class="trk" data-t="42.6:on 44.6:done"><b>Voice</b><span>ElevenLabs · warm, conversational · 19.6 s</span><i class="wave" aria-hidden="true"></i></div>
-                  <div class="trk" data-t="44.4:on 45.8:done"><b>Captions</b><span>5 lines, from the approved script</span></div>
-                  <div class="trk" data-t="45.4:on 47.0:done"><b>Edit</b><span>FFmpeg · 1080×1920 · 20.0 s · free</span></div>
+                  <div class="trk" data-t="39.6:on 43.4:done"><b>Video</b><span>Higgsfield · 2 shots · the can from your photo</span></div>
+                  <div class="trk" data-t="42.6:on 44.6:done"><b>Voice</b><span>ElevenLabs · two voices · his line, her answer</span><i class="wave" aria-hidden="true"></i></div>
+                  <div class="trk" data-t="45.4:on 47.0:done"><b>Edit</b><span>FFmpeg · 9:16 · 10.0 s · free</span></div>
                 </div>
               </div>
-              <div class="phone"><span class="ph-wait">Cut 1 appears here when it’s assembled</span><video data-t="47.0:on" data-src="assets/demo/reel-cut1.mp4" poster="assets/demo/reel-poster.webp" muted playsinline loop preload="none" aria-label="Sample cut 1 of the Reel, silent"></video><p class="cap" aria-hidden="true"></p><span class="ph-tag">Cut 1</span></div>
+              <div class="phone"><span class="ph-wait">Take 1 appears here when it’s assembled</span><img class="still" data-t="47.0:on" src="assets/demo/take1.webp" alt="Take 1, last shot: he holds the glass up, puzzled. No can in frame." width="432" height="768" loading="lazy" decoding="async"><span class="ph-tag">Take 1</span></div>
             </div>
           </section>
 
@@ -617,22 +615,22 @@ img{display:block;max-width:100%;height:auto}
             <header class="pn-h"><h3>Ava checks the cut before you see it</h3><p>Against the script, the site and your product photo.</p></header>
             <div class="rv5">
               <div class="phone">
-                <img class="still" data-t="52.0:on 55.6:off" src="assets/demo/scene-2x.webp" alt="Cut 1, scene 2: tea poured from a white can into a glass." width="216" height="384" loading="lazy" decoding="async">
-                <span class="mark" data-t="53.6:on 55.6:off" aria-hidden="true"></span>
-                <video data-t="55.6:on" data-src="assets/demo/reel-cut2.mp4" poster="assets/demo/reel-poster.webp" muted playsinline loop preload="none" aria-label="Sample cut 2 of the Reel, silent"></video><p class="cap" aria-hidden="true"></p>
-                <span class="ph-tag" data-t="55.6:two"><span class="c1">Cut 1</span><span class="c2">Cut 2</span></span>
+                <img class="still" data-t="52.0:on 55.6:off" src="assets/demo/take1.webp" alt="Take 1, last shot: he holds the glass up, puzzled. No can in frame." width="432" height="768" loading="lazy" decoding="async">
+                <span class="mark" data-t="53.6:on 55.6:off" style="left:34%;top:54%;width:36%;height:42%" aria-hidden="true"></span>
+                <video data-t="55.6:on" data-src="assets/demo/reel.mp4" poster="assets/demo/reel-poster.webp" muted playsinline loop preload="none" aria-label="Take 2 of the Reel, the approved video"></video>
+                <span class="ph-tag" data-t="55.6:two"><span class="c1">Take 1</span><span class="c2">Take 2</span></span>
+                <button type="button" class="snd" aria-pressed="false">Sound on</button>
               </div>
               <div>
                 <ul class="qa" aria-label="Quality checks">
-                  <li data-t="52.4:on 52.4:ok">Product in the first 2 seconds</li>
-                  <li data-t="52.8:on 52.8:ok">Captions match the script</li>
-                  <li data-t="53.2:on 53.2:ok">Every claim matches the site</li>
-                  <li data-t="53.6:on 53.6:bad 56.4:ok">Right product in every scene<small class="n-bad">Scene 2 pours from a white Jasmine Dusk can</small><small class="n-ok">Scene 2 remade from the Yuzu Morning photo</small></li>
-                  <li data-t="54.0:on 54.0:ok">Voice-over complete, not cut</li>
-                  <li data-t="54.4:on 54.4:ok">20.0 s, inside 20 s ± 10%</li>
-                  <li data-t="54.8:on 54.8:ok">Captions clear of the can’s label</li>
+                  <li data-t="52.4:on 52.4:ok">The drink is in shot from the first second</li>
+                  <li data-t="52.8:on 52.8:ok">Shots in the script’s order</li>
+                  <li data-t="53.2:on 53.2:bad 56.4:ok">The can on screen, label to camera<small class="n-bad">Take 1 ends on his face. The can never shows.</small><small class="n-ok">Take 2 shows the Yuzu Morning can from 0:07</small></li>
+                  <li data-t="53.6:on 56.6:ok">The right product: Yuzu Morning</li>
+                  <li data-t="54.0:on 54.0:ok">Adults only on screen, nothing aimed at under-16s</li>
+                  <li data-t="54.4:on 54.4:ok">10.0 s · 9:16 · with sound</li>
                 </ul>
-                <p class="verdict" data-t="54.0:on 54.0:back 56.8:pass"><span class="v-back">Sent back to Leo: scene 2 only</span><span class="v-pass">Passed. Ready for your post approval.</span></p>
+                <p class="verdict" data-t="54.0:on 54.0:back 56.8:pass"><span class="v-back">Sent back to Leo: the last shot only</span><span class="v-pass">Passed. Ready for your post approval.</span></p>
               </div>
             </div>
           </section>
@@ -643,17 +641,17 @@ img{display:block;max-width:100%;height:auto}
             <div class="pub">
               <article class="post" data-t="61.2:on" aria-label="Instagram post preview">
                 <header><span class="pa" aria-hidden="true">L&amp;L</span><span><b>lumenandleaf_demo</b><small>Reel · placeholder account</small></span></header>
-                <div class="post-v"><video data-src="assets/demo/reel-cut2.mp4" poster="assets/demo/reel-poster.webp" muted playsinline loop preload="none" aria-label="The approved Reel, silent"></video><p class="cap" aria-hidden="true"></p></div>
-                <p class="post-c"><b>lumenandleaf_demo</b> 3 PM, but make it slower. Yuzu Morning is white tea and yuzu, brewed cold for 14 hours. Zero sugar, 12 calories, a little sparkle. Find it in the Mixed Box on our site. <span class="tags">#coldbrewtea #3pmreset #yuzu #sparklingtea #teatime</span></p>
+                <div class="post-v"><video data-src="assets/demo/reel.mp4" poster="assets/demo/reel-poster.webp" muted playsinline loop preload="none" aria-label="The approved Reel"></video><button type="button" class="snd" aria-pressed="false">Sound on</button></div>
+                <p class="post-c"><b>lumenandleaf_demo</b> Looks like a spritz. It’s tea. Yuzu Morning is white tea and yuzu, brewed cold for 14 hours. Zero sugar, 12 calories. Find it in the Mixed Box on our site. <span class="tags">#coldbrewtea #yuzu #sparklingtea #teatime #doubletake</span></p>
               </article>
               <div class="pub-side">
                 <dl class="post-d" data-t="61.6:on">
                   <dt>Account</dt><dd>@lumenandleaf_demo, through Zernio</dd>
-                  <dt>Format</dt><dd>Reel · 9:16 · 20 s</dd>
-                  <dt>When</dt><dd>Thursday, 3:00 PM IST</dd>
-                  <dt>Checks</dt><dd>QA passed · no duplicate of an earlier post</dd>
+                  <dt>Format</dt><dd>Reel · 9:16 · 10 s</dd>
+                  <dt>When</dt><dd>Friday, 7:00 PM IST</dd>
+                  <dt>Checks</dt><dd>QA passed · caption checked · no duplicate of an earlier post</dd>
                 </dl>
-                <div class="gate2" data-t="63.2:on 64.6:ok">
+                <div class="gate2" data-t="63.6:on 64.8:ok">
                   <span class="g-k">Post approval</span>
                   <p>This caption, this account, this time. If any of them changes, it asks you again.</p>
                   <span class="g-btn"><span class="g-wait">Approve post</span><span class="g-done">Approved by you</span></span>
@@ -674,7 +672,7 @@ img{display:block;max-width:100%;height:auto}
     </div>
 
     <div class="demo-foot">
-      <p class="xr-note">Simulated: the agents, decisions and messages are scripted to show how a real run behaves, and no AI model, Higgsfield, ElevenLabs or Instagram account is called from this page. The video is a sample cut assembled with FFmpeg from Lumen &amp; Leaf’s demo photos. In the app, the same steps run on your brand with your own keys, and paid generation and posting wait for your approval.</p>
+      <p class="xr-note">Simulated: the agents, decisions and messages are scripted to show how a real run behaves, and no AI model, Higgsfield, ElevenLabs or Instagram account is called from this page. The final video is a sample clip supplied for this demo (made with Google Gemini, whose mark it carries), shown as if Leo had made it; take 1 is a still from that same clip. In the app, the same steps run on your brand with your own keys, and paid generation and posting wait for your approval.</p>
       <div class="demo-cta"><a class="btn btn-p" href="/">Run it on your brand</a><a class="btn btn-g" href="#flow">How a real run works</a></div>
     </div>
   </div>
