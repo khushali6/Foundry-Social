@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import { Banner, Btn, Card, DataTable, Drawer, Empty, Loading, Modal, Section, Tag, ago, fmtDate, useAsync } from '../ui';
 import { Page } from '../intel/common';
 
-const SRC: Record<string, string> = { review_issue: '#3b82f6', recovery: '#a35a00', task_failure: '#c23526', tool_error: '#0a1623', eval_failure: '#0a1623', security: '#c23526' };
+const SRC: Record<string, string> = { review_issue: '#1d6f91', recovery: '#a35a00', task_failure: '#c23526', tool_error: '#0a1623', eval_failure: '#0a1623', security: '#c23526' };
 const PST: Record<string, string> = { draft: '#6b7280', evaluating: '#0a1623', evaluated: '#0a1623', pending_approval: '#a35a00', rejected: '#c23526', deployed: '#0f7a24', rolled_back: '#a35a00' };
 const STEPS = ['draft', 'evaluated', 'pending_approval', 'deployed'];
 const lbl = (s: string) => s.replace(/_/g, ' ');

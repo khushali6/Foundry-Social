@@ -63,7 +63,9 @@ function Inner({ b }: { b: string }) {
       inst.fit(undefined, 60); if (inst.zoom() > 1.35) { inst.zoom(1.35); inst.center(); }
     };
     calm(); inst.one('layoutstop', calm);
-    cy.current = inst; return () => { inst.destroy(); cy.current = null; };
+    // keep the canvas in step with its box (window resize, phone rotation, sidebar toggle)
+    let raf = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { inst.resize(); inst.fit(undefined, 60); if (inst.zoom() > 1.35) { inst.zoom(1.35); inst.center(); } }); }); ro.observe(host.current);
+    cy.current = inst; return () => { ro.disconnect(); cancelAnimationFrame(raf); inst.destroy(); cy.current = null; };
   }, [view, layout]);
 
   // search highlight, path highlight and selection sync
