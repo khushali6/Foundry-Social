@@ -4,7 +4,7 @@ import { Banner, Btn, Card, Empty, Loading, Status, Tag, ago } from '../ui';
 import { NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';
 import { studio, type MinedGroup } from './api';
 
-export function SignalsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Signals" sub="Watches, audience pains and search."><NeedBrand what="signals" /></Page>; }
+export function SignalsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Signals" sub="Research watches, audience pains and search."><NeedBrand what="signals" /></Page>; }
 
 const KINDS: { kind: WatchDto['kind']; label: string; what: string }[] = [
   { kind: 'trends', label: 'Trend watch', what: 'Re-runs the trends stage: only trends with a dated, linked source are kept.' },
@@ -17,7 +17,7 @@ function Inner({ b }: { b: string }) {
   const [q, setQ] = useState(''); const [res, setRes] = useState<Awaited<ReturnType<typeof studio.search>> | null>(null);
   const search = () => run('q', async () => { const r = await studio.search(b, q.trim()); setRes(r); return r; });
   return (
-    <Page title="Signals" sub="Scheduled research, what your audience actually says, and search across everything the team knows about this brand.">
+    <Page title="Signals" sub="Scheduled research watches, audience pains and search across this brand's knowledge.">
       <Card title="Scheduled watches">
         {watches.loading && !watches.data ? <Loading /> : <table className="beats"><thead><tr><th>Watch</th><th>Every</th><th>Last run</th><th /></tr></thead><tbody>
           {KINDS.map((k) => { const w = (watches.data ?? []).find((x) => x.kind === k.kind); return <tr key={k.kind}>

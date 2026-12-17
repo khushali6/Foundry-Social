@@ -8,7 +8,8 @@ import { studio } from './api';
 const PLATFORMS = ['instagram', 'linkedin', 'tiktok', 'youtube'];
 const COLOR: Record<string, string> = { drafting: 'var(--cyan)', awaiting_approval: 'var(--amber)', approved: 'var(--teal)', completed: 'var(--teal)', rejected: 'var(--dim)', failed: 'var(--red)' };
 
-export function PlanView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Campaigns" sub="A week of posts, approved in one go."><NeedBrand what="a weekly plan" /></Page>; }
+const PLATFORM_LABEL: Record<string, string> = { instagram: 'Instagram', linkedin: 'LinkedIn', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', x: 'X', threads: 'Threads', pinterest: 'Pinterest' };
+export function PlanView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Campaigns" sub="A week of posts, approved as one plan."><NeedBrand what="a weekly plan" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const { busy, run } = useAct();
@@ -17,19 +18,23 @@ function Inner({ b }: { b: string }) {
   const draft = () => run('draft', () => studio.draftPlan(b, { posts: Number(posts), platforms, focus: focus.trim() || undefined, budgetUsd: budget.trim() ? Number(budget) : null }), 'Mira is planning the week').then(() => plans.reload());
   const list = plans.data ?? [];
   return (
-    <Page title="Campaigns" sub="Mira proposes a week of posts from your evidence, history and feedback. You approve the whole plan once; each post then runs as a project and still stops for your approval of its exact script before anything paid is made.">
+    <Page title="Campaigns" sub="Mira drafts a week of posts from your evidence and feedback. You approve the plan once; each post still stops for script approval before anything paid is made.">
+      <div className="pl-split">
       <Card title="Plan next week">
         <div className="stack" style={{ gap: 12 }}>
-          <div className="grid3">
-            <Field label="Posts (3–7)"><input type="number" min={3} max={7} value={posts} onChange={(e) => setPosts(e.target.value)} /></Field>
-            <Field label="Budget for the week, USD (optional)" hint="Split evenly across the projects as their caps."><input type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No cap" /></Field>
+          <div className="stack" style={{ gap: 12 }}>
+            <Field label="Posts (3 to 7)"><input type="number" min={3} max={7} value={posts} onChange={(e) => setPosts(e.target.value)} /></Field>
+            <Field label="Weekly budget, USD (optional)" hint="Split evenly across the posts as their spending caps."><input type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No cap" /></Field>
             <Field label="Focus (optional)"><input value={focus} onChange={(e) => setFocus(e.target.value)} maxLength={400} placeholder="e.g. launch of the travel size" /></Field>
           </div>
-          <div className="chips" role="group" aria-label="Platforms">{PLATFORMS.map((p) => <label key={p} className={`chipcheck${platforms.includes(p) ? ' on' : ''}`}><input type="checkbox" checked={platforms.includes(p)} onChange={() => setPlatforms((xs) => xs.includes(p) ? xs.filter((x) => x !== p) : [...xs, p])} />{p}</label>)}</div>
+          <div className="chips" role="group" aria-label="Platforms">{PLATFORMS.map((p) => <label key={p} className={`chipcheck${platforms.includes(p) ? ' on' : ''}`}><input type="checkbox" checked={platforms.includes(p)} onChange={() => setPlatforms((xs) => xs.includes(p) ? xs.filter((x) => x !== p) : [...xs, p])} />{PLATFORM_LABEL[p] ?? p}</label>)}</div>
           <div><Btn kind="primary" onClick={() => void draft()} disabled={busy === 'draft' || !platforms.length}>{busy === 'draft' ? 'Starting…' : 'Draft the plan'}</Btn></div>
         </div>
       </Card>
-      {plans.loading && !plans.data ? <Loading /> : !list.length ? <Card><Empty compact title="No plans yet">Draft one above.</Empty></Card> : list.map((p) => <PlanCard key={p.id} b={b} p={p} reload={plans.reload} />)}
+      <section className="pl-list" aria-labelledby="pl-h"><h2 id="pl-h" className="pl-h">Plans</h2>
+        {plans.loading && !plans.data ? <Loading /> : !list.length ? <p className="hm-note">No plans yet. A plan lists one post per day; you approve it as a whole, then each post's script on its own.</p> : list.map((p) => <PlanCard key={p.id} b={b} p={p} reload={plans.reload} />)}
+      </section>
+      </div>
     </Page>
   );
 }

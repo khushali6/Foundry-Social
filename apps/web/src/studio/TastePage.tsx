@@ -12,7 +12,7 @@ function Inner({ b }: { b: string }) {
   const voice = useLoad(() => studio.voice(b), [b]); const hist = useLoad(() => studio.history(b), [b]); const media = useLoad(() => studio.media(b), [b]);
   const [note, setNote] = useState(''); const [r, setR] = useState({ title: '', url: '', note: '', why: '' });
   return (
-    <Page title="Brand taste" sub="Your feedback, the references you like, the voice learned from your real posts and how your past posts performed. All of it shapes ideas and scoring — visibly, never as a prediction of reach.">
+    <Page title="Brand taste" sub="Your feedback, saved references, the voice of your posts and past results. All of it shapes ideas and scoring.">
       <Card title="What you told us" right={<small className="muted">Every reject, change request and edit is remembered</small>}>
         {fb.loading && !fb.data ? <Loading /> : <div className="stack" style={{ gap: 10 }}>
           {(fb.data?.lessons ?? []).length > 0 && <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}>{fb.data!.lessons.map((l) => <Tag key={l.area} title={l.notes.join('\n')}>{l.area} · {l.count}×</Tag>)}</div>}

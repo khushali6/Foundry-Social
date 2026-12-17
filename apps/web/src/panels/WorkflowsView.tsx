@@ -15,7 +15,7 @@ export function WorkflowsView() {
   const list = useMemo(() => Object.values(workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [workflows]);
   const current = sel && workflows[sel] ? sel : list[0]?.id ?? null;
   return (
-    <Page title="Missions" eyebrow="Older tool, kept for existing missions" sub="Executable task graphs created by Mira. Every node is real work with an owner, a state and a history." right={<Btn kind="primary" onClick={onNew}>New mission</Btn>}>
+    <Page title="Missions" eyebrow="Older tool, kept for existing missions" sub="Task plans created by Mira. Each step has an owner, a status and a history." right={<Btn kind="primary" onClick={onNew}>New mission</Btn>}>
       {list.length === 0 ? <Card><Empty art="workflow" compact>No workflows yet. Start a mission and Mira will plan it here.</Empty></Card> : (
         <div className="split">
           <div className="stack" style={{ gap: 8 }}>{list.map((w) => (
@@ -76,7 +76,7 @@ function Graph({ tasks, selected, onSelect }: { tasks: TaskDto[]; selected: stri
   const { pos, W, H } = layout;
   return (
     <div style={{ overflow: 'auto', border: '1px solid var(--line)', borderRadius: 12, background: 'rgba(26,26,26,.35)' }}>
-      <svg className="graph" width={layout.width} height={layout.height} role="img" aria-label="Workflow task graph">
+      <svg className="graph" width={layout.width} height={layout.height} role="group" aria-label="Workflow task graph">
         <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b7280" /></marker></defs>
         {tasks.flatMap((t) => t.dependsOn.map((d) => { const a = pos.get(d); const b = pos.get(t.id); if (!a || !b) return null; const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2; const mx = (x1 + x2) / 2; const src = tasks.find((x) => x.id === d); return <path key={`${d}-${t.id}`} d={`M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2 - 2} ${y2}`} fill="none" stroke={src?.status === 'done' ? '#0f7a24' : '#d6deea'} strokeWidth={1.8} markerEnd="url(#arr)" opacity={0.85} />; }))}
         {tasks.map((t) => { const p = pos.get(t.id)!; const c = TASK_COLOR[t.status]; const ag = agents[t.agentId];

@@ -26,7 +26,7 @@ const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#c23526', maj
 const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history' };
 const POL: Record<PolicyFinding['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280', info: '#0a1623' };
 
-export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" eyebrow="Creative studio" sub="Brief → research → ideas → script → critique → your approval → production → report"><NeedBrand what="creative projects" /></Page>; }
+export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" sub="Each project goes from brief to evidence, concepts and a script. Nothing is produced until you approve."><NeedBrand what="creative projects" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const sel = useStore((s) => s.selectedProject); const open = useStore((s) => s.openProject); const setTab = useStore((s) => s.setTab);
@@ -35,13 +35,18 @@ function Inner({ b }: { b: string }) {
   const rows = list.data ?? [];
   useEffect(() => { if (sel && list.data && !list.data.some((p) => p.id === sel)) list.reload(); }, [sel, list.data]); // a just-created project
   const current = rows.find((p) => p.id === sel) ?? null;
+  // On wide screens the detail pane is never blank: open what needs the owner first, else the newest project.
+  useEffect(() => {
+    if (sel || creating || !rows.length || !window.matchMedia('(min-width: 1000px)').matches) return;
+    open((rows.find((p) => p.status === 'awaiting_approval') ?? rows.find((p) => LIVE.has(p.status)) ?? rows[0]).id);
+  }, [sel, creating, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const showForm = creating || (!current && !rows.length && !list.loading);
   const waiting = rows.filter((p) => p.status === 'awaiting_approval').length; const running = rows.filter((p) => LIVE.has(p.status)).length;
   return (
     <div className="view"><div className="view-inner cs">
       <header className="cs-head">
-        <div><span className="ig-eyebrow">Creative studio</span><h1>Create</h1>
-          <p>Every project goes brief → evidence → original concepts → a timed script → up to 3 critique rounds → <b>your approval</b> → production → QA → report. Nothing paid is generated before you approve.</p></div>
+        <div><h1>Create</h1>
+          <p>Each project goes from brief to evidence, concepts, a timed script and up to three critique rounds. Nothing is produced or charged until you approve the script.</p></div>
         <div className="cs-head-r">
           {rows.length > 0 && <div className="cs-counts"><span><b>{rows.length}</b> project{rows.length === 1 ? '' : 's'}</span><span><b>{running}</b> in progress</span><span className={waiting ? 'warn' : ''}><b>{waiting}</b> need you</span></div>}
           <Btn kind="primary" onClick={() => { setCreating(true); open(null); }}>New project</Btn>
@@ -51,7 +56,7 @@ function Inner({ b }: { b: string }) {
       <div className="cs-grid">
         <nav className="cs-rail" aria-label="Projects">
           <span className="cs-rail-h mono">Projects</span>
-          {list.loading && !list.data ? <Loading /> : !rows.length ? <p className="cs-rail-empty">No projects yet. Start one with a short brief — or pick an idea from <button className="linkbtn" onClick={() => setTab('opportunities')}>Ideas</button>.</p> :
+          {list.loading && !list.data ? <Loading /> : !rows.length ? <p className="cs-rail-empty">No projects yet. Write a brief or choose one from <button className="linkbtn" onClick={() => setTab('opportunities')}>Ideas</button>.</p> :
             <div className="plist" role="list">{rows.map((p) => (
               <button key={p.id} role="listitem" className={p.id === sel && !showForm ? 'on' : ''} onClick={() => { setCreating(false); open(p.id); }}>
                 <b>{p.title}</b>
@@ -61,11 +66,11 @@ function Inner({ b }: { b: string }) {
         </nav>
         <div className="cs-main">
           {showForm ? <section className="cs-new">
-              <div className="cs-new-h"><span className="mono">New project</span><h2>What should your team make?</h2><p className="muted">A sentence is enough. Your team gathers evidence from your brand first, so ideas are grounded in what is true — then you approve before anything is produced.</p></div>
+              <div className="cs-new-h"><span className="mono">New project</span><h2>What should the team make?</h2><p className="muted">One sentence is enough. Noah gathers evidence from the brand first; you approve the script before anything is produced.</p></div>
               <BriefForm brandId={b} onCreated={(p) => { setCreating(false); list.reload(); open(p.id); }} onCancel={rows.length ? () => setCreating(false) : undefined} />
             </section>
             : current ? <Detail b={b} p={current} reload={list.reload} />
-            : <Card><Empty title="Pick a project" action={<Btn kind="primary" onClick={() => setCreating(true)}>New project</Btn>}>Select a project on the left to see its evidence, concepts, script, critique and assets.</Empty></Card>}
+            : <p className="hm-note cs-pick">Select a project to see its evidence, concepts, script and assets.</p>}
         </div>
       </div>
     </div></div>
@@ -79,7 +84,7 @@ function Steps({ p }: { p: CreativeProjectDto }) {
   const atStage = STAGE_STEP[(p.stage ?? '').split(' ')[0]] ?? (p.assets.length ? 5 : p.script ? 4 : p.concepts.length ? 2 : 0);
   const idx = FLOW.findIndex((s) => s.key === p.status) >= 0 ? FLOW.findIndex((s) => s.key === p.status) : atStage; const terminalBad = ['failed', 'cancelled', 'rejected'].includes(p.status);
   const reached = (i: number) => (p.status === 'completed' ? true : idx >= 0 ? i < idx : false);
-  return <ol ref={ref} className="pipe" aria-label="Project progress">
+  return <ol ref={ref} className="pipe" aria-label="Project progress" tabIndex={0}>
     <li className="done"><i aria-hidden>✓</i><span>Brief</span></li>
     {FLOW.map((s, i) => { const st = (p.status === s.key || (i === idx && !FLOW.some((f) => f.key === p.status) && !terminalBad)) && s.key !== 'completed' ? 'now' : reached(i) ? 'done' : ''; return <li key={s.key} className={cx(st, s.key === 'awaiting_approval' && 'gate')} aria-current={st === 'now' ? 'step' : undefined}><i aria-hidden>{st === 'done' ? '✓' : i + 2}</i><span>{s.label}</span></li>; })}
     {terminalBad && <li className="bad"><i aria-hidden>!</i><span>{STATUS_LABEL[p.status]}</span></li>}</ol>;
@@ -106,6 +111,8 @@ function statusText(p: CreativeProjectDto) {
   const ready = p.assets.filter((a) => a.status === 'ready').length;
   return ready === p.assets.length ? 'Done' : ready === 0 ? 'Finished · nothing could be made' : `Done · ${ready} of ${p.assets.length} parts made`;
 }
+/** Errors arrive as "code: message"; the owner needs the message, not the code. */
+function plainError(e: string) { return e.replace(/^[a-z][a-z0-9_]*:\s*/, ''); }
 function statusColor(p: CreativeProjectDto) { return p.status === 'completed' && p.assets.length && !p.assets.every((a) => a.status === 'ready') ? 'var(--amber)' : STATUS_COLOR[p.status]; }
 
 function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: () => void }) {
@@ -130,9 +137,9 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
           <Tag title="An estimate: model calls at your configured prices plus media at the providers' list prices. Providers don't report exact charges — check their billing pages for the real amount.">estimated spend ≈ {money(p.spentUsd)}{p.budgetUsd ? ` of ${money(p.budgetUsd)} cap` : ''}</Tag>
           {(p.request.extraPresets ?? []).map((x) => <Tag key={x}>+ {x.replace(/_/g, ' ')}</Tag>)}
         </div>
-        {p.error && <Banner kind="bad">{p.error}{/no_model|model/i.test(p.error) && <> · <a href="#" onClick={(e) => { e.preventDefault(); setTab('providers'); }}>Open Providers</a></>}{p.status === 'failed' && <> · <Btn small kind="ghost" onClick={() => void retry()} disabled={busy === 'retry'}>Retry</Btn></>}</Banner>}
+        {p.error && <Banner kind="bad">{plainError(p.error)}{/no_model|model/i.test(p.error) && <> · <a href="#" onClick={(e) => { e.preventDefault(); setTab('providers'); }}>Open Providers</a></>}{p.status === 'failed' && <> · <Btn small kind="ghost" onClick={() => void retry()} disabled={busy === 'retry'}>Retry</Btn></>}</Banner>}
         <NextUp p={p} />
-        {live && <small className="muted">Live — this page updates as the team works. Stage: {p.stage ?? '—'}.</small>}
+        {live && <small className="muted">Updates live. Current stage: {p.stage ?? 'starting'}.</small>}
       </section>
       {p.status === 'paused_confirm' && <Banner kind="warn">Paused before paying twice: Foundry stopped while a part was being made and can't tell whether that attempt was charged. Choose in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> whether to make it again or skip it — everything already made is kept.</Banner>}
       {broken.length > 0 && <RetryParts b={b} p={p} broken={broken} reload={reload} />}
@@ -147,7 +154,7 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
       {p.assets.length > 0 && <div id="cs-assets" className="cs-anchor"><Assets assets={p.assets} /></div>}
       {p.script && p.status !== 'awaiting_approval' && <Script p={p} />}
       {p.status !== 'queued' && <details className="cs-more" open={!p.script && (p.iterations.length > 0 || p.concepts.length > 0)}>
-        <summary><span className="mono">Behind the scenes</span><b>How your team got here</b><small>{[p.concepts.length && `${p.concepts.length} ideas considered`, p.iterations.length && `${p.iterations.length} critique round${p.iterations.length === 1 ? '' : 's'}`, 'run log: every model call, cost and limit'].filter(Boolean).join(' · ')}</small></summary>
+        <summary><b>How the team got here</b><small>{[p.concepts.length && `${p.concepts.length} ideas considered`, p.iterations.length && `${p.iterations.length} critique round${p.iterations.length === 1 ? '' : 's'}`, 'run log: every model call, cost and limit'].filter(Boolean).join(' · ')}</small></summary>
         <div className="stack" style={{ gap: 16, marginTop: 14 }}>
           {p.iterations.length > 0 && <Iterations p={p} />}
           {p.concepts.length > 0 && <Concepts p={p} selected={selected} />}

@@ -18,7 +18,7 @@ function Inner({ b }: { b: string }) {
   const list = useLoad(() => intel.campaigns(b), [b, rev]); const [sel, setSel] = useState<string | null>(null); const [create, setCreate] = useState<{ name: string; objective: string; platforms: string[]; audience: string; timing: string } | null>(null); const { busy, run } = useAct();
   const camps = list.data ?? []; const cur = camps.find((c) => c.id === sel) ?? camps[0];
   return (
-    <Page title="Campaign scoring" eyebrow="Older tool" sub="Concepts are built on evidence and compared on an explainable score. The score prioritises ideas; it never predicts reach or virality."
+    <Page title="Campaign scoring" eyebrow="Older tool" sub="Evidence-based concepts ranked by an explainable score. The score orders ideas; it does not predict reach."
       right={<Btn kind="primary" icon="plus" onClick={() => setCreate({ name: '', objective: '', platforms: ['instagram'], audience: '', timing: '' })}>New campaign</Btn>}>
       {list.loading && !list.data ? <Loading /> : !camps.length ? <Card><Empty title="No campaigns yet" action={<Btn kind="primary" onClick={() => setCreate({ name: '', objective: '', platforms: ['instagram'], audience: '', timing: '' })}>Start a campaign</Btn>} secondary={<Btn onClick={() => setTab('research')}>Open research</Btn>}>Use your brand research to create your first campaign. Give it an objective and Mira proposes concepts that Ava reviews.</Empty></Card> : (
         <div className="studio">

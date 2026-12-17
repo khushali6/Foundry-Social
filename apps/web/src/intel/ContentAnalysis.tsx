@@ -5,7 +5,7 @@ import { intel } from './api';
 import { ClaimTag, NeedBrand, Page, num, useAct, useBrand, useLoad } from './common';
 
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-export function AnalysisView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Video Analysis" sub="Understand what is inside a video: pacing, hook, speech and how it performed."><NeedBrand what="media analysis" /></Page>; }
+export function AnalysisView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Video Analysis" sub="Pacing, hook, speech and performance of a video."><NeedBrand what="media analysis" /></Page>; }
 
 /** Media-analysis workspace: player + timeline on the left, linked transcript and analysis on the right. */
 function Inner({ b }: { b: string }) {
@@ -16,7 +16,7 @@ function Inner({ b }: { b: string }) {
   const upload = (file: File) => run('up', () => intel.upload(b, file, { consentCloud: consent }), 'Uploaded. FFmpeg analysis is running.').then((r) => { if (r?.analysisId) setSel(r.analysisId); list.reload(); });
   useEffect(() => { if (items.some((a) => ['queued', 'running'].includes(a.status))) list.reload(); }, [rev]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Page title="Video Analysis" sub="Upload a video or reel. FFmpeg measures it on this machine; nothing leaves it unless you allow it."
+    <Page title="Video Analysis" sub="Upload a video or reel to measure its pacing, hook and speech. Nothing is sent to an AI model unless you allow it."
       right={<>{items.length > 1 && <select aria-label="Choose media" value={cur?.id ?? ''} onChange={(e) => setSel(e.target.value)} style={{ width: 'auto', maxWidth: 260 }}>{items.map((a) => <option key={a.id} value={a.id}>{a.filename}</option>)}</select>}
         <label className="hstack nowrap" style={{ gap: 6, fontSize: 13 }} title="Allows text derived from this file to be used in research that the configured model can read."><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />Allow model use</label>
         <input ref={fileRef} type="file" accept="video/*,audio/*" hidden onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} /><Btn kind="primary" icon="download" disabled={busy === 'up' || caps.data?.ffmpeg === false} onClick={() => fileRef.current?.click()}>{busy === 'up' ? 'Uploading…' : 'Upload media'}</Btn></>}>

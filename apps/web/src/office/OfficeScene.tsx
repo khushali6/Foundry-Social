@@ -51,7 +51,7 @@ export function OfficeScene() {
   return (
     <Canvas
       shadows={hi ? 'soft' : false} dpr={hi ? [1, 1.75] : 1} frameloop={visible && onOffice ? 'always' : 'never'} gl={{ alpha: true, antialias: !hi, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
-      camera={{ position: HOME.pos.toArray(), fov: 33, near: 0.5, far: 600 }} onPointerMissed={() => useStore.getState().selectAgent(null)} aria-label="3D office view"
+      camera={{ position: HOME.pos.toArray(), fov: 33, near: 0.5, far: 600 }} onPointerMissed={() => useStore.getState().selectAgent(null)} role="region" aria-label="3D office view"
     >
       <Suspense fallback={null}>
         <Lights quality={quality} />

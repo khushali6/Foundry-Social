@@ -29,7 +29,7 @@ function Inner({ b }: { b: string }) {
   const figs = (k: string) => k === 'engagement' ? { v: s ? eng(s.totals) : 0, n: s ? Math.max(s.reported.likes ?? 0, s.reported.comments ?? 0, s.reported.shares ?? 0, s.reported.saves ?? 0) : 0 } : { v: s?.totals[k] ?? 0, n: s?.reported[k] ?? 0 };
   const propose = (id: string) => run('p', () => intel.proposeGuideline(b, id), 'Sent for your approval').then(learn.reload);
   return (
-    <Page title="Growth & Learnings" sub="Only measured values are shown as numbers. A dash means the platform did not report that metric. Comparisons use each account's own baseline."
+    <Page title="Growth & Learnings" sub="Measured results only. A dash means the platform did not report the metric; each post is compared with its own account's baseline."
       right={<><Download href={intel.exportUrl(b, 'performance')}>Export CSV</Download><Btn kind="primary" onClick={() => void run('l', () => intel.learn(b), 'Learnings updated').then(learn.reload)}>Derive learnings</Btn></>}>
       <div className="toolbar" role="search" aria-label="Performance filters">
         <div className="segmented" role="group" aria-label="Quick range"><button onClick={() => quick(30)}>30 days</button><button onClick={() => quick(90)}>90 days</button><button onClick={() => quick(null)} className={!f.from && !f.to ? 'on' : ''}>All time</button></div>

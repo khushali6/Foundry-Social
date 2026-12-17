@@ -18,7 +18,7 @@ function Inner({ b }: { b: string }) {
   const linked = (acc.data ?? []).filter((a) => a.authorized); const discovered = (acc.data ?? []).filter((a) => !a.authorized); const unlinked = (z.data ?? []).filter((a) => !a.linkedBrandId);
   const zErr = z.error;
   return (
-    <Page title="Social Accounts" sub="Foundry reads posts, metrics and comments only from accounts you authorize through Zernio, and never from private or logged-in sessions."
+    <Page title="Social Accounts" sub="Posts, metrics and comments are read only from accounts you authorize through Zernio."
       right={linked.length > 0 ? <Btn kind="primary" icon="reset" disabled={busy === 'sync'} onClick={() => void run('sync', () => intel.sync(b), 'Sync queued: posts, metrics and comments are being fetched')}>{busy === 'sync' ? 'Queuing…' : 'Sync all'}</Btn> : undefined}>
       {!caps.data?.zernio && <Banner kind="warn" action={<Btn small kind="primary" onClick={() => setTab('env')}>Connect Zernio</Btn>}><b>Zernio is not connected.</b> Add a Zernio key to authorize accounts. Without one you can still analyse your own posts by importing a CSV export in the Library.</Banner>}
       {linked.some((a) => (a as { status?: string }).status === 'needs_reconnect') && <Banner kind="bad"><b>Reconnect needed.</b> Publishing to {linked.filter((a) => (a as { status?: string }).status === 'needs_reconnect').map((a) => `@${a.handle}`).join(', ')} was refused because the authorization expired or was revoked. Reconnect the account in Zernio, then press “Sync all” and retry the post.</Banner>}

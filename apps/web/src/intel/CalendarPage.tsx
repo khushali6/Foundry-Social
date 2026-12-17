@@ -16,7 +16,7 @@ const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const hm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const Plat = ({ p }: { p: string }) => <span className={`plat ${p}`} style={{ width: 18, height: 18, fontSize: 8 }} aria-hidden>{p.slice(0, 2).toUpperCase()}</span>;
 
-export function CalendarView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Calendar" sub="Everything scheduled, drafted and published."><NeedBrand what="calendar" /></Page>; }
+export function CalendarView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Calendar" sub="Scheduled, drafted and published posts."><NeedBrand what="calendar" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const rev = useStore((s) => s.intelRev); const setTab = useStore((s) => s.setTab);
@@ -38,7 +38,7 @@ function Inner({ b }: { b: string }) {
   const days = view === 'month' ? Array.from({ length: 42 }, (_, k) => addDays(range.from, k)) : view === 'week' ? Array.from({ length: 7 }, (_, k) => addDays(range.from, k)) : [];
   const loading = (jobs.loading && !jobs.data) || (drafts.loading && !drafts.data);
   return (
-    <Page title="Calendar" sub="Scheduled posts, drafts, failures and published content. Every post needs your approval of the exact caption, account and time before it is handed to Zernio."
+    <Page title="Calendar" sub="Scheduled, drafted, failed and published posts. A post is sent to Zernio only after you approve its caption, account and time."
       right={<Btn onClick={() => setTab('approvals')} icon="check">Approvals</Btn>}>
       <div className="toolbar">
         <div className="segmented" role="tablist" aria-label="Calendar view">{(['month', 'week', 'day', 'list'] as View[]).map((v) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{v}</button>)}</div>

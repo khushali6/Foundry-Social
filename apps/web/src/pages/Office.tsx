@@ -8,7 +8,6 @@ import { activeWorkflow } from '../Shell';
 import { backdropUrl } from '../office/materials';
 import { STATUS_META } from '../office/status';
 import { AgentPanel } from '../panels/AgentPanel';
-import { I } from '../icons';
 import { Avatar, TEAM_COLOR } from '../xray/brand';
 import { Btn, Progress, dur, money, useAsync, useTick, ask } from '../ui';
 
@@ -45,28 +44,41 @@ const ACTIVE_PROJECT = ['queued', 'gathering', 'ideating', 'scripting', 'critiqu
 const PROJECT_STEPS = ['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'awaiting_approval', 'producing', 'qa', 'completed'];
 const PROJECT_LABEL: Record<string, string> = { queued: 'Queued', gathering: 'Noah · gathering evidence', ideating: 'Mira · pitching concepts', scripting: 'Mira · writing the script', critiquing: 'Ava · reviewing', awaiting_approval: 'Waiting for your approval', producing: 'Leo · producing', qa: 'Ava · quality check' };
 
-/** The team roster: one chip per teammate with their live status and what they are doing right now. Click to inspect. */
-function Roster() {
-  const agents = useStore((s) => s.agents); const order = useStore((s) => s.order); const presence = useStore((s) => s.presence); const selected = useStore((s) => s.selectedAgent);
+/**
+ * The team, as data: each teammate's real status, what they are doing and on which task, and whether something of theirs
+ * is waiting for you. Everything here comes from presence, workflows and approvals; nothing is simulated.
+ */
+function TeamList() {
+  const agents = useStore((s) => s.agents); const order = useStore((s) => s.order); const presence = useStore((s) => s.presence);
+  const selected = useStore((s) => s.selectedAgent); const workflows = useStore((s) => s.workflows); const approvals = useStore((s) => s.approvals);
   if (!order.length) return null;
+  const taskTitle = (wfId?: string | null, taskId?: string | null) => (wfId && taskId ? workflows[wfId]?.tasks.find((t) => t.id === taskId)?.title ?? null : null);
   return (
-    <nav className="hud hud-roster" aria-label="Your AI team">
+    <ul className="op-team" aria-label="Team status">
       {order.map((id) => {
         const a = agents[id]; const p = presence[id]; if (!a) return null;
-        const st = p?.paused ? 'paused' : p?.status ?? 'idle'; const meta = STATUS_META[st];
-        const busy = !['idle', 'paused'].includes(st);
+        const st = p?.paused ? 'paused' : p?.status ?? 'idle'; const meta = STATUS_META[st]; const busy = !['idle', 'paused'].includes(st);
+        const task = taskTitle(p?.workflowId, p?.taskId); const waiting = approvals.filter((x) => x.agentId === id && x.status === 'pending').length;
         return (
-          <button key={id} className={`rs${selected === id ? ' on' : ''}${busy ? ' busy' : ''}`} style={{ ['--tc' as string]: TEAM_COLOR[id] ?? 'var(--cyan)', ['--sc' as string]: meta.color }} onClick={() => useStore.getState().selectAgent(selected === id ? null : id, selected !== id)} aria-pressed={selected === id} title={`${a.name} · ${a.title || a.role} · ${meta.label}${p?.caption ? ` — ${p.caption}` : ''}`}>
-            <span className="rs-av"><Avatar id={id} name={a.name} size={34} /><i /></span>
-            <span className="rs-t"><b>{a.name}</b><small>{p?.caption && busy ? p.caption : meta.label}</small></span>
-          </button>
+          <li key={id}>
+            <button className={`op-mate${selected === id ? ' on' : ''}`} style={{ ['--tc' as string]: TEAM_COLOR[id] ?? 'var(--line-2)', ['--sc' as string]: meta.color }}
+              onClick={() => useStore.getState().selectAgent(selected === id ? null : id, selected !== id)} aria-pressed={selected === id}>
+              <span className="op-av"><Avatar id={id} name={a.name} size={36} /><i aria-hidden /></span>
+              <span className="op-t">
+                <span className="op-n"><b>{a.name}</b><span className="muted">{a.title || a.role}</span></span>
+                <span className="op-s"><span className="op-st">{meta.label}</span>{busy && p?.since && <span className="dim"> · {rel(p.since)}</span>}</span>
+                {busy && (p?.caption || task) && <span className="op-c">{p?.caption ?? task}{task && p?.caption && p.caption !== task ? <span className="dim"> · {task}</span> : null}</span>}
+              </span>
+              {waiting > 0 && <span className="op-need" aria-label={`${waiting} waiting for your approval`}>Needs you</span>}
+            </button>
+          </li>
         );
       })}
-    </nav>
+    </ul>
   );
 }
 
-/** Home: the cinematic Office is the product. Panels are compact, solid and stay out of the characters' way. */
+/** My AI Team: the 3D office beside one panel that says what is happening, who is doing it, and what needs you. */
 export function OfficePage() {
   const [scene, setScene] = useState(() => !lightMode());
   useTick(5000);
@@ -74,14 +86,15 @@ export function OfficePage() {
   const wf = useStore((s) => activeWorkflow(s.workflows)); const events = useStore((s) => s.events); const agents = useStore((s) => s.agents); const order = useStore((s) => s.order);
   const selected = useStore((s) => s.selectedAgent); const setTab = useStore((s) => s.setTab); const quality = useStore((s) => s.quality); const showLabels = useStore((s) => s.showLabels);
   const brandId = useStore((s) => s.activeBrandId); const rev = useStore((s) => s.intelRev); const toast = useStore((s) => s.toast); const setupRequired = useStore((s) => s.setupRequired);
-  const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 1000); const [busy, setBusy] = useState(false);
+  const pending = useStore((s) => s.approvals.filter((a) => a.status === 'pending').length);
+  const [busy, setBusy] = useState(false);
   const { data: an, reload } = useAsync(() => api.analytics().catch(() => null), [rev]);
   const { data: runs } = useAsync(() => (brandId ? intelApi.runs(brandId).catch(() => []) : Promise.resolve([])), [brandId, rev]);
   const run = (runs ?? [])[0] && ['queued', 'running', 'needs_input', 'paused'].includes((runs ?? [])[0].status) ? (runs ?? [])[0] : null;
   const { data: projects } = useAsync(() => (brandId ? studio.projects(brandId).catch(() => []) : Promise.resolve([])), [brandId, rev]);
   const proj = (projects ?? []).find((p) => ACTIVE_PROJECT.includes(p.status)) ?? null;
   const nm = (id: string | null) => (id ? agents[id]?.name ?? id : 'Foundry');
-  const live = useMemo(() => { const out: { e: FoundryEvent; line: string }[] = []; for (let i = events.length - 1; i >= 0 && out.length < 12; i--) { const e = events[i]; if (!LIVE_TYPES.has(e.type)) continue; const line = liveLine(e, nm); if (line) out.push({ e, line }); } return out; }, [events, agents]); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = useMemo(() => { const out: { e: FoundryEvent; line: string }[] = []; for (let i = events.length - 1; i >= 0 && out.length < 20; i--) { const e = events[i]; if (!LIVE_TYPES.has(e.type)) continue; const line = liveLine(e, nm); if (line) out.push({ e, line }); } return out; }, [events, agents]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (a: 'pause' | 'resume' | 'stop') => { if (!wf) return; setBusy(true); try { await api.wfAction(wf.id, a); await useStore.getState().refreshWorkflows(); reload(); } catch (e) { toast({ kind: 'error', title: `Could not ${a} the mission`, body: (e as Error).message }); } finally { setBusy(false); } };
   const running = wf && ['planning', 'running', 'needs_attention'].includes(wf.status); const paused = wf?.status === 'paused';
   const runDone = run ? run.stages.filter((s) => !['pending', 'running'].includes(s.status)).length : 0;
@@ -89,41 +102,48 @@ export function OfficePage() {
   const u = an?.usage; const tok = u ? u.totals.inputTokens + u.totals.outputTokens : 0; const finished = an ? an.tasks.done + an.tasks.failed : 0;
   const fmtTok = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
   return (
-    <div className={`office${selected ? ' inspecting' : ''}`} style={{ backgroundImage: `url(${backdropCache})` }}>
-      <div className="scene">{scene ? <Suspense fallback={null}><OfficeScene /></Suspense> : (
-        <div style={{ position: 'absolute', left: '50%', top: '38%', transform: 'translateX(-50%)', zIndex: 2 }}><button className="btn" onClick={() => setScene(true)}>Show the 3D office (about 1.4 MB)</button></div>
-      )}</div>
-
-      <section className="hud hud-mission" aria-label="Current project">
-        <span className="k">{proj ? 'Project' : wf ? 'Mission' : run ? 'Brand research' : 'Studio'}</span>
-        {proj ? <><span className="t">{proj.title}</span><Progress value={(PROJECT_STEPS.indexOf(proj.status) + 1) / PROJECT_STEPS.length} /><span className="row"><span>{PROJECT_LABEL[proj.status] ?? proj.status}</span><button className="linkbtn" onClick={() => useStore.getState().openProject(proj.id)}>{proj.status === 'awaiting_approval' ? 'Review' : 'Open'}</button></span></>
-        : wf ? <><span className="t">{wf.title}</span><Progress value={wf.progress} /><span className="row"><span>{Math.round(wf.progress * 100)}%</span><span>{cur ? cur.title.slice(0, 34) : wf.status.replace('_', ' ')}</span></span></>
-          : run ? <><span className="t">{run.stages.find((s) => s.status === 'running')?.title ?? (run.status === 'needs_input' ? 'Needs your input' : 'Starting…')}</span><Progress value={runDone / run.stages.length} /><span className="row"><span>{runDone}/{run.stages.length} stages</span><button className="linkbtn" onClick={() => setTab('research')}>Open</button></span></>
-          : <><span className="t">Your team is ready</span><span className="sub">No active project. Press Run with a short brief and the team takes it from there.</span>{setupRequired && <span className="row" style={{ color: 'var(--amber)', fontFamily: 'var(--font)' }}>No AI model connected</span>}</>}
-        {finished > 0 && <div className="hud-stats" aria-label="Team statistics"><span>Success <b>{Math.round((an?.tasks.successRate ?? 0) * 100)}%</b></span><span>Avg task <b>{an?.tasks.avgDurationMs ? dur(an.tasks.avgDurationMs) : '—'}</b></span><span>Tokens <b>{fmtTok(tok)}</b></span><span>Cost <b>{u ? money(u.totals.costUsd) : '—'}</b></span></div>}
-      </section>
-
-      <button className="iconbtn hud hud-toggle" style={{ display: open ? 'none' : undefined }} onClick={() => setOpen(true)} aria-label="Show activity"><I n="pulse" /></button>
-      <section className={`hud hud-activity${open ? ' open' : ''}`} aria-label="Live activity" style={{ display: open ? undefined : 'none' }}>
-        <header><span>Activity</span><span className="hstack" style={{ gap: 2 }}><button className="linkbtn" onClick={() => setTab('activity')}>All</button><Btn small kind="ghost" icon="x" ariaLabel="Hide activity" onClick={() => setOpen(false)} /></span></header>
-        {live.length === 0 ? <div className="hud-empty">Nothing yet. Agent activity appears here as it happens.</div> : <ul>{live.map(({ e, line }) => <li key={e.seq}><i style={{ ['--c' as string]: COLOR[e.type] }} /><span>{line}</span><time>{rel(e.ts)}</time></li>)}</ul>}
-      </section>
-
-      <div className="office-dock">
-      <div className="hud hud-controls" role="toolbar" aria-label="Office controls">
-        {running ? <Btn small kind="ghost" icon="pause" disabled={busy} onClick={() => void act('pause')}>Pause</Btn> : paused ? <Btn small kind="primary" icon="play" disabled={busy} onClick={() => void act('resume')}>Resume</Btn> : <Btn small kind="primary" icon="play" onClick={() => useStore.getState().requestCompose()}>Run</Btn>}
-        <Btn small kind="ghost" icon="stop" disabled={busy || !wf} onClick={async () => { if (await ask('Stop this mission? Work in progress is cancelled.')) void act('stop'); }}>Stop</Btn>
-        <span className="sep" />
-        <select aria-label="Focus an agent" value="" onChange={(e) => e.target.value && useStore.getState().selectAgent(e.target.value, true)}><option value="">Focus agent…</option>{order.map((id) => <option key={id} value={id}>{agents[id]?.name} · {STATUS_META[useStore.getState().presence[id]?.status ?? 'idle'].label}</option>)}</select>
-        <Btn small kind="ghost" icon="reset" title="Reset camera" onClick={() => useStore.getState().resetCamera()} />
-        <Btn small kind="ghost" icon="zoomout" title="Zoom out" onClick={() => useStore.getState().zoomBy(1 / 1.25)} /><Btn small kind="ghost" icon="zoomin" title="Zoom in" onClick={() => useStore.getState().zoomBy(1.25)} />
-        <span className="sep" />
-        <Btn small kind="ghost" title="Toggle name labels" onClick={() => useStore.setState((s) => ({ showLabels: !s.showLabels }))}>{showLabels ? 'Labels on' : 'Labels off'}</Btn>
-        <Btn small kind="ghost" title={quality === 'high' ? 'Reflections, shadows and ambient occlusion are on' : 'Effects are off'} onClick={() => useStore.getState().setQuality(quality === 'high' ? 'low' : 'high')}>{quality === 'high' ? 'Effects on' : 'Effects off'}</Btn>
+    <div className={`office${selected ? ' inspecting' : ''}`}>
+      <div className={`office-stage${scene ? '' : ' lite'}`} style={{ backgroundImage: `url(${backdropCache})` }}>
+        <div className="scene">{scene ? <Suspense fallback={null}><OfficeScene /></Suspense> : (
+          <div className="office-light"><Btn onClick={() => setScene(true)}>Show the 3D office (about 1.4 MB)</Btn></div>
+        )}</div>
+        {scene && <div className="hud hud-controls" role="toolbar" aria-label="Camera">
+          <select aria-label="Focus a teammate" value="" onChange={(e) => e.target.value && useStore.getState().selectAgent(e.target.value, true)}><option value="">Focus…</option>{order.map((id) => <option key={id} value={id}>{agents[id]?.name}</option>)}</select>
+          <Btn small kind="ghost" icon="reset" title="Reset camera" ariaLabel="Reset camera" onClick={() => useStore.getState().resetCamera()} />
+          <Btn small kind="ghost" icon="zoomout" title="Zoom out" ariaLabel="Zoom out" onClick={() => useStore.getState().zoomBy(1 / 1.25)} /><Btn small kind="ghost" icon="zoomin" title="Zoom in" ariaLabel="Zoom in" onClick={() => useStore.getState().zoomBy(1.25)} />
+          <span className="sep" />
+          <Btn small kind="ghost" pressed={showLabels} onClick={() => useStore.setState((s) => ({ showLabels: !s.showLabels }))}>Labels</Btn>
+          <Btn small kind="ghost" pressed={quality === 'high'} title="Reflections, shadows and ambient occlusion" onClick={() => useStore.getState().setQuality(quality === 'high' ? 'low' : 'high')}>Effects</Btn>
+        </div>}
       </div>
 
-      <Roster />
-      </div>
+      <aside className="office-panel" aria-label="Team workspace">
+        <section className="op-now" aria-label="Current work">
+          <span className="op-k">{proj ? 'Project' : wf ? 'Mission' : run ? 'Brand research' : 'Now'}</span>
+          {proj ? <><b className="op-title">{proj.title}</b><Progress value={(PROJECT_STEPS.indexOf(proj.status) + 1) / PROJECT_STEPS.length} /><span className="op-row"><span>{PROJECT_LABEL[proj.status] ?? proj.status}</span><button className="linkbtn" onClick={() => useStore.getState().openProject(proj.id)}>{proj.status === 'awaiting_approval' ? 'Review' : 'Open'}</button></span></>
+            : wf ? <><b className="op-title">{wf.title}</b><Progress value={wf.progress} /><span className="op-row"><span>{Math.round(wf.progress * 100)}%{cur ? ` · ${cur.title.slice(0, 40)}` : ` · ${wf.status.replace('_', ' ')}`}</span></span></>
+            : run ? <><b className="op-title">{run.stages.find((s) => s.status === 'running')?.title ?? (run.status === 'needs_input' ? 'Needs your input' : 'Starting')}</b><Progress value={runDone / run.stages.length} /><span className="op-row"><span>{runDone} of {run.stages.length} stages</span><button className="linkbtn" onClick={() => setTab('research')}>Open</button></span></>
+            : <><b className="op-title">Nothing running</b><span className="op-sub">Run a brief and the team starts on it.{setupRequired ? ' No AI model is connected, so the built-in rules are used.' : ''}</span></>}
+          <div className="op-actions">
+            {running ? <Btn small icon="pause" disabled={busy} onClick={() => void act('pause')}>Pause</Btn> : paused ? <Btn small kind="primary" icon="play" disabled={busy} onClick={() => void act('resume')}>Resume</Btn> : <Btn small kind="primary" icon="play" onClick={() => useStore.getState().requestCompose()}>Run a brief</Btn>}
+            {wf && <Btn small kind="ghost" icon="stop" disabled={busy} onClick={async () => { if (await ask('Stop this mission? Work in progress is cancelled.')) void act('stop'); }}>Stop</Btn>}
+            {pending > 0 && <button className="op-pending" onClick={() => setTab('approvals')}>{pending} waiting for approval</button>}
+          </div>
+        </section>
+
+        <section className="op-sec" aria-labelledby="op-team-h">
+          <h2 id="op-team-h" className="op-h">Team</h2>
+          <TeamList />
+        </section>
+
+        <section className="op-sec op-feed" aria-labelledby="op-act-h">
+          <div className="op-h-row"><h2 id="op-act-h" className="op-h">Activity</h2><button className="linkbtn" onClick={() => setTab('activity')}>All activity</button></div>
+          {live.length === 0 ? <p className="op-empty">No activity yet. Task starts, hand-offs, approvals and results appear here as they happen.</p>
+            : <ul aria-live="polite">{live.map(({ e, line }) => <li key={e.seq}><i style={{ ['--c' as string]: COLOR[e.type] }} /><span>{line}</span><time dateTime={e.ts}>{rel(e.ts)}</time></li>)}</ul>}
+        </section>
+
+        {finished > 0 && <dl className="op-stats" aria-label="Totals"><div><dt>Tasks done</dt><dd>{Math.round((an?.tasks.successRate ?? 0) * 100)}%</dd></div><div><dt>Avg task</dt><dd>{an?.tasks.avgDurationMs ? dur(an.tasks.avgDurationMs) : '—'}</dd></div><div><dt>Tokens</dt><dd>{fmtTok(tok)}</dd></div><div><dt>Cost</dt><dd>{u ? money(u.totals.costUsd) : '—'}</dd></div></dl>}
+      </aside>
       {selected && <div className="office-drawer"><AgentPanel id={selected} /></div>}
     </div>
   );

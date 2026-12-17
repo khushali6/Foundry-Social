@@ -103,6 +103,8 @@ export function XrayReportView({ x, onRerun }: { x: XrayDto; onRerun?: () => voi
   const [sel, setSel] = useState(() => Math.max(0, r.signals.findIndex((s) => !s.found)));
   const sig = r.signals[sel];
   const okPages = r.pages.filter((p) => p.ok).length;
+  // One shared note on every hook is noise; show notes only when they differ.
+  const sameWhy = r.hooks.length > 1 && r.hooks.every((h) => h.why === r.hooks[0].why);
   const sections: [string, string][] = [['xr-overview', 'Overview'], ['xr-basics', 'The 11 basics'], ['xr-missing', 'What’s missing'], ['xr-ideas', 'Ideas'], ['xr-hooks', 'Hooks'], ['xr-concepts', 'Concepts'], ['xr-audience', 'Audience & plan'], ...(r.competitors.length ? [['xr-rivals', 'Competitors'] as [string, string]] : []), ['xr-method', 'How it was made']];
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
@@ -138,14 +140,14 @@ export function XrayReportView({ x, onRerun }: { x: XrayDto; onRerun?: () => voi
         </section>
         {r.positioning.promises.length > 0 && <div className="xl-promises">{r.positioning.promises.slice(0, 3).map((e) => <figure key={e.quote}><span className="mono">From your site</span><blockquote><mark>“{e.quote}”</mark></blockquote>{e.url && <a href={e.url} target="_blank" rel="noreferrer" className="dim">source ↗</a>}</figure>)}</div>}
 
-        <XlSection id="xr-basics" n={2} title="The 11 basics" sub="What a visitor expects to find. Click one to see the evidence.">
+        <XlSection id="xr-basics" n={2} title="The 11 basics" sub="What a visitor expects to find. Select one to see the evidence.">
           <div className="xl-matrix">
             <div className="xl-cells" role="listbox" aria-label="Basics">{r.signals.map((s, i) => (
               <button key={s.key} role="option" aria-selected={i === sel} className={cx('xl-cell', s.found ? 'ok' : 'no', i === sel && 'on')} onClick={() => setSel(i)}>
-                <span className="xl-dot" aria-hidden>{s.found ? '✓' : '—'}</span><b>{s.label}</b><small>{s.found ? 'Found' : 'Missing'}</small>
+                <span className="xl-dot" aria-hidden /><b>{s.label}</b><small>{s.found ? 'Found' : 'Missing'}</small>
               </button>))}</div>
             {sig && <aside className={cx('xl-evidence', sig.found ? 'ok' : 'no')} aria-live="polite">
-              <span className="mono">{sig.found ? 'FOUND ON YOUR SITE' : 'NOT FOUND ON THE PAGES READ'}</span>
+              <span className="mono">{sig.found ? 'Found on your site' : 'Not found on the pages read'}</span>
               <h4>{sig.label}</h4>
               <p>{sig.detail}</p>
               {sig.evidence ? <blockquote><mark>“{sig.evidence.quote}”</mark>{sig.evidence.url && <a href={sig.evidence.url} target="_blank" rel="noreferrer" className="dim"> source ↗</a>}</blockquote>
@@ -155,15 +157,15 @@ export function XrayReportView({ x, onRerun }: { x: XrayDto; onRerun?: () => voi
         </XlSection>
 
         <XlSection id="xr-missing" n={3} title="What’s missing" sub={r.gaps.length ? `${r.gaps.length} fixes, most useful first.` : undefined}>
-          {r.gaps.length ? <ol className="xl-gaps">{r.gaps.map((g) => <li key={g.title}><div><b>{g.title}</b><p className="muted">{g.detail}</p></div><p className="xl-fix"><span className="mono">FIX</span>{g.fix}</p></li>)}</ol> : <p className="muted">Nothing obvious is missing from the pages read.</p>}
+          {r.gaps.length ? <ol className="xl-gaps">{r.gaps.map((g) => <li key={g.title}><div><b>{g.title}</b><p className="muted">{g.detail}</p></div><p className="xl-fix"><span className="mono">Fix</span>{g.fix}</p></li>)}</ol> : <p className="muted">Nothing obvious is missing from the pages read.</p>}
         </XlSection>
 
-        <XlSection id="xr-ideas" n={4} title={`${r.opportunities.length} ideas worth posting`} sub="Each says where it came from. Teal = a real line from your site · amber = fills a gap · grey = a suggestion.">
+        <XlSection id="xr-ideas" n={4} title={`${r.opportunities.length} ideas worth posting`} sub="Each idea names its source: a line from your site, a gap, or a suggestion.">
           <div className="xr-grid">{r.opportunities.map((o, i) => <OpportunityCard key={o.title} o={o} r={r} n={i + 1} />)}</div>
         </XlSection>
 
         <XlSection id="xr-hooks" n={5} title="10 hooks" right={<Btn small kind="ghost" onClick={() => void copy(r.hooks.map((h) => h.text).join('\n'))}>Copy all</Btn>}>
-          <ol className="xr-hooks">{r.hooks.map((h) => <li key={h.text}><div><b>{h.text}</b><small className="dim">{h.why}</small></div><Btn small kind="ghost" onClick={() => void copy(h.text)}>Copy</Btn></li>)}</ol>
+          <ol className="xr-hooks">{r.hooks.map((h) => <li key={h.text}><div><b>{h.text}</b>{!sameWhy && <small className="dim">{h.why}</small>}</div><Btn small kind="ghost" onClick={() => void copy(h.text)}>Copy</Btn></li>)}</ol>
         </XlSection>
 
         <XlSection id="xr-concepts" n={6} title="3 ready-to-make concepts">
@@ -210,7 +212,7 @@ export function XrayView() {
   const b = useBrand(); const brand = useStore((s) => s.brands.find((x) => x.id === b)); const x = useXray(b); const [form, setForm] = useState(false);
   const cur = x.cur; const show = form ? 'form' : !cur ? 'form' : x.running ? 'progress' : cur.status === 'failed' ? 'failed' : 'report';
   return (
-    <Page eyebrow="Free · no keys" title="Brand X-Ray" sub="Your team reads your website and shows what your brand is missing, what to post, and why — grounded in what your site actually says.">
+    <Page title="Brand X-Ray" sub="Reads your website and reports what is missing, what to post and why, quoting the site.">
       {x.loading ? <Loading /> : x.error ? <Banner kind="bad">{x.error}</Banner>
         : show === 'form' ? <Card title={cur ? 'Run a new X-Ray' : 'Start here'}><XrayForm initial={brand ? { url: brand.domain ?? '', sells: cur?.input.sells ?? brand.description ?? '', platform: cur?.input.platform } : undefined} onStarted={() => { setForm(false); x.reload(); }} />{cur && <div style={{ marginTop: 12 }}><Btn small kind="ghost" onClick={() => setForm(false)}>Back to the report</Btn></div>}</Card>
         : show === 'progress' ? <XrayProgress x={cur!} />
@@ -228,7 +230,7 @@ export function OpportunitiesView() {
   const [f, setF] = useState<IdeaFilter>('all'); const [q, setQ] = useState(''); const [open, setOpen] = useState<number | null>(null);
   useEffect(() => { if (open === null) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
   if (x.loading) return <Page title="Ideas"><Loading /></Page>;
-  if (!r) return <Page title="Ideas" sub="Things worth posting, found in your Brand X-Ray."><Card><Empty title={x.running ? 'Your first X-Ray is running' : 'No ideas yet'} action={<Btn kind="primary" onClick={() => setTab('xray')}>{x.running ? 'Watch it' : 'Run a free Brand X-Ray'}</Btn>}>Ideas come from your Brand X-Ray. It takes about a minute.</Empty></Card></Page>;
+  if (!r) return <Page title="Ideas" sub="Ideas come from the Brand X-Ray."><Card><Empty title={x.running ? 'The first X-Ray is running' : 'No ideas yet'} action={<Btn kind="primary" onClick={() => setTab('xray')}>{x.running ? 'Open X-Ray' : 'Run X-Ray'}</Btn>}>Run a Brand X-Ray to get ideas. It takes about a minute.</Empty></Card></Page>;
   const ops = r.opportunities.map((o, i) => ({ o, i }));
   const count = (k: IdeaFilter) => (k === 'all' ? ops.length : ops.filter(({ o }) => o.basis === k).length);
   const shown = ops.filter(({ o }) => (f === 'all' || o.basis === f) && (!q.trim() || `${o.title} ${o.idea} ${o.format}`.toLowerCase().includes(q.trim().toLowerCase())));
@@ -236,7 +238,7 @@ export function OpportunitiesView() {
   return (
     <div className="view"><div className="view-inner ig">
       <header className="ig-head">
-        <div><span className="ig-eyebrow">Creative discovery · {r.brand.name}</span><h1>Ideas</h1><p>Things worth posting, found in your Brand X-Ray. Open one to see why — then press <b>Create this</b> and your team writes it.</p></div>
+        <div><h1>Ideas</h1><p>From the Brand X-Ray of {r.brand.name}, {ago(r.generatedAt)}. Open an idea to see the evidence behind it.</p></div>
         <input className="ig-search" type="search" placeholder="Search ideas…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search ideas" />
       </header>
       <div className="ig-filters" role="tablist" aria-label="Filter ideas">{(['all', 'site', 'gap', 'suggestion'] as IdeaFilter[]).map((k) => (
@@ -244,21 +246,16 @@ export function OpportunitiesView() {
       {shown.length === 0 ? <p className="hm-note">No ideas match. <button className="linkbtn" onClick={() => { setF('all'); setQ(''); }}>Clear filters</button></p> :
         <div className="ig-grid">{shown.map(({ o, i }) => (
           <article key={o.title} className={`ig-tile b-${o.basis}`}>
-            <button className="ig-cover" onClick={() => setOpen(i)} aria-label={`Open idea: ${o.title}`}>
-              <span className="ig-n">{String(i + 1).padStart(2, '0')}</span>
-              <span className="ig-fmt mono">{o.format}</span>
-              {o.evidence[0] ? <q><mark className="quote">{o.evidence[0].quote}</mark></q> : <q className="ig-q-dim">{o.basis === 'gap' ? 'Your site doesn’t say this yet.' : 'A reasoned idea for this kind of brand.'}</q>}
-            </button>
-            <div className="ig-body">
-              <span className="ig-basis mono">{BASIS[o.basis].label}</span>
-              <h3>{o.title}</h3>
-              <p>{o.why}</p>
-              <footer><button className="linkbtn" onClick={() => setOpen(i)}>Why this idea</button><Btn small onClick={() => start(briefOfOpp(o, r))}>Create this</Btn></footer>
-            </div>
+            <header className="ig-t-h"><span className="ig-basis">{BASIS[o.basis].label}</span><span className="ig-fmt">{o.format}</span></header>
+            <h3><button className="ig-open" onClick={() => setOpen(i)}>{o.title}</button></h3>
+            <p className="ig-idea">{o.idea}</p>
+            {o.evidence[0] && <blockquote className="ig-quote">“{o.evidence[0].quote}”</blockquote>}
+            <p className="ig-why">{o.why}</p>
+            <footer><button className="linkbtn" onClick={() => setOpen(i)} aria-label={`Details: ${o.title}`}>Details</button><Btn small onClick={() => start(briefOfOpp(o, r))} aria-label={`Create: ${o.title}`}>Create this</Btn></footer>
           </article>))}</div>}
 
       <section className="ig-concepts">
-        <div className="hm-sec-h"><h2>Ready-to-make concepts</h2><button className="linkbtn" onClick={() => setTab('xray')}>Open the full X-Ray →</button></div>
+        <div className="hm-sec-h"><h2>Ready-to-make concepts</h2><button className="linkbtn" onClick={() => setTab('xray')}>Open the X-Ray</button></div>
         <div className="ig-clist">{r.concepts.map((c, k) => (
           <article key={c.title} className="ig-concept">
             <span className="ig-n">{String.fromCharCode(65 + k)}</span>
@@ -267,7 +264,6 @@ export function OpportunitiesView() {
             <Btn small onClick={() => start(briefOfConcept(c, r))}>Create this</Btn>
           </article>))}</div>
       </section>
-      <small className="dim" style={{ display: 'block', marginTop: 20 }}>From the X-Ray of {ago(r.generatedAt)}.</small>
 
       {cur && <>
         <div className="ig-scrim" onClick={() => setOpen(null)} />

@@ -16,7 +16,7 @@ function Inner({ b }: { b: string }) {
   if (cm.loading && !s) return <Page title="Audience"><Loading /></Page>;
   const hasData = !!s && s.total > 0;
   return (
-    <Page title="Audience" sub="Aggregate themes, sentiment and questions from collected comments. Individual commenters are never profiled."
+    <Page title="Audience" sub="Themes, sentiment and questions from collected comments. Individual commenters are not profiled."
       right={<><Download href={intel.exportUrl(b, 'audience')}>Export CSV</Download><Btn disabled={!!busy} onClick={() => void run('rb', () => intel.rebuildAudience(b), 'Insights rebuilt').then(() => { ins.reload(); cm.reload(); })}>Rebuild</Btn></>}>
       {!hasData ? <Card><Empty title="No audience data yet" action={<Btn kind="primary" onClick={() => setTab('social')}>Connect an account</Btn>} secondary={<Btn onClick={() => setTab('analysis')}>Import comments</Btn>}>Audience insights come from comments on your authorized accounts or comments you import. Nothing here is estimated or invented.</Empty></Card> : <>
         <KeyFigures items={[{ label: 'Comments analysed', value: s.total.toLocaleString(), note: 'sample size' }, { label: 'Period', value: s.range.from ? `${s.range.from.slice(0, 10)}` : '—', note: s.range.to ? `to ${s.range.to.slice(0, 10)} (${s.range.basis})` : undefined }, { label: 'Themes', value: s.themes.length, note: `${s.languages.length} language${s.languages.length === 1 ? '' : 's'}` }, { label: 'Average sentiment', value: s.avgSentiment.toFixed(2), note: 'range −1 to +1 · approximate' }]} />

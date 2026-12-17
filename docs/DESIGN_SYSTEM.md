@@ -95,3 +95,17 @@ The 3D office (`apps/web/src/office`) keeps its existing characters: the Rocketb
 - Reduced motion turns off all animation, including the office station loops and the landing page's scan and timeline.
 - SVG icons only. Decorative art is `aria-hidden`.
 - Automated audit: axe-core (WCAG 2.0/2.1 A and AA) reports 0 violations on the landing page, the sign-in page and 18 app pages; see `docs/redesign/UI_INVENTORY.md`. The 3D canvas and screen-reader wording are not covered by it.
+
+## v10 system (product refinement)
+
+The final values live in the "v10 system" block at the end of `apps/web/src/styles.css`. Page-level blocks above it add layout only.
+
+- **Colour**: navy `#0A1623` (text, primary buttons, current state), canvas `#F5F3ED`, sky `#74C7E6`, mint `#5FC9B8`. Amber ink marks "needs you"; mint ink marks found or done. No gradients.
+- **Type**: Instrument Serif only for the page title (40px, 32px on phones). Plus Jakarta Sans everywhere else: section 17/600, card 15/600, body 14, small 13, caption 12. JetBrains Mono for figures, formats, times and model names.
+- **Spacing**: 4, 8, 12, 16, 20, 24, 32, 40. Page header to content 28; section to section 36–40.
+- **Surfaces**: one card style (radius 12, 1px line, no shadow). Lists and checklists are rows with dividers, not cards in cards. Quotes from a brand's site use one style: a 2–3px mint rule on the left.
+- **Status**: a dot plus a word. Live states no longer pulse; nothing on screen moves unless work is happening.
+- **Navigation**: desktop sidebar plus a breadcrumb ("All tools / Page") for pages outside the main menu. Phones get a bottom tab bar (Home, Ideas, Create, Team, More) with a pending-approvals badge on More.
+- **Phones**: tables inside cards scroll sideways instead of squeezing columns; primary actions go full width; filters are hidden until there is something to filter.
+- **My AI Team**: the 3D office sits beside one docked workspace panel (current work and controls, each teammate's real status, task and approvals, live activity, totals). Camera controls are a single toolbar on the scene. On phones the panel follows the scene, and without the 3D scene the stage is a short strip.
+- **Accessibility**: axe-core (WCAG 2.0/2.1 A and AA) reports 0 violations on 28 app pages, including My AI Team.
