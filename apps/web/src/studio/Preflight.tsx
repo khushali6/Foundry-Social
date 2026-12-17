@@ -5,7 +5,7 @@ import { Btn } from '../ui';
 
 /**
  * "Before we start": what this project needs (keys, tools) and what is missing. Missing keys can be pasted right here; they are
- * saved to the same secret store as Settings → Integrations, never shown again, and the check re-runs on save.
+ * saved to the same secret store as Providers, never shown again, and the check re-runs on save.
  */
 export function PreflightPanel({ pf, onSaved, onOpenSettings }: { pf: PreflightDto; onSaved: () => void; onOpenSettings: () => void }) {
   const missing = pf.checks.filter((c) => c.status === 'missing'); const warn = pf.checks.filter((c) => c.status === 'warn'); const ok = pf.checks.filter((c) => c.status === 'ok');
@@ -25,7 +25,7 @@ export function PreflightPanel({ pf, onSaved, onOpenSettings }: { pf: PreflightD
         {uses.map((c) => <li key={c.id} className="muted">{c.label}: {c.provider}</li>)}
         {pf.estUsd > 0 && <li className="muted">Estimated media cost ≈ ${pf.estUsd.toFixed(2)} (only spent after you approve)</li>}
       </ul>
-      {missing.length > 0 && <div className="hstack" style={{ gap: 8, marginTop: 6 }}><Btn small kind="ghost" onClick={onOpenSettings}>Open Settings → Integrations</Btn></div>}
+      {missing.length > 0 && <div className="hstack" style={{ gap: 8, marginTop: 6 }}><Btn small kind="ghost" onClick={onOpenSettings}>Open Providers</Btn></div>}
     </div>
   );
 }

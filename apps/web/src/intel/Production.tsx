@@ -9,16 +9,16 @@ const LIMITS: Record<string, [number, number]> = { instagram: [2200, 30], tiktok
 const STATUS: Record<string, [string, string]> = { draft: ['#6b7280', 'Draft'], qa_failed: ['#c23526', 'Needs changes'], qa_passed: ['#0f7a24', 'Ready'], scheduled: ['#0a1623', 'Scheduled'], published: ['#0f7a24', 'Published'], failed: ['#c23526', 'Failed'] };
 const Plat = ({ p }: { p: string }) => <span className={`plat ${p}`} aria-hidden>{p.slice(0, 2).toUpperCase()}</span>;
 
-export function ProductionView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Production" sub="Write, review and approve content."><NeedBrand what="content drafts" /></Page>; }
+export function ProductionView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Drafts" sub="Write, review and approve content."><NeedBrand what="content drafts" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const rev = useStore((s) => s.intelRev); const setTab = useStore((s) => s.setTab);
   const drafts = useLoad(() => intel.drafts(b), [b, rev]); const camps = useLoad(() => intel.campaigns(b), [b, rev]); const seed = useStore((s) => s.seed); const [sel, setSel] = useState<string | null>(seed?.page === 'production' ? seed.q : null); const [filter, setFilter] = useState('');
   const all = (drafts.data ?? []).filter((d) => !filter || d.campaignId === filter); const cur = all.find((d) => d.id === sel) ?? all[0];
   return (
-    <Page title="Production" sub="A focused editor for each draft. Ava checks platform limits, restrictions and claims before anything can be scheduled."
+    <Page title="Drafts" sub="A focused editor for each draft. Ava checks platform limits, restrictions and claims before anything can be scheduled."
       right={<select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Campaign" style={{ width: 'auto' }}><option value="">All campaigns</option>{(camps.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}>
-      {drafts.loading && !drafts.data ? <Loading /> : !all.length ? <Empty title="No drafts yet" action={<Btn kind="primary" onClick={() => setTab('studio')}>Open Campaign Studio</Btn>}>Approve a concept in Campaign Studio and choose “Produce drafts”. Mira writes the first version for each platform plus an alternative.</Empty> : (
+      {drafts.loading && !drafts.data ? <Loading /> : !all.length ? <Empty title="No drafts yet" action={<Btn kind="primary" onClick={() => setTab('studio')}>Open Campaign scoring</Btn>}>Approve a concept in Campaign scoring and choose “Produce drafts”. Mira writes the first version for each platform plus an alternative.</Empty> : (
         <div className="prod">
           <nav className="plist" aria-label="Drafts">{all.map((d) => <button key={d.id} className={d.id === cur?.id ? 'on' : ''} onClick={() => setSel(d.id)}><Plat p={d.platform} /><span><b>{(d.caption || 'Untitled').slice(0, 44)}</b><small><span style={{ color: STATUS[d.status]?.[0] }}>● </span>{STATUS[d.status]?.[1] ?? d.status}{d.variantOf ? ' · alternative' : ''}</small></span></button>)}</nav>
           {cur && <Editor key={cur.id} b={b} d={cur} campaign={(camps.data ?? []).find((c) => c.id === cur.campaignId)} reload={drafts.reload} />}

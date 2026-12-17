@@ -6,17 +6,17 @@ import { Banner, Btn, Card, DataTable, Drawer, Empty, KeyFigures, Loading, Secti
 import { intel } from './api';
 import { ClaimTag, Conf, Download, NeedBrand, Page, pct, useAct, useBrand, useLoad } from './common';
 
-export function AudienceView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Audience Intelligence" sub="What the audience talks about, asks, wants and pushes back on."><NeedBrand what="audience" /></Page>; }
+export function AudienceView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Audience" sub="What the audience talks about, asks, wants and pushes back on."><NeedBrand what="audience" /></Page>; }
 const tone = (s: number) => (s > 0.15 ? 'positive' : s < -0.15 ? 'negative' : 'mixed');
 
 function Inner({ b }: { b: string }) {
   const rev = useStore((s) => s.intelRev); const setTab = useStore((s) => s.setTab); const { busy, run } = useAct();
   const cm = useLoad(() => intel.commentSummary(b), [b, rev]); const ins = useLoad(() => intel.audience(b), [b, rev]); const perf = useLoad(() => intel.performance(b), [b, rev]); const trends = useLoad(() => intel.facts(b, { stage: 'trends', status: 'grounded' }), [b, rev]);
   const [theme, setTheme] = useState<CommentThemeDto | null>(null); const s = cm.data;
-  if (cm.loading && !s) return <Page title="Audience Intelligence"><Loading /></Page>;
+  if (cm.loading && !s) return <Page title="Audience"><Loading /></Page>;
   const hasData = !!s && s.total > 0;
   return (
-    <Page title="Audience Intelligence" sub="Aggregate themes, sentiment and questions from collected comments. Individual commenters are never profiled."
+    <Page title="Audience" sub="Aggregate themes, sentiment and questions from collected comments. Individual commenters are never profiled."
       right={<><Download href={intel.exportUrl(b, 'audience')}>Export CSV</Download><Btn disabled={!!busy} onClick={() => void run('rb', () => intel.rebuildAudience(b), 'Insights rebuilt').then(() => { ins.reload(); cm.reload(); })}>Rebuild</Btn></>}>
       {!hasData ? <Card><Empty title="No audience data yet" action={<Btn kind="primary" onClick={() => setTab('social')}>Connect an account</Btn>} secondary={<Btn onClick={() => setTab('analysis')}>Import comments</Btn>}>Audience insights come from comments on your authorized accounts or comments you import. Nothing here is estimated or invented.</Empty></Card> : <>
         <KeyFigures items={[{ label: 'Comments analysed', value: s.total.toLocaleString(), note: 'sample size' }, { label: 'Period', value: s.range.from ? `${s.range.from.slice(0, 10)}` : '—', note: s.range.to ? `to ${s.range.to.slice(0, 10)} (${s.range.basis})` : undefined }, { label: 'Themes', value: s.themes.length, note: `${s.languages.length} language${s.languages.length === 1 ? '' : 's'}` }, { label: 'Average sentiment', value: s.avgSentiment.toFixed(2), note: 'range −1 to +1 · approximate' }]} />

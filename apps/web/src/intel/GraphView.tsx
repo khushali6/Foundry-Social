@@ -83,6 +83,7 @@ function Inner({ b }: { b: string }) {
 
   return (
     <div className="gwrap">
+      <h1 className="sr-only">Knowledge Graph</h1>
       <div className="gbar">
         <SearchInput value={q} onChange={setQ} placeholder="Search nodes…" label="Search nodes" />
         <select value={layout} onChange={(e) => setLayout(e.target.value as Layout)} aria-label="Graph layout">{(Object.keys(LAYOUTS) as Layout[]).map((k) => <option key={k} value={k}>{LAYOUTS[k]}</option>)}</select>

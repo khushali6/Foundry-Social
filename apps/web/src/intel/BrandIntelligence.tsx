@@ -6,7 +6,7 @@ import { intel } from './api';
 import { ClaimTag, Conf, Download, NeedBrand, Page, host, pct, useBrand, useLoad } from './common';
 import { FactDrawer, SourceDrawer } from './ResearchCenter';
 
-export function IntelView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Brand Intelligence" sub="What Foundry knows about a brand, with the evidence behind every claim."><NeedBrand /></Page>; }
+export function IntelView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Brand Profile" sub="What Foundry knows about a brand, with the evidence behind every claim."><NeedBrand /></Page>; }
 
 /** Editorial brand profile: identity first, then the substance of the brand, each claim traceable to its evidence. */
 function Inner({ b }: { b: string }) {
@@ -20,11 +20,11 @@ function Inner({ b }: { b: string }) {
   const pillars = by((f) => ['values', 'marketing', 'history'].includes(f.predicate) && f.claimType !== 'hypothesis', 6);
   const products = useMemo(() => { const m = new Map<string, FactDto | null>(); for (const p of brand?.products ?? []) m.set(p, null); for (const f of all.filter((x) => x.predicate === 'offers_product' && x.object.length <= 60 && x.claimType !== 'stated')) { if (!m.has(f.object)) m.set(f.object, f); } return [...m.entries()].slice(0, 12); }, [all, brand]);
   const filtered = all.filter((f) => (!type || f.claimType === type) && (!q || f.statement.toLowerCase().includes(q.toLowerCase())));
-  if (!brand) return <Page title="Brand Intelligence"><Loading /></Page>;
+  if (!brand) return <Page title="Brand Profile"><Loading /></Page>;
   const initials = brand.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const FactList = ({ rows, empty }: { rows: FactDto[]; empty: string }) => rows.length ? <div>{rows.map((f) => <div className="fact" key={f.id}><div className="hstack nowrap" style={{ alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1 }} className="fact-s">{f.statement}</div><ClaimTag t={f.claimType} /><button className="linkbtn" onClick={() => setFact(f)}>Evidence</button></div></div>)}</div> : <p className="muted">{empty}</p>;
   return (
-    <Page title={brand.name} eyebrow="Brand Intelligence" sub={brand.description ?? 'Positioning, audience, voice and evidence collected for this brand.'}
+    <Page title={brand.name} eyebrow="Brand Profile" sub={brand.description ?? 'Positioning, audience, voice and evidence collected for this brand.'}
       right={<><Btn onClick={() => setTab('brands')}>Edit profile</Btn><Btn kind="primary" icon="search" onClick={() => setTab('research')}>Research</Btn></>}>
       <div className="identity">
         <div className="logo-tile" aria-hidden>{initials}</div>
@@ -37,7 +37,7 @@ function Inner({ b }: { b: string }) {
           <div><dt>Grounded facts</dt><dd>{st.data?.facts.grounded ?? 0}</dd></div>
         </dl>
       </div>
-      {cov?.verdict === 'insufficient' && <div style={{ marginTop: 16 }}><Banner kind="bad">The last research run found no usable evidence, so this profile only reflects what was entered by hand. Open the Research Center for the reasons.</Banner></div>}
+      {cov?.verdict === 'insufficient' && <div style={{ marginTop: 16 }}><Banner kind="bad">The last research run found no usable evidence, so this profile only reflects what was entered by hand. Open Research for the reasons.</Banner></div>}
       {!run && <div style={{ marginTop: 16 }}><Banner action={<Btn small kind="primary" onClick={() => setTab('research')}>Run research</Btn>}>This brand has not been researched yet. Fields below show only what you entered.</Banner></div>}
 
       <div className="editorial">

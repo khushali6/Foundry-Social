@@ -27,7 +27,7 @@ function Inner({ b }: { b: string }) {
             <td>{w ? <Btn small kind={w.enabled ? 'ghost' : 'primary'} onClick={() => void run(`w:${k.kind}`, () => studio.setWatch(b, k.kind, { everyHours: w.everyHours, enabled: !w.enabled }), w.enabled ? 'Paused' : 'Resumed').then(watches.reload)}>{w.enabled ? 'Pause' : 'Resume'}</Btn>
               : <Btn small kind="primary" onClick={() => void run(`w:${k.kind}`, () => studio.setWatch(b, k.kind, { everyHours: 168 }), 'Watch on — first run within 15 minutes').then(watches.reload)}>Turn on (weekly)</Btn>}</td></tr>; })}
         </tbody></table>}
-        <small className="muted">A watch never starts while another research run for this brand is in progress; it tries again an hour later. Trends need a web-search key in Integrations.</small>
+        <small className="muted">A watch never starts while another research run for this brand is in progress; it tries again an hour later. Trends need a web-search key in Providers.</small>
       </Card>
 
       <Card title="What your audience says" right={mined.data ? <small className="muted">{mined.data.total} comments · {mined.data.method}</small> : undefined}>

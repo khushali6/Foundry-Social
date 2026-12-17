@@ -8,7 +8,7 @@ import { studio } from './api';
 const PLATFORMS = ['instagram', 'linkedin', 'tiktok', 'youtube'];
 const COLOR: Record<string, string> = { drafting: 'var(--cyan)', awaiting_approval: 'var(--amber)', approved: 'var(--teal)', completed: 'var(--teal)', rejected: 'var(--dim)', failed: 'var(--red)' };
 
-export function PlanView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Weekly plan" sub="A week of posts, approved in one go."><NeedBrand what="a weekly plan" /></Page>; }
+export function PlanView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Campaigns" sub="A week of posts, approved in one go."><NeedBrand what="a weekly plan" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const { busy, run } = useAct();
@@ -17,7 +17,7 @@ function Inner({ b }: { b: string }) {
   const draft = () => run('draft', () => studio.draftPlan(b, { posts: Number(posts), platforms, focus: focus.trim() || undefined, budgetUsd: budget.trim() ? Number(budget) : null }), 'Mira is planning the week').then(() => plans.reload());
   const list = plans.data ?? [];
   return (
-    <Page title="Weekly plan" sub="Mira proposes a week of posts from your evidence, history and feedback. You approve the whole plan once; each post then runs as a project and still stops for your approval of its exact script before anything paid is made.">
+    <Page title="Campaigns" sub="Mira proposes a week of posts from your evidence, history and feedback. You approve the whole plan once; each post then runs as a project and still stops for your approval of its exact script before anything paid is made.">
       <Card title="Plan next week">
         <div className="stack" style={{ gap: 12 }}>
           <div className="grid3">
