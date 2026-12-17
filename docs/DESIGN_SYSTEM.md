@@ -81,7 +81,7 @@ Spacing steps: 4, 8, 12, 16, 24, 32, 48 px. Durations: 140, 200, 320, 420 ms.
 | Inputs | Paper, `--input-line` border; focus shows a sky-ink ring |
 | Cards | Paper, 12 px radius, hairline border, a 1 px shadow |
 | Tags | Pills tinted from their colour |
-| Avatars | The flat portraits in `site/assets/avatars-flat.webp` (`Avatar` in `xray/brand.tsx`) |
+| Avatars | The portraits in `site/assets/team-portraits.webp`, rendered from the 3D team (`Avatar` in `xray/brand.tsx`) |
 
 ## 7. The office
 

@@ -6,13 +6,17 @@ Every asset is self-hosted under `apps/web/public/site/assets/`. The app reuses 
 
 | File | What it is | Used by | Size |
 |---|---|---|---|
-| `avatars-flat.webp` | 960 × 240 sprite of the four teammates, in this order: Mira, Noah, Ava, Leo. Flat pastel portraits drawn in code by `scripts/assets/flat-avatars.py`. **Placeholder** until the Gemini portraits exist | Landing chips and steps; app `Avatar` component (`.av-face`, `background-size: 700% 100%`) | 20 KB |
+| `team-portraits.webp` | 1024 × 256 sprite of the four teammates, in this order: Mira, Noah, Ava, Leo. Rendered from the same Rocketbox bodies as the office and the landing, facing the camera with a smile, by `scripts/assets/render-portraits.cjs`. Replaced the flat, code-drawn `avatars-flat.webp`, which did not look like the 3D team | Landing team rail, steps and thread; login page; app `Avatar` component (`.av-face`) | 36 KB |
+| `demo/product-yuzu-morning.webp`, `demo/scene-*.webp`, `demo/reel-poster.webp` | Product photo and scene frames for the homepage demo. Lumen & Leaf is a fictional demo brand; the photos come from its demo site (lumen-and-leaf.vercel.app) | Landing “One brand. One brief.” demo | 6–28 KB each |
+| `demo/reel-cut1.mp4`, `demo/reel-cut2.mp4` | Silent 20 s, 540 × 960 sample cuts assembled with FFmpeg (zoom, crossfade) from those photos. Cut 1 has the wrong can in scene 2 on purpose, for the review step; cut 2 is the fix. No AI provider made them | Landing demo, loaded only when the production step plays | 0.9 MB each |
 | `shots/home.webp`, `xray.webp`, `ideas.webp`, `settings.webp`, `team.webp` | 1440 × 900 screenshots of the running app with the demo brand Juniper Coffee (demo) | Landing hero (home), team section (team), product screenshots section | 48–96 KB each |
 | `shots/create.webp` | Create project waiting for approval. Captured from a local test server running the real studio pipeline with the scripted test model, so no paid AI was used | Landing product screenshots | 48 KB |
 | `og.png` | 1200 × 630 light social preview | Landing `og:image` | 140 KB |
 | `fonts/inter-latin-wght-normal.woff2` + `OFL-Inter.txt` | Inter variable font (SIL Open Font License) | Landing page | — |
 
 **Removed in v5** (dark or off-brief): `team.mp4`, `sky.mp4`, `scan.mp4`, `team-poster.webp`, `sky-poster.webp`, `card-storefront.webp`, `scan-still.webp` and `avatars.webp`. The old serif landing at `apps/web/public/landing/` was deleted as well.
+
+**Removed with the homepage demo:** the Brand X-Ray evidence section (Juniper Coffee page, eleven checks, evidence threads) and its Hairline line figure `hairline/proof.html`. The X-Ray itself is unchanged in the app.
 
 These are drawn in code from the palette:
 
@@ -92,13 +96,13 @@ Rules for every generated image:
 
 - Demo-brand images (Juniper Coffee) are labelled **demo** wherever they appear. They show no real brand, logo, readable text, customer, metric or testimonial.
 - Titles and UI text are never baked into images; they are rendered in code on top.
-- The portraits sit on flat pastel backgrounds that match the sprite (Mira thistle, Noah sky, Ava mint, Leo peach). This lets them replace `avatars-flat.webp` one for one in round frames.
+- Portraits are rendered with a transparent background and sit on the page's ivory in round frames.
 
 ## Character art
 
 The four teammates appear in two forms:
 
 - in the 3D office, as GLB characters (licences in `docs/DESIGN.md`);
-- in 2D, as the faces in the flat `avatars-flat.webp` sprite.
+- in 2D, as the faces in `team-portraits.webp`, rendered from the same 3D bodies.
 
 The matching Gemini portraits are listed above (`portrait-*`).

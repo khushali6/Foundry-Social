@@ -1,11 +1,11 @@
 import type { CSSProperties } from 'react';
 
-/** Order of portraits in /site/assets/avatars-flat.webp (drawn by scripts/assets/flat-avatars.py). */
+/** Order of portraits in /site/assets/team-portraits.webp (rendered from the 3D team by scripts/assets/render-portraits.cjs). */
 const FACE: Record<string, number> = { mira: 0, noah: 1, ava: 2, leo: 3 };
 /** One colour per teammate, used for small accents only. */
 export const TEAM_COLOR: Record<string, string> = { mira: '#f1b28f', noah: '#74c7e6', ava: '#5fc9b8', leo: '#f2cf6b' };
 
-/** True for the four built-in teammates whose portraits are in avatars-flat.webp. */
+/** True for the four built-in teammates whose portraits are in team-portraits.webp. */
 export const hasFace = (id: string) => id in FACE;
 const FACES = Object.keys(FACE).length;
 
