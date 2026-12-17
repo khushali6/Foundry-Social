@@ -49,7 +49,7 @@ import { verifyBackup } from './services/care.js';
 import { MoodEngine } from './services/mood.js';
 import { BanterService } from './services/banter.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 const WORKSPACE_ID = 'ws_default';
 const OWNER_ID = 'owner';
 
