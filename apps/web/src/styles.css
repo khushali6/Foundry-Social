@@ -1109,3 +1109,17 @@ small.lbl { display: block; font-size: 12px; font-weight: 600; color: var(--text
 .tr-ms { font: 11px/1 var(--font-mono); color: var(--text-3); text-align: right; }
 @media (max-width: 1000px) { .tr-split { grid-template-columns: 1fr; } .tr-rail { position: static; } .tr-list { max-height: 300px; } }
 @media (max-width: 640px) { .tr-row { grid-template-columns: minmax(0, 1fr) 70px; } .tr-track { display: none; } .tr-panel { padding: 16px 14px; } .tr-ph { flex-direction: column; } }
+
+/* Phones: .beats tables scroll sideways instead of squeezing a column to a few letters per line */
+@media (max-width: 640px) {
+  .beats { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .beats td, .beats th { min-width: 7.5rem; word-break: normal; overflow-wrap: normal; }
+  .beats td:first-child, .beats th:first-child { min-width: 11rem; }
+  .beats td:empty, .beats th:empty { min-width: 0; }
+  .beats td:last-child:has(> button:only-child), .beats td:last-child:has(> .btn:only-child) { min-width: 0; white-space: nowrap; }
+}
+
+/* Office on narrow screens: the open activity panel is a solid sheet above the project card, never a see-through layer on top of it */
+@media (max-width: 1000px) {
+  .office .hud-activity.open { left: 12px; right: 12px; top: 12px; width: auto; max-height: 55%; background: var(--paper, #fffdf8); border-color: var(--line-2); box-shadow: 0 12px 32px rgba(10, 22, 35, 0.14); z-index: 6; }
+}
