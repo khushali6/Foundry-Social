@@ -11,14 +11,14 @@ const CAMPAIGN_WORDS: Record<string, string> = { draft: 'Draft', concepts_ready:
 const STATUS_COLOR: Record<string, string> = { draft: '#6b7280', concepts_ready: '#0a1623', approved: '#0f7a24', in_production: '#a35a00', completed: '#0f7a24' };
 const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]{4,}/g) ?? []);
 
-export function StudioView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Campaign Studio" sub="Plan campaigns from verified research."><NeedBrand what="campaigns" /></Page>; }
+export function StudioView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Campaign scoring" sub="Plan campaigns from verified research."><NeedBrand what="campaigns" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const rev = useStore((s) => s.intelRev); const setTab = useStore((s) => s.setTab); const brand = useStore((s) => s.brands.find((x) => x.id === b));
   const list = useLoad(() => intel.campaigns(b), [b, rev]); const [sel, setSel] = useState<string | null>(null); const [create, setCreate] = useState<{ name: string; objective: string; platforms: string[]; audience: string; timing: string } | null>(null); const { busy, run } = useAct();
   const camps = list.data ?? []; const cur = camps.find((c) => c.id === sel) ?? camps[0];
   return (
-    <Page title="Campaign Studio" sub="Concepts are built on evidence and compared on an explainable score. The score prioritises ideas; it never predicts reach or virality."
+    <Page title="Campaign scoring" eyebrow="Older tool" sub="Concepts are built on evidence and compared on an explainable score. The score prioritises ideas; it never predicts reach or virality."
       right={<Btn kind="primary" icon="plus" onClick={() => setCreate({ name: '', objective: '', platforms: ['instagram'], audience: '', timing: '' })}>New campaign</Btn>}>
       {list.loading && !list.data ? <Loading /> : !camps.length ? <Card><Empty title="No campaigns yet" action={<Btn kind="primary" onClick={() => setCreate({ name: '', objective: '', platforms: ['instagram'], audience: '', timing: '' })}>Start a campaign</Btn>} secondary={<Btn onClick={() => setTab('research')}>Open research</Btn>}>Use your brand research to create your first campaign. Give it an objective and Mira proposes concepts that Ava reviews.</Empty></Card> : (
         <div className="studio">

@@ -7,7 +7,7 @@ import { Page, useBrand } from '../intel/common';
 import { intel } from '../intel/api';
 import { JobsPanel, LimitsPanel, UsagePanel } from '../intel/OpsView';
 import { KillSwitchCard } from './HarnessLab';
-import { Help, YourData } from './YourData';
+import { Help, YourData, useMultiUser } from './YourData';
 
 type Sub = 'workspace' | 'brand' | 'models' | 'claude' | 'ollama' | 'firecrawl' | 'zernio' | 'agents' | 'budgets' | 'storage' | 'backup' | 'appearance' | 'data' | 'help';
 const GROUPS: { label: string; items: [Sub, string][] }[] = [
@@ -23,7 +23,7 @@ export function SettingsView({ onSetup }: { onSetup?: () => void }) {
   const pick = (k: Sub) => { setSub(k); try { localStorage.setItem('foundry.settings', k); } catch { /* ignore */ } };
   const title = GROUPS.flatMap((g) => g.items).find(([k]) => k === sub)?.[1] ?? 'Settings';
   return (
-    <Page title="Settings" sub="Everything is stored in your own space. API keys never leave the backend and are never shown again after saving.">
+    <Page title="Advanced configuration" sub="Every setting in one place. API keys stay on the server: they are never sent back to this page and cannot be read again after saving.">
       <div className="setlayout">
         <nav className="setnav" aria-label="Settings categories">{GROUPS.map((g) => <div key={g.label}><h5>{g.label}</h5>{g.items.map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} aria-current={sub === k ? 'page' : undefined} onClick={() => pick(k)}>{l}</button>)}</div>)}</nav>
         <section className="setbody" aria-label={title}>
@@ -39,12 +39,12 @@ export function SettingsView({ onSetup }: { onSetup?: () => void }) {
 }
 
 function Workspace() {
-  const brands = useStore((s) => s.brands); const order = useStore((s) => s.order); const setTab = useStore((s) => s.setTab); const { s } = useSettings(); const env = useAsync(() => api.env(), []);
+  const brands = useStore((s) => s.brands); const order = useStore((s) => s.order); const setTab = useStore((s) => s.setTab); const { s } = useSettings(); const env = useAsync(() => api.env(), []); const multi = useMultiUser();
   return (
     <div className="stack lg">
       <KillSwitchCard />
       <Card title="Workspace">
-        <dl className="kv"><dt>Mode</dt><dd>Local first. Data lives on this machine in the SQLite database and data folder.</dd><dt>Brands</dt><dd>{brands.length}</dd><dt>Agents</dt><dd>{order.length}</dd><dt>Default model</dt><dd>{env.data?.defaultModel ? `${env.data.defaultModel.model}${env.data.defaultModel.provider ? ` via ${env.data.defaultModel.provider}` : ''}` : 'None set'}</dd>
+        <dl className="kv"><dt>Mode</dt><dd>{multi ? 'Shared server. Your data is kept in a space only your account can open; services you connect receive what they need for each job.' : 'On this computer. Data lives in the local SQLite database and data folder; services you connect receive what they need for each job.'}</dd><dt>Brands</dt><dd>{brands.length}</dd><dt>Agents</dt><dd>{order.length}</dd><dt>Default model</dt><dd>{env.data?.defaultModel ? `${env.data.defaultModel.model}${env.data.defaultModel.provider ? ` via ${env.data.defaultModel.provider}` : ''}` : 'None set'}</dd>
           <dt>Web search</dt><dd>{s?.searchProvider ?? '…'}</dd><dt>Email sending</dt><dd>{s ? (s.smtpConfigured ? 'SMTP configured, each send needs your approval' : 'Not configured, drafts only') : '…'}</dd></dl>
       </Card>
       <Card title="Readiness">{!env.data ? <Loading /> : <ul className="checks">{env.data.checks.map((c) => <li key={c.id} className={c.ok ? 'ok' : c.required ? 'bad' : 'opt'}><span aria-hidden>{c.ok ? '✓' : c.required ? '✕' : '○'}</span><span><b>{c.label}</b>{!c.ok && <small className="muted"> — {c.hint}</small>}</span></li>)}</ul>}

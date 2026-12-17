@@ -15,7 +15,7 @@ export function WorkflowsView() {
   const list = useMemo(() => Object.values(workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [workflows]);
   const current = sel && workflows[sel] ? sel : list[0]?.id ?? null;
   return (
-    <Page title="Missions" sub="Executable task graphs created by Mira. Every node is real work with an owner, a state and a history." right={<Btn kind="primary" onClick={onNew}>New mission</Btn>}>
+    <Page title="Missions" eyebrow="Older tool, kept for existing missions" sub="Executable task graphs created by Mira. Every node is real work with an owner, a state and a history." right={<Btn kind="primary" onClick={onNew}>New mission</Btn>}>
       {list.length === 0 ? <Card><Empty art="workflow" compact>No workflows yet. Start a mission and Mira will plan it here.</Empty></Card> : (
         <div className="split">
           <div className="stack" style={{ gap: 8 }}>{list.map((w) => (
