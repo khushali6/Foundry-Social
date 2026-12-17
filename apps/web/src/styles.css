@@ -9,12 +9,12 @@
   /* palette: the studio. Warm ivory paper, deep navy ink, sky for evidence and progress, mint for done. */
   --ivory: #f7f5ef; --ivory-2: #efece3; --paper: #fffdf8; --navy: #0a1623; --navy-2: #1b2a3a; --sky: #74c7e6; --sky-ink: #1d6f91; --sky-wash: #e3f3f9;
   --mint-fill: #5fc9b8; --mint-ink: #1b7a6c; --mint-wash: #e2f5f1; --apricot: #f1b28f; --sun: #f2cf6b; --coral: #e5674f; --amber-dot: #e9a23b;
-  --snow: var(--ivory); --wash: var(--sky-wash); --white: var(--paper); --midnight-ink: var(--navy); --graphite: var(--navy-2); --slate: #3b4654; --ash: #6b7480;
+  --snow: var(--ivory); --wash: var(--sky-wash); --white: var(--paper); --midnight-ink: var(--navy); --graphite: var(--navy-2); --slate: #3b4654; --ash: #5f6873;
   --stone: #e2ded2; --fog: var(--ivory-2); --royal-signal: var(--navy); --cobalt: var(--sky-ink); --mint: var(--mint-fill); --azure: var(--sky-ink);
   /* semantic roles (every component reads these) */
   --bg: var(--ivory); --bg-side: var(--ivory); --surface: var(--paper); --surface-2: var(--ivory-2); --surface-3: #e8e4d8; --input: var(--paper);
   --line: rgba(10, 22, 35, 0.09); --line-2: rgba(10, 22, 35, 0.16); --input-line: #d9d4c6;
-  --text: #0f1c2a; --text-2: #46505c; --text-3: #6b7480; --hi: var(--navy);
+  --text: #0f1c2a; --text-2: #46505c; --text-3: #5f6873; --hi: var(--navy);
   --pri: var(--navy); --pri-ink: var(--navy); --pri-hover: var(--navy-2);
   --focus: var(--sky-ink);
   --cyan: var(--sky-ink);        /* active / selected / progress */
@@ -386,7 +386,7 @@ table.t.concepts th:not([scope=row]) { min-width: 240px; text-transform: none; l
 .pgrid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s5); align-items: start; } @media (max-width: 1300px) { .pgrid { grid-template-columns: 1fr; } }
 .pmain { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s5); min-width: 0; } .pedit { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--s5); } @media (max-width: 800px) { .pedit { grid-template-columns: 1fr; } }
 .pside { display: flex; flex-direction: column; gap: var(--s5); } .pside section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s4) var(--s5); }
-.preview { background: #fff; color: var(--text); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 13.5px; } .pv-h { display: flex; gap: 10px; align-items: center; padding: 10px 12px; } .pv-h small { display: block; color: #6b7480; } .pv-media { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; background: #e6ebf0; color: #6b7480; object-fit: cover; font-size: 12.5px; } .pv-cap { margin: 0; padding: 12px; white-space: pre-wrap; line-height: 1.45; word-break: break-word; } .pv-tag { color: #1a63b6; }
+.preview { background: #fff; color: var(--text); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 13.5px; } .pv-h { display: flex; gap: 10px; align-items: center; padding: 10px 12px; } .pv-h small { display: block; color: #5f6873; } .pv-media { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; background: #e6ebf0; color: #5f6873; object-fit: cover; font-size: 12.5px; } .pv-cap { margin: 0; padding: 12px; white-space: pre-wrap; line-height: 1.45; word-break: break-word; } .pv-tag { color: #1a63b6; }
 .revs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
 .calwrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--s5); align-items: start; } @media (max-width: 1100px) { .calwrap { grid-template-columns: 1fr; } } .calside { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s4); }
 .cal-n { all: unset; cursor: pointer; font-size: 12.5px; color: var(--text-2); padding: 2px 6px; border-radius: 4px; width: fit-content; } .cal-n:hover { background: var(--surface-3); color: var(--hi); } .cal-d.out .cal-n { color: var(--text-3); } .cal-d.today .cal-n { background: var(--cyan); color: #000; font-weight: 600; }
@@ -1006,3 +1006,16 @@ small.lbl { display: block; font-size: 12px; font-weight: 600; color: var(--text
 .view-inner, .page { animation: page-in 0.38s var(--ease) both; }
 @keyframes page-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
 .hm-idea, .ig-tile, .card, .hm-panel { transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease); }
+/* Contrast (axe, WCAG AA): tag text is a darker shade of its own colour; out-of-month days stay legible; the sky evidence card uses ink. */
+.tag { color: color-mix(in srgb, var(--tag, var(--text-2)) 72%, #000); }
+.cal-d.out .cal-n { opacity: 1; color: var(--text-3); }
+.xl-promises figure:first-child .mono, .xl-promises figure:first-child { color: var(--navy); }
+.xl-promises figure .mono, .xl-promises figure a, .xl-promises figure .linkbtn, .xl-promises figure small { color: var(--navy-2); }
+/* Activity log: time, a small category label, the sentence. */
+.act-row { display: grid; grid-template-columns: 72px 96px minmax(0, 1fr); gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); align-items: baseline; }
+.act-row:last-child { border-bottom: 0; }
+.act-row .tag { justify-self: start; height: 20px; font-size: 11.5px; }
+.act-text { font-size: 13.5px; line-height: 1.5; word-break: break-word; color: var(--text); }
+@media (max-width: 760px) { .act-row { grid-template-columns: 56px minmax(0, 1fr); } .act-row .tag { display: none; } }
+/* Knowledge graph on a phone: the inspector sits under the graph instead of covering it. */
+@media (max-width: 900px) { .gcanvas { bottom: 42%; } .ginspect { height: auto; top: 58%; bottom: 8px; } }

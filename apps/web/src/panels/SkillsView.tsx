@@ -35,7 +35,7 @@ export function SkillsView() {
       {tab === 'templates' && (
         <div className="grid3">{TEMPLATES.map((t) => { const G = Icon[t.icon]; return (
           <Card key={t.id}>
-            <div className="hstack" style={{ gap: 12, marginBottom: 10 }}><span style={{ width: 44, height: 44, borderRadius: 14, display: 'grid', placeItems: 'center', fontSize: 24, color: 'var(--cyan)', background: 'rgba(20,90,255,.1)', border: '1px solid var(--line-cyan)' }}><G /></span><div><b style={{ fontFamily: 'var(--font-head)', fontSize: 16 }}>{t.name}</b><div><small>{t.tag}</small></div></div></div>
+            <div className="hstack" style={{ gap: 12, marginBottom: 10 }}><span style={{ width: 44, height: 44, borderRadius: 14, display: 'grid', placeItems: 'center', fontSize: 24, color: 'var(--cyan)', background: 'rgba(29,111,145,.1)', border: '1px solid var(--line-cyan)' }}><G /></span><div><b style={{ fontFamily: 'var(--font-head)', fontSize: 16 }}>{t.name}</b><div><small>{t.tag}</small></div></div></div>
             <p className="muted" style={{ margin: '0 0 12px', fontSize: 12.5 }}>{t.prompt.slice(0, 150)}…</p>
             <div className="hstack" style={{ justifyContent: 'space-between' }}><div className="hstack" style={{ gap: 4 }}>{t.agents.map((id) => agents[id] && <Portrait key={id} look={agents[id].appearance} size={26} />)}</div><Btn small kind="primary" onClick={() => useStore.getState().requestCompose(t.prompt)}>Use template</Btn></div>
           </Card>); })}

@@ -47,3 +47,12 @@ The team is exactly Mira, Noah, Ava and Leo. Owners can choose AI models, keys a
 - All 31 navigable routes opened at 1440 × 900: no page errors, no horizontal scroll.
 - Landing page at 1440, at 390 and with JavaScript off: no errors, no horizontal scroll. Hallmark sloplint: 0 FAIL.
 - `npm run typecheck`, `npm run build -w @foundry/web` and the runtime suite (321 passed, 6 skipped).
+
+## Accessibility audit (axe-core 4.10, WCAG 2.0/2.1 A and AA)
+
+Run against the landing page, the sign-in page and 18 app pages (Home, Brand X-Ray, Ideas, Create, Campaigns, Growth & Learnings, Settings, Approvals, Library, Calendar, Reports, Research, Brands, Brand Profile, Knowledge Graph, Traces, Activity, Providers) with the demo brand.
+
+- First run: one rule failed, colour contrast, on about 260 elements. The secondary text colour `#6b7480` measured 4.34:1 on ivory.
+- Fixes: secondary text is now `#5f6873` (5.19:1 on ivory), tag text is a darker shade of its own colour, out-of-month calendar days are no longer faded, and text on the sky evidence card uses ink.
+- Final run: 0 violations on all 20 pages.
+- Not covered by axe: the 3D office canvas, keyboard order through every dialog, and screen-reader wording. These were checked by hand only where noted elsewhere.

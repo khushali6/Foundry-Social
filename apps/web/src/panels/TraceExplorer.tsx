@@ -6,7 +6,7 @@ import { Banner, Btn, Card, Drawer, Empty, Loading, Modal, Tag, ago, dur, fmtDat
 import { Page } from '../intel/common';
 
 const KIND: Record<SpanKind, { color: string; label: string }> = {
-  workflow: { color: '#0a1623', label: 'workflow' }, task: { color: '#0a1623', label: 'task' }, session: { color: '#0a1623', label: 'session' }, context: { color: '#0a1623', label: 'context' }, model_call: { color: '#3b82f6', label: 'model' },
+  workflow: { color: '#0a1623', label: 'workflow' }, task: { color: '#0a1623', label: 'task' }, session: { color: '#0a1623', label: 'session' }, context: { color: '#0a1623', label: 'context' }, model_call: { color: '#1d6f91', label: 'model' },
   decision: { color: '#a35a00', label: 'decision' }, tool_call: { color: '#0f7a24', label: 'tool' }, approval: { color: '#a35a00', label: 'approval' }, message: { color: '#0a1623', label: 'message' }, recovery: { color: '#c23526', label: 'recovery' }, security: { color: '#c23526', label: 'security' }, output: { color: '#0f7a24', label: 'output' },
 };
 const ST: Record<string, string> = { ok: '#0f7a24', error: '#c23526', denied: '#a35a00', running: '#0a1623', interrupted: '#a35a00', cancelled: '#6b7280' };

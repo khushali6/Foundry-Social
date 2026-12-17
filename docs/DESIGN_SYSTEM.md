@@ -94,4 +94,4 @@ The 3D office (`apps/web/src/office`) keeps its existing characters: the Rocketb
 - Every route was checked at 1440 px with no horizontal scroll. The landing page was also checked at 390 px and with JavaScript off.
 - Reduced motion turns off all animation, including the office station loops and the landing page's scan and timeline.
 - SVG icons only. Decorative art is `aria-hidden`.
-- Not run: an automated axe audit.
+- Automated audit: axe-core (WCAG 2.0/2.1 A and AA) reports 0 violations on the landing page, the sign-in page and 18 app pages; see `docs/redesign/UI_INVENTORY.md`. The 3D canvas and screen-reader wording are not covered by it.

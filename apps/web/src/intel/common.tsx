@@ -3,7 +3,7 @@ import type { ClaimType, EvidenceDto, FactDto, StageStatus } from '@foundry/shar
 import { useStore } from '../store';
 import { Btn, Card, Empty, PageHeader, Tag } from '../ui';
 
-export const CLAIM_COLOR: Record<ClaimType, string> = { stated: '#374151', observed: '#0f7a24', interpretation: '#3b82f6', hypothesis: '#a35a00', prediction: '#c23526' };
+export const CLAIM_COLOR: Record<ClaimType, string> = { stated: '#374151', observed: '#0f7a24', interpretation: '#1d6f91', hypothesis: '#a35a00', prediction: '#c23526' };
 export const CLAIM_HELP: Record<ClaimType, string> = { stated: 'From your brand profile', observed: 'Literally on a source, or measured in data', interpretation: 'A reading of the evidence', hypothesis: 'A testable idea built on cited facts', prediction: 'A forecast — treat with care' };
 export const STAGE_COLOR: Record<StageStatus, string> = { pending: '#6b7280', running: '#0a1623', completed: '#0f7a24', blocked: '#a35a00', needs_input: '#a35a00', failed: '#c23526', skipped: '#6b7280' };
 export const STAGE_LABEL: Record<StageStatus, string> = { pending: 'Pending', running: 'Running', completed: 'Completed', blocked: 'Blocked', needs_input: 'Needs input', failed: 'Failed', skipped: 'Skipped' };

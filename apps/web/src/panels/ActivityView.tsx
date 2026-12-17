@@ -6,8 +6,8 @@ import { Btn, Card, Empty, Tag, ago } from '../ui';
 import { Page } from '../intel/common';
 
 type Cat = 'all' | 'messages' | 'tasks' | 'tools' | 'models' | 'problems' | 'approvals' | 'deliverables';
-const CAT_OF = (t: string): Cat => t.startsWith('security.') ? 'problems' : t.startsWith('agent.message') ? 'messages' : t.startsWith('tool.') ? 'tools' : t.startsWith('model.') ? 'models' : t.startsWith('approval.') ? 'approvals' : t.startsWith('recovery.') || t === 'agent.task_failed' || t === 'budget.exceeded' || t === 'workflow.failed' || t === 'workflow.needs_attention' ? 'problems' : t.startsWith('deliverable') ? 'deliverables' : 'tasks';
-const COLOR: Record<Cat, string> = { all: '#0a1623', messages: '#3b82f6', tasks: '#0a1623', tools: '#0a1623', models: '#0a1623', problems: '#c23526', approvals: '#a35a00', deliverables: '#0f7a24' };
+const CAT_OF = (t: string): Cat => t.startsWith('security.') ? 'problems' : t.startsWith('agent.message') || t === 'agent.banter' ? 'messages' : t.startsWith('tool.') ? 'tools' : t.startsWith('model.') ? 'models' : t.startsWith('approval.') ? 'approvals' : t.startsWith('recovery.') || t === 'agent.task_failed' || t === 'budget.exceeded' || t === 'workflow.failed' || t === 'workflow.needs_attention' ? 'problems' : t.startsWith('deliverable') ? 'deliverables' : 'tasks';
+const COLOR: Record<Cat, string> = { all: '#0a1623', messages: '#1d6f91', tasks: '#46505c', tools: '#46505c', models: '#46505c', problems: '#c23526', approvals: '#a35a00', deliverables: '#0f7a24' };
 const SKIP = new Set(['agent.status_changed', 'agent.moved', 'task.updated', 'task.created', 'agent.updated', 'memory.changed', 'model.call_started', 'tool.started', 'intel.updated', 'job.updated']);
 
 export function describe(e: FoundryEvent, nm: (id: string | null) => string): string {
@@ -27,6 +27,7 @@ export function describe(e: FoundryEvent, nm: (id: string | null) => string): st
     case 'recovery.started': return `Recovery (${String(p.strategy).replace(/_/g, ' ')}) for ${who || 'system'}: ${p.detail ?? p.error}`; case 'recovery.completed': return `Recovery ${String(p.strategy).replace(/_/g, ' ')} → ${p.status}${p.detail ? `: ${p.detail}` : ''}`;
     case 'security.injection_suspected': return `Suspicious instruction-like content flagged for ${who} (${(p.patterns as string[] | undefined)?.join(', ') ?? ''}) — treated as data`; case 'security.blocked': return `Security: ${String(p.kind).replace(/_/g, ' ')}${p.tool ? ` — ${p.tool}` : ''}${p.reasons ? ` (${(p.reasons as string[]).join('; ')})` : ''}`; case 'security.kill_switch': return p.killed ? 'KILL SWITCH ENGAGED' : 'Kill switch released';
     case 'harness.version_changed': return `Harness ${String(p.kind).replace('_', ' ')} "${p.refId}" → v${p.version} (${p.reason})`; case 'eval.run_updated': return `Evaluation run ${p.status}${p.passRate !== undefined ? ` — ${Math.round(Number(p.passRate) * 100)}% pass` : ''}`; case 'improvement.updated': return 'Improvement proposal updated'; case 'replay.completed': return `Replay ${p.status} (same result: ${String(p.sameResult)})`;
+    case 'agent.banter': return `${who} → ${nm(p.to)}, small talk: ${/^[“"]/.test(String(p.text)) ? p.text : `“${p.text}”`}`;
     case 'deliverable.created': return `${who} produced deliverable “${p.title}” (${p.kind})`; case 'budget.exceeded': return `Budget limit: ${p.message}`; case 'system.notice': return String(p.message);
     default: return e.type;
   }
@@ -48,8 +49,8 @@ export function ActivityView() {
         <Btn small onClick={async () => setMore(await api.events({ limit: 1000 }))}>Load earlier</Btn>
       </div>
       <Card>{rows.length === 0 ? <Empty art="activity" compact>No activity yet.</Empty> : <div className="stack" style={{ gap: 4 }}>{rows.map((e) => { const c = CAT_OF(e.type); return (
-        <div key={e.seq} style={{ display: 'grid', gridTemplateColumns: '78px 100px minmax(0, 1fr)', gap: 10, padding: '6px 4px', borderBottom: '1px solid rgba(20,90,255,.1)', alignItems: 'start' }}>
-          <small title={e.ts}>{ago(e.ts)}</small><Tag color={COLOR[c]}>{c}</Tag><span style={{ fontSize: 13, lineHeight: 1.45, wordBreak: 'break-word' }}>{describe(e, nm)}</span>
+        <div key={e.seq} className="act-row">
+          <small title={e.ts}>{ago(e.ts)}</small><Tag color={COLOR[c]}>{c}</Tag><span className="act-text">{describe(e, nm)}</span>
         </div>); })}</div>}</Card>
     </Page>
   );

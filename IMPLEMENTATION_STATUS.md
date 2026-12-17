@@ -133,7 +133,7 @@ All 24 pages were redesigned or re-laid-out on that system: Office, Get Started,
 
 Verification: every page was loaded at 1920×1080, 1440×900, 1366×768, 1024×768, 768×1024 and 390×844 with a script that fails on horizontal overflow and console errors (none remaining apart from an intentionally scrollable graph filter popover); screenshots in `docs/screenshots/redesign/`.
 
-Not done / honest limits: the Office scene still has some character-label overlap when agents cluster; Agents, Skills & Teams, Missions, Approvals, Activity and Analytics keep their earlier structure with the new styling rather than a bespoke layout; no automated accessibility audit (axe) was run — focus states, labels and reduced-motion are in the stylesheet but contrast was checked by eye only; the old standalone `/landing/` page was removed in v5; the landing is `apps/web/public/site/index.html` (served at `/site/`) and the Welcome page menu item opens it.
+Not done / honest limits: the Office scene still has some character-label overlap when agents cluster; Agents, Skills & Teams, Missions, Approvals, Activity and Analytics keep their earlier structure with the new styling rather than a bespoke layout; an axe-core audit (WCAG A and AA) now reports 0 violations on the landing page, the sign-in page and 18 app pages, though it does not cover the 3D canvas or screen-reader wording; the old standalone `/landing/` page was removed in v5; the landing is `apps/web/public/site/index.html` (served at `/site/`) and the Welcome page menu item opens it.
 
 ## 8. What remains / next steps
 
