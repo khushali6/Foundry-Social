@@ -48,7 +48,7 @@ function Workspace() {
           <dt>Web search</dt><dd>{s?.searchProvider ?? '…'}</dd><dt>Email sending</dt><dd>{s ? (s.smtpConfigured ? 'SMTP configured, each send needs your approval' : 'Not configured, drafts only') : '…'}</dd></dl>
       </Card>
       <Card title="Readiness">{!env.data ? <Loading /> : <ul className="checks">{env.data.checks.map((c) => <li key={c.id} className={c.ok ? 'ok' : c.required ? 'bad' : 'opt'}><span aria-hidden>{c.ok ? '✓' : c.required ? '✕' : '○'}</span><span><b>{c.label}</b>{!c.ok && <small className="muted"> — {c.hint}</small>}</span></li>)}</ul>}
-        <div style={{ marginTop: 16 }}><Btn onClick={() => setTab('env')}>Open Integrations</Btn></div></Card>
+        <div style={{ marginTop: 16 }}><Btn onClick={() => setTab('env')}>Open Providers</Btn></div></Card>
     </div>
   );
 }
@@ -60,7 +60,7 @@ function BrandSettings() {
     <div className="stack lg">
       <Card title={cur.name} right={<Btn small onClick={() => setTab('brands')}>All brands</Btn>}>
         <dl className="kv"><dt>Website</dt><dd>{(cur as { website?: string | null }).website ?? '—'}</dd>{st.data && <><dt>Research</dt><dd>{st.data.latestRun ? `${st.data.latestRun.status}${st.data.latestRun.endedAt ? `, ${fmtDate(st.data.latestRun.endedAt)}` : ''}` : 'No run yet'}</dd></>}</dl>
-        <div className="hstack" style={{ marginTop: 16 }}><Btn onClick={() => setTab('intel')}>Brand profile</Btn><Btn onClick={() => setTab('research')}>Research Center</Btn><Btn onClick={() => setTab('social')}>Social accounts</Btn></div>
+        <div className="hstack" style={{ marginTop: 16 }}><Btn onClick={() => setTab('intel')}>Brand profile</Btn><Btn onClick={() => setTab('research')}>Research</Btn><Btn onClick={() => setTab('social')}>Social accounts</Btn></div>
       </Card>
       <LimitsPanel />
     </div>
@@ -100,7 +100,7 @@ function Connector({ kind }: { kind: CKind }) {
           {use && <><dt>Usage</dt><dd>{use.used.toLocaleString()}{use.limit !== null ? ` of ${use.limit.toLocaleString()}` : ''} this month</dd></>}
           <dt>Capabilities</dt><dd><ul className="plain" style={{ margin: 0 }}>{c.caps.map((x) => <li key={x}>{x}</li>)}</ul></dd></dl>
         {res && <div style={{ marginTop: 16 }}><Banner kind={res.ok ? 'ok' : 'bad'}>{res.text}</Banner></div>}
-        <div className="hstack" style={{ marginTop: 16 }}><Btn onClick={() => void test()} disabled={busy || !saved}>{busy ? 'Testing…' : 'Test connection'}</Btn><Btn kind="primary" onClick={() => setTab('env')}>{saved ? 'Manage in Integrations' : 'Set up in Integrations'}</Btn>{entries.some((e) => e.source === 'ui') && <Btn kind="danger" onClick={() => void remove()}>Remove key</Btn>}</div>
+        <div className="hstack" style={{ marginTop: 16 }}><Btn onClick={() => void test()} disabled={busy || !saved}>{busy ? 'Testing…' : 'Test connection'}</Btn><Btn kind="primary" onClick={() => setTab('env')}>{saved ? 'Manage in Providers' : 'Set up in Providers'}</Btn>{entries.some((e) => e.source === 'ui') && <Btn kind="danger" onClick={() => void remove()}>Remove key</Btn>}</div>
       </Card>
     </div>
   );

@@ -44,7 +44,7 @@ export function GetStarted() {
   const done = steps.filter((x) => x.done).length;
   return (
     <div className="view"><div className="view-inner">
-      <PageHeader eyebrow="Get started" title="Set up Foundry" sub="Six steps from an empty workspace to evidence-backed research. Everything except the brand is optional, and nothing paid is ever switched on for you." right={<div style={{ width: 220 }}><div className="hstack" style={{ justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}><span className="muted">Progress</span><b>{done} of {steps.length}</b></div><Progress value={done / steps.length} label={`Setup progress: ${done} of ${steps.length} steps done`} /></div>} />
+      <PageHeader eyebrow="Get started" title="Setup checklist" sub="Six steps from an empty workspace to evidence-backed research. Everything except the brand is optional, and nothing paid is ever switched on for you." right={<div style={{ width: 220 }}><div className="hstack" style={{ justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}><span className="muted">Progress</span><b>{done} of {steps.length}</b></div><Progress value={done / steps.length} label={`Setup progress: ${done} of ${steps.length} steps done`} /></div>} />
       {caps.loading && !c ? <Loading /> : <ol className="gs-list" aria-label="Setup steps">{steps.map((x, i) => { const on = i === cur; return (
         <li key={x.id} className={cx('gs-step', on && 'on', x.done && 'done')}>
           <button className="gs-head" onClick={() => setCur(on ? -1 : i)} aria-expanded={on} aria-controls={`gs-${x.id}`}>

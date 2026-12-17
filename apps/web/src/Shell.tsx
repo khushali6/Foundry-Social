@@ -94,7 +94,7 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
       <div className="crumb"><span className="hide-sm">My Office</span><span className="hide-sm" aria-hidden>/</span><b>{label}</b></div>
       <BrandSelect />
       <button className="searchbtn" onClick={onSearch} aria-label="Search or jump to…"><I n="search" /><span>Search or jump to…</span><kbd>⌘K</kbd></button>
-      {run ? <button className="chip" onClick={() => setTab('research')} title="Open Research Center"><span className="status live" style={{ ['--c' as string]: 'var(--cyan)' }}><i />Research · {run.status === 'needs_input' ? 'needs input' : `${run.stages.filter((s) => !['pending', 'running'].includes(s.status)).length}/${run.stages.length}`}</span></button>
+      {run ? <button className="chip" onClick={() => setTab('research')} title="Open Research"><span className="status live" style={{ ['--c' as string]: 'var(--cyan)' }}><i />Research · {run.status === 'needs_input' ? 'needs input' : `${run.stages.filter((s) => !['pending', 'running'].includes(s.status)).length}/${run.stages.length}`}</span></button>
         : wf ? <button className="chip" onClick={() => setTab('workflows')} title={wf.title}><span className="status live" style={{ ['--c' as string]: 'var(--cyan)' }}><i />Mission · {Math.round(wf.progress * 100)}%</span></button> : null}
       <button className="iconbtn" onClick={() => setTab('approvals')} aria-label={pending ? `${pending} pending approvals` : 'Approvals'} title="Approvals"><I n="bell" />{pending > 0 && <span className="dot">{pending}</span>}</button>
       <button className="chip hide-md" onClick={() => setTab('setup')} title="AI status — open Settings">
@@ -105,7 +105,7 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
         {(close) => <>
           <div className="mh">My Office · Owner</div>
           <button onClick={() => { setTab('settings'); close(); }}><I n="gear" size={16} />Settings</button>
-          <button onClick={() => { setTab('env'); close(); }}><I n="plug" size={16} />Integrations</button>
+          <button onClick={() => { setTab('env'); close(); }}><I n="plug" size={16} />Providers</button>
           <button onClick={() => { setTab('onboarding'); close(); }}><I n="flag" size={16} />Setup guide</button>
           <button onClick={() => useStore.getState().setMuted(!muted)}><I n={muted ? 'mute' : 'sound'} size={16} />{muted ? 'Turn sound on' : 'Turn sound off'}</button>
           <button onClick={() => { window.open('/site/', '_blank', 'noopener'); close(); }}><I n="link" size={16} />Welcome page</button>

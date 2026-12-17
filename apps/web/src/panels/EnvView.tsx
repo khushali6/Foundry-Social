@@ -137,7 +137,7 @@ export function EnvView() {
   );
   const group = (id: string) => entries.filter((e) => e.group === id).map(field);
 
-  if (!ov) return <Page title="Integrations" sub="Connect the services Foundry uses."><>{err ? <Banner kind="bad">{err}</Banner> : <Loading />}</></Page>;
+  if (!ov) return <Page title="Providers" sub="Connect the services Foundry uses."><>{err ? <Banner kind="bad">{err}</Banner> : <Loading />}</></Page>;
   const status = (ids: string[]) => { const es = entries.filter((e) => ids.includes(e.group)); const set = es.filter((e) => e.source !== 'none').length; return { set, total: es.length }; };
   const rows: { id: typeof tab; name: string; what: string; ok: boolean; note: string }[] = [
     { id: 'ai', name: 'AI models', what: 'Claude, OpenAI, Gemini, Groq, Ollama or any compatible endpoint', ok: !!ov.defaultModel, note: ov.defaultModel ? `${ov.defaultModel.model}${ov.defaultModel.provider ? ` via ${ov.defaultModel.provider}` : ''}` : 'No default model' },
@@ -146,7 +146,7 @@ export function EnvView() {
     { id: 'social', name: 'Research & social', what: 'Firecrawl for web extraction, Zernio for your authorised social accounts', ok: status(['integrations']).set > 0, note: status(['integrations']).set ? `${status(['integrations']).set} of ${status(['integrations']).total} set` : 'Not configured' },
     { id: 'media', name: 'Media generation', what: 'Images and video use Higgsfield, OpenAI or Gemini; voice-over uses ElevenLabs or OpenAI (Higgsfield and ElevenLabs are preferred when set). Only runs after you approve a project.', ok: entries.some((e) => ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ELEVENLABS_API_KEY', 'HIGGSFIELD_API_KEY'].includes(e.name) && e.source !== 'none'), note: entries.filter((e) => ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ELEVENLABS_API_KEY', 'HIGGSFIELD_API_KEY'].includes(e.name) && e.source !== 'none').map((e) => e.label).join(', ') || 'No media key' }];
   return (
-    <Page title="Integrations" sub="Connect the services Foundry uses. Values go to the local backend once, are stored AES-256-GCM encrypted and are never sent back to the browser. A value saved here overrides your .env file."
+    <Page title="Providers" sub="Connect the services Foundry uses. Values go to the Foundry server once, are stored AES-256-GCM encrypted and are never sent back to the browser. A value saved here overrides your .env file."
       right={<><Btn onClick={() => save()} disabled={!dirty.length || busy === 'save'}>{busy === 'save' ? 'Saving…' : `Save${dirty.length ? ` (${dirty.length})` : ''}`}</Btn><Btn kind="primary" onClick={saveAndRun} disabled={!!busy} title="Save everything, verify the model, then open the office">Save and run</Btn></>}>
       {ov.mode === 'test' && <Banner kind="warn">Test mode: a scripted mock model is active, so real keys are not used.</Banner>}
       <div style={{ height: 'var(--s4)' }} />

@@ -7,7 +7,7 @@ import { intel } from './api';
 import { Download, NeedBrand, Page, PLATFORMS, num, useAct, useBrand, useLoad } from './common';
 
 const idxLabel = (v: number | null | undefined) => (v == null ? <span className="dim">—</span> : <b style={{ color: v >= 1.2 ? 'var(--teal)' : v <= 0.8 ? 'var(--red)' : 'inherit', fontVariantNumeric: 'tabular-nums' }}>{v.toFixed(2)}×</b>);
-export function LibraryView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Content Library" sub="Posts and media from your authorized accounts."><NeedBrand what="content" /></Page>; }
+export function LibraryView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Library" sub="Posts and media from your authorized accounts."><NeedBrand what="content" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const rev = useStore((s) => s.intelRev); const setTab = useStore((s) => s.setTab); const campaigns = useLoad(() => intel.campaigns(b), [b]);
@@ -18,7 +18,7 @@ function Inner({ b }: { b: string }) {
   const importFile = async (file: File) => { const r = await run('imp', async () => intel.importCsv(b, await file.text())); if (r) { toast({ kind: r.skipped ? 'warn' : 'success', title: `Imported ${r.imported} post(s)`, body: r.skipped ? `${r.skipped} skipped: ${r.errors[0] ?? ''}` : undefined }); lib.reload(); } };
   const total = lib.data?.total ?? 0; const pages = Math.max(1, Math.ceil(total / size)); const filtered = !!(f.q || f.platform || f.kind || f.perf || f.from || f.to);
   return (
-    <Page title="Content Library" sub="Posts from authorized accounts or your own CSV export, with performance measured against each account's own baseline."
+    <Page title="Library" sub="Posts from authorized accounts or your own CSV export, with performance measured against each account's own baseline."
       right={<><input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && void importFile(e.target.files[0])} /><Btn icon="download" onClick={() => fileRef.current?.click()} title="Columns: platform,url,caption,published_at,views,reach,impressions,likes,comments,shares,saves,kind">Import CSV</Btn><Download href={intel.exportUrl(b, 'content')}>Export CSV</Download></>}>
       <div className="toolbar" role="search">
         <SearchInput value={f.q} onChange={(q) => set({ q })} placeholder="Search captions…" label="Search captions" />
@@ -51,7 +51,7 @@ function ItemDrawer({ b, id, campaigns, onClose }: { b: string; id: string; camp
   return <Drawer wide title={x ? `${x.item.platform} · ${x.item.kind.replace('_', ' ')}` : 'Content'} sub={x && <span className="mono">{fmtDate(x.item.publishedAt)}</span>} onClose={onClose} footer={x?.item.url ? <a className="btn" href={x.item.url} target="_blank" rel="noreferrer noopener">Open post ↗</a> : undefined}>
     {!x ? <Loading /> : <div className="stack lg">
       <p style={{ whiteSpace: 'pre-wrap', fontSize: 15, lineHeight: 1.6 }}>{x.item.caption}</p>
-      <div className="hstack">{x.item.campaignId && <Tag color="#0a1623">{campaigns.find((c) => c.id === x.item.campaignId)?.name ?? 'Campaign'}</Tag>}<Tag>{x.item.source}</Tag>{x.analysis && <Btn small onClick={() => { useStore.setState({ seed: { page: 'analysis', q: x.analysis!.id } }); setTab('analysis'); }}>Open media analysis</Btn>}</div>
+      <div className="hstack">{x.item.campaignId && <Tag color="#0a1623">{campaigns.find((c) => c.id === x.item.campaignId)?.name ?? 'Campaign'}</Tag>}<Tag>{x.item.source}</Tag>{x.analysis && <Btn small onClick={() => { useStore.setState({ seed: { page: 'analysis', q: x.analysis!.id } }); setTab('analysis'); }}>Open Video Analysis</Btn>}</div>
       <div><h4 style={{ margin: '0 0 8px', fontSize: 14 }}>Measured metrics</h4><dl className="kv">{Object.entries(x.item.metrics).map(([k, v]) => [<dt key={`k${k}`}>{k}</dt>, <dd key={`v${k}`} className="mono">{v.toLocaleString()}</dd>]).flat()}</dl>{!Object.keys(x.item.metrics).length && <p className="muted">The platform reported no metrics for this post.</p>}</div>
       <div><h4 style={{ margin: '0 0 8px', fontSize: 14 }}>Interpretation</h4><p className="muted" style={{ fontSize: 13.5 }}>Engagement index <b style={{ color: 'var(--hi)' }}>{x.item.normalized.engagementIndex != null ? `${x.item.normalized.engagementIndex.toFixed(2)}×` : 'n/a'}</b> compared with this account's median post{x.item.normalized.sample ? ` (${x.item.normalized.sample} posts)` : ''}. {x.timeline.length} snapshot(s) preserved.</p></div>
       <div><h4 style={{ margin: '0 0 8px', fontSize: 14 }}>Comments ({x.comments.length}) <span className="dim" style={{ fontWeight: 400 }}>· personal details removed</span></h4><div className="stack sm" style={{ maxHeight: 320, overflow: 'auto' }}>{x.comments.map((c, k) => <div key={k} className="msg"><div>{c.text}</div><small className="dim">{c.lang} · sentiment {c.sentiment.toFixed(2)}{c.question ? ' · question' : ''}{c.objection ? ' · objection' : ''}</small></div>)}{!x.comments.length && <p className="muted">No comments collected.</p>}</div></div></div>}
