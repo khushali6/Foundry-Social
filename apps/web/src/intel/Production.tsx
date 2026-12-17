@@ -16,7 +16,7 @@ function Inner({ b }: { b: string }) {
   const drafts = useLoad(() => intel.drafts(b), [b, rev]); const camps = useLoad(() => intel.campaigns(b), [b, rev]); const seed = useStore((s) => s.seed); const [sel, setSel] = useState<string | null>(seed?.page === 'production' ? seed.q : null); const [filter, setFilter] = useState('');
   const all = (drafts.data ?? []).filter((d) => !filter || d.campaignId === filter); const cur = all.find((d) => d.id === sel) ?? all[0];
   return (
-    <Page title="Drafts" sub="A focused editor for each draft. Ava checks platform limits, restrictions and claims before anything can be scheduled."
+    <Page title="Drafts" sub="Edit each draft. Ava checks platform limits and claims before it can be scheduled."
       right={<select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Campaign" style={{ width: 'auto' }}><option value="">All campaigns</option>{(camps.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}>
       {drafts.loading && !drafts.data ? <Loading /> : !all.length ? <Empty title="No drafts yet" action={<Btn kind="primary" onClick={() => setTab('studio')}>Open Campaign scoring</Btn>}>Approve a concept in Campaign scoring and choose “Produce drafts”. Mira writes the first version for each platform plus an alternative.</Empty> : (
         <div className="prod">

@@ -4,8 +4,8 @@ import { I } from './icons';
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 
 /* ───────── buttons, fields, labels ───────── */
-export function Btn({ children, onClick, kind = 'default', disabled, title, small, type = 'button', icon, ariaLabel }: { children?: ReactNode; onClick?: () => void; kind?: 'default' | 'primary' | 'danger' | 'ghost'; disabled?: boolean; title?: string; small?: boolean; type?: 'button' | 'submit'; icon?: string; ariaLabel?: string }) {
-  return <button type={type} className={cx('btn', kind, small && 'small', !children && icon && 'icon')} onClick={onClick} disabled={disabled} title={title} aria-label={ariaLabel ?? (typeof children === 'string' ? undefined : title)}>{icon && <I n={icon} size={small ? 15 : 16} />}{children}</button>;
+export function Btn({ children, onClick, kind = 'default', disabled, title, small, type = 'button', icon, ariaLabel, pressed }: { children?: ReactNode; onClick?: () => void; kind?: 'default' | 'primary' | 'danger' | 'ghost'; disabled?: boolean; title?: string; small?: boolean; type?: 'button' | 'submit'; icon?: string; ariaLabel?: string; pressed?: boolean }) {
+  return <button type={type} className={cx('btn', kind, small && 'small', !children && icon && 'icon')} onClick={onClick} disabled={disabled} title={title} aria-pressed={pressed} aria-label={ariaLabel ?? (typeof children === 'string' ? undefined : title)}>{icon && <I n={icon} size={small ? 15 : 16} />}{children}</button>;
 }
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) { return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>; }
 export function Tag({ children, color, title }: { children: ReactNode; color?: string; title?: string }) { return <span className="tag" title={title} style={color ? { ['--tag' as string]: color } : undefined}>{children}</span>; }
@@ -17,7 +17,7 @@ export function Card({ title, right, children, className, flush }: { title?: Rea
   return <section className={cx('card', flush && 'flush', className)}>{(title || right) && <header className="card-h"><h3>{title}</h3><div>{right}</div></header>}{children}</section>;
 }
 export function PageHeader({ title, sub, right, eyebrow }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; eyebrow?: string }) {
-  return <header className="page-h"><div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2>{sub && <div className="sub">{sub}</div>}</div>{right && <div className="hstack">{right}</div>}</header>;
+  return <header className="page-h"><div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>{right && <div className="hstack">{right}</div>}</header>;
 }
 export function Section({ title, sub, right, children }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode }) {
   return <section className="section"><div className="section-h"><div><h3>{title}</h3>{sub && <p>{sub}</p>}</div>{right && <div className="hstack">{right}</div>}</div>{children}</section>;

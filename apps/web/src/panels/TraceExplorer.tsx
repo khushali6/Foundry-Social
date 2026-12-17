@@ -18,7 +18,7 @@ export function TraceExplorer() {
   useEffect(() => { if (focus) setSel(focus); }, [focus]);
   const list = (traces.data ?? []).filter((t) => !kind || t.kind === kind); const current = sel ?? list[0]?.traceId ?? null;
   return (
-    <Page title="Traces" sub="Every model call, context assembly, decision, tool call, message, approval, retry and output, with timing, tokens and the exact prompt. Replays use recorded tool results and can never repeat an external side effect.">
+    <Page title="Traces" sub="Each run step by step, with timing, tokens and the exact prompt. Replays reuse recorded results and repeat no external action.">
       <div className="tr-split">
         <aside className="tr-rail">
           <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Filter traces"><option value="">Live, evals and replays</option><option value="live">Live workflows</option><option value="eval">Evaluation runs</option><option value="replay">Replays</option></select>

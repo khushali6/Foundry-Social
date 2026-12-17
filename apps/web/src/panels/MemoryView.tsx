@@ -19,7 +19,7 @@ export function MemoryView() {
   const cur = (data ?? []).find((m) => m.id === open);
   const unverified = (data ?? []).filter((m) => m.trust === 'unverified').length;
   return (
-    <Page title="Memory" sub="What each agent and the team remember. Agents retrieve only the few items relevant to a task. You can inspect, correct or delete anything."
+    <Page title="Memory" sub="What each agent remembers. Agents load only what is relevant to the task, and any item can be edited or deleted."
       right={<><Btn onClick={() => void run(async () => { const r = await api.pruneMemory(); toast({ kind: 'info', title: `Pruned ${r.removed} expired item(s)` }); })}>Prune expired</Btn><Btn kind="primary" onClick={() => setAdd(true)}>Add memory</Btn></>}>
       <div className="toolbar">
         <SearchInput value={q} onChange={setQ} placeholder="Search memory" label="Search memory" />

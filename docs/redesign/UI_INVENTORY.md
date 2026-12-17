@@ -71,3 +71,15 @@ Reachable advanced pages and what changed:
 - **Advanced configuration, AI settings, Campaign scoring, Missions**: page titles now match their navigation labels; the two older tools carry an "Older tool" eyebrow. The kill-switch status reads "Off: work runs normally" or "Engaged: all work stopped" instead of "armed"/"ENGAGED". The Mode line is accurate in hosted mode.
 - **Fix**: the page entrance animation kept a filled transform, which made each page a containing block and clipped fixed drawers and modals to the page area. It now fills backwards only.
 - **Page titles match the menu.** Campaigns (was Weekly plan), Growth & Learnings (Performance), Drafts (Production), Library (Content Library), Audience (Audience Intelligence), Video Analysis (Content Analysis), Research (Research Center), Providers (Integrations), Setup checklist (Set up Foundry); Brand Profile keeps the brand's name as its title with "Brand Profile" above it. Buttons and hints that named the old pages were updated too. Knowledge Graph has no visible title (the graph fills the page), so it has a screen-reader heading. Home keeps its greeting as the title.
+
+## v10 product refinement
+
+- **Home**: one working surface. The page title is the brand name; the main column holds the next step (three-step tracker, one action), current work (approvals, running projects, busy teammates, all from real records) and ideas; the side column holds brand basics, learnings and the AI model. The greeting, the large portraits and the duplicate team block are gone.
+- **Brand X-Ray**: one quote style; the 11 basics are a checklist with an evidence panel; plain numbering; a hook note that repeats on every hook is shown once or not at all.
+- **Ideas**: tiles are the idea itself (source, format, title, idea, quote, reason). The empty cover blocks and their placeholder lines are gone.
+- **Create**: on wide screens the detail pane opens the project that needs you, else the newest one, instead of a blank "Pick a project" card. Project titles are headings, not display type. Errors read as sentences without the internal code.
+- **Campaigns**: the plan form sits beside the plans it produces. Platform names are capitalised.
+- **My AI Team**: see DESIGN_SYSTEM.md. The sidebar team strip is hidden on this page because the panel already lists the team. 3D labels use the teammates' portraits with a status dot.
+- **Activity**: event types are written as words; template small talk is hidden behind a "Small talk" toggle.
+- **Library**: filters appear once there is content.
+- **Settings**: no marketing promises in the header; the storage line is accurate for local and hosted mode.

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useStore, type Tab } from './store';
 import { Loading, cx, DialogHost } from './ui';
-import { CommandPalette, Composer, Sidebar, Toasts, TopBar } from './Shell';
+import { CommandPalette, Composer, Sidebar, TabBar, Toasts, TopBar } from './Shell';
 
 const lz = <T extends Record<string, unknown>>(f: () => Promise<T>, k: keyof T) => lazy(() => f().then((m) => ({ default: m[k] as React.ComponentType<any> })));
 const OfficePage = lz(() => import('./pages/Office'), 'OfficePage');
@@ -84,6 +84,7 @@ export function App() {
         <main id="canvas" className={cx('canvas', tab === 'office' && 'office-canvas')} tabIndex={-1} style={tab === 'office' ? { overflow: 'hidden' } : undefined}>
           <Suspense fallback={<div className="page"><Loading /></div>}>{ready ? <Page key={tab} /> : <div className="page"><Loading label="Connecting to Foundry…" /></div>}</Suspense>
         </main>
+        <TabBar onMore={() => setNavOpen(true)} />
       </div>
       <Toasts /><DialogHost />
       {palette && <CommandPalette onClose={() => setPalette(false)} onNewMission={() => setComposer(true)} />}

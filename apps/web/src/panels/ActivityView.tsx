@@ -33,24 +33,26 @@ export function describe(e: FoundryEvent, nm: (id: string | null) => string): st
     case 'harness.version_changed': return `Harness ${String(p.kind).replace('_', ' ')} "${p.refId}" → v${p.version} (${p.reason})`; case 'eval.run_updated': return `Evaluation run ${p.status}${p.passRate !== undefined ? ` — ${Math.round(Number(p.passRate) * 100)}% pass` : ''}`; case 'improvement.updated': return 'Improvement proposal updated'; case 'replay.completed': return `Replay ${p.status} (same result: ${String(p.sameResult)})`;
     case 'agent.banter': return `${who} → ${nm(p.to)}, small talk: ${/^[“"]/.test(String(p.text)) ? p.text : `“${p.text}”`}`;
     case 'deliverable.created': return `${who} produced deliverable “${p.title}” (${p.kind})`; case 'budget.exceeded': return `Budget limit: ${p.message}`; case 'system.notice': return String(p.message);
-    default: return e.type;
+    case 'agent.mood_changed': return `${who} is ${p.mood ?? 'calm'}${p.reason ? ` · ${p.reason}` : ''}`;
+    default: return e.type.replace(/[._]/g, ' ');
   }
 }
 
 export function ActivityView() {
   const events = useStore((s) => s.events); const agents = useStore((s) => s.agents); const workflows = useStore((s) => s.workflows);
-  const [cat, setCat] = useState<Cat>('all'); const [agent, setAgent] = useState(''); const [wf, setWf] = useState(''); const [more, setMore] = useState<FoundryEvent[] | null>(null);
+  const [cat, setCat] = useState<Cat>('all'); const [agent, setAgent] = useState(''); const [wf, setWf] = useState(''); const [more, setMore] = useState<FoundryEvent[] | null>(null); const [talk, setTalk] = useState(false);
   const nm = (id: string | null) => (id ? agents[id]?.name ?? id : '');
   const merged = useMemo(() => { const m = new Map<number, FoundryEvent>(); for (const e of [...(more ?? []), ...events]) m.set(e.seq, e); return [...m.values()].sort((a, b) => b.seq - a.seq); }, [events, more]);
-  const rows = merged.filter((e) => !SKIP.has(e.type) && (cat === 'all' || CAT_OF(e.type) === cat) && (!agent || e.agentId === agent) && (!wf || e.workflowId === wf)).slice(0, 400);
+  const rows = merged.filter((e) => !SKIP.has(e.type) && (cat === 'all' || CAT_OF(e.type) === cat) && (!agent || e.agentId === agent) && (!wf || e.workflowId === wf) && (talk || e.type !== 'agent.banter')).slice(0, 400);
   const groups = useMemo(() => { const g = new Map<string, FoundryEvent[]>(); for (const e of rows) { const k = dayOf(e.ts); g.set(k, [...(g.get(k) ?? []), e]); } return [...g.entries()]; }, [rows]);
   const cats: Cat[] = ['all', 'messages', 'tasks', 'tools', 'models', 'problems', 'approvals', 'deliverables'];
   return (
-    <Page title="Activity" sub="A real-time, persisted audit trail of everything your team does: messages, tasks, tool calls, model calls, errors, retries, approvals and deliverables.">
+    <Page title="Activity" sub="Every message, task, tool call, model call, approval and error, as it happens.">
       <div className="toolbar">
         <div className="segmented" role="group" aria-label="Category">{cats.map((c) => <button key={c} className={cat === c ? 'on' : ''} aria-pressed={cat === c} onClick={() => setCat(c)}>{LABEL[c]}</button>)}</div>
         <select style={{ width: 150 }} value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Filter by agent"><option value="">All agents</option>{Object.values(agents).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
         <select style={{ width: 220 }} value={wf} onChange={(e) => setWf(e.target.value)} aria-label="Filter by workflow"><option value="">All workflows</option>{Object.values(workflows).map((w) => <option key={w.id} value={w.id}>{w.title.slice(0, 40)}</option>)}</select>
+        <label className="hstack act-talk" title="Idle chat between teammates, written from templates. It is not work."><input type="checkbox" checked={talk} onChange={(e) => setTalk(e.target.checked)} /> Small talk</label>
         <Btn small onClick={async () => setMore(await api.events({ limit: 1000 }))}>Load earlier</Btn>
       </div>
       {rows.length === 0 ? <div className="card"><Empty art="activity" compact>No activity yet.</Empty></div> : <div className="act-log">{groups.map(([day, list]) => (

@@ -17,9 +17,9 @@ export function ApprovalsView() {
   const rows = tab === 'approved' ? approved : history;
   const TABS = [['pending', 'Pending', pending.length], ['approved', 'Approved', approved.length], ['history', 'History', history.length]] as const;
   return (
-    <Page eyebrow="Your decisions" title="Approvals" sub="Agents stop and wait here before doing anything you have marked as “Approval required”. The backend will not execute the action until you decide.">
+    <Page title="Approvals" sub="Actions waiting for your decision. None of them runs until you approve it.">
       <div className="ig-filters ap-tabs" role="tablist" aria-label="Approvals">{TABS.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : undefined} onClick={() => setTab(k)}>{label}<span>{n}</span></button>)}</div>
-      {tab === 'pending' ? (pending.length === 0 ? <Card><Empty art="approval" title="All clear">Nothing is waiting for your decision. Agents will stop here before any action you have marked “Approval required”.</Empty></Card> : pending.map((a) => <ApprovalCard key={a.id} a={a} agentName={agents[a.agentId]?.name ?? a.agentId} workflow={a.workflowId ? workflows[a.workflowId]?.title : undefined} onDone={reload} />))
+      {tab === 'pending' ? (pending.length === 0 ? <Card><Empty art="approval" title="All clear">Nothing is waiting. Scripts, budget increases and other gated actions stop here until you decide.</Empty></Card> : pending.map((a) => <ApprovalCard key={a.id} a={a} agentName={agents[a.agentId]?.name ?? a.agentId} workflow={a.workflowId ? workflows[a.workflowId]?.title : undefined} onDone={reload} />))
         : <Card title={tab === 'approved' ? 'Approved' : 'Decision history'}>{rows.length === 0 ? <Empty art="approval" compact>{tab === 'approved' ? 'Nothing approved yet.' : 'No decisions yet.'}</Empty> : <table className="t"><thead><tr><th>When</th><th>Agent</th><th>Request</th><th>Decision</th><th>Comment</th></tr></thead><tbody>{rows.map((a) => <tr key={a.id}><td>{ago(a.resolvedAt)}</td><td>{agents[a.agentId]?.name ?? a.agentId}</td><td>{a.title}</td><td><Tag color={ST[a.status]}>{a.status.replace('_', ' ')}</Tag></td><td className="muted">{a.decisionComment ?? ''}</td></tr>)}</tbody></table>}</Card>}
     </Page>
   );

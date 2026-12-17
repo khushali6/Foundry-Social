@@ -6,7 +6,7 @@ import { intel } from './api';
 import { ClaimTag, Conf, Download, NeedBrand, Page, host, pct, useBrand, useLoad } from './common';
 import { FactDrawer, SourceDrawer } from './ResearchCenter';
 
-export function IntelView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Brand Profile" sub="What Foundry knows about a brand, with the evidence behind every claim."><NeedBrand /></Page>; }
+export function IntelView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Brand Profile" sub="What Foundry knows about the brand, with evidence for each claim."><NeedBrand /></Page>; }
 
 /** Editorial brand profile: identity first, then the substance of the brand, each claim traceable to its evidence. */
 function Inner({ b }: { b: string }) {

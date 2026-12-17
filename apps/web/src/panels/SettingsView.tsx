@@ -23,7 +23,7 @@ export function SettingsView({ onSetup }: { onSetup?: () => void }) {
   const pick = (k: Sub) => { setSub(k); try { localStorage.setItem('foundry.settings', k); } catch { /* ignore */ } };
   const title = GROUPS.flatMap((g) => g.items).find(([k]) => k === sub)?.[1] ?? 'Settings';
   return (
-    <Page title="Advanced configuration" sub="Every setting in one place. API keys stay on the server: they are never sent back to this page and cannot be read again after saving.">
+    <Page title="Advanced configuration" sub="Every setting. Saved keys stay on the server and cannot be read back.">
       <div className="setlayout">
         <nav className="setnav" aria-label="Settings categories">{GROUPS.map((g) => <div key={g.label}><h5>{g.label}</h5>{g.items.map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} aria-current={sub === k ? 'page' : undefined} onClick={() => pick(k)}>{l}</button>)}</div>)}</nav>
         <section className="setbody" aria-label={title}>

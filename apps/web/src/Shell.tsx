@@ -18,11 +18,12 @@ export function activeWorkflow(workflows: Record<string, WorkflowDto>): Workflow
 
 /* ───────── the team, on every page: live status from real agent presence ───────── */
 function TeamStrip({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: () => void }) {
-  const order = useStore((s) => s.order); const agents = useStore((s) => s.agents); const presence = useStore((s) => s.presence);
-  if (!order.length) return null;
+  const order = useStore((s) => s.order); const agents = useStore((s) => s.agents); const presence = useStore((s) => s.presence); const tab = useStore((s) => s.tab);
+  // On My AI Team the workspace panel already lists the team with more detail.
+  if (!order.length || tab === 'office') return null;
   return (
     <div className="sb-team" role="group" aria-label="Your AI team">
-      {!collapsed && <div className="sb-label">Your team</div>}
+      {!collapsed && <div className="sb-label">Team</div>}
       <ul>{order.map((id) => { const a = agents[id]; if (!a) return null; const p = presence[id]; const st = p?.paused ? 'paused' : p?.status ?? 'idle'; const meta = STATUS_META[st]; const busy = !['idle', 'paused'].includes(st);
         return <li key={id}><button className={cx('sb-mate', busy && 'busy')} style={{ ['--tc' as string]: TEAM_COLOR[id] ?? 'var(--sky)', ['--sc' as string]: meta.color }} data-tip={`${a.name} · ${meta.label}`}
           title={`${a.name}, ${a.title || a.role}: ${p?.caption && busy ? p.caption : meta.label}`}
@@ -91,7 +92,7 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
   return (
     <header className="topbar">
       <button className="iconbtn only-mobile" onClick={onMenu} aria-label="Open navigation"><I n="menu" /></button>
-      <div className="crumb"><span className="hide-sm">My Office</span><span className="hide-sm" aria-hidden>/</span><b>{label}</b></div>
+      <nav className="crumb" aria-label="Breadcrumb">{!SIMPLE.some((n) => n.id === tab) && !SIMPLE_PINNED.some((n) => n.id === tab) && tab !== 'tools' && <><button className="crumb-root hide-sm" onClick={() => setTab('tools')}>All tools</button><span className="hide-sm" aria-hidden>/</span></>}<b aria-current="page">{label}</b></nav>
       <BrandSelect />
       <button className="searchbtn" onClick={onSearch} aria-label="Search or jump to…"><I n="search" /><span>Search or jump to…</span><kbd>⌘K</kbd></button>
       {run ? <button className="chip" onClick={() => setTab('research')} title="Open Research"><span className="status live" style={{ ['--c' as string]: 'var(--cyan)' }}><i />Research · {run.status === 'needs_input' ? 'needs input' : `${run.stages.filter((s) => !['pending', 'running'].includes(s.status)).length}/${run.stages.length}`}</span></button>
@@ -103,7 +104,7 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
       </button>
       <Menu trigger={({ toggle }) => <button className="avatar" onClick={toggle} aria-label="Workspace menu" aria-haspopup="menu">O</button>}>
         {(close) => <>
-          <div className="mh">My Office · Owner</div>
+          <div className="mh">Workspace owner</div>
           <button onClick={() => { setTab('settings'); close(); }}><I n="gear" size={16} />Settings</button>
           <button onClick={() => { setTab('env'); close(); }}><I n="plug" size={16} />Providers</button>
           <button onClick={() => { setTab('onboarding'); close(); }}><I n="flag" size={16} />Setup guide</button>
@@ -114,6 +115,21 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
         </>}
       </Menu>
     </header>
+  );
+}
+
+/* ───────── bottom bar on phones: the core destinations, with More opening the full navigation ───────── */
+const TABBAR: { id: Tab; label: string; icon: string }[] = [
+  { id: 'home', label: 'Home', icon: 'home' }, { id: 'opportunities', label: 'Ideas', icon: 'bulb' }, { id: 'create', label: 'Create', icon: 'pen' }, { id: 'office', label: 'Team', icon: 'agents' },
+];
+export function TabBar({ onMore }: { onMore: () => void }) {
+  const tab = useStore((s) => s.tab); const setTab = useStore((s) => s.setTab); const pending = useStore((s) => s.approvals.length);
+  const inMore = !TABBAR.some((t) => t.id === tab);
+  return (
+    <nav className="tabbar" aria-label="Main">
+      {TABBAR.map((t) => <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}><I n={t.icon} /><span>{t.label}</span></button>)}
+      <button aria-current={inMore ? 'page' : undefined} onClick={onMore} aria-label={pending ? `More, ${pending} waiting for approval` : 'More'}><I n="menu" /><span>More</span>{pending > 0 && <span className="tb-n" aria-hidden>{pending}</span>}</button>
+    </nav>
   );
 }
 

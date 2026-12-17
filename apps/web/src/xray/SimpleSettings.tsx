@@ -32,11 +32,8 @@ export function SimpleSettingsView() {
   return (
     <div className="view"><div className="view-inner st">
       <header className="st-head">
-        <span className="ig-eyebrow">Control room</span><h1>Settings</h1>
-        <p>Just the essentials. {multi ? 'Everything is stored in your own private space on this server.' : 'Everything is stored on this computer.'}</p>
-        <ul className="st-facts" aria-label="Always on">
-          <li><i className="ok" />{multi ? 'Your data is private to your account' : 'Stored on this computer'}</li><li><i className="ok" />Nothing paid without your approval</li><li><i className="ok" />Nothing posts without your OK</li>
-        </ul>
+        <h1>Settings</h1>
+        <p>AI model, brand, spending limit, backups and your data. {multi ? 'Your data is private to your account on this server' : 'Your data and keys are stored on this computer'}; a connected service receives only what each job needs.</p>
       </header>
       <div className="st-grid">
         <nav className="st-rail" aria-label="Settings sections">{SECTIONS.map(([id, label, sub], i) => (

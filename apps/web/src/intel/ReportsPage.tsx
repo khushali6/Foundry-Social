@@ -7,7 +7,7 @@ import { Download, NeedBrand, Page, useAct, useBrand, useLoad } from './common';
 const KINDS: Record<string, string> = { brand: 'Brand intelligence', campaign: 'Campaign', performance: 'Performance & learning' };
 const CSVS = ['facts', 'sources', 'content', 'audience', 'performance'];
 
-export function ReportsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Reports" sub="Frozen, citable documents."><NeedBrand what="reports" /></Page>; }
+export function ReportsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Reports" sub="Reports that keep their evidence as it was when generated."><NeedBrand what="reports" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const rev = useStore((s) => s.intelRev); const setTab = useStore((s) => s.setTab); const { busy, run } = useAct();
@@ -17,7 +17,7 @@ function Inner({ b }: { b: string }) {
   const cur = (list.data ?? []).find((r) => r.id === open);
   const generate = () => run('g', () => intel.createReport(b, kind, ref || undefined), 'Report generated').then((r) => { list.reload(); setGen(false); if (r) setOpen((r as { id: string }).id); });
   return (
-    <Page title="Reports" sub="Each report freezes the evidence at generation time — sources, methodology, coverage and limitations — so it can be reviewed later exactly as it was." right={<Btn kind="primary" onClick={() => setGen(!gen)}>{gen ? 'Close' : 'New report'}</Btn>}>
+    <Page title="Reports" sub="Each report keeps its sources, method, coverage and limitations as they were when it was generated." right={<Btn kind="primary" onClick={() => setGen(!gen)}>{gen ? 'Close' : 'New report'}</Btn>}>
       {gen && <Card title="Generate a report"><div className="toolbar" style={{ margin: 0 }}>
         <select value={kind} onChange={(e) => { setKind(e.target.value); setRef(''); }} aria-label="Report kind">{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         {kind === 'campaign' && <select value={ref} onChange={(e) => setRef(e.target.value)} aria-label="Campaign"><option value="">Choose campaign…</option>{(camps.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}

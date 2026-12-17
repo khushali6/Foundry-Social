@@ -26,7 +26,7 @@ function phaseMs(ss: ResearchStageDto[]) { const st = ss.map((s) => t(s.startedA
 const VERDICT = { sufficient: { label: 'Sufficient evidence', color: '#0f7a24', kind: 'ok' as const }, partial: { label: 'Partial evidence', color: '#a35a00', kind: 'warn' as const }, insufficient: { label: 'Insufficient evidence', color: '#c23526', kind: 'bad' as const } };
 const STATE_COLOR: Record<CoverageDimension['state'], string> = { good: '#0f7a24', partial: '#a35a00', poor: '#c23526', na: '#6b7280' };
 
-export function ResearchView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Research" sub="Investigate brands, discover their market context and build evidence-backed intelligence."><NeedBrand what="research" /></Page>; }
+export function ResearchView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Research" sub="Research a brand's market and keep every finding linked to its source."><NeedBrand what="research" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const rev = useStore((s) => s.intelRev); const brands = useStore((s) => s.brands); const brand = brands.find((x) => x.id === b);
@@ -34,7 +34,7 @@ function Inner({ b }: { b: string }) {
   const [sel, setSel] = useState<string | null>(null); const list = runs.data ?? []; const cur = list.find((r) => r.id === sel) ?? list[0] ?? null;
   const active = list.some((r) => ['queued', 'running'].includes(r.status));
   return (
-    <Page title="Research" sub="Investigate brands, discover their market context and build evidence-backed intelligence."
+    <Page title="Research" sub="Research a brand's market and keep every finding linked to its source."
       right={<><select aria-label="Brand" value={b} onChange={(e) => void useStore.getState().setActiveBrand(e.target.value || null)} style={{ width: 'auto', minWidth: 160 }}>{brands.filter((x) => x.status === 'active').map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
         <Btn kind="primary" icon="play" disabled={active} onClick={() => { document.getElementById('research-form')?.scrollIntoView({ behavior: 'smooth' }); document.getElementById('rc-objective')?.focus(); }}>{active ? 'Run in progress' : 'Run research'}</Btn></>}>
       <CommandForm b={b} brandName={brand?.name ?? ''} caps={caps.data} accounts={st.data?.accounts ?? 0} active={active} onStarted={(r) => { setSel(r.id); runs.reload(); }} />

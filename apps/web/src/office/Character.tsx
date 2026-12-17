@@ -1,3 +1,4 @@
+import { Avatar } from '../xray/brand';
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Html, useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -195,13 +196,13 @@ function Label({ agent, elRef, anchor }: { agent: AgentDto; elRef: React.Mutable
   if (!show || !p) return null;
   const fresh = bubble && now - bubble.ts < 7000 ? bubble : null;
   const toName = fresh ? (fresh.to === 'user' ? 'Owner' : agentsById[fresh.to]?.name ?? fresh.to) : '';
-  const b = badgeFor(agent); const B = Icon[b.icon];
+  const b = badgeFor(agent);
   return (
     <group ref={htmlRef}><Html center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
       <div ref={elRef} className={`agent-label${selected ? ' selected' : ''}`} style={{ ['--accent' as string]: b.color, ['--status' as string]: meta.color }}>
         {fresh && <div className={`bubble${fresh.type === 'banter' ? ' banter' : ''}`} key={fresh.ts} title={fresh.type === 'banter' ? 'Small talk (template, not work)' : undefined}><span className="bubble-to">{fresh.type === 'banter' ? `Small talk · ${toName}` : `→ ${toName}`}</span>{fresh.text.length > 64 ? `${fresh.text.slice(0, 62)}…` : fresh.text}</div>}
         <button ref={chipRef} className="label-card" style={{ pointerEvents: 'auto' }} aria-label={`Open ${agent.name}'s profile`} title={`${meta.label} — ${p.caption}${p.mood ? `\nFeeling ${p.mood}: ${p.moodReason ?? ''}` : ''}`}>
-          <span className="lbadge" style={{ ['--c' as string]: b.color }}><B /></span>
+          <span className="lbadge-av"><Avatar id={agent.id} name={agent.name} size={30} /><i aria-hidden /></span>
           <span className="chip-text"><span className="chip-name">{agent.name}{p.mood && <span className="mood" title={p.moodReason ?? p.mood} aria-label={`Feeling ${p.mood}${p.moodReason ? `: ${p.moodReason}` : ''}`}>· {MOOD_WORD[p.mood]}</span>}</span><span className="chip-role">{p.status === 'idle' ? (agent.title || 'Idle') : p.caption}</span></span>
           {approvals > 0 && <span className="chip-badge" aria-label={`${approvals} waiting for you`}>{approvals}</span>}
         </button>

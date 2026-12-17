@@ -43,7 +43,7 @@ export function ProvidersView() {
   const workspaceDefault = models.find((m) => m.id === settings?.defaultModelConfigId);
 
   return (
-    <Page title="AI settings" sub="Free local AI first, through Ollama. Paid services are optional; their keys are stored under Providers and are never shown here."
+    <Page title="AI settings" sub="Which model handles each job. Ollama runs free; paid models need a key under Providers."
       right={<Btn onClick={() => setTab('env')}>Optional: paid services</Btn>}>
       <LocalAiCard />
       {prov.error && <Banner kind="bad">{prov.error}</Banner>}
