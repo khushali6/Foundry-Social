@@ -4,12 +4,12 @@ import { ALL_NAV } from '../nav';
 import { I } from '../icons';
 
 /** Every tool, grouped by what it is for. The sidebar stays simple; this page is the way into everything else. */
-const GROUPS: { id: string; title: string; icon: string; blurb: string; tabs: Tab[] }[] = [
-  { id: 'content', title: 'Content', icon: 'grid', blurb: 'Approve, store, schedule and report on what your team makes.', tabs: ['approvals', 'library', 'production', 'calendar', 'plan', 'reports', 'performance'] },
-  { id: 'research', title: 'Research', icon: 'search', blurb: 'Deeper evidence about your market, rivals and audience.', tabs: ['research', 'competitors', 'audience', 'signals', 'analysis', 'graph'] },
-  { id: 'brand', title: 'Brand', icon: 'brand', blurb: 'Who you are: profiles, taste, voice and connected accounts.', tabs: ['brands', 'intel', 'taste', 'social'] },
-  { id: 'setup', title: 'Setup', icon: 'plug', blurb: 'Keys, connections, models and the setup checklist.', tabs: ['setup', 'env', 'providers', 'settings', 'onboarding'] },
-  { id: 'advanced', title: 'Advanced', icon: 'lab', blurb: 'How the AI team runs: harness, traces, evaluations and memory.', tabs: ['traces', 'improve', 'memory', 'activity', 'studio', 'workflows'] },
+const GROUPS: { id: string; title: string; blurb: string; tabs: Tab[] }[] = [
+  { id: 'content', title: 'Content', blurb: 'Approve, store, schedule and report on what your team makes.', tabs: ['approvals', 'library', 'production', 'calendar', 'plan', 'reports', 'performance'] },
+  { id: 'research', title: 'Research', blurb: 'Evidence about your market, rivals and audience.', tabs: ['research', 'competitors', 'audience', 'signals', 'analysis', 'graph'] },
+  { id: 'brand', title: 'Brand', blurb: 'Who you are: profile, taste, voice and connected accounts.', tabs: ['brands', 'intel', 'taste', 'social'] },
+  { id: 'setup', title: 'Setup', blurb: 'Models, keys, connections and the setup checklist.', tabs: ['setup', 'providers', 'env', 'settings', 'onboarding'] },
+  { id: 'advanced', title: 'Under the hood', blurb: 'What the team did and what it remembers, plus two older tools.', tabs: ['activity', 'traces', 'memory', 'studio', 'workflows'] },
 ];
 
 export function ToolsView() {
@@ -20,7 +20,7 @@ export function ToolsView() {
   return (
     <div className="view"><div className="view-inner tl">
       <header className="tl-head">
-        <div><span className="ig-eyebrow">Advanced workspace</span><h1>All tools</h1><p>Everything Foundry can do, grouped by what it is for. You never need these to make a post — they are here when you want more.</p></div>
+        <div><h1>All tools</h1><p>Everything Foundry can do, grouped by what it is for. You never need these to make a post — they are here when you want more.</p></div>
         <input className="ig-search" type="search" placeholder="Search tools…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search tools" autoFocus />
       </header>
       {q.trim() ? (
@@ -28,9 +28,9 @@ export function ToolsView() {
           <button key={n.id} className="tl-hit" onClick={() => setTab(n.id)}><I n={n.icon} /><b>{n.label}</b><small>{n.group}</small><I n="chev" size={14} className="tl-go" /></button>))
           : <p className="hm-note">No tool matches “{q}”.</p>}</div>
       ) : (
-        <div className="tl-grid">{GROUPS.map((g) => (
-          <section key={g.id} className={`tl-card tl-${g.id}`}>
-            <header><span className="tl-ic"><I n={g.icon} /></span><div><h2>{g.title}</h2><p>{g.blurb}</p></div></header>
+        <div className="tl-index">{GROUPS.map((g) => (
+          <section key={g.id} className="tl-group" aria-labelledby={`tl-${g.id}`}>
+            <div className="tl-gh"><h2 id={`tl-${g.id}`}>{g.title}</h2><p>{g.blurb}</p></div>
             <ul>{g.tabs.map((t) => { const n = byId.get(t); return n ? <li key={t}><button onClick={() => setTab(t)}><I n={n.icon} size={16} /><span>{n.label}</span><I n="chev" size={13} className="tl-go" /></button></li> : null; })}</ul>
           </section>))}</div>
       )}

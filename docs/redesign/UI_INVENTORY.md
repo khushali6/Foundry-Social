@@ -55,4 +55,18 @@ Run against the landing page, the sign-in page and 18 app pages (Home, Brand X-R
 - First run: one rule failed, colour contrast, on about 260 elements. The secondary text colour `#6b7480` measured 4.34:1 on ivory.
 - Fixes: secondary text is now `#5f6873` (5.19:1 on ivory), tag text is a darker shade of its own colour, out-of-month calendar days are no longer faded, and text on the sky evidence card uses ink.
 - Final run: 0 violations on all 20 pages.
+- Second run, after the advanced-page redesign: 7 more pages added (All tools, Setup checklist, Advanced configuration, AI settings, Memory, Missions, Campaign scoring). One failure: the setup progress bar had no accessible name. It now has one. 0 violations on all 27 pages.
 - Not covered by axe: the 3D office canvas, keyboard order through every dialog, and screen-reader wording. These were checked by hand only where noted elsewhere.
+
+## Advanced pages (redesign)
+
+The six pages that edit how agents behave (Team settings, Skills, Harness, Evaluations, Prompt lab, Improvement) stay out of navigation. The team lock removed them in commit 3b3498b, and the API refuses those edits. They were not redesigned or re-exposed.
+
+Reachable advanced pages and what changed:
+
+- **All tools**: an index of five groups (title and one line on the left, links on the right) instead of icon-tile cards. Removed a dead link to the hidden Improvement page. The "Advanced" blurb no longer names hidden pages.
+- **Setup checklist**: one vertical list. The open step unfolds in place; each row says Done, Optional or Needed. No uppercase step labels. The Workspace step now reads differently on a hosted server: it no longer claims data stays on the user's computer.
+- **Activity**: grouped by day, with the agent's face and a clock time per row, and a quiet category word instead of a chip on every line. Problems get a red rule.
+- **Traces**: titles wrap to two lines instead of being cut off; the timeline comes first, with toggle chips for kinds, Previous/Next step controls and a duration column. Agent sessions sit below and say plainly when there is nothing to replay. Drawer headings are sentence case; glyph buttons became icons with words.
+- **Advanced configuration, AI settings, Campaign scoring, Missions**: page titles now match their navigation labels; the two older tools carry an "Older tool" eyebrow. The kill-switch status reads "Off: work runs normally" or "Engaged: all work stopped" instead of "armed"/"ENGAGED". The Mode line is accurate in hosted mode.
+- **Fix**: the page entrance animation kept a filled transform, which made each page a containing block and clipped fixed drawers and modals to the page area. It now fills backwards only.

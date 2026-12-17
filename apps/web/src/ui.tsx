@@ -10,7 +10,7 @@ export function Btn({ children, onClick, kind = 'default', disabled, title, smal
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) { return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>; }
 export function Tag({ children, color, title }: { children: ReactNode; color?: string; title?: string }) { return <span className="tag" title={title} style={color ? { ['--tag' as string]: color } : undefined}>{children}</span>; }
 export function Status({ color, children, live }: { color: string; children: ReactNode; live?: boolean }) { return <span className={cx('status', live && 'live')} style={{ ['--c' as string]: color }}><i />{children}</span>; }
-export function Progress({ value, color }: { value: number; color?: string }) { return <div className="progress" role="progressbar" aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`, background: color }} /></div>; }
+export function Progress({ value, color, label = 'Progress' }: { value: number; color?: string; label?: string }) { return <div className="progress" role="progressbar" aria-label={label} aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`, background: color }} /></div>; }
 
 /* ───────── layout ───────── */
 export function Card({ title, right, children, className, flush }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {

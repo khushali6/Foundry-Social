@@ -2,12 +2,16 @@ import { useMemo, useState } from 'react';
 import type { FoundryEvent } from '@foundry/shared';
 import { api } from '../api';
 import { useStore } from '../store';
-import { Btn, Card, Empty, Tag, ago } from '../ui';
+import { Btn, Empty, ago } from '../ui';
+import { Avatar } from '../xray/brand';
 import { Page } from '../intel/common';
 
 type Cat = 'all' | 'messages' | 'tasks' | 'tools' | 'models' | 'problems' | 'approvals' | 'deliverables';
 const CAT_OF = (t: string): Cat => t.startsWith('security.') ? 'problems' : t.startsWith('agent.message') || t === 'agent.banter' ? 'messages' : t.startsWith('tool.') ? 'tools' : t.startsWith('model.') ? 'models' : t.startsWith('approval.') ? 'approvals' : t.startsWith('recovery.') || t === 'agent.task_failed' || t === 'budget.exceeded' || t === 'workflow.failed' || t === 'workflow.needs_attention' ? 'problems' : t.startsWith('deliverable') ? 'deliverables' : 'tasks';
-const COLOR: Record<Cat, string> = { all: '#0a1623', messages: '#1d6f91', tasks: '#46505c', tools: '#46505c', models: '#46505c', problems: '#c23526', approvals: '#a35a00', deliverables: '#0f7a24' };
+const WORD: Record<Cat, string> = { all: 'All', messages: 'Message', tasks: 'Task', tools: 'Tool', models: 'Model', problems: 'Problem', approvals: 'Approval', deliverables: 'Deliverable' };
+const LABEL: Record<Cat, string> = { all: 'All', messages: 'Messages', tasks: 'Tasks', tools: 'Tools', models: 'Models', problems: 'Problems', approvals: 'Approvals', deliverables: 'Deliverables' };
+const dayOf = (ts: string) => { const d = new Date(ts); const t = new Date(); const y = new Date(); y.setDate(t.getDate() - 1); return d.toDateString() === t.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); };
+const clock = (ts: string) => new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const SKIP = new Set(['agent.status_changed', 'agent.moved', 'task.updated', 'task.created', 'agent.updated', 'memory.changed', 'model.call_started', 'tool.started', 'intel.updated', 'job.updated']);
 
 export function describe(e: FoundryEvent, nm: (id: string | null) => string): string {
@@ -39,19 +43,24 @@ export function ActivityView() {
   const nm = (id: string | null) => (id ? agents[id]?.name ?? id : '');
   const merged = useMemo(() => { const m = new Map<number, FoundryEvent>(); for (const e of [...(more ?? []), ...events]) m.set(e.seq, e); return [...m.values()].sort((a, b) => b.seq - a.seq); }, [events, more]);
   const rows = merged.filter((e) => !SKIP.has(e.type) && (cat === 'all' || CAT_OF(e.type) === cat) && (!agent || e.agentId === agent) && (!wf || e.workflowId === wf)).slice(0, 400);
+  const groups = useMemo(() => { const g = new Map<string, FoundryEvent[]>(); for (const e of rows) { const k = dayOf(e.ts); g.set(k, [...(g.get(k) ?? []), e]); } return [...g.entries()]; }, [rows]);
   const cats: Cat[] = ['all', 'messages', 'tasks', 'tools', 'models', 'problems', 'approvals', 'deliverables'];
   return (
     <Page title="Activity" sub="A real-time, persisted audit trail of everything your team does: messages, tasks, tool calls, model calls, errors, retries, approvals and deliverables.">
       <div className="toolbar">
-        <div className="segmented" role="group" aria-label="Category">{cats.map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>
+        <div className="segmented" role="group" aria-label="Category">{cats.map((c) => <button key={c} className={cat === c ? 'on' : ''} aria-pressed={cat === c} onClick={() => setCat(c)}>{LABEL[c]}</button>)}</div>
         <select style={{ width: 150 }} value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Filter by agent"><option value="">All agents</option>{Object.values(agents).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
         <select style={{ width: 220 }} value={wf} onChange={(e) => setWf(e.target.value)} aria-label="Filter by workflow"><option value="">All workflows</option>{Object.values(workflows).map((w) => <option key={w.id} value={w.id}>{w.title.slice(0, 40)}</option>)}</select>
         <Btn small onClick={async () => setMore(await api.events({ limit: 1000 }))}>Load earlier</Btn>
       </div>
-      <Card>{rows.length === 0 ? <Empty art="activity" compact>No activity yet.</Empty> : <div className="stack" style={{ gap: 4 }}>{rows.map((e) => { const c = CAT_OF(e.type); return (
-        <div key={e.seq} className="act-row">
-          <small title={e.ts}>{ago(e.ts)}</small><Tag color={COLOR[c]}>{c}</Tag><span className="act-text">{describe(e, nm)}</span>
-        </div>); })}</div>}</Card>
+      {rows.length === 0 ? <div className="card"><Empty art="activity" compact>No activity yet.</Empty></div> : <div className="act-log">{groups.map(([day, list]) => (
+        <section key={day} className="act-day" aria-label={day}><h3>{day}</h3><ol>{list.map((e) => { const c = CAT_OF(e.type); return (
+          <li key={e.seq} className={`act-row c-${c}`}>
+            <time dateTime={e.ts} title={ago(e.ts)}>{clock(e.ts)}</time>
+            <span className="act-who">{e.agentId && agents[e.agentId] ? <Avatar id={e.agentId} name={agents[e.agentId].name} size={22} /> : <i className="act-sys" aria-hidden="true" />}</span>
+            <span className="act-text">{describe(e, nm)}</span>
+            <span className="act-cat">{WORD[c]}</span>
+          </li>); })}</ol></section>))}</div>}
     </Page>
   );
 }
