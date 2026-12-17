@@ -104,6 +104,6 @@ The landing is a single file with its own CSS and vanilla JavaScript. It uses lo
 
 - **Gemini assets not generated.** No Gemini key was available. The pastel inventory and prompts are ready in `scripts/assets/gemini-assets.json`. Until they exist:
   - illustrations are code-drawn flat SVG (`illo.tsx` and inline SVG on the landing);
-  - the four avatars are a code-drawn placeholder sprite (`scripts/assets/flat-avatars.py`).
+  - the four avatars are rendered from the 3D team (`scripts/assets/render-portraits.cjs`).
 - **More tools pages** use the light system but keep their earlier layouts.
 - **No automated accessibility audit** (axe) has been run.

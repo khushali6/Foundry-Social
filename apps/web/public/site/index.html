@@ -83,7 +83,7 @@ img{display:block;max-width:100%;height:auto}
   .mate{min-height:auto}
   /* on a phone the team stands above, and each teammate's text arrives as a sheet that slides over them */
   .story .team-intro,.story .mate{margin-top:40svh;background:var(--ivory);box-shadow:0 -28px 28px var(--ivory);padding-top:28px;padding-bottom:28px}}
-.av{display:inline-block;flex:none;border-radius:50%;background:var(--ivory-2) url(assets/avatars-flat.webp) no-repeat;background-size:400% 100%;background-position:calc(var(--i) * 100% / 3) 0}
+.av{display:inline-block;flex:none;border-radius:50%;background:var(--ivory-2) url(assets/team-portraits.webp) no-repeat;background-size:400% 100%;background-position:calc(var(--i) * 100% / 3) 0}
 
 .story{position:relative;z-index:1}
 .story .col{width:46%;padding-left:var(--gut);padding-right:24px}
@@ -120,43 +120,234 @@ img{display:block;max-width:100%;height:auto}
 .sec-head p{color:var(--ink-2);font-size:18px}
 @media (max-width:900px){.sec{padding:88px 0}.sec-head{grid-template-columns:minmax(0,1fr);gap:20px}}
 
-/* ───── B. Brand X-Ray ───── */
-.xr{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:28px;align-items:start;position:relative}
-.site{position:relative;border-radius:16px;border:1px solid var(--line-2);background:var(--paper);overflow:hidden}
-.site-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);font:500 12px var(--mono);color:var(--ink-3)}
-.demo-tag{font:600 12px var(--sans);color:var(--amber-ink);background:var(--honey-wash);border-radius:6px;padding:3px 8px}
-.site-body{padding:32px 32px 36px;display:grid;gap:18px}
-.site-body h3{font:400 40px/1 var(--serif)}
-.site-body p{font-size:16px;color:var(--ink-2);max-width:520px}
-.site-body .shop{display:flex;gap:10px;flex-wrap:wrap}
-.site-body .shop span{border:1px solid var(--line-2);border-radius:8px;padding:6px 12px;font-size:14px}
-.q{border-radius:3px;transition:background-color .3s,box-shadow .3s}
-.q.hit{background:linear-gradient(transparent 58%,var(--hl-sun) 58%)}
-.q.focus{background:var(--hl-sky);box-shadow:0 0 0 3px var(--hl-sky)}
-.scan{position:absolute;left:0;right:0;top:0;height:120px;pointer-events:none;background:linear-gradient(180deg,transparent,var(--scan-1) 70%,var(--scan-2) 100%);border-bottom:2px solid var(--sky-ink);opacity:0}
-.js .xr.run .scan{animation:scan 3.4s var(--ease) .2s 1 both}
-@keyframes scan{0%{opacity:1;transform:translateY(-120px)}90%{opacity:1}100%{opacity:0;transform:translateY(560px)}}
-.checks{list-style:none;padding:0;border-radius:16px;border:1px solid var(--line-2);background:var(--paper)}
-.checks-h{display:flex;justify-content:space-between;align-items:baseline;padding:18px 20px;border-bottom:1px solid var(--line)}
-.checks-h b{font:400 34px/1 var(--serif)}.checks-h b small{font-size:20px;color:var(--ink-3)}
-.ck{display:grid;grid-template-columns:22px minmax(0,1fr);gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);font-size:15px;cursor:default;transition:background-color .2s}
-.ck:last-child{border-bottom:0}
-.ck[data-q]{cursor:pointer}
-.ck:hover,.ck.on{background:var(--ivory)}
-.ck i{width:18px;height:18px;margin-top:2px;border-radius:50%;display:grid;place-items:center}
-.ck.ok i{background:var(--mint-wash);color:var(--mint-ink)}.ck.no i{background:var(--honey-wash);color:var(--amber-ink)}
-.ck i svg{width:11px;height:11px;stroke:currentColor;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.ck small{display:block;color:var(--ink-3);font-size:13px;margin-top:2px}
-.ck .fix{color:var(--amber-ink)}
-.js .xr .ck{opacity:.25;transition:opacity .4s var(--ease),background-color .2s}
-.js .xr.run .ck{opacity:1}
-.threads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.threads path{fill:none;stroke:var(--sky-ink);stroke-width:1.5;stroke-dasharray:4 4}
-.threads circle{fill:var(--sky-ink)}
+/* ───── B. the team at work: a simulated run (site/demo.js plays it) ───── */
+.ws{--ink-a:#9a4a25;border-radius:18px;background:var(--paper);border:1px solid var(--line-2);box-shadow:0 40px 90px -50px var(--shadow-ink);overflow:hidden}
+.ws-bar{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 10px 6px 16px;border-bottom:1px solid var(--line);background:var(--ivory-2)}
+.ws-dots{display:flex;gap:7px}.ws-dots i{width:10px;height:10px;border-radius:50%;background:var(--line-2)}
+.ws-title{font:500 12px var(--mono);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sim-tag{font:600 12px var(--sans);color:var(--amber-ink);background:var(--honey-wash);border-radius:6px;padding:3px 8px;white-space:nowrap}
+.ws-ctl{margin-left:auto;display:flex;gap:6px}
+.ws-ctl button{height:34px;min-width:34px;border-radius:9px;border:1px solid var(--line-2);background:var(--paper);color:var(--navy);display:grid;place-items:center;cursor:pointer;font:600 13px var(--mono);padding:0 8px}
+.ws-ctl button:hover{background:var(--ivory)}
+.ws-ctl svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ws-ctl .i-play,.ws-ctl .i-pause{fill:currentColor;stroke:none}
+#wsPlay .i-pause,#wsPlay[aria-pressed=true] .i-play{display:none}#wsPlay[aria-pressed=true] .i-pause{display:block}
+
+.ws-steps{list-style:none;padding:0 8px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.ws-steps button{position:relative;width:100%;display:flex;align-items:center;gap:8px;padding:12px 8px 14px;border:0;background:none;font:600 14px var(--sans);color:var(--ink-3);cursor:pointer;text-align:left;border-radius:0}
+.ws-steps button span{font:500 11px var(--mono)}
+.ws-steps button::after{content:'';position:absolute;left:8px;right:8px;bottom:-1px;height:2px;background:var(--navy);transform:scaleX(var(--p,0));transform-origin:0 50%}
+.ws-steps button:hover{color:var(--navy)}
+.ws-steps button[aria-current=step],.ws-steps button.past{color:var(--navy)}
+
+.ws-body{display:grid;grid-template-columns:220px minmax(0,1fr) 290px;min-height:600px}
+.ws-side{border-right:1px solid var(--line);display:flex;flex-direction:column}
+.ws-brief{margin:auto 12px 14px;padding:12px;border-radius:12px;background:var(--ivory);font-size:12.5px;line-height:1.4;display:grid;gap:3px}
+.ws-brief dt{font-weight:700;color:var(--navy);margin-top:6px}.ws-brief dt:first-child{margin-top:0}
+.ws-brief dd{margin:0;color:var(--ink-2)}
+.ws-team{list-style:none;padding:14px 12px;display:grid;align-content:start;gap:6px}
+.ws-team li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:center;padding:8px;border-radius:12px;transition:background-color .3s}
+.ws-team .av{width:40px;height:40px;box-shadow:0 0 0 2px var(--paper),0 0 0 3.5px var(--c)}
+.ws-team .tm b{display:block;font-size:15px;line-height:1.2}
+.ws-team .tm small{display:block;font-size:12px;color:var(--ink-3)}
+.ws-team em{display:flex;align-items:center;gap:6px;margin-top:4px;font:500 12px/1.3 var(--sans);font-style:normal;color:var(--ink-2)}
+.ws-team em::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:var(--line-2)}
+.ws-team em[data-state=work]::before{background:var(--c);box-shadow:0 0 0 0 var(--c);animation:pulse 1.4s ease-out infinite}
+.ws-team em[data-state=wait]::before{background:var(--amber-ink)}
+.ws-team em[data-state=you]{color:var(--navy);font-weight:700}.ws-team em[data-state=you]::before{background:var(--navy)}
+.ws-team em[data-state=done]::before{background:var(--mint-ink)}
+.ws-team li.busy{background:var(--ivory)}
+@keyframes pulse{70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+
+.ws-stage{position:relative;padding:22px 24px;min-width:0}
+.js .ws-stage{display:grid}
+.js .pn{grid-area:1/1;opacity:0;visibility:hidden;transform:translate3d(0,10px,0);transition:opacity .45s var(--ease),transform .45s var(--ease),visibility 0s .45s}
+.js .pn.cur{opacity:1;visibility:visible;transform:none;transition:opacity .45s var(--ease),transform .45s var(--ease)}
+.pn+.pn{margin-top:40px}.js .pn+.pn{margin-top:0}
+.pn-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px 20px;flex-wrap:wrap;margin-bottom:18px}
+.pn-h h3{font:400 30px/1.05 var(--serif);letter-spacing:-.005em}
+.pn-h p{font-size:14px;color:var(--ink-3)}
+/* anything with a timeline waits for its moment, then arrives */
+.js .ws [data-t]{transition:opacity .4s var(--ease),transform .4s var(--ease),background-color .3s,border-color .3s,color .3s}
+.js .ws [data-t]:not(.on){opacity:0;transform:translate3d(0,8px,0)}
+
+/* 1 research */
+.rs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.srcs{list-style:none;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.srcs li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.srcs li:last-child{border-bottom:0}
+.srcs:not(:has(li.on)){border-color:transparent}
+.srcs b{display:block;font-weight:600;font-size:14px;overflow-wrap:anywhere}.srcs small{display:block;color:var(--ink-3);font-size:12px}
+.srcs em{font:500 11px var(--mono);font-style:normal;color:var(--ink-3);white-space:nowrap;opacity:0;transition:opacity .3s}
+.srcs li.done em,.srcs li.warn em{opacity:1}.srcs li.warn em{color:var(--amber-ink)}
+.srcs i{width:16px;height:16px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--sky-ink);animation:spin .8s linear infinite}
+.srcs li.done i,.srcs li.warn i{animation:none;border:0;background:var(--mint-wash) no-repeat center/10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.5l4.5-5' fill='none' stroke='%231b7a6c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.srcs li.warn i{background-color:var(--honey-wash);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 3v3.6M6 8.8v.1' fill='none' stroke='%2396600f' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E")}
+@keyframes spin{to{transform:rotate(360deg)}}
+.finds{display:grid;gap:10px;align-content:start}
+.fd{padding:12px 14px;border-radius:12px;background:var(--ivory);border:1px solid var(--line)}
+.fd p{margin-top:6px;font-size:14px;line-height:1.45;color:var(--navy-2)}
+.tag{display:inline-block;font:600 11px var(--sans);letter-spacing:.02em;padding:2px 7px;border-radius:5px;background:var(--ivory-2);color:var(--ink-2)}
+.tag.fact{background:var(--mint-wash);color:var(--mint-ink)}.tag.gap{background:var(--sky-wash);color:var(--sky-ink)}.tag.guess{background:var(--honey-wash);color:var(--amber-ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips span{padding:3px 9px;border-radius:999px;border:1px solid var(--line-2);font-size:13px;background:var(--paper)}
+
+/* 2 ideas */
+.count{font:600 15px var(--mono);color:var(--navy)}
+.ideas{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.idea{position:relative;padding:14px;border-radius:14px;border:1px solid var(--line-2);background:var(--paper);min-height:128px}
+.idea b{display:block;font-size:16px;line-height:1.25}
+.idea p{margin-top:6px;font-size:13px;color:var(--ink-2)}
+.idea .why{display:block;margin-top:10px;font-size:12.5px;font-style:normal;font-weight:600;opacity:0;transition:opacity .3s}
+.idea.rej{background:var(--ivory);border-style:dashed}.idea.rej b{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--ink-3)}
+.idea.rej .why{opacity:1;color:#a33a26}.idea.rej .why::before{content:'Rejected · '}
+.idea.short .why{opacity:1;color:var(--ink-2)}
+.idea.won{border-color:var(--navy);box-shadow:0 0 0 1px var(--navy),0 18px 40px -28px var(--shadow-ink)}
+.idea.won .why{opacity:1;color:var(--mint-ink)}
+.rubric{display:none;margin-top:10px;gap:4px}
+.idea.won .rubric{display:grid}
+.rubric span{position:relative;font-size:11px;color:var(--ink-3);padding-top:6px}
+.rubric span::before,.rubric span::after{content:'';position:absolute;left:0;top:0;height:3px;border-radius:2px}
+.rubric span::before{right:0;background:var(--ivory-2)}.rubric span::after{width:calc(var(--v) * 100%);background:var(--mint-ink)}
+
+/* 3 script */
+.drafts{display:grid;gap:10px}
+.draft{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:baseline;padding:12px 14px;border-radius:12px;border:1px solid var(--line-2);background:var(--paper)}
+.ver{font:600 12px var(--mono);color:var(--ink-3)}
+.draft .hook{font-family:var(--serif);font-size:21px;line-height:1.2}
+.draft .why{grid-column:2;font-size:12.5px;font-style:normal;font-weight:600;opacity:0}
+.draft.rej{background:var(--ivory);border-style:dashed}.draft.rej .hook{color:var(--ink-3);text-decoration:line-through;text-decoration-thickness:1.5px}
+.draft.rej .why{opacity:1;color:#a33a26}.draft.rej .why::before{content:'Sent back · '}
+.draft.final .why{grid-column:2;grid-row:1}
+.draft.pass{border-color:var(--mint-ink);box-shadow:0 0 0 1px var(--mint-ink)}.draft.pass .why{opacity:1;color:var(--mint-ink)}
+.beats{grid-column:1/-1;width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}
+.beats th{font-size:11px;font-weight:600;color:var(--ink-3);text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--line)}
+.beats td{padding:6px 8px 6px 0;border-bottom:1px solid var(--line);vertical-align:top;color:var(--navy-2)}
+.beats td:first-child{font:500 12px var(--mono);color:var(--sky-ink);white-space:nowrap}
+.beats td:nth-child(2){font-weight:600}
+.beats tr:last-child td{border-bottom:0}
+.gate2{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 14px;border-radius:12px;border:1.5px dashed var(--amber-ink);background:var(--honey-wash-2);color:var(--honey-ink)}
+.gate2 .g-k{font-weight:700;font-size:14px}
+.gate2 p{grid-column:1;font-size:13px;line-height:1.45}
+.g-btn{grid-column:2;grid-row:1/3;display:inline-flex;align-items:center;height:38px;padding:0 14px;border-radius:10px;background:var(--navy);color:var(--ivory);font-weight:600;font-size:14px;white-space:nowrap}
+.g-done{display:none}
+.gate2.ok{border-style:solid;border-color:var(--mint-ink);background:var(--mint-wash);color:var(--mint-deep)}
+.gate2.ok .g-btn{background:var(--mint-ink)}.gate2.ok .g-wait{display:none}.gate2.ok .g-done{display:inline}
+
+/* 4 production */
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:20px;align-items:start}
+.pr-top{display:grid;grid-template-columns:128px minmax(0,1fr);gap:14px;align-items:start}
+.ref img{border-radius:12px;width:100%;aspect-ratio:3/4;object-fit:cover}
+.ref figcaption{margin-top:8px;font-size:12px;line-height:1.35;color:var(--ink-3)}
+.scenes{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.scenes li{position:relative;border-radius:10px;overflow:hidden;background:var(--ivory-2);aspect-ratio:9/16}
+.scenes img{width:100%;height:100%;object-fit:cover;filter:blur(8px) saturate(.4);opacity:.45;transform:scale(1.08);transition:filter .7s var(--ease),opacity .7s var(--ease),transform .7s var(--ease)}
+.scenes li.done img{filter:none;opacity:1;transform:none}
+.scenes li::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,253,248,.55) 50%,transparent 70%);background-size:250% 100%;animation:shim 1.1s linear infinite}
+.scenes li.done::after{display:none}
+.scenes span{position:absolute;left:4px;bottom:4px;font:500 9.5px/1.3 var(--mono);white-space:nowrap;color:var(--paper);background:rgba(10,22,35,.55);padding:1px 5px;border-radius:4px}
+@keyframes shim{from{background-position:150% 0}to{background-position:-100% 0}}
+.tracks{display:grid;gap:6px;margin-top:12px}
+.trk{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 12px;border-radius:10px;background:var(--ivory);font-size:13px}
+.trk b{font-weight:600}.trk span{color:var(--ink-2)}
+.trk::after{content:'working';font:500 11px var(--mono);color:var(--ink-3)}
+.trk.done::after{content:'done';color:var(--mint-ink)}
+.trk .wave{grid-column:1/-1;height:16px;background:repeating-linear-gradient(90deg,var(--mint) 0 2px,transparent 2px 5px);border-radius:3px;opacity:.8;transform-origin:0 50%;transform:scaleX(.05);transition:transform 2s linear}
+.trk.on .wave{transform:scaleX(1)}
+.phone{position:relative;border-radius:22px;overflow:hidden;background:var(--navy);aspect-ratio:9/16;box-shadow:0 0 0 5px var(--navy),0 24px 50px -24px var(--shadow-ink)}
+.phone video,.phone .still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cap{position:absolute;left:8%;right:8%;top:16%;text-align:center;font:700 clamp(13px,1.3vw,16px)/1.2 var(--sans);color:var(--navy);pointer-events:none}
+.cap span{background:var(--paper);padding:3px 7px;border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.ph-wait{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;font-size:13px;line-height:1.4;color:var(--on-navy-2)}
+.ph-tag{position:absolute;right:8px;top:8px;font:600 11px var(--sans);color:var(--paper);background:rgba(10,22,35,.6);padding:2px 7px;border-radius:5px}
+.ph-tag .c2,.ph-tag.two .c1{display:none}.ph-tag.two .c2{display:inline}
+.js .ph-tag[data-t]:not(.on){opacity:1;transform:none}
+.js .ws .still.off,.js .ws .mark.off{opacity:0}
+
+/* 5 review */
+.rv5{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;align-items:start}
+.mark{position:absolute;left:44%;top:3%;width:52%;height:34%;border:2.5px solid var(--coral);border-radius:10px;box-shadow:0 0 0 999px rgba(10,22,35,.28)}
+.qa{list-style:none;padding:0;display:grid;gap:6px}
+.qa li{position:relative;padding:9px 12px 9px 36px;border-radius:10px;background:var(--ivory);font-size:14px;font-weight:500}
+.qa li::before{content:'';position:absolute;left:11px;top:11px;width:16px;height:16px;border-radius:50%;background:var(--ivory-2)}
+.qa li.ok::before{background:var(--mint-wash) no-repeat center/10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.5l4.5-5' fill='none' stroke='%231b7a6c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.qa li.bad:not(.ok){background:#fbe7e2;color:#7d2a1a}
+.qa li.bad:not(.ok)::before{background:#f6cfc6 no-repeat center/10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3.5 3.5l5 5M8.5 3.5l-5 5' fill='none' stroke='%23a33a26' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E")}
+.qa small{display:none;font-size:12.5px;font-weight:500;margin-top:2px}
+.qa li.bad:not(.ok) .n-bad,.qa li.bad.ok .n-ok{display:block}
+.qa li.bad.ok .n-ok{color:var(--mint-ink)}
+.verdict{margin-top:12px;padding:12px 14px;border-radius:12px;font-weight:700;font-size:14px;background:#fbe7e2;color:#7d2a1a}
+.verdict .v-pass,.verdict.pass .v-back{display:none}.verdict.pass .v-pass{display:inline}
+.verdict.pass{background:var(--mint-wash);color:var(--mint-deep)}
+
+/* 6 publish */
+.pub{display:grid;grid-template-columns:250px minmax(0,1fr);gap:24px;align-items:start}
+.post{border-radius:14px;border:1px solid var(--line-2);background:var(--paper);overflow:hidden}
+.post header{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.pa{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#263d32;color:#f3efe4;font:600 10px var(--sans)}
+.post header b{display:block;font-size:13px}.post header small{display:block;font-size:11px;color:var(--ink-3)}
+.post-v{position:relative;aspect-ratio:9/16;background:var(--navy)}
+.post-v video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.post-c{padding:10px 12px 12px;font-size:12.5px;line-height:1.45;color:var(--navy-2)}
+.post-c .tags{color:var(--sky-ink)}
+.pub-side{display:grid;gap:12px;align-content:start}
+.post-d{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px 14px;margin:0;padding:14px;border-radius:12px;background:var(--ivory);font-size:14px}
+.post-d dt{color:var(--ink-3)}.post-d dd{margin:0;font-weight:500}
+.pub-side .gate2{margin-top:0}
+.posted{padding:14px 16px;border-radius:12px;background:var(--navy);color:var(--ivory)}
+.posted b{font-size:17px}.posted small{font-weight:500;color:var(--on-navy-2)}
+.posted p{margin-top:6px;font-size:13px;line-height:1.45;color:var(--sky-pale)}
+
+/* the thread */
+.ws-feed{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--ivory)}
+.ws-feed .kicker{padding:14px 16px 8px;font-size:13px}
+.feed{list-style:none;padding:0 12px 14px;margin:0;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;flex:1;overflow:hidden;max-height:600px;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 60px);mask-image:linear-gradient(180deg,transparent 0,#000 60px)}
+.msg{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:start;animation:msg .35s var(--ease) both}
+.msg .av,.msg .you{width:26px;height:26px}
+.msg .you{border-radius:50%;background:var(--navy);color:var(--ivory);display:grid;place-items:center;font:700 11px var(--sans)}
+.msg .bub{padding:8px 10px;border-radius:4px 12px 12px 12px;background:var(--paper);border:1px solid var(--line);font-size:13px;line-height:1.4;color:var(--navy-2)}
+.msg .bub b{display:block;font-size:12px;color:var(--navy);margin-bottom:1px}
+.msg .bub i{font-style:normal;font:600 10.5px var(--sans);letter-spacing:.02em;padding:1px 6px;border-radius:4px;margin-left:6px;vertical-align:1px}
+.msg .t-rej i,.msg .t-back i{background:#fbe7e2;color:#a33a26}.msg .t-pass i,.msg .t-ok i,.msg .t-win i,.msg .t-pub i{background:var(--mint-wash);color:var(--mint-ink)}
+.msg .t-warn i,.msg .t-guess i{background:var(--honey-wash);color:var(--amber-ink)}.msg .t-fact i,.msg .t-gap i{background:var(--sky-wash);color:var(--sky-ink)}
+.msg.me .bub{background:var(--navy);color:var(--ivory);border-color:var(--navy)}.msg.me .bub b{color:var(--ivory)}
+.msg.typing .bub{color:var(--ink-3);font-size:12px}
+.msg.typing .dots{display:inline-flex;gap:3px;margin-left:4px}.msg.typing .dots i{all:unset;width:4px;height:4px;border-radius:50%;background:var(--ink-3);animation:dot 1s infinite}
+.msg.typing .dots i:nth-child(2){animation-delay:.15s}.msg.typing .dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,60%,100%{opacity:.25}30%{opacity:1}}
+@keyframes msg{from{opacity:0;transform:translate3d(0,8px,0)}}
+
+.ws-foot{display:flex;justify-content:space-between;gap:12px;padding:10px 16px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-3);background:var(--ivory-2)}
+.demo-foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 40px;align-items:center;margin-top:18px}
+.demo-foot .xr-note{margin-top:0;max-width:760px}
+.demo-cta{display:flex;gap:12px;flex-wrap:wrap}
+
+@media (max-width:1180px){.ws-body{grid-template-columns:190px minmax(0,1fr)}.ws-feed{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}.feed{max-height:250px}.ws-body{min-height:0}}
+@media (max-width:980px){.pr{grid-template-columns:minmax(0,1fr)}.pr .phone{width:min(220px,60%);justify-self:center}.demo-foot{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){
+  .ws-body{grid-template-columns:minmax(0,1fr)}
+  .ws-side{border-right:0;border-bottom:1px solid var(--line)}.ws-brief{display:none}
+  .ws-team{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}
+  .ws-team li{grid-template-columns:32px minmax(0,1fr);gap:8px;padding:6px}.ws-team .av{width:32px;height:32px}.ws-team .tm small{display:none}
+  .ws-steps{display:flex;overflow-x:auto;scrollbar-width:none;padding:0 4px}.ws-steps::-webkit-scrollbar{display:none}.ws-steps li{flex:none}
+  .ws-steps button{padding:11px 10px 13px;font-size:13px}
+  .ws-stage{padding:16px}
+  .js .ws-stage{min-height:480px;align-content:start}.js .pn:not(.cur){display:none}
+  .pn-h h3{font-size:25px}
+  .rs,.rv5,.pub{grid-template-columns:minmax(0,1fr)}
+  .ideas{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.idea{min-height:0;padding:12px}
+  .rv5 .phone,.post{width:min(240px,72%);justify-self:center;margin:0 auto}
+  .beats thead{display:none}.beats tr{display:grid;grid-template-columns:60px minmax(0,1fr);padding:6px 0;border-bottom:1px solid var(--line)}.beats td{border:0;padding:1px 0}.beats td:nth-child(3){grid-column:2}
+  .gate2{grid-template-columns:minmax(0,1fr)}.g-btn{grid-column:1;grid-row:auto;justify-self:start;margin-top:6px}
+  .sim-tag{display:none}.ws-title{font-size:11px}
+}
+@media (max-width:520px){.ideas{grid-template-columns:minmax(0,1fr)}.pr-top{grid-template-columns:minmax(0,1fr)}.scenes{gap:4px}.ref{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:center}.ref figcaption{margin:0}}
+@media (prefers-reduced-motion:reduce){
+  .js .pn,.js .pn.cur,.js .ws [data-t]{transition:none}.msg{animation:none}
+  .ws-team em[data-state=work]::before,.srcs i,.scenes li::after,.msg.typing .dots i{animation:none}
+  .scenes img,.trk .wave{transition:none}
+}
+
 .xr-note{margin-top:18px;font-size:14px;color:var(--ink-3)}
-.hl-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:28px;align-items:center}
-.hl-wrap iframe{width:100%;height:640px;border:0;border-radius:16px;background:var(--paper)}
-@media (max-width:900px){.xr,.hl-wrap{grid-template-columns:minmax(0,1fr)}.threads{display:none}}
 
 /* ───── C. the team story ───── */
 .team-intro{padding:120px 0 40px}
@@ -229,6 +420,7 @@ img{display:block;max-width:100%;height:auto}
 .mode dl{margin:22px 0 0;display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px 16px;font-size:15px}
 .mode dt{color:var(--ink-3)}.mode.local dt{color:var(--on-navy-2)}
 .mode dd{margin:0}
+.costs:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .costs{margin-top:28px;border-radius:16px;border:1px solid var(--line-2);background:var(--paper);overflow:hidden}
 .costs table{width:100%;border-collapse:collapse;font-size:15px}
 .costs th,.costs td{text-align:left;padding:14px 20px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -263,7 +455,7 @@ img{display:block;max-width:100%;height:auto}
 .js .rv.in{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){
   .rise{animation:none}.js .rv{opacity:1;transform:none;transition:none}
-  .js .xr.run .scan{animation:none}.js .xr .ck{opacity:1}.js .prod.run .tl .head{animation:none}
+  .js .prod.run .tl .head{animation:none}
   .studio-layer{transition:none}
 }
 </style>
@@ -271,7 +463,7 @@ img{display:block;max-width:100%;height:auto}
 <body>
 <header class="nav" id="nav">
   <a class="logo" href="#top" aria-label="Foundry home"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/></svg></i>Foundry</a>
-  <nav class="nav-links" aria-label="Sections"><a href="#xray">Brand X-Ray</a><a href="#team">The team</a><a href="#flow">How it works</a><a href="#production">Production</a><a href="#local">Free and local</a></nav>
+  <nav class="nav-links" aria-label="Sections"><a href="#demo">Watch the team</a><a href="#team">The team</a><a href="#flow">How it works</a><a href="#production">Production</a><a href="#local">Free and local</a></nav>
   <a class="btn btn-g" href="#team">Explore the studio</a>
   <a class="btn btn-p" href="#start">Start building free</a>
 </header>
@@ -287,8 +479,204 @@ img{display:block;max-width:100%;height:auto}
   <div class="col hero">
     <h1 id="h-hero" class="rise d1"><span class="ln">Four teammates.</span><span class="ln soft">One studio for your brand.</span></h1>
     <p class="lede rise d2">Mira, Noah, Ava and Leo turn your website into posts you approve.</p>
-    <div class="hero-cta rise d3"><a class="btn btn-p" href="#start">Start building free</a><a class="btn btn-g" href="#team">Explore the studio</a></div>
+    <div class="hero-cta rise d3"><a class="btn btn-p" href="#start">Start building free</a><a class="btn btn-g" href="#demo">Watch them work</a></div>
     <div class="hero-meta rise d3"><span>Free and open source</span><span>Works without an AI key</span><span>Nothing posted without you</span></div>
+  </div>
+</section>
+
+<!-- B. The team at work: a simulated run, start to finish -->
+<section class="solid sec" id="demo" aria-labelledby="h-demo">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="h-demo" class="rv">One brand. One brief. <span class="soft">An entire AI marketing team.</span></h2><p class="rv">Watch Mira, Noah, Ava and Leo take Lumen &amp; Leaf, a fictional tea brand, from research to a published Instagram Reel. Sped up to about a minute, rejections included.</p></div>
+
+    <div class="ws rv" id="ws">
+      <div class="ws-bar">
+        <span class="ws-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="ws-title">Foundry · Create · Lumen &amp; Leaf</span>
+        <span class="sim-tag">Simulated run · sample data</span>
+        <span class="ws-ctl">
+          <button type="button" class="ic" id="wsPlay" aria-pressed="false" aria-label="Play the demo"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M5 3.5v9l7-4.5z"/><path class="i-pause" d="M4.5 3.5h2.5v9H4.5zM9 3.5h2.5v9H9z"/></svg></button>
+          <button type="button" class="ic" id="wsRestart" aria-label="Restart the demo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 2.8v2.4h2.4"/></svg></button>
+          <button type="button" class="sp" id="wsSpeed" aria-label="Playback speed">1×</button>
+        </span>
+      </div>
+
+      <ol class="ws-steps" id="wsSteps" aria-label="Steps of the run">
+        <li><button type="button" data-go="0"><span>01</span>Research</button></li>
+        <li><button type="button" data-go="1"><span>02</span>Ideas</button></li>
+        <li><button type="button" data-go="2"><span>03</span>Script</button></li>
+        <li><button type="button" data-go="3"><span>04</span>Production</button></li>
+        <li><button type="button" data-go="4"><span>05</span>Review</button></li>
+        <li><button type="button" data-go="5"><span>06</span>Publish</button></li>
+      </ol>
+
+      <div class="ws-body">
+        <div class="ws-side">
+        <ul class="ws-team" id="wsTeam" aria-label="The team">
+          <li data-agent="mira" style="--c:var(--apricot)"><span class="av" style="--i:0"></span><span class="tm"><b>Mira</b><small>Creative director</small><em data-state="idle">Waiting for your brief</em></span></li>
+          <li data-agent="noah" style="--c:var(--sky)"><span class="av" style="--i:1"></span><span class="tm"><b>Noah</b><small>Researcher</small><em data-state="idle">Waiting</em></span></li>
+          <li data-agent="ava" style="--c:var(--mint)"><span class="av" style="--i:2"></span><span class="tm"><b>Ava</b><small>Critic and QA</small><em data-state="idle">Waiting</em></span></li>
+          <li data-agent="leo" style="--c:var(--sun)"><span class="av" style="--i:3"></span><span class="tm"><b>Leo</b><small>Production</small><em data-state="idle">Waiting</em></span></li>
+        </ul>
+        <dl class="ws-brief" aria-label="The brief">
+          <dt>Brief from you</dt><dd>A 20-second Instagram Reel in a UGC style for Yuzu Morning.</dd>
+          <dt>Brand rules</dt><dd>No health claims. No “detox”. Nothing aimed at under-16s.</dd>
+          <dt>Spend</dt><dd>Estimated before you approve; capped by your monthly limit.</dd>
+        </dl>
+        </div>
+
+        <div class="ws-stage" id="wsStage">
+          <!-- 1. Research -->
+          <section class="pn" data-step="0" aria-label="Step 1: research">
+            <header class="pn-h"><h3>Noah reads the brand</h3><p>Every finding keeps its source. Facts and guesses are labelled.</p></header>
+            <div class="rs">
+              <ul class="srcs" aria-label="Sources">
+                <li data-t="0.8:on 2.8:done"><i></i><span><b>lumen-and-leaf.vercel.app</b><small>Home, collection, brewing process</small></span><em>9 quotes</em></li>
+                <li data-t="1.8:on 3.8:done"><i></i><span><b>Yuzu Morning</b><small>White tea with yuzu · 12 cal · zero sugar</small></span><em>4 facts</em></li>
+                <li data-t="3.0:on 5.0:warn"><i></i><span><b>Reviews on the site</b><small>Labelled “sample notes”</small></span><em>Not proof</em></li>
+                <li data-t="4.0:on 6.0:warn"><i></i><span><b>Instagram @lumenandleaf</b><small>Placeholder handle, no posts</small></span><em>Nothing to read</em></li>
+                <li data-t="5.0:on 7.6:done"><i></i><span><b>Two demo competitors</b><small>Fizzwell, Demo Kombucha Co</small></span><em>Gut health</em></li>
+              </ul>
+              <div class="finds">
+                <article class="fd" data-t="3.4:on"><span class="tag fact">Fact · quoted</span><p>“Whole-leaf tea, brewed cold for 14 hours” · “Zero sugar” · “10–12 calories a can”</p></article>
+                <article class="fd" data-t="8.6:on"><span class="tag gap">Content gap</span><p>No video anywhere. The pour, the sparkle and the 14 hours are only described.</p></article>
+                <article class="fd" data-t="9.8:on"><span class="tag guess">Assumption</span><p>Office workers, 22–40, who want a 3 PM drink that isn’t coffee or sugar.</p></article>
+                <article class="fd" data-t="10.4:on"><span class="tag">Angles worth testing</span><p class="chips"><span>Not kombucha</span><span>The 3 PM reset</span><span>14 hours in 20 seconds</span></p></article>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. Ideas -->
+          <section class="pn" data-step="1" aria-label="Step 2: ideas">
+            <header class="pn-h"><h3>Mira pitches, Ava judges</h3><p><b class="count" data-count="11.2:20">0</b> rough ideas, scored on brand fit, audience, hook and proof.</p></header>
+            <ol class="ideas">
+              <li class="idea" data-t="11.5:on 13.5:rej"><b>Detox your afternoon</b><p>Before and after a 3 PM slump.</p><em class="why">Health claim. The brand rules out “detox”.</em></li>
+              <li class="idea" data-t="11.8:on 15.0:rej"><b>Kombucha taste test</b><p>Strangers guess what’s in the glass.</p><em class="why">Puts a competitor in the hook.</em></li>
+              <li class="idea" data-t="12.1:on 16.5:rej"><b>Unboxing the Mixed Box</b><p>Twelve cans, three flavours.</p><em class="why">Generic. Any drinks brand could post it.</em></li>
+              <li class="idea" data-t="12.4:on 17.3:short"><b>14 hours in 20 seconds</b><p>A time-lapse of the cold brew.</p><em class="why">Shortlisted · 7.8</em></li>
+              <li class="idea" data-t="12.7:on 17.7:short"><b>Desk-drawer pour</b><p>Can, ice, sparkle, no talking.</p><em class="why">Shortlisted · 7.4</em></li>
+              <li class="idea win" data-t="13.0:on 18.5:won"><b>The 3 PM reset</b><p>Skip the third coffee; open a Yuzu Morning.</p><em class="why">Chosen · 8.6</em>
+                <span class="rubric" aria-label="Scores: brand fit 9, audience 8, hook 9, proof 8.5"><span style="--v:.9">Brand fit</span><span style="--v:.8">Audience</span><span style="--v:.9">Hook</span><span style="--v:.85">Proof</span></span></li>
+            </ol>
+          </section>
+
+          <!-- 3. Script -->
+          <section class="pn" data-step="2" aria-label="Step 3: script">
+            <header class="pn-h"><h3>Mira writes, Ava sends it back until it’s right</h3><p>Up to three rounds. Every rejection gives a reason.</p></header>
+            <div class="drafts">
+              <article class="draft" data-t="23.4:on 25.0:rej"><span class="ver">v1</span><p class="hook">“Tired of boring drinks? Meet Lumen &amp; Leaf!”</p><em class="why">Round 1 of 3 · generic hook, no product in the first 2 s</em></article>
+              <article class="draft" data-t="27.4:on 29.0:rej"><span class="ver">v2</span><p class="hook">“I swapped my 3 PM coffee for this.”</p><em class="why">Round 2 of 3 · a customer result with no proof behind it</em></article>
+              <article class="draft final" data-t="31.4:on 33.0:pass"><span class="ver">v3</span><em class="why">Passed · 47 words for 20 s · every claim from the site</em>
+                <table class="beats">
+                  <thead><tr><th scope="col">Time</th><th scope="col">On screen</th><th scope="col">Voice-over</th></tr></thead>
+                  <tbody>
+                    <tr><td>0–3 s</td><td>3 PM. Not another coffee.</td><td>“It’s three PM. Skip the third coffee.”</td></tr>
+                    <tr><td>3–8 s</td><td>White tea, yuzu, 14-hour cold brew</td><td>“This is Yuzu Morning: white tea and yuzu, brewed cold for fourteen hours.”</td></tr>
+                    <tr><td>8–13 s</td><td>Zero sugar · 12 calories</td><td>“Zero sugar, twelve calories, and a little sparkle.”</td></tr>
+                    <tr><td>13–17 s</td><td>Not kombucha. Just tea and time.</td><td>“And no, it isn’t kombucha. Just tea, water and time.”</td></tr>
+                    <tr><td>17–20 s</td><td>The Mixed Box · on our site</td><td>“Find it in the Mixed Box, on our site.”</td></tr>
+                  </tbody>
+                </table>
+              </article>
+            </div>
+            <div class="gate2" data-t="34.6:on 36.4:ok">
+              <span class="g-k">Your approval</span>
+              <p>Script v3 and its sources · 5 video scenes from your product photo (Higgsfield) · voice-over (ElevenLabs) · captions and edit (FFmpeg, free). The estimate comes from your providers’ prices and is checked against your monthly limit.</p>
+              <span class="g-btn"><span class="g-wait">Approve plan</span><span class="g-done">Approved by you</span></span>
+            </div>
+          </section>
+
+          <!-- 4. Production -->
+          <section class="pn" data-step="3" aria-label="Step 4: production">
+            <header class="pn-h"><h3>Leo makes it from your product photo</h3><p>Paid parts start only after your approval, within your limit.</p></header>
+            <div class="pr">
+              <div class="pr-main">
+                <div class="pr-top">
+                  <figure class="ref" data-t="38.4:on"><img src="assets/demo/product-yuzu-morning.webp" alt="Product photo: a pale yellow Lumen &amp; Leaf Yuzu Morning can on a marble block, with a cut yuzu beside it." width="432" height="576" loading="lazy" decoding="async"><figcaption>Your product photo, the reference for every scene</figcaption></figure>
+                  <ol class="scenes" aria-label="Scenes">
+                    <li data-t="39.6:on 41.0:done"><img src="assets/demo/scene-1.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>0–3 s</span></li>
+                    <li data-t="39.9:on 41.6:done"><img src="assets/demo/scene-2x.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>3–8 s</span></li>
+                    <li data-t="40.2:on 42.2:done"><img src="assets/demo/scene-3.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>8–13 s</span></li>
+                    <li data-t="40.5:on 42.8:done"><img src="assets/demo/scene-4.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>13–17 s</span></li>
+                    <li data-t="40.8:on 43.4:done"><img src="assets/demo/scene-5.webp" alt="" width="216" height="384" loading="lazy" decoding="async"><span>17–20 s</span></li>
+                  </ol>
+                </div>
+                <div class="tracks">
+                  <div class="trk" data-t="39.6:on 43.4:done"><b>Video</b><span>Higgsfield · image to video · 5 scenes</span></div>
+                  <div class="trk" data-t="42.6:on 44.6:done"><b>Voice</b><span>ElevenLabs · warm, conversational · 19.6 s</span><i class="wave" aria-hidden="true"></i></div>
+                  <div class="trk" data-t="44.4:on 45.8:done"><b>Captions</b><span>5 lines, from the approved script</span></div>
+                  <div class="trk" data-t="45.4:on 47.0:done"><b>Edit</b><span>FFmpeg · 1080×1920 · 20.0 s · free</span></div>
+                </div>
+              </div>
+              <div class="phone"><span class="ph-wait">Cut 1 appears here when it’s assembled</span><video data-t="47.0:on" data-src="assets/demo/reel-cut1.mp4" poster="assets/demo/reel-poster.webp" muted playsinline loop preload="none" aria-label="Sample cut 1 of the Reel, silent"></video><p class="cap" aria-hidden="true"></p><span class="ph-tag">Cut 1</span></div>
+            </div>
+          </section>
+
+          <!-- 5. Review -->
+          <section class="pn" data-step="4" aria-label="Step 5: review">
+            <header class="pn-h"><h3>Ava checks the cut before you see it</h3><p>Against the script, the site and your product photo.</p></header>
+            <div class="rv5">
+              <div class="phone">
+                <img class="still" data-t="52.0:on 55.6:off" src="assets/demo/scene-2x.webp" alt="Cut 1, scene 2: tea poured from a white can into a glass." width="216" height="384" loading="lazy" decoding="async">
+                <span class="mark" data-t="53.6:on 55.6:off" aria-hidden="true"></span>
+                <video data-t="55.6:on" data-src="assets/demo/reel-cut2.mp4" poster="assets/demo/reel-poster.webp" muted playsinline loop preload="none" aria-label="Sample cut 2 of the Reel, silent"></video><p class="cap" aria-hidden="true"></p>
+                <span class="ph-tag" data-t="55.6:two"><span class="c1">Cut 1</span><span class="c2">Cut 2</span></span>
+              </div>
+              <div>
+                <ul class="qa" aria-label="Quality checks">
+                  <li data-t="52.4:on 52.4:ok">Product in the first 2 seconds</li>
+                  <li data-t="52.8:on 52.8:ok">Captions match the script</li>
+                  <li data-t="53.2:on 53.2:ok">Every claim matches the site</li>
+                  <li data-t="53.6:on 53.6:bad 56.4:ok">Right product in every scene<small class="n-bad">Scene 2 pours from a white Jasmine Dusk can</small><small class="n-ok">Scene 2 remade from the Yuzu Morning photo</small></li>
+                  <li data-t="54.0:on 54.0:ok">Voice-over complete, not cut</li>
+                  <li data-t="54.4:on 54.4:ok">20.0 s, inside 20 s ± 10%</li>
+                  <li data-t="54.8:on 54.8:ok">Captions clear of the can’s label</li>
+                </ul>
+                <p class="verdict" data-t="54.0:on 54.0:back 56.8:pass"><span class="v-back">Sent back to Leo: scene 2 only</span><span class="v-pass">Passed. Ready for your post approval.</span></p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 6. Publish -->
+          <section class="pn" data-step="5" aria-label="Step 6: publish">
+            <header class="pn-h"><h3>Leo prepares the post. You approve it.</h3><p>Caption, account and time, exactly as they will go out.</p></header>
+            <div class="pub">
+              <article class="post" data-t="61.2:on" aria-label="Instagram post preview">
+                <header><span class="pa" aria-hidden="true">L&amp;L</span><span><b>lumenandleaf_demo</b><small>Reel · placeholder account</small></span></header>
+                <div class="post-v"><video data-src="assets/demo/reel-cut2.mp4" poster="assets/demo/reel-poster.webp" muted playsinline loop preload="none" aria-label="The approved Reel, silent"></video><p class="cap" aria-hidden="true"></p></div>
+                <p class="post-c"><b>lumenandleaf_demo</b> 3 PM, but make it slower. Yuzu Morning is white tea and yuzu, brewed cold for 14 hours. Zero sugar, 12 calories, a little sparkle. Find it in the Mixed Box on our site. <span class="tags">#coldbrewtea #3pmreset #yuzu #sparklingtea #teatime</span></p>
+              </article>
+              <div class="pub-side">
+                <dl class="post-d" data-t="61.6:on">
+                  <dt>Account</dt><dd>@lumenandleaf_demo, through Zernio</dd>
+                  <dt>Format</dt><dd>Reel · 9:16 · 20 s</dd>
+                  <dt>When</dt><dd>Thursday, 3:00 PM IST</dd>
+                  <dt>Checks</dt><dd>QA passed · no duplicate of an earlier post</dd>
+                </dl>
+                <div class="gate2" data-t="63.2:on 64.6:ok">
+                  <span class="g-k">Post approval</span>
+                  <p>This caption, this account, this time. If any of them changes, it asks you again.</p>
+                  <span class="g-btn"><span class="g-wait">Approve post</span><span class="g-done">Approved by you</span></span>
+                </div>
+                <div class="posted" data-t="66.2:on"><b>Published <small>(simulated)</small></b><p>Nothing was posted from this page. In a real run, Foundry sends the post through Zernio, the posting service you connect, and shows the live link here.</p></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="ws-feed" role="log" aria-labelledby="wsFeedH">
+          <p class="kicker" id="wsFeedH">Team thread</p>
+          <ol class="feed" id="wsFeed"></ol>
+        </div>
+      </div>
+
+      <div class="ws-foot"><span id="wsNow">Step 1 of 6 · Research</span><span class="mono" id="wsClock">0:00 / 1:12</span></div>
+    </div>
+
+    <div class="demo-foot">
+      <p class="xr-note">Simulated: the agents, decisions and messages are scripted to show how a real run behaves, and no AI model, Higgsfield, ElevenLabs or Instagram account is called from this page. The video is a sample cut assembled with FFmpeg from Lumen &amp; Leaf’s demo photos. In the app, the same steps run on your brand with your own keys, and paid generation and posting wait for your approval.</p>
+      <div class="demo-cta"><a class="btn btn-p" href="/">Run it on your brand</a><a class="btn btn-g" href="#flow">How a real run works</a></div>
+    </div>
   </div>
 </section>
 
@@ -302,46 +690,6 @@ img{display:block;max-width:100%;height:auto}
       <p><b>One next step at a time.</b>Home shows what your team needs from you now, and what it found.</p>
       <p><b>Your team on every page.</b>Who is working, who is waiting for you, and on what.</p>
     </div>
-  </div>
-</section>
-
-<!-- B. Brand X-Ray -->
-<section class="solid sec" id="xray" aria-labelledby="h-xray">
-  <div class="wrap">
-    <div class="sec-head"><h2 id="h-xray" class="rv">See what your brand is missing, <span class="soft">with the evidence</span></h2><p class="rv">Noah reads your public pages and checks eleven things a visitor expects. Every finding points at the sentence it came from. Hover a finding to see its quote.</p></div>
-    <div class="xr" id="xr">
-      <div class="site" id="site">
-        <div class="site-top"><span>juniper-coffee.example</span><span class="demo-tag">Demo brand, made up</span></div>
-        <div class="site-body">
-          <h3>Juniper Coffee</h3>
-          <p id="q-desc" class="q">Small-batch coffee from three farms, roasted in our own shop.</p>
-          <p><span id="q-roast" class="q">Roasted every Monday and shipped within 48 hours.</span> Every bag names the farm, the altitude and the roast date.</p>
-          <div class="shop"><span id="q-price" class="q">House blend, $16</span><span>Single origin, $19</span><span id="q-cta" class="q">Order now</span></div>
-          <p><span id="q-story" class="q">We started roasting in a garage in 2019</span> because we wanted to know where our coffee came from.</p>
-          <p class="mono" style="color:var(--ink-3)">Links: Shop, About, Instagram</p>
-        </div>
-        <div class="scan" aria-hidden="true"></div>
-      </div>
-      <div>
-        <ul class="checks" aria-label="Eleven brand basics">
-          <li class="checks-h" aria-hidden="true"><span class="kicker">Brand basics in place</span><b>7<small>/11</small></b></li>
-          <li class="ck ok" data-q="q-desc" tabindex="0"><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></i><span>Clear one-line description<small>Found on the home page</small></span></li>
-          <li class="ck ok" data-q="q-cta" tabindex="0"><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></i><span>Obvious next step (buy / book / sign up)<small>“Order now”</small></span></li>
-          <li class="ck ok" data-q="q-price" tabindex="0"><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></i><span>Prices visible<small>“House blend, $16”</small></span></li>
-          <li class="ck ok" data-q="q-story" tabindex="0"><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></i><span>Brand story or mission<small>Linked from About</small></span></li>
-          <li class="ck ok" data-q="q-roast" tabindex="0"><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></i><span>Specific proof points<small>Roast day and shipping time</small></span></li>
-          <li class="ck ok"><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></i><span>Social profiles linked<small>Links to Instagram</small></span></li>
-          <li class="ck ok"><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></i><span>Instagram linked from the site<small>One click from every page</small></span></li>
-          <li class="ck no"><i><svg viewBox="0 0 12 12"><path d="M6 3v4M6 9v.2"/></svg></i><span>Answers to common questions (FAQ)<small class="fix">Missing. Fix: answer “how fresh is it?” on the shop page</small></span></li>
-          <li class="ck no"><i><svg viewBox="0 0 12 12"><path d="M6 3v4M6 9v.2"/></svg></i><span>Social proof (reviews, testimonials, press)<small class="fix">Missing. Fix: add three customer quotes you already have</small></span></li>
-          <li class="ck no"><i><svg viewBox="0 0 12 12"><path d="M6 3v4M6 9v.2"/></svg></i><span>Educational content (blog, guides)<small class="fix">Missing. Fix: a brew guide per origin</small></span></li>
-          <li class="ck no"><i><svg viewBox="0 0 12 12"><path d="M6 3v4M6 9v.2"/></svg></i><span>Email or community sign-up<small class="fix">Missing. Fix: a roast-day email</small></span></li>
-        </ul>
-      </div>
-      <svg class="threads" id="threads" aria-hidden="true"></svg>
-    </div>
-    <p class="xr-note">A demonstration with a made-up brand. The real X-Ray reads your public pages and quotes them; if a page builds everything with JavaScript, the report says so instead of guessing.</p>
-    <div class="hl-wrap"><iframe src="assets/hairline/proof.html?theme=light" title="Line figure of a web page: the line under the pointer lifts off the page" loading="lazy"></iframe><p style="color:var(--ink-2);max-width:420px">Point at a line. A finding is a sentence lifted off your page, and it keeps the page it came from.</p></div>
   </div>
 </section>
 
@@ -403,14 +751,14 @@ img{display:block;max-width:100%;height:auto}
   <div class="wrap">
     <div class="sec-head"><h2 id="h-prod" class="rv">Made after you say yes, <span class="soft">checked before you see it</span></h2><p class="rv">Leo works from the approved script. Your own photos and clips come first. Editing, captions and resizing run with FFmpeg at no cost; new images, video and voice use a provider you choose.</p></div>
     <div class="prod" id="prod">
-      <article class="script rv" aria-label="Example script for the demo brand">
-        <header><span>Example script for a 20 s reel, demo brand</span><span>Approved by Ava after 2 rounds</span></header>
+      <article class="script rv" aria-label="The approved script from the demo above">
+        <header><span>The approved script from the demo, 20 s Reel</span><span>Passed by Ava in round 3</span></header>
         <ol>
-          <li class="beat"><time>0-2s</time><div><b>Hook</b><span>“Roasted Monday. At your door within 48 hours.”</span></div></li>
-          <li class="beat"><time>2-12s</time><div><b>Proof</b><span>The roast date stamped on every bag.</span></div></li>
-          <li class="beat"><time>12-20s</time><div><b>Call to action</b><span>“Order this week’s roast on our site.”</span></div></li>
+          <li class="beat"><time>0-3s</time><div><b>Hook</b><span>“It’s three PM. Skip the third coffee.”</span></div></li>
+          <li class="beat"><time>3-17s</time><div><b>Proof</b><span>White tea and yuzu, brewed cold for fourteen hours. Zero sugar, twelve calories.</span></div></li>
+          <li class="beat"><time>17-20s</time><div><b>Call to action</b><span>“Find it in the Mixed Box, on our site.”</span></div></li>
         </ol>
-        <p class="ev">Evidence from the site: “Roasted every Monday and shipped within 48 hours.”</p>
+        <p class="ev">Evidence from the site: “Whole-leaf tea, brewed cold for 14 hours” and “Zero sugar”.</p>
         <div class="tl" aria-hidden="true">
           <div>video<u><s style="left:0;width:30%;background:var(--sky)"></s><s style="left:31%;width:42%;background:var(--sky)"></s><s style="left:74%;width:26%;background:var(--sky)"></s><span class="head"></span></u></div>
           <div>voice<u><s style="left:2%;width:88%;background:var(--mint)"></s><span class="head"></span></u></div>
@@ -441,7 +789,7 @@ img{display:block;max-width:100%;height:auto}
       <div class="mode rv"><p class="k">Hosted</p><h3>Signed in, on a server</h3>
         <dl><dt>Data</dt><dd>Stored on that server, in a space only your account can see.</dd><dt>AI</dt><dd>The providers and keys you add in Settings.</dd><dt>Account</dt><dd>Sign in through the login your host sets up. You can export or delete everything.</dd></dl></div>
     </div>
-    <div class="costs rv"><table>
+    <div class="costs rv" role="region" aria-label="What each part costs" tabindex="0"><table>
       <thead><tr><th scope="col">What</th><th scope="col">Cost</th><th scope="col">Notes</th></tr></thead>
       <tbody>
         <tr><td>Brand X-Ray with built-in rules</td><td>Free</td><td>Needs the internet only to read your public website.</td></tr>
@@ -500,18 +848,6 @@ storyEls.forEach((el) => sio.observe(el));
 const mio = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) show(e.target.dataset.agent); }), { threshold: 0.5 });
 $$('.mate').forEach((el) => mio.observe(el)); mio.observe($('.hero')); mio.observe($('.team-intro'));
 
-/* ───── X-Ray: scan once on view; hover or focus a finding to draw its evidence thread ───── */
-const xr = $('#xr'); const threads = $('#threads');
-new IntersectionObserver((es, o) => es.forEach((e) => { if (e.isIntersecting) { xr.classList.add('run'); setTimeout(() => $$('.q').forEach((q) => q.classList.add('hit')), reduced ? 0 : 2200); o.disconnect(); } }), { threshold: 0.35 }).observe(xr);
-function thread(ck) {
-  threads.innerHTML = ''; $$('.q.focus').forEach((q) => q.classList.remove('focus')); $$('.ck.on').forEach((c) => c.classList.remove('on'));
-  if (!ck) return; ck.classList.add('on'); const q = document.getElementById(ck.dataset.q); if (!q) return; q.classList.add('focus');
-  const box = xr.getBoundingClientRect(), a = q.getBoundingClientRect(), b = ck.getBoundingClientRect();
-  const x1 = a.right - box.left + 6, y1 = a.top + a.height / 2 - box.top, x2 = b.left - box.left + 8, y2 = b.top + b.height / 2 - box.top; const mx = (x1 + x2) / 2;
-  threads.innerHTML = `<path d="M${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}"/><circle cx="${x1}" cy="${y1}" r="3.5"/><circle cx="${x2}" cy="${y2}" r="3.5"/>`;
-}
-$$('.ck[data-q]').forEach((ck) => { ck.addEventListener('mouseenter', () => thread(ck)); ck.addEventListener('focus', () => thread(ck)); ck.addEventListener('mouseleave', () => thread(null)); ck.addEventListener('blur', () => thread(null)); });
-
 /* ───── workflow: lights each step in order, stops at the approval gate until you press Approve ───── */
 const steps = $$('#flowList .st'); const bar = $('#flowBar'); const gateBtn = $('#gateBtn'); const gate = $('#gate'); let played = false;
 const light = (i) => { steps.forEach((s, j) => { s.classList.toggle('lit', j <= i); s.classList.toggle('cur', j === i); }); if (bar && steps[i]) { const f = steps[i].getBoundingClientRect(), l = steps[0].getBoundingClientRect(); bar.style.transform = `scaleX(${(f.left - l.left + 28) / bar.parentElement.getBoundingClientRect().width})`; } };
@@ -522,6 +858,7 @@ gateBtn.addEventListener('click', () => { gateBtn.hidden = true; $('#gateText').
 /* ───── production timeline plays while on screen ───── */
 new IntersectionObserver((es) => es.forEach((e) => $('#prod').classList.toggle('run', e.isIntersecting)), { threshold: 0.2 }).observe($('#prod'));
 </script>
+<script type="module" src="demo.js"></script>
 <script type="module" src="studio.js"></script>
 </body>
 </html>

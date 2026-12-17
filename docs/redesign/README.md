@@ -42,7 +42,7 @@ Screenshot 6 comes from a local test server that runs the real studio pipeline w
 
 - **Gemini assets not generated.** No Gemini key was available. The inventory in `scripts/assets/gemini-assets.json` is restyled to pastel flat-editorial and includes seven avatars. Until it is generated:
   - illustrations are code-drawn flat SVG;
-  - the avatar sprite is a code-drawn placeholder (`scripts/assets/flat-avatars.py`).
+  - the avatar sprite is rendered from the 3D team (`scripts/assets/render-portraits.cjs`).
 - **More tools pages** use the light system but keep their earlier layouts.
 - **No automated accessibility audit** (axe). Contrast was checked by eye.
 - **The landing download button** links to the project's GitHub repository. Change the URL in `apps/web/public/site/index.html` if the code is published elsewhere.

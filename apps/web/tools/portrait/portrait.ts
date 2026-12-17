@@ -1,0 +1,27 @@
+/** Dev-only portrait renderer, driven by scripts/assets/render-portraits.cjs. Query: id, smile (0..1), d (camera distance), ty (height offset). */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { PEOPLE } from '../../src/office/cast';
+import { rigFace, poseFace } from '../../src/landing/face';
+const q = new URLSearchParams(location.search); const id = q.get('id') ?? 'mira'; const smile = Number(q.get('smile') ?? 1); const clipName = q.get('clip') ?? 'idle_neutral_01'; const t = Number(q.get('t') ?? 0.4);
+const yawOff = Number(q.get('yaw') ?? 0); const dist = Number(q.get('d') ?? 0.62); const ty = Number(q.get('ty') ?? 0);
+const canvas = document.getElementById('c') as HTMLCanvasElement; const S = Number(q.get('s') ?? 512); canvas.width = canvas.height = S;
+const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(S, S, false);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+const scene = new THREE.Scene(); const pm = new THREE.PMREMGenerator(r); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight('#fffaf0', '#d9cdb8', 0.6)); const key = new THREE.DirectionalLight('#fff1dc', 2.0); key.position.set(-1.5, 3, 3); scene.add(key);
+const rim = new THREE.DirectionalLight('#dff1f8', 0.8); rim.position.set(2, 2, -2); scene.add(rim);
+const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+const cast = PEOPLE[id];
+const [body, lib] = await Promise.all([L.loadAsync(`/assets/models/people/${cast.file}.glb`), L.loadAsync(`/site/assets/studio/greet_${cast.gender}.glb`)]);
+const model = body.scene; const face = rigFace(model); face.smile = face.smileGoal = smile;
+const g = new THREE.Group(); g.add(model); g.rotation.y = yawOff; scene.add(g);
+const mixer = new THREE.AnimationMixer(model); const c = lib.animations.find((a) => a.name === clipName)!; c.tracks = c.tracks.filter((x) => !x.name.startsWith('MotionExtractionHelper'));
+const a = mixer.clipAction(c); a.play(); mixer.setTime(t);
+g.updateMatrixWorld(true);
+const head = model.getObjectByName('Bip01_Head')!; const hp = head.getWorldPosition(new THREE.Vector3());
+const cam = new THREE.PerspectiveCamera(24, 1, 0.05, 20); cam.position.set(hp.x, hp.y + 0.1 + ty, hp.z + dist); cam.lookAt(hp.x, hp.y + 0.06 + ty, hp.z); cam.updateMatrixWorld();
+poseFace(face, cam.position, 1, 0); g.updateMatrixWorld(true);
+r.render(scene, cam); (window as any).done = true;
