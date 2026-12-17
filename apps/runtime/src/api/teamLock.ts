@@ -9,6 +9,9 @@ import type { NextFunction, Request, Response } from 'express';
  *
  * FOUNDRY_UNLOCK_TEAM=1 turns this off for developers and the test suite only.
  */
+/** Lower case, single slashes, no trailing slash: the one spelling every path check compares against. */
+export const canonicalPath = (p: string) => (p.toLowerCase().replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1'));
+
 export const teamLocked = () => process.env.FOUNDRY_UNLOCK_TEAM !== '1';
 
 const AGENT_MODEL_KEYS = new Set(['modelConfigId', 'fallbackModelConfigIds']);
@@ -36,7 +39,8 @@ const refuse = (res: Response, what: string) => res.status(403).json({ error: { 
 
 export function teamLock(req: Request, res: Response, next: NextFunction) {
   if (!teamLocked() || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
-  const path = req.path;
+  // routing is case-sensitive and strict, so other spellings never reach a handler; normalise anyway, as a second line
+  const path = canonicalPath(req.path);
   if (req.method === 'PATCH' && /^\/api\/agents\/[^/]+\/?$/.test(path)) return agentPatchAllowed(req.body) ? next() : refuse(res, 'The AI team setup');
   if (req.method === 'PATCH' && path === '/api/settings' && req.body && typeof req.body === 'object' && LOCKED_SETTINGS.some((k) => k in req.body)) return refuse(res, 'Agent permissions and team behaviour');
   if (LOCKED.some(([m, re]) => (m === '*' || m === req.method) && re.test(path))) return refuse(res, 'Agent behaviour');

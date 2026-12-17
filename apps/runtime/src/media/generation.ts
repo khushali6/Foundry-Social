@@ -1,4 +1,5 @@
 import { FFMPEG, withRender } from './renderGate.js';
+import { guardedFetch } from '../security/outbound.js';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -173,7 +174,7 @@ export async function safeDownload(url: string, signal: AbortSignal | undefined,
   if (!trusted && !isPublicHttps(url)) throw new FoundryError('invalid_response', `Refused to download ${what} from a non-public address`);
   for (let attempt = 1; ; attempt++) {
     try {
-      const res = await fetch(url, { headers, signal, redirect: trusted ? 'follow' : 'error' });
+      const res = await guardedFetch(url, { headers, signal, redirect: trusted ? 'follow' : 'error' });
       if (!res.ok) throw new FoundryError(res.status === 403 || res.status === 404 || res.status === 410 ? 'invalid_response' : 'server', `Downloading ${what} failed (HTTP ${res.status}${res.status === 403 || res.status === 410 ? ': the link may have expired' : ''})`);
       const len = Number(res.headers.get('content-length') ?? 0); if (len > maxBytes) throw new FoundryError('invalid_response', `${what} is too large (${Math.round(len / 1e6)} MB)`);
       const buf = Buffer.from(await res.arrayBuffer()); if (buf.length > maxBytes) throw new FoundryError('invalid_response', `${what} is too large`);
@@ -190,7 +191,7 @@ async function hfUpload(key: string, file: { path: string; mime: string }, signa
   const u = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/files/generate-upload-url`, { method: 'POST', headers: { ...hfAuth(key), 'content-type': 'application/json' }, body: JSON.stringify({ content_type: mime }), signal, timeoutMs: 30_000, secrets: [key] });
   const { upload_url: put, upload_headers: headers, public_url: pub } = u.json ?? {};
   if (!put || !pub) throw new FoundryError('invalid_response', 'Higgsfield did not return an upload URL');
-  const res = await fetch(put, { method: 'PUT', headers: headers ?? { 'content-type': mime }, body: fs.readFileSync(file.path), signal }); // no API credentials on the storage URL
+  const res = await guardedFetch(put, { method: 'PUT', headers: headers ?? { 'content-type': mime }, body: fs.readFileSync(file.path), signal }); // no API credentials on the storage URL
   if (!res.ok) throw new FoundryError('server', `Uploading the reference image to Higgsfield failed (HTTP ${res.status})`);
   return String(pub);
 }

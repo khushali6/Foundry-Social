@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Backend security and robustness
+- Fixed: route guards could be bypassed by spelling an API path differently (`/API/agents`, `/api/agents/`, `//api/agents`). Express matched those paths but the guards compared exact strings, so the fixed team could be changed and, in hosted mode, the private-address check on provider URLs, the rate limiter, the storage cap and the local-AI lock could be skipped. Routing is now case-sensitive and strict, and every guard checks a normalised path.
+- Hosted mode: model-provider calls and media downloads now check the resolved address when the connection opens (as web reads already did). A hostname that resolves to a private or metadata address is refused, even after the URL passed validation.
+- Invalid JSON now returns 400 and oversized bodies return 413, instead of a 500 server error.
+- `limit`, `after`, `months`, `days` and `k` query values are clamped to a safe range. Non-numbers no longer cause a database error, and negative values no longer mean "unlimited".
+- Responses now carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy: frame-ancestors 'self'` and `Referrer-Policy: same-origin`.
+
 ### Landing page
 - New homepage demo, "One brand. One brief. An entire AI marketing team.": a labelled, simulated run for the fictional brand Lumen & Leaf. It covers research, ideas (with rejections and scores), a script that goes back twice, production, Ava's review (which sends back a take that never shows the can) and an Instagram Reel publish (with a caption sent back for a health claim). The final Reel is the owner's supplied 10-second clip, playable with sound. You can play, pause, restart, change speed and jump between steps. Nothing on the page calls a model, Higgsfield, ElevenLabs or Instagram.
 - Fixed: the 3D teammates' heads could grow spikes. Face offsets were added every frame to bones the current clip does not animate, so they built up over time; each offset is now taken back off before the next one goes on.
