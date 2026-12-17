@@ -65,6 +65,9 @@ describe('multi-user mode (Clerk sign-in)', () => {
     const as = 'user_g';
     expect((await call('/api/providers', { method: 'POST', as, body: { kind: 'openai_compatible', name: 'x', baseUrl: 'http://169.254.169.254/v1' } })).status).toBe(403);
     expect((await call('/api/providers', { method: 'POST', as, body: { kind: 'openai_compatible', name: 'x', baseUrl: 'http://localhost:11434/v1' } })).status).toBe(403);
+    // other spellings of the same path must not get past the guard and still reach the handler
+    for (const p of ['/API/providers', '/api/Providers', '/api/providers/', '//api/providers']) expect((await call(p, { method: 'POST', as, body: { kind: 'openai_compatible', name: 'x', baseUrl: 'http://169.254.169.254/v1' } })).status).not.toBe(201);
+    expect((await call('/API/local-ai/pull', { method: 'POST', as, body: { model: 'llama3.1' } })).status).not.toBe(200);
     expect((await call('/api/providers', { method: 'POST', as, body: { kind: 'openai_compatible', name: 'x', baseUrl: 'https://api.groq.com/openai/v1' } })).status).toBe(201);
     expect((await call('/api/local-ai/pull', { method: 'POST', as, body: { model: 'llama3' } })).status).toBe(403);
   });

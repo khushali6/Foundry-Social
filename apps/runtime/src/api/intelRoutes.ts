@@ -1,4 +1,5 @@
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
+import { int } from '../util/int.js';
 import fs from 'node:fs';
 import { z } from 'zod';
 import type { Foundry } from '../core.js';
@@ -116,7 +117,7 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   app.patch('/api/intel/:b/media/:id', wrap((req) => { const b = z.object({ rightsConfirmed: z.boolean().optional(), tags: z.array(z.string().max(40)).max(12).optional() }).safeParse(req.body ?? {}); if (!b.success) throw new FoundryError('bad_request', 'Invalid media update'); return I.media.setRights(brand(req), P(req, 'id'), b.data); }));
   // Comment mining, semantic search and scheduled watches.
   app.get('/api/intel/:b/comments/mined', wrap((req) => I.comments.mine(brand(req))));
-  app.get('/api/intel/:b/search', wrap((req) => I.semantic.search(brand(req), String(req.query.q ?? '').slice(0, 400), { k: Math.min(50, Number(req.query.k) || 12), kinds: req.query.kinds ? String(req.query.kinds).split(',') as never : undefined })));
+  app.get('/api/intel/:b/search', wrap((req) => I.semantic.search(brand(req), String(req.query.q ?? '').slice(0, 400), { k: int(req.query.k, 12, 1, 50), kinds: req.query.kinds ? String(req.query.kinds).split(',') as never : undefined })));
   app.post('/api/intel/:b/search/reindex', wrap((req) => I.semantic.reindex(brand(req))));
   app.get('/api/intel/:b/watches', wrap((req) => I.watches.list(brand(req))));
   app.put('/api/intel/:b/watches/:kind', wrap((req) => { const b = z.object({ everyHours: z.number().int().optional(), enabled: z.boolean().optional() }).safeParse(req.body ?? {}); if (!b.success) throw new FoundryError('bad_request', 'Invalid watch'); return I.watches.set(brand(req), P(req, 'kind'), b.data); }));

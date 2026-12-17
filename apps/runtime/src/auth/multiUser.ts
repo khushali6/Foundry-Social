@@ -1,3 +1,4 @@
+import { canonicalPath } from '../api/teamLock.js';
 import fs from 'node:fs';
 import { diskStatus } from '../services/care.js';
 import net from 'node:net';
@@ -7,7 +8,8 @@ import Database from 'better-sqlite3';
 import { verifyToken } from '@clerk/backend';
 import { Foundry } from '../core.js';
 import type { RuntimeConfig } from '../config.js';
-import { createApp } from '../api/server.js';
+import { createApp, securityHeaders } from '../api/server.js';
+import { guardOutbound } from '../security/outbound.js';
 import { isPrivateAddress } from '../tools/safeFetch.js';
 
 /**
@@ -163,12 +165,19 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
   // Open only workspaces with unfinished work at startup; everyone else opens on sign-in.
   for (const id of spaces.existing()) if (Workspaces.hasPendingWork(path.join(base.dataDir, 'users', id, 'foundry.db'), false)) spaces.get(id);
   spaces.startSweeper();
+  // Provider calls and media downloads may not reach the server's private network. The server's own Ollama stays
+  // reachable only if the operator opts in to sharing it (FOUNDRY_SHARED_LOCAL_AI=1).
+  const ollama = (() => { try { const r = process.env.OLLAMA_HOST ?? '127.0.0.1:11434'; const u = new URL(r.startsWith('http') ? r : `http://${r}`); return `${u.hostname.toLowerCase()}:${u.port || '80'}`; } catch { return '127.0.0.1:11434'; } })();
+  guardOutbound(true, process.env.FOUNDRY_SHARED_LOCAL_AI === '1' ? [ollama, ollama.replace(/^127\.0\.0\.1:/, 'localhost:')] : []);
   const limiter = new RateLimiter();
   const origin = new URL(opts.publicUrl).origin;
   const frontendApi = clerkFrontendApi(opts.publishableKey);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // exact paths only (see createApp): the guards below compare paths, so no other spelling may route
+  app.set('case sensitive routing', true); app.set('strict routing', true);
+  app.use(securityHeaders);
 
   // Cross-site request protection: state-changing requests must come from our own origin.
   app.use((req, res, next) => {
@@ -201,17 +210,18 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
   // Everything else belongs to the signed-in user's own workspace.
   app.use(async (req: Request, res: Response, next: NextFunction) => {
     const id = await userId(req);
+    const p = canonicalPath(req.path); // every guard below compares this spelling
     if (!id) {
-      if (req.path.startsWith('/api/')) return res.status(401).json({ error: { kind: 'auth', message: 'Please sign in.' } });
+      if (p.startsWith('/api/')) return res.status(401).json({ error: { kind: 'auth', message: 'Please sign in.' } });
       return res.redirect('/login');
     }
     if (!/^[A-Za-z0-9_-]{3,80}$/.test(id)) return res.status(403).json({ error: { kind: 'permission', message: 'This sign-in account id is not supported.' } });
-    if (req.path.startsWith('/api/') && !limiter.allow(id, !['GET', 'HEAD', 'OPTIONS'].includes(req.method))) {
+    if (p.startsWith('/api/') && !limiter.allow(id, !['GET', 'HEAD', 'OPTIONS'].includes(req.method))) {
       res.setHeader('Retry-After', '60');
       return res.status(429).json({ error: { kind: 'rate_limit', message: 'Too many requests. Please wait a minute.' } });
     }
     // Delete my account data: the whole workspace (brands, projects, keys, media, backups). Needs an explicit typed confirmation.
-    if (req.method === 'DELETE' && req.path === '/api/account') {
+    if (req.method === 'DELETE' && p === '/api/account') {
       return express.json({ limit: '10kb' })(req, res, async () => {
         if (req.body?.confirm !== 'DELETE MY DATA') return res.status(400).json({ error: { kind: 'bad_request', message: 'Type DELETE MY DATA to confirm. This cannot be undone.' } });
         await spaces.remove(id);
@@ -220,27 +230,27 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
     }
     if (spaces.isDeleting(id)) {
       const msg = 'Your data is being deleted. Please wait a few seconds before signing in again.';
-      if (req.path.startsWith('/api/')) return res.status(409).json({ error: { kind: 'conflict', message: msg } });
+      if (p.startsWith('/api/')) return res.status(409).json({ error: { kind: 'conflict', message: msg } });
       return res.status(409).type('html').send(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Deleting your data</title><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 16px;color:#1f2430"><h1 style="font-size:1.25rem">Deleting your data</h1><p>${msg} This page checks again on its own.</p></body>`);
     }
     // Per-user storage cap (FOUNDRY_USER_STORAGE_MB, default 2048) so one person's uploads can't fill the server.
     // When the server disk is nearly full, uploads and new production are refused for everyone until space is freed.
-    if (req.method === 'POST' && spaces.disk?.level === 'critical' && /^\/api\/(intel\/[^/]+\/media|studio\/[^/]+\/(projects|plans))/.test(req.path)) return res.status(507).json({ error: { kind: 'limit', message: 'The server is almost out of disk space, so new uploads and videos are paused. The operator has been alerted; please try again later.' } });
+    if (req.method === 'POST' && spaces.disk?.level === 'critical' && /^\/api\/(intel\/[^/]+\/media|studio\/[^/]+\/(projects|plans))/.test(p)) return res.status(507).json({ error: { kind: 'limit', message: 'The server is almost out of disk space, so new uploads and videos are paused. The operator has been alerted; please try again later.' } });
     // Generated media counts too: new projects, plans and retries are refused once the space is full, before anything is paid for.
-    if (req.method === 'POST' && /^\/api\/studio\/[^/]+\/(projects|plans)(\/[^/]+\/(retry|retry-parts))?$/.test(req.path)) {
+    if (req.method === 'POST' && /^\/api\/studio\/[^/]+\/(projects|plans)(\/[^/]+\/(retry|retry-parts))?$/.test(p)) {
       const cap = Math.max(50, Number(process.env.FOUNDRY_USER_STORAGE_MB) || 2048) * 1024 * 1024;
       if (spaces.usage(id) > cap * 0.98) return res.status(413).json({ error: { kind: 'limit', message: `Your storage is full (${Math.round(cap / 1048576)} MB), so new videos and images can't be made. Delete old media or backups, then try again.` } });
     }
-    if (req.method === 'POST' && /^\/api\/intel\/[^/]+\/media$/.test(req.path)) {
+    if (req.method === 'POST' && /^\/api\/intel\/[^/]+\/media$/.test(p)) {
       const cap = Math.max(50, Number(process.env.FOUNDRY_USER_STORAGE_MB) || 2048) * 1024 * 1024;
       const incoming = Number(req.headers['content-length'] ?? 0);
       if (spaces.usage(id) + incoming > cap) return res.status(413).json({ error: { kind: 'limit', message: `Your storage is full (${Math.round(cap / 1048576)} MB). Delete old media or backups, then try again.` } });
     }
     // Shared-server guards: a user may not point a model provider at the server's own network, or download models onto it.
     // The server's own Ollama is the operator's machine, not the user's: connecting to it is off unless the operator opts in.
-    if (req.method === 'POST' && req.path === '/api/local-ai/connect' && process.env.FOUNDRY_SHARED_LOCAL_AI !== '1') return res.status(403).json({ error: { kind: 'permission', message: 'Local AI on the server is turned off on a shared server. Add your own provider key instead.' } });
-    if (req.method === 'POST' && req.path === '/api/local-ai/pull') return res.status(403).json({ error: { kind: 'permission', message: 'Downloading local models is turned off on a shared server.' } });
-    if ((req.method === 'POST' && req.path === '/api/providers') || (req.method === 'PATCH' && /^\/api\/providers\/[^/]+$/.test(req.path))) {
+    if (req.method === 'POST' && p === '/api/local-ai/connect' && process.env.FOUNDRY_SHARED_LOCAL_AI !== '1') return res.status(403).json({ error: { kind: 'permission', message: 'Local AI on the server is turned off on a shared server. Add your own provider key instead.' } });
+    if (req.method === 'POST' && p === '/api/local-ai/pull') return res.status(403).json({ error: { kind: 'permission', message: 'Downloading local models is turned off on a shared server.' } });
+    if ((req.method === 'POST' && p === '/api/providers') || (req.method === 'PATCH' && /^\/api\/providers\/[^/]+$/.test(p))) {
       return express.json({ limit: '1mb' })(req, res, () => {
         const url = typeof req.body?.baseUrl === 'string' ? req.body.baseUrl : null;
         if (url && privateUrl(url)) return res.status(403).json({ error: { kind: 'permission', message: 'Provider addresses on a private network are not allowed on a shared server.' } });

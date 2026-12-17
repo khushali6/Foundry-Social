@@ -1,5 +1,6 @@
 import { FoundryError, type FailureKind } from '../errors.js';
 import { redact } from '../security/redact.js';
+import { guardedFetch } from '../security/outbound.js';
 
 export function parseRetryAfter(h: string | null): number | undefined {
   if (!h) return undefined;
@@ -30,8 +31,9 @@ export async function httpJson(url: string, init: RequestInit & { timeoutMs?: nu
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   let res: Response;
   try {
-    res = await fetch(url, { ...init, signal });
+    res = await guardedFetch(url, { ...init, signal });
   } catch (e) {
+    if (e instanceof FoundryError) throw e; // refused by the outbound guard
     if (init.signal?.aborted) throw new FoundryError('cancelled', 'Request cancelled');
     if (timeout.aborted) throw new FoundryError('timeout', `Request timed out after ${timeoutMs}ms`);
     const cause = (e as Error & { cause?: { code?: string; message?: string } }).cause;

@@ -12,6 +12,7 @@ import {
 import { VERSION, type Foundry } from '../core.js';
 import { FoundryError, classifyUnknown } from '../errors.js';
 import { redact } from '../security/redact.js';
+import { int } from '../util/int.js';
 import { registerHarnessRoutes } from './harnessRoutes.js';
 import { teamLock } from './teamLock.js';
 import { registerEnvRoutes } from './envRoutes.js';
@@ -26,9 +27,26 @@ const param = (req: Request, k: string) => String(req.params[k]);
 const q = (req: Request, k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string) : undefined);
 
 const exporting = new Set<string>();
+
+/**
+ * Headers every response carries. No other site may frame the app (its buttons approve spending and posting), the
+ * browser must not guess content types, and links out don't carry our URLs. Scripts and styles are not restricted
+ * here, so nothing the pages load changes.
+ */
+export function securityHeaders(_req: Request, res: Response, next: NextFunction) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+}
 export function createApp(f: Foundry) {
   const app = express();
   app.disable('x-powered-by');
+  // Only the exact path reaches a route: "/API/agents" or "/api/agents/" must not slip past checks that compare paths
+  // (the team lock here, the shared-server guards in multi-user mode) and still land on the handler.
+  app.set('case sensitive routing', true); app.set('strict routing', true);
+  app.use(securityHeaders);
   const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'];
   const extra = (process.env.FOUNDRY_ALLOWED_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   // DNS-rebinding defence: a local service that can spend API credits must only answer requests addressed to loopback.
@@ -45,11 +63,11 @@ export function createApp(f: Foundry) {
   /* ── meta ── */
   app.get('/api/health', wrap(() => f.health()));
   app.get('/api/snapshot', wrap(() => f.snapshot()));
-  app.get('/api/events', wrap((req) => f.bus.since(Number(q(req, 'after') ?? 0), Math.min(2000, Number(q(req, 'limit') ?? 500)), { workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId'), types: q(req, 'types')?.split(',') })));
-  app.get('/api/events/recent', wrap((req) => f.bus.recent(Math.min(1000, Number(q(req, 'limit') ?? 200)), { workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId') })));
+  app.get('/api/events', wrap((req) => f.bus.since(int(q(req, 'after'), 0, 0, Number.MAX_SAFE_INTEGER), int(q(req, 'limit'), 500, 1, 2000), { workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId'), types: q(req, 'types')?.split(',') })));
+  app.get('/api/events/recent', wrap((req) => f.bus.recent(int(q(req, 'limit'), 200, 1, 1000), { workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId') })));
   app.get('/api/events/stream', (req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
-    const after = Number(req.headers['last-event-id'] ?? q(req, 'after') ?? f.bus.lastSeq());
+    const after = int(req.headers['last-event-id'] ?? q(req, 'after'), f.bus.lastSeq(), 0, Number.MAX_SAFE_INTEGER);
     const send = (e: { seq: number }) => res.write(`id: ${e.seq}\nevent: foundry\ndata: ${JSON.stringify(e)}\n\n`);
     res.write('retry: 2000\n\n');
     let cursor = after;
@@ -102,7 +120,7 @@ export function createApp(f: Foundry) {
   app.get('/api/workflows/:id/events', wrap((req) => f.bus.recent(500, { workflowId: param(req, 'id') })));
   app.post('/api/tasks/:id/retry', wrap((req) => { const t = f.engine.retryTask(param(req, 'id'), typeof req.body?.guidance === 'string' ? req.body.guidance : undefined, 'owner'); return f.tasks.dto(t); }));
   app.get('/api/tasks/:id', wrap((req) => { const t = f.tasks.require(param(req, 'id')); return { task: f.tasks.dto(t), checkpoints: f.tasks.checkpoints(t.id).map((c) => ({ seq: c.seq, kind: c.kind, text: String(c.data.text ?? '').slice(0, 3000) })), tools: f.executor.list({ taskId: t.id }), messages: f.messages.list({ taskId: t.id }), recovery: f.recovery.list({ taskId: t.id }) }; }));
-  app.get('/api/messages', wrap((req) => f.messages.list({ workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId'), limit: Math.min(1000, Number(q(req, 'limit') ?? 200)) })));
+  app.get('/api/messages', wrap((req) => f.messages.list({ workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId'), limit: int(q(req, 'limit'), 200, 1, 1000) })));
   app.get('/api/deliverables', wrap((req) => f.deliverables.list(q(req, 'workflowId'))));
   app.get('/api/deliverables/:id', wrap((req) => { const d = f.deliverables.get(param(req, 'id')); if (!d) throw new FoundryError('missing_input', 'Deliverable not found'); return d; }));
   app.get('/api/deliverables/:id/download', (req, res, next) => { const d = f.deliverables.get(param(req, 'id')); if (!d) return next(new FoundryError('missing_input', 'Deliverable not found')); res.setHeader('content-disposition', `attachment; filename="${d.title.replace(/[^\w.-]+/g, '_').slice(0, 60)}.md"`); res.type(d.mime).send(d.content); });
@@ -158,7 +176,7 @@ export function createApp(f: Foundry) {
       return { running: true, baseUrl: `${base}/v1`, models: (j.models ?? []).map((m) => ({ name: m.name, sizeGb: m.size ? +(m.size / 1e9).toFixed(1) : null })), note: 'Add it as an "Ollama (local)" provider, then choose "Auto" for cheap jobs to use it for free.' };
     } catch { return { running: false, baseUrl: `${base}/v1`, models: [], note: 'Ollama is not running on this machine. Install it from ollama.com, run `ollama pull llama3.1`, then check again.' }; }
   }));
-  app.get('/api/gateway/calls', wrap((req) => f.db.prepare(`SELECT u.request_id requestId, u.ts, u.agent_id agentId, p.name provider, u.model, u.purpose, u.attempt, u.status, u.error_kind errorKind, u.latency_ms latencyMs, u.input_tokens inputTokens, u.output_tokens outputTokens, u.tokens_reported tokensReported, u.est_cost_usd costUsd FROM usage_records u LEFT JOIN model_providers p ON p.id=u.provider_id ORDER BY u.ts DESC LIMIT ?`).all(Math.min(500, Number(q(req, 'limit') ?? 100)))));
+  app.get('/api/gateway/calls', wrap((req) => f.db.prepare(`SELECT u.request_id requestId, u.ts, u.agent_id agentId, p.name provider, u.model, u.purpose, u.attempt, u.status, u.error_kind errorKind, u.latency_ms latencyMs, u.input_tokens inputTokens, u.output_tokens outputTokens, u.tokens_reported tokensReported, u.est_cost_usd costUsd FROM usage_records u LEFT JOIN model_providers p ON p.id=u.provider_id ORDER BY u.ts DESC LIMIT ?`).all(int(q(req, 'limit'), 100, 1, 500))));
   app.get('/api/usage', wrap((req) => f.usage.summary({ workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId') })));
   app.get('/api/analytics', wrap(() => f.usage.analytics()));
   app.get('/api/recovery', wrap((req) => f.recovery.list({ workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId'), limit: 200 })));
@@ -166,7 +184,7 @@ export function createApp(f: Foundry) {
   app.get('/api/workspace/files', wrap((req) => f.workspace.list(q(req, 'path') ?? '.')));
   app.post('/api/data/backup', wrap(async () => ({ file: path.basename(await f.backup()) })));
   app.get('/api/data/backups', wrap(() => { const d = path.join(f.cfg.dataDir, 'backups'); return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith('.db')).sort().reverse().map((n) => ({ name: n, bytes: fs.statSync(path.join(d, n)).size })) : []; }));
-  app.post('/api/data/prune-events', wrap((req) => { const days = Math.max(1, Number(req.body?.days ?? 30)); const r = f.db.prepare('DELETE FROM execution_events WHERE ts < ?').run(new Date(Date.now() - days * 86400_000).toISOString()); f.audit.log('user', 'events.prune', null, { days, removed: r.changes }); return { removed: r.changes }; }));
+  app.post('/api/data/prune-events', wrap((req) => { const days = int(req.body?.days, 30, 1, 3650); const r = f.db.prepare('DELETE FROM execution_events WHERE ts < ?').run(new Date(Date.now() - days * 86400_000).toISOString()); f.audit.log('user', 'events.prune', null, { days, removed: r.changes }); return { removed: r.changes }; }));
 
   /* ── your data, health and diagnostics ── */
   // Everything this space holds, as a .tar.gz: a fresh verified copy of the database plus uploaded and produced media.
@@ -190,7 +208,7 @@ export function createApp(f: Foundry) {
   });
   app.get('/api/env/health', wrap(() => f.intel.keyHealth));
   app.post('/api/env/health', wrap(() => f.intel.checkKeys()));
-  app.get('/api/spend/bills', wrap((req) => ({ rows: bills(f.db, Math.min(24, Math.max(1, Number(req.query.months ?? 6)))) })));
+  app.get('/api/spend/bills', wrap((req) => ({ rows: bills(f.db, int(req.query.months, 6, 1, 24)) })));
   app.post('/api/spend/bills', wrap((req) => addBill(f.db, req.body ?? {})));
   app.post('/api/spend/bills/import', wrap(async (req) => {
     const month = String(req.body?.month ?? new Date().toISOString().slice(0, 7)); const key = f.env.value('OPENAI_ADMIN_KEY');
@@ -224,6 +242,11 @@ export function createApp(f: Foundry) {
   app.use('/api', (_req, res) => { res.status(404).json({ error: { kind: 'missing_input', message: 'Not found' } }); });
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (res.headersSent) return;
+    // body-parser's own refusals are the caller's mistake, not a crash: say what was wrong, with a 4xx
+    const bp = err as { type?: string; status?: number };
+    if (bp?.type === 'entity.parse.failed') return void res.status(400).json({ error: { kind: 'bad_request', message: 'The request body is not valid JSON.' } });
+    if (bp?.type === 'entity.too.large') return void res.status(413).json({ error: { kind: 'limit', message: 'The request body is too large.' } });
+    if (typeof bp?.status === 'number' && bp.status >= 400 && bp.status < 500 && typeof bp.type === 'string') return void res.status(bp.status).json({ error: { kind: 'bad_request', message: 'The request body could not be read.' } });
     if (err instanceof ZodError) return void res.status(400).json({ error: { kind: 'bad_request', message: err.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), issues: err.issues } });
     const fe = classifyUnknown(err);
     const status = fe.kind === 'agent_crash' ? 500 : STATUS_BY_KIND[fe.kind] ?? (fe.kind === 'rate_limit' ? 429 : 502);

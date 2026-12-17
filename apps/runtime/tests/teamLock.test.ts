@@ -29,6 +29,18 @@ describe('team lock (owner can only pick models, keys and content type)', () => 
     expect(await send('/api/studio-lab/variants', 'POST', {})).toBe(403);
     expect(await send('/api/improvement/proposals', 'POST', { clusterId: 'c' })).toBe(403);
   });
+  it('cannot be dodged by spelling the path differently', async () => {
+    for (const p of ['/API/agents', '/api/Agents', '/api/agents/', '//api/agents']) expect(await send(p, 'POST', { name: 'Zed', role: 'Extra' })).not.toBe(201);
+    expect(await send('/API/agents/leo', 'DELETE')).not.toBe(200);
+    expect(await send('/API/agents/mira', 'PATCH', { config: { allowedTools: [] } })).not.toBe(200);
+    expect(await send('/api/agents/mira/', 'PATCH', { config: { allowedTools: [] } })).not.toBe(200);
+    expect(await send('/API/settings', 'PATCH', { permissions: { publish: 'autonomous' } })).not.toBe(200);
+    expect(await send('/api/settings/', 'PATCH', { permissions: { publish: 'autonomous' } })).not.toBe(200);
+    expect(await send('/API/harness/profiles', 'POST', { name: 'x' })).not.toBe(201);
+    const agents = await (await fetch(base + '/api/agents')).json();
+    expect(agents.agents.map((a: { id: string }) => a.id).sort()).toEqual(['ava', 'leo', 'mira', 'noah']);
+    expect(agents.agents.find((a: { id: string }) => a.id === 'mira').config.allowedTools).not.toEqual([]);
+  });
   it('still allows choosing models and other plain settings', async () => {
     expect(await send('/api/agents/mira', 'PATCH', { config: { modelConfigId: null, fallbackModelConfigIds: [] } })).toBe(200);
     expect(await send('/api/settings', 'PATCH', { defaultModelConfigId: null })).toBe(200);

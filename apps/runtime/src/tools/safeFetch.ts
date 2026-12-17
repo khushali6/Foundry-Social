@@ -13,6 +13,23 @@ export function isPrivateAddress(addr: string): boolean {
   return true;
 }
 
+/** A socket `lookup` that refuses hosts resolving to private, loopback or link-local addresses: checked on the address
+ * actually connected to, so DNS rebinding and public names pointing inward cannot get round it. */
+export function guardedLookup(allowPrivate: boolean) {
+  return (hostname: string, options: dns.LookupOptions, cb: (...a: any[]) => void) => {
+    dns.lookup(hostname, { ...options, all: true }, (err, addrs) => {
+      if (err) return cb(err);
+      const list = addrs as dns.LookupAddress[];
+      if (!allowPrivate) {
+        const bad = list.find((a) => isPrivateAddress(a.address));
+        if (bad) return cb(new FoundryError('permission', `Blocked: ${hostname} resolves to a private address (${bad.address})`));
+      }
+      if ((options as any)?.all) return cb(null, list);
+      return cb(null, list[0].address, list[0].family);
+    });
+  };
+}
+
 export interface SafeFetchOptions { allowPrivate?: boolean; timeoutMs?: number; maxBytes?: number; signal?: AbortSignal; headers?: Record<string, string>; method?: string; body?: string; maxRedirects?: number }
 export interface SafeFetchResult { url: string; status: number; contentType: string; body: string; truncated: boolean }
 
@@ -22,22 +39,7 @@ export interface SafeFetchResult { url: string; status: number; contentType: str
  */
 export async function safeFetch(rawUrl: string, o: SafeFetchOptions = {}): Promise<SafeFetchResult> {
   const maxBytes = o.maxBytes ?? 2 * 1024 * 1024;
-  const agent = new Agent({
-    connect: {
-      lookup: (hostname, options, cb) => {
-        dns.lookup(hostname, { ...options, all: true }, (err, addrs) => {
-          if (err) return (cb as any)(err);
-          const list = (addrs as dns.LookupAddress[]);
-          if (!o.allowPrivate) {
-            const bad = list.find((a) => isPrivateAddress(a.address));
-            if (bad) return (cb as any)(new FoundryError('permission', `Blocked: ${hostname} resolves to a private address (${bad.address})`));
-          }
-          if ((options as any)?.all) return (cb as any)(null, list);
-          return (cb as any)(null, list[0].address, list[0].family);
-        });
-      },
-    },
-  });
+  const agent = new Agent({ connect: { lookup: guardedLookup(!!o.allowPrivate) as any } });
   try {
     let url = rawUrl;
     for (let hop = 0; hop <= (o.maxRedirects ?? 5); hop++) {

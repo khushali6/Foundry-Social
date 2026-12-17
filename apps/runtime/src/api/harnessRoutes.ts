@@ -1,4 +1,5 @@
 import type { Express, NextFunction, Request, Response } from 'express';
+import { int } from '../util/int.js';
 import { z } from 'zod';
 import { evalCaseBody, evalRunBody, evalSuiteBody, harnessConfigSchema, skillContentSchema, parseHarnessConfig } from '@foundry/shared';
 import type { Foundry } from '../core.js';
@@ -33,7 +34,7 @@ export function registerHarnessRoutes(app: Express, f: Foundry) {
   app.delete('/api/harness/skills/:id', wrap((req) => { f.skills.remove(p(req, 'id')); return { ok: true }; }));
 
   /* ── traces, sessions, replay ── */
-  app.get('/api/traces', wrap((req) => f.traces.summaries(Math.min(200, Number(q(req, 'limit') ?? 60)))));
+  app.get('/api/traces', wrap((req) => f.traces.summaries(int(q(req, 'limit'), 60, 1, 200))));
   app.get('/api/traces/:id', wrap((req) => { const spans = f.traces.spans(p(req, 'id'), { slim: true }); if (!spans.length) throw new FoundryError('missing_input', 'Trace not found'); return { traceId: p(req, 'id'), spans, sessions: f.sessions.forTrace(p(req, 'id')) }; }));
   app.get('/api/spans/:id', wrap((req) => { const s = f.traces.get(p(req, 'id')); if (!s) throw new FoundryError('missing_input', 'Span not found'); return s; }));
   app.get('/api/sessions/:id', wrap((req) => { const s = f.sessions.get(p(req, 'id')); if (!s) throw new FoundryError('missing_input', 'Session not found'); return { session: s, contexts: f.sessions.contexts(s.id), grant: f.grants.get(s.id), profileVersion: s.profileVersionId ? f.versions.get(s.profileVersionId) : null, agentVersion: s.agentVersionId ? f.versions.get(s.agentVersionId) : null }; }));
@@ -44,7 +45,7 @@ export function registerHarnessRoutes(app: Express, f: Foundry) {
   app.get('/api/policy/simulate', wrap((req) => { const a = f.agents.require(q(req, 'agentId') ?? ''); return f.policy.simulate(a, f.profiles.resolveFor(a).config, (q(req, 'mode') as never) ?? 'live'); }));
   app.get('/api/policy/matrix', wrap(() => f.agents.list().filter((a) => a.enabled).map((a) => ({ agentId: a.id, profileId: f.profiles.resolveFor(a).profileId, decisions: f.policy.simulate(a, f.profiles.resolveFor(a).config) }))));
   app.get('/api/security/status', wrap(() => f.security.status()));
-  app.get('/api/security/events', wrap((req) => f.security.list(Math.min(500, Number(q(req, 'limit') ?? 200)), { severity: q(req, 'severity'), kind: q(req, 'kind') })));
+  app.get('/api/security/events', wrap((req) => f.security.list(int(q(req, 'limit'), 200, 1, 500), { severity: q(req, 'severity'), kind: q(req, 'kind') })));
   app.get('/api/security/credential-use', wrap(() => f.proxy.uses(100)));
   app.post('/api/security/kill', wrap((req) => f.engine.killAll(killBody.parse(req.body ?? {}).reason ?? 'Owner engaged the kill switch')));
   app.post('/api/security/release', wrap(() => { f.engine.releaseKill(); return f.security.status(); }));
