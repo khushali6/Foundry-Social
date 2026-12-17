@@ -1,16 +1,21 @@
 /**
  * Faces for the landing page's Rocketbox team: eye contact, a smile and blinks, all on top of whatever clip is playing.
  *
- * The bodies carry facial bones (eyes, lids, mouth corners, cheeks) and the greeting clips animate them, so everything
- * here is additive and reapplied after each mixer update: the mixer rewrites those bones every frame, so nothing accumulates.
+ * The bodies carry facial bones (eyes, lids, mouth corners, cheeks). Everything here is an offset on top of the clip,
+ * reapplied after each mixer update. Only some clips have tracks for these bones, so a bone the mixer did not rewrite
+ * this frame still holds last frame's offset: each bone remembers what it was set to and what was added, and the
+ * offset is taken back off before the new one goes on. Without that the offsets pile up frame after frame.
  *
  * Directions are measured once, in the bind pose, where the body faces +Z with its head upright. A bone's own forward
  * axis and its parent's "up" and "outward" axes are rigid with the head, so they stay valid however the clip moves it.
  */
 import * as THREE from 'three';
 
-interface Nudge { bone: THREE.Object3D; /** offset for a full smile, in the parent's local units */ smile: THREE.Vector3; /** offset for closed lids */ blink: THREE.Vector3 }
-interface Aim { bone: THREE.Object3D; fwd: THREE.Vector3 }
+interface Nudge {
+  bone: THREE.Object3D; /** offset for a full smile, in the parent's local units */ smile: THREE.Vector3; /** offset for closed lids */ blink: THREE.Vector3;
+  /** the offset added last frame, and the position it left the bone at */ off: THREE.Vector3; post?: THREE.Vector3;
+}
+interface Aim { bone: THREE.Object3D; fwd: THREE.Vector3; /** rotation before and after last frame's look */ pre?: THREE.Quaternion; post?: THREE.Quaternion }
 
 export interface Face {
   head?: Aim; neck?: Aim; eyes: Aim[]; nudges: Nudge[];
@@ -40,7 +45,7 @@ export function rigFace(model: THREE.Object3D): Face {
   const out = (b: THREE.Object3D) => world(b).sub(mid).setY(0).normalize();
   const add = (name: string, w: (b: THREE.Object3D) => THREE.Vector3, blink?: THREE.Vector3) => {
     const b = get(name); if (!b) return;
-    face.nudges.push({ bone: b, smile: local(b, w(b)), blink: blink ? local(b, blink) : new THREE.Vector3() });
+    face.nudges.push({ bone: b, smile: local(b, w(b)), blink: blink ? local(b, blink) : new THREE.Vector3(), off: new THREE.Vector3() });
   };
   // corners up, a touch outward and back; the lower lip's sides follow; cheeks lift; the lower lids rise (the eyes smile too)
   for (const n of ['Bip01_LMouthCorner', 'Bip01_RMouthCorner']) add(n, (b) => v.copy(UP).multiplyScalar(0.0088).addScaledVector(out(b), 0.0046).addScaledVector(fwd, -0.0022).clone());
@@ -78,9 +83,16 @@ function look(a: Aim, target: THREE.Vector3, max: number, w: number) {
  * `attention` is how fully they turn their head to it (eyes always follow). `dt` 0 holds the current blink and smile.
  */
 export function poseFace(f: Face, target: THREE.Vector3, attention: number, dt: number) {
+  const aims = [f.neck, f.head, ...f.eyes].filter(Boolean) as Aim[];
+  // a bone still at last frame's result was not rewritten by the clip: put back the clip's rotation first
+  for (const a of aims) if (a.pre && a.post && a.bone.quaternion.equals(a.post)) a.bone.quaternion.copy(a.pre);
+  for (const n of f.nudges) if (n.post && n.bone.position.equals(n.post)) n.bone.position.sub(n.off);
+  for (const a of aims) (a.pre ??= new THREE.Quaternion()).copy(a.bone.quaternion);
+
   if (f.neck) look(f.neck, target, 0.28, attention * 0.45);
   if (f.head) look(f.head, target, 0.6, attention * 0.85);
   for (const e of f.eyes) look(e, target, 0.38, 1);
+  for (const a of aims) (a.post ??= new THREE.Quaternion()).copy(a.bone.quaternion);
 
   // smile eases toward its goal; blinks come every 2–6 s and take about a sixth of a second
   f.smile += (f.smileGoal - f.smile) * Math.min(1, dt * 2.2);
@@ -88,5 +100,9 @@ export function poseFace(f: Face, target: THREE.Vector3, attention: number, dt: 
     if (f.blinkT < 0) { f.nextBlink -= dt; if (f.nextBlink <= 0) f.blinkT = 0; }
     else { f.blinkT += dt; const t = f.blinkT; f.blink = t < 0.07 ? t / 0.07 : Math.max(0, 1 - (t - 0.07) / 0.11); if (t > 0.18) { f.blinkT = -1; f.blink = 0; f.nextBlink = 2 + Math.random() * 4; } }
   }
-  for (const n of f.nudges) n.bone.position.addScaledVector(n.smile, f.smile).addScaledVector(n.blink, f.blink);
+  for (const n of f.nudges) {
+    n.off.copy(n.smile).multiplyScalar(f.smile).addScaledVector(n.blink, f.blink);
+    n.bone.position.add(n.off);
+    (n.post ??= new THREE.Vector3()).copy(n.bone.position);
+  }
 }

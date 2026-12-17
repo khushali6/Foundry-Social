@@ -22,7 +22,7 @@ export function TraceExplorer() {
       <div className="tr-split">
         <aside className="tr-rail">
           <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Filter traces"><option value="">Live, evals and replays</option><option value="live">Live workflows</option><option value="eval">Evaluation runs</option><option value="replay">Replays</option></select>
-          <div className="tr-list" role="list" aria-label="Traces">
+          <div className="tr-list" role={traces.data && list.length ? 'list' : undefined} aria-label={traces.data && list.length ? 'Traces' : undefined}>{/* a list role only when it holds items: the loading and empty states are status messages */}
             {!traces.data ? <Loading /> : list.length === 0 ? <Empty compact title="No traces yet">Run a project and its trace appears here.</Empty> : list.map((t) => <button key={t.traceId} role="listitem" className={t.traceId === current ? 'on' : ''} aria-current={t.traceId === current ? 'true' : undefined} onClick={() => setSel(t.traceId)}>
               <b>{t.title}</b>
               <small>{KIND_WORD[t.kind] ?? t.kind} · {ago(t.startedAt)}</small>

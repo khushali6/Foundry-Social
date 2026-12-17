@@ -3,7 +3,8 @@
 ## Unreleased
 
 ### Landing page
-- New homepage demo, "One brand. One brief. An entire AI marketing team.": a labelled, simulated run for the fictional brand Lumen & Leaf. It covers research, ideas (with rejections and scores), a script that goes back twice before it passes, UGC video production, Ava's review (which catches the wrong can in one scene), and an Instagram Reel publish. You can play, pause, restart, change speed and jump between steps. Nothing on the page calls a model, Higgsfield, ElevenLabs or Instagram.
+- New homepage demo, "One brand. One brief. An entire AI marketing team.": a labelled, simulated run for the fictional brand Lumen & Leaf. It covers research, ideas (with rejections and scores), a script that goes back twice, production, Ava's review (which sends back a take that never shows the can) and an Instagram Reel publish (with a caption sent back for a health claim). The final Reel is the owner's supplied 10-second clip, playable with sound. You can play, pause, restart, change speed and jump between steps. Nothing on the page calls a model, Higgsfield, ElevenLabs or Instagram.
+- Fixed: the 3D teammates' heads could grow spikes. Face offsets were added every frame to bones the current clip does not animate, so they built up over time; each offset is now taken back off before the next one goes on.
 - Removed the Brand X-Ray evidence section (the Juniper Coffee page and the Hairline figure) and its navigation. The Brand X-Ray feature in the app is unchanged.
 - The 3D teammates now turn to face the camera, make eye contact, smile and blink.
 - Avatars across the app, sign-in page and landing now use portraits rendered from the same 3D models.
