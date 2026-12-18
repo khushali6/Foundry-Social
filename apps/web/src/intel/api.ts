@@ -7,7 +7,7 @@ import { ApiError } from '../api';
 async function req<T>(path: string, method = 'GET', body?: unknown, raw?: { body: BodyInit; headers: Record<string, string> }): Promise<T> {
   let res: Response;
   try { res = await fetch(`/api/intel${path}`, { method, headers: raw ? raw.headers : body !== undefined ? { 'content-type': 'application/json' } : undefined, body: raw ? raw.body : body !== undefined ? JSON.stringify(body) : undefined }); }
-  catch { throw new ApiError('network', 'Cannot reach the Foundry runtime. Is it running?', 0); }
+  catch { throw new ApiError('network', 'Cannot reach the Ovelle runtime. Is it running?', 0); }
   const text = await res.text(); let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { json = text; }
   if (!res.ok) throw new ApiError(json?.error?.kind ?? 'error', json?.error?.message ?? res.statusText, res.status);
   return json as T;

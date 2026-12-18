@@ -187,7 +187,7 @@ export function rulesReport(i: XrayInput & { url: string }, brandName: string, p
   const gaps = signals.filter((s) => !s.found).map((s) => ({ title: s.label, detail: s.detail, fix: FIX[s.key] ?? 'Worth fixing before spending on ads.' }));
   const caveats = [
     `Based on ${ok.length} public page${ok.length === 1 ? '' : 's'} of ${domainOf(i.url)}. Pages that need JavaScript to show their text may look emptier than they are.`,
-    'Written by Foundry’s built-in rules (no AI model). Ideas marked “suggestion” are reasoned, not measured. Connect a free local model for richer ideas.',
+    'Written by Ovelle’s built-in rules (no AI model). Ideas marked “suggestion” are reasoned, not measured. Connect a free local model for richer ideas.',
     'No social accounts were read. Nothing here is a prediction of views or sales.',
   ];
   return {
@@ -215,7 +215,7 @@ export function friendly(m: string) {
     : /robots/i.test(m) ? 'the site asks automated readers not to read this page (robots.txt)'
     : /\b(401|403|429)\b/.test(m) ? 'the site turned away automated visitors'
     : /\b404\b/.test(m) ? 'that page does not exist'
-    : /private|internal|not allowed/i.test(m) ? 'that address points inside a private network, which Foundry does not read' : null;
+    : /private|internal|not allowed/i.test(m) ? 'that address points inside a private network, which Ovelle does not read' : null;
   return why ? `${why} (${m.slice(0, 80)})` : m;
 }
 export class BrandXray {
@@ -335,7 +335,7 @@ export class BrandXray {
     for (const pg of pages.filter((x) => x.ok)) for (const s of sentences(pg.text)) { if (s.length < 25 || s.length > 260 || /cookie|privacy|javascript|copyright/i.test(s) || screen(s).length) continue; const k = norm(s).slice(0, 60); if (seen.has(k)) continue; seen.add(k); pool.push({ s, url: pg.url }); if (pool.length >= 40) break; }
     const evidence = pool.map((x, k) => `[${k}] ${x.s}`).join('\n');
     const res = await this.d.gateway.call({ agentId: 'mira', workflowId: null, purpose: 'research.opportunities', json: true, signal: ctx.signal, messages: [
-      { role: 'system', content: `You are Mira, Foundry's creative lead, writing a Brand X-Ray for a small business. ${UNTRUSTED_RULE}\nRules:\n- Use ONLY the brand inputs and the numbered website sentences. Never invent facts, numbers, reviews, awards or results.\n- When an idea is based on the website, cite sentence numbers in "cites". Ideas without a citation must have "basis":"suggestion".\n- No view, sales or virality predictions.\n- Plain, specific language a busy owner can act on today.\nReturn JSON only: {"summary": string, "opportunities": [{"title","why","idea","format","basis":"site"|"gap"|"suggestion","cites":[number]}] (exactly 5), "hooks": [{"text","why"}] (exactly 10), "concepts": [{"title","angle","hook","beats":[string],"cta"}] (exactly 3), "audienceAngles": [{"segment","angle","why"}] (3-5), "plan": [{"day","format","idea","hook"}] (exactly 7, Monday to Sunday)}` },
+      { role: 'system', content: `You are Mira, Ovelle's creative lead, writing a Brand X-Ray for a small business. ${UNTRUSTED_RULE}\nRules:\n- Use ONLY the brand inputs and the numbered website sentences. Never invent facts, numbers, reviews, awards or results.\n- When an idea is based on the website, cite sentence numbers in "cites". Ideas without a citation must have "basis":"suggestion".\n- No view, sales or virality predictions.\n- Plain, specific language a busy owner can act on today.\nReturn JSON only: {"summary": string, "opportunities": [{"title","why","idea","format","basis":"site"|"gap"|"suggestion","cites":[number]}] (exactly 5), "hooks": [{"text","why"}] (exactly 10), "concepts": [{"title","angle","hook","beats":[string],"cta"}] (exactly 3), "audienceAngles": [{"segment","angle","why"}] (3-5), "plan": [{"day","format","idea","hook"}] (exactly 7, Monday to Sunday)}` },
       { role: 'user', content: `Brand: ${base.brand.name} (${base.brand.domain})\nWhat they sell (owner's words): ${i.sells}\nPlatform to grow: ${i.platform}\nWebsite checks — missing: ${base.gaps.map((g) => g.title).join('; ') || 'none'}; present: ${base.signals.filter((s) => s.found).map((s) => s.label).join('; ')}\n${base.competitors.length ? `Competitors: ${base.competitors.map((c) => `${c.domain} (they have: ${c.theyDo.join(', ') || 'nothing you lack'})`).join('; ')}\n` : ''}Website sentences:\n${fence(base.brand.domain, evidence)}` },
     ] });
     const j = parseJson<any>(res.text);

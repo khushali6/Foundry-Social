@@ -20,8 +20,8 @@ function Inner({ b }: { b: string }) {
       right={<>{items.length > 1 && <select aria-label="Choose media" value={cur?.id ?? ''} onChange={(e) => setSel(e.target.value)} style={{ width: 'auto', maxWidth: 260 }}>{items.map((a) => <option key={a.id} value={a.id}>{a.filename}</option>)}</select>}
         <label className="hstack nowrap" style={{ gap: 6, fontSize: 13 }} title="Allows text derived from this file to be used in research that the configured model can read."><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />Allow model use</label>
         <input ref={fileRef} type="file" accept="video/*,audio/*" hidden onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} /><Btn kind="primary" icon="download" disabled={busy === 'up' || caps.data?.ffmpeg === false} onClick={() => fileRef.current?.click()}>{busy === 'up' ? 'Uploading…' : 'Upload media'}</Btn></>}>
-      {caps.data && !caps.data.ffmpeg && <Banner kind="bad">FFmpeg is not installed on the machine running Foundry, so media cannot be analysed.</Banner>}
-      {list.loading && !list.data ? <Loading /> : !cur ? <Empty title="No media analysed yet" action={<Btn kind="primary" onClick={() => fileRef.current?.click()}>Upload media</Btn>}>Upload an MP4, MOV or WebM. Foundry never pretends to have analysed media it could not open; failures are shown with the reason.</Empty> : <Workspace key={cur.id} b={b} id={cur.id} status={cur.status} caps={caps.data} />}
+      {caps.data && !caps.data.ffmpeg && <Banner kind="bad">FFmpeg is not installed on the machine running Ovelle, so media cannot be analysed.</Banner>}
+      {list.loading && !list.data ? <Loading /> : !cur ? <Empty title="No media analysed yet" action={<Btn kind="primary" onClick={() => fileRef.current?.click()}>Upload media</Btn>}>Upload an MP4, MOV or WebM. Ovelle never pretends to have analysed media it could not open; failures are shown with the reason.</Empty> : <Workspace key={cur.id} b={b} id={cur.id} status={cur.status} caps={caps.data} />}
     </Page>
   );
 }

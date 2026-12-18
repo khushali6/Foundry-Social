@@ -7,7 +7,7 @@ import { Banner, Btn, Card, Empty, Field, Loading, Tag, ago, askText, money, use
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let res: Response;
   try { res = await fetch(path, { method, headers: body !== undefined ? { 'content-type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }); }
-  catch { throw new ApiError('network', 'Cannot reach the Foundry runtime. Is it running?', 0); }
+  catch { throw new ApiError('network', 'Cannot reach the Ovelle runtime. Is it running?', 0); }
   const text = await res.text(); let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { json = text; }
   if (!res.ok) throw new ApiError(json?.error?.kind ?? 'error', json?.error?.message ?? res.statusText, res.status);
   return json as T;
@@ -20,11 +20,11 @@ export const RETENTION = [
   'Your brands, projects, scripts, research, media and run logs are stored only in your own space and are never shared with other accounts.',
   'Saved API keys are encrypted at rest and are never shown again after saving. Exports include them only in encrypted form, without the key needed to read them.',
   'Everything is kept until you delete it. Event logs can be trimmed under Storage, and backups are kept until you remove them.',
-  'Text and media are sent to the AI and media providers you choose, under those providers’ own terms. Foundry sends nothing anywhere else.',
+  'Text and media are sent to the AI and media providers you choose, under those providers’ own terms. Ovelle sends nothing anywhere else.',
   'Delete my data removes your whole space (database, media and backups) at once. It cannot be undone, so export first if you want a copy.',
 ];
 /** On the owner's own computer there is no account to delete: the data is a folder they control. */
-const RETENTION_LOCAL = [...RETENTION.slice(0, 4), 'Everything lives in Foundry’s data folder on this computer. To remove it all, stop Foundry and delete that folder; export first if you want a copy.'];
+const RETENTION_LOCAL = [...RETENTION.slice(0, 4), 'Everything lives in Ovelle’s data folder on this computer. To remove it all, stop Ovelle and delete that folder; export first if you want a copy.'];
 
 /** True when Foundry runs as a shared, signed-in server (each user has a private space) rather than on the owner's computer. */
 export function useMultiUser() {
@@ -89,7 +89,7 @@ function BillsCard() {
   };
   return (
     <Card title="Provider bills">
-      <p className="muted" style={{ marginTop: 0 }}>Foundry’s spend figures are estimates. Type in the amount on each provider’s real invoice, or import OpenAI’s with an admin key, to see how far off they were.</p>
+      <p className="muted" style={{ marginTop: 0 }}>Ovelle’s spend figures are estimates. Type in the amount on each provider’s real invoice, or import OpenAI’s with an admin key, to see how far off they were.</p>
       <div className="hstack" style={{ alignItems: 'flex-end', flexWrap: 'wrap', gap: 8 }}>
         <Field label="Month"><input type="month" value={f.month} onChange={(e) => setF({ ...f, month: e.target.value })} /></Field>
         <Field label="Provider"><input placeholder="openai" value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value })} /></Field>

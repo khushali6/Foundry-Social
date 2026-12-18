@@ -1,18 +1,18 @@
-# Foundry — the project, every page, and the landing-page build prompt
+# Ovelle — the project, every page, and the landing-page build prompt
 
 > **Superseded for design.** The navy/serif landing described in this prompt was replaced in v5 by the light landing in `apps/web/public/site/index.html` (see `docs/PAGE_DESIGN_SPEC.md` and `docs/DESIGN_SYSTEM.md`). The product description below is still accurate; the visual and asset instructions are historical.
 
 This file has three parts:
 
-1. **What Foundry is**: every page and feature, described plainly.
-2. **The landing-page build prompt**: paste it into a site generator or hand it to a developer. It follows the same format as the "Flowmead" reference, but it is about Foundry and uses Foundry's own colours, fonts and look.
+1. **What Ovelle is**: every page and feature, described plainly.
+2. **The landing-page build prompt**: paste it into a site generator or hand it to a developer. It follows the same format as the "Flowmead" reference, but it is about Ovelle and uses Ovelle's own colours, fonts and look.
 3. **Gemini prompts for the media**: 3 videos and as many images as you need, written so they drop straight into the build prompt.
 
 ---
 
-## Part 1 — What Foundry does
+## Part 1 — What Ovelle does
 
-**One line:** Foundry is a free, local AI marketing team. You enter your website. Seven AI colleagues read it, tell you what your brand is missing, give you ideas worth posting, write and make them, and ask you before anything is paid for or published.
+**One line:** Ovelle is a free, local AI marketing team. You enter your website. Seven AI colleagues read it, tell you what your brand is missing, give you ideas worth posting, write and make them, and ask you before anything is paid for or published.
 
 **Promises the product keeps, which the website must not overstate:**
 - **Free forever:** no subscription and no mandatory API key. It runs on your own computer.
@@ -60,7 +60,7 @@ This file has three parts:
 5. **Create** (Creative Studio): brief → evidence → concepts → timed script → up to 3 critique rounds → **your approval** → production (images, video, voice-over at the platform's size) → quality check → report.
 6. **My AI team:** a 3D startup office where every animation comes from real work. Optional.
 7. **Settings:** four sections (AI, Your brand, Spending, Backup) plus links to the advanced pages.
-   - **AI:** free local AI, or paste a key you already pay for; Foundry checks it and picks a model.
+   - **AI:** free local AI, or paste a key you already pay for; Ovelle checks it and picks a model.
    - **Your brand:** edit the details or add another brand.
    - **Spending:** an optional monthly limit for paid services.
    - **Backup:** one-click backup.
@@ -84,9 +84,9 @@ This file has three parts:
 
 > Copy everything from here to the end of Part 2.
 
-# Foundry — cursor-scrubbed X-Ray scan hero, live mini-dashboard and interactive feature cards (exact build prompt)
+# Ovelle — cursor-scrubbed X-Ray scan hero, live mini-dashboard and interactive feature cards (exact build prompt)
 
-Build a landing page for **Foundry**, a free, local AI marketing team. Use one HTML file, vanilla JavaScript and one small WebGL shader, with no framework and no libraries. **Make up no customers, logos, testimonials or statistics.** Foundry has no customer claims, so the page shows what the product does instead.
+Build a landing page for **Ovelle**, a free, local AI marketing team. Use one HTML file, vanilla JavaScript and one small WebGL shader, with no framework and no libraries. **Make up no customers, logos, testimonials or statistics.** Ovelle has no customer claims, so the page shows what the product does instead.
 
 The page has four stacked sections:
 1. A deep-navy dusk hero with a centred serif headline. A miniature storefront is swept by a glowing scan line that follows the cursor, and a live Brand X-Ray report panel rises from behind it.
@@ -114,9 +114,9 @@ All motion must be smooth: animate only `transform` and `opacity`, use `requestA
 7. `IMG_OG_URL`: a 1200×630 social preview image.
 8. Google Fonts: Plus Jakarta Sans (400, 500, 600, 700), Instrument Serif (400 and italic) and JetBrains Mono (400). Stylesheet: `https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap`
 
-The logo, icons, report panel, card scenes and charts are drawn in HTML/CSS/inline SVG. The logo is a white six-point asterisk next to the serif word "Foundry".
+The logo, icons, report panel, card scenes and charts are drawn in HTML/CSS/inline SVG. The logo is a white six-point asterisk next to the serif word "Ovelle".
 
-## Colours, type, sizing (Foundry's own design tokens)
+## Colours, type, sizing (Ovelle's own design tokens)
 
 - Canvas #0A1623. Sidebar/top bar #0C1A2A. Surface #101F31. Raised #152840. Selected #1B3350.
 - Lines rgba(190,215,240,.10) and .20. Text #F1F5F9, secondary at 76 %, tertiary at 54 %.
@@ -128,9 +128,9 @@ The logo, icons, report panel, card scenes and charts are drawn in HTML/CSS/inli
 ## Hero (96 rem tall, overflow hidden)
 
 **Navbar** (6.6 rem tall, 1.6 rem side padding, background transparent; it turns #0C1A2A at 90 % with a backdrop blur after 40 px of scroll):
-- On the left, the white asterisk logo and "Foundry" in Instrument Serif at 2.4 rem.
+- On the left, the white asterisk logo and "Ovelle" in Instrument Serif at 2.4 rem.
 - Links at 1.3 rem, white 76 %, 2.8 rem apart: How it works, Brand X-Ray, The team, Free & local, FAQ.
-- On the right, "View on GitHub" (4.2 rem tall, 1 px outline at white 20 %) and "Get Foundry free" (white, #0A1623 text).
+- On the right, "View on GitHub" (4.2 rem tall, 1 px outline at white 20 %) and "Get Ovelle free" (white, #0A1623 text).
 
 **Copy**, centred, starting 5 rem below the nav:
 - A pill badge (3.2 rem tall, 1 px outline at white 20 %): a 2.3 rem cyan disc with a navy asterisk, then "FREE FOREVER · RUNS ON YOUR COMPUTER · NO KEYS" in JetBrains Mono at 1.05 rem.
@@ -142,7 +142,7 @@ The logo, icons, report panel, card scenes and charts are drawn in HTML/CSS/inli
 
 **Report panel:** a 98 × 46 rem panel (#101F31, 10 px radius, 1 px line, deep-navy shadow 0 4rem 8rem rgba(0,0,0,.45)). It is centred, with its top 52 rem from the hero top, *behind* the scan layer, inside a 160 rem perspective. It slides up 8 rem and fades in on load.
 - **Left rail** (17.5 rem, #0C1A2A, hairline right border):
-  - the asterisk logo and "Foundry";
+  - the asterisk logo and "Ovelle";
   - nav items Home, **Brand X-Ray** (active, #1B3350 fill, cyan left bar), Ideas, Create, My AI team, each with a 1.5-px line icon;
   - pinned at the bottom: Settings and "Show all tools".
 - **Top bar** (4.9 rem):
@@ -177,12 +177,12 @@ The logo, icons, report panel, card scenes and charts are drawn in HTML/CSS/inli
 **"What the X-Ray checks" strip:** a marquee 4.4 rem above the hero's bottom edge, on top of the scan layer, scrolling left in a 40 s loop and fading out toward both sides.
 - Each item is a 1.6 rem pill with a tiny glyph: ✓ Clear description · ✓ Obvious next step · ✓ Social links · ✓ FAQ · ✓ Reviews & proof · ✓ Brand story · ✓ Helpful content · ✓ Prices shown · ✓ Email sign-up · ✓ Specific proof points.
 - Text is white 76 %, items 4 rem apart.
-- This replaces a customer-logo strip, which Foundry doesn't have and won't fake.
+- This replaces a customer-logo strip, which Ovelle doesn't have and won't fake.
 
 ## "How it works" (cream #F4EFE6 background, ink #0B1220, padding 9.3 rem top, 4.4 rem sides, 9 rem bottom)
 
 - A pill tag: a 3 rem ink disc with a white asterisk, then "HOW IT WORKS" in JetBrains Mono.
-- Header row, bottom-aligned: on the left, h2 "Three steps. / *One* clear next move." (5.4 rem, line-height 1). On the right, a 46.8 rem paragraph at 2 rem: "No setup maze. Foundry always shows the one thing to do next — and asks before anything is paid for or posted."
+- Header row, bottom-aligned: on the left, h2 "Three steps. / *One* clear next move." (5.4 rem, line-height 1). On the right, a 46.8 rem paragraph at 2 rem: "No setup maze. Ovelle always shows the one thing to do next — and asks before anything is paid for or posted."
 - A grid with 2.1 rem gaps: row one is two cards in a 49.8 : 84.2 width ratio, row two is one full-width card.
 - Every card is 44.6 rem tall, #101F31, with a faint 4 rem dot grid, thin white arcs at 20 %, a navy fade at the bottom, and an illustration whose top edge dissolves into the navy.
 - Cards rise 4 rem and fade in on scroll (IntersectionObserver, once).
@@ -236,11 +236,11 @@ A one-column accordion (max 80 rem). Each answer opens with a height + opacity t
 - What does "local" mean?
 - Does it post for me?
 - What if my site needs JavaScript?
-  - The answer says honestly that such sites may read as empty, and Foundry says so in the report.
+  - The answer says honestly that such sites may read as empty, and Ovelle says so in the report.
 
 ## Footer
 
-The asterisk logo, "Foundry — a free, local AI marketing team.", and links GitHub · Docs · Privacy (placeholders). Small print: "No customer logos or statistics on this page — because we don't make them up."
+The asterisk logo, "Ovelle — a free, local AI marketing team.", and links GitHub · Docs · Privacy (placeholders). Small print: "No customer logos or statistics on this page — because we don't make them up."
 
 ## Motion rules (apply everywhere)
 

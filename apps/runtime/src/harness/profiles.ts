@@ -41,7 +41,7 @@ export const BUILTIN_PROFILES: { id: string; name: string; description: string; 
     config: cfg({ instructionsAddendum: 'Compare against account baselines, state sample sizes, and avoid causal language. Propose guideline changes for approval; never apply them silently.' }) },
   {
     id: 'coding', name: 'Coding (workspace only)', agents: [],
-    description: 'File operations inside the workspace. NOTE: Foundry has no code-execution tool, so this profile cannot run tests — it must say so rather than claim they passed.',
+    description: 'File operations inside the workspace. NOTE: Ovelle has no code-execution tool, so this profile cannot run tests — it must say so rather than claim they passed.',
     config: cfg({ tools: { allow: ['read_file', 'write_file', 'list_files', 'extract_data', 'ask_agent', 'send_message', 'get_workflow_status', 'generate_report'] }, verification: { rules: [{ type: 'no_placeholder', severity: 'reject' }] },
       instructionsAddendum: 'Work only through workspace files. You cannot execute code: describe how to test it, and never claim tests passed.' }),
   },

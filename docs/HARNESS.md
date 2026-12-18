@@ -1,9 +1,9 @@
-# The Foundry Agent Harness
+# The Ovelle Agent Harness
 
 > The model is the brain. The tools and environment are the hands. The session is the durable record.
 > The **harness** is everything in between: what the model sees, what it may do, how its work is checked, and how all of that is recorded, evaluated and improved.
 
-Foundry's agents run through a modular harness layer. This document is the reference for how it is built, how to use it, and — just as important — what it does **not** do.
+Ovelle's agents run through a modular harness layer. This document is the reference for how it is built, how to use it, and — just as important — what it does **not** do.
 
 ## 1. Architecture
 
@@ -71,7 +71,7 @@ Built-ins: **General**, **Research** (Noah), **Content** (Mira), **Data**, **Cod
 
 `urls_grounded` is the key research rule: a cited URL is accepted only if it appears in what the agent was **given** (prompt, tool results, notes) — never in its own earlier output.
 
-**Skills** are reusable instruction packs (instructions, input/output contract, required tools) attached to agents and versioned. **The Coding profile cannot run code** — Foundry has no code-execution tool — so it is restricted to workspace file tools and told not to claim tests passed.
+**Skills** are reusable instruction packs (instructions, input/output contract, required tools) attached to agents and versioned. **The Coding profile cannot run code** — Ovelle has no code-execution tool — so it is restricted to workspace file tools and told not to claim tests passed.
 
 ## 5. Versioning and rollback
 
@@ -122,7 +122,7 @@ Limitation: proposals are rule-based templates, not model-written. That is delib
 
 ## 10. Not built / known limitations
 
-* **No OS-level sandbox.** Isolation is in-process: grants, the credential proxy, fixture-backed network and scratch workspaces. There is no container/VM, and no code-execution tool exists. The credential proxy keeps secrets out of tools, prompts and logs, but a bug in Foundry itself is not contained.
+* **No OS-level sandbox.** Isolation is in-process: grants, the credential proxy, fixture-backed network and scratch workspaces. There is no container/VM, and no code-execution tool exists. The credential proxy keeps secrets out of tools, prompts and logs, but a bug in Ovelle itself is not contained.
 * **Injection scanning is heuristic** (regexes) and bypassable. It raises visibility; the protection is that untrusted content is wrapped and that dangerous actions require policy/approval regardless of what the model is told.
 * **Network allow-list covers `fetch_url`**, not the search provider's own egress.
 * **Memory-poisoning guard is task-level taint**, not per-claim provenance.

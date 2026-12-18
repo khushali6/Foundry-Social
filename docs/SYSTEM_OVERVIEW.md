@@ -1,6 +1,6 @@
-# Foundry: the whole system, end to end
+# Ovelle: the whole system, end to end
 
-Foundry is a **local-first AI marketing studio** that runs on your own computer:
+Ovelle is a **local-first AI marketing studio** that runs on your own computer:
 - **Your data** stays in a SQLite file.
 - **Your API keys** are encrypted on disk.
 - **The interface** is in your browser.
@@ -95,7 +95,7 @@ The sidebar shows eight things. Everything else is folded away.
 
 ### Free local AI
 
-On start, if no model is configured and Ollama is running with a model, Foundry connects it as the default automatically. The AI models page and the first-run screen show the state in plain words: not installed (with a link) · installed (pick a model or download the recommended one: `qwen2.5:7b` with ≥15 GB of memory, else `llama3.2:3b`) · downloading (progress) · connected.
+On start, if no model is configured and Ollama is running with a model, Ovelle connects it as the default automatically. The AI models page and the first-run screen show the state in plain words: not installed (with a link) · installed (pick a model or download the recommended one: `qwen2.5:7b` with ≥15 GB of memory, else `llama3.2:3b`) · downloading (progress) · connected.
 
 ---
 
@@ -107,7 +107,7 @@ Onboarding ─► Brand ─► Research ─► Project ─► Approval ─► Pr
 ```
 
 ### 4.1 Onboarding (Get Started)
-1. Add an **AI text model** key, or point Foundry at local Ollama.
+1. Add an **AI text model** key, or point Ovelle at local Ollama.
 2. Create a **brand**: name, site, category, tone, restrictions, products.
 3. Optionally:
    - add **Firecrawl** (web research) and **Zernio** (social accounts);
@@ -200,7 +200,7 @@ Mira drafts a week of post ideas. **One approval** starts one project per item. 
 1. **Send to calendar** turns a finished project into a **draft**. Zernio needs a public https media URL; the draft's QA says if it's missing.
 2. The draft gets QA for claims, media and platform fit, and keeps a revision history.
 3. **Publish approval** covers the exact caption, account and time.
-4. At send time Foundry re-checks:
+4. At send time Ovelle re-checks:
    - the approval is still valid;
    - the draft is unchanged (by fingerprint);
    - the account is still authorised.

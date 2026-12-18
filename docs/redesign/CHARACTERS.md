@@ -1,6 +1,6 @@
 # Characters
 
-Foundry keeps its existing characters. This was the owner's decision during the Studio redesign: the team should look the same as in the product tour.
+Ovelle keeps its existing characters. This was the owner's decision during the Studio redesign: the team should look the same as in the product tour.
 
 | Teammate | Role | 3D character in the office | Portrait |
 |---|---|---|---|

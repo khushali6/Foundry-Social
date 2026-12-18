@@ -141,7 +141,7 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
         <NextUp p={p} />
         {live && <small className="muted">Updates live. Current stage: {p.stage ?? 'starting'}.</small>}
       </section>
-      {p.status === 'paused_confirm' && <Banner kind="warn">Paused before paying twice: Foundry stopped while a part was being made and can't tell whether that attempt was charged. Choose in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> whether to make it again or skip it — everything already made is kept.</Banner>}
+      {p.status === 'paused_confirm' && <Banner kind="warn">Paused before paying twice: Ovelle stopped while a part was being made and can't tell whether that attempt was charged. Choose in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> whether to make it again or skip it — everything already made is kept.</Banner>}
       {broken.length > 0 && <RetryParts b={b} p={p} broken={broken} reload={reload} />}
       {p.status === 'paused_budget' && <Banner kind="warn">Paused at the budget cap. Answer the budget request in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> to raise the cap and continue, or reject it to stop here — everything made so far is kept.</Banner>}
       {(p.claims.length > 0 || p.policy.length > 0) && <Checks claims={p.claims} policy={p.policy} />}

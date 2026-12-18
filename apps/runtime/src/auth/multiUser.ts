@@ -30,7 +30,7 @@ export function multiUserOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): M
   if (!publicUrl) throw new Error('FOUNDRY_PUBLIC_URL is required when FOUNDRY_MULTI_USER=1 (for example https://foundry.example.com).');
   const publishableKey = env.CLERK_PUBLISHABLE_KEY ?? env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   if (!publishableKey) throw new Error('CLERK_PUBLISHABLE_KEY is required when FOUNDRY_MULTI_USER=1. Create a free application at clerk.com.');
-  if (!env.CLERK_SECRET_KEY && !env.CLERK_JWT_KEY) throw new Error('Set CLERK_SECRET_KEY (or CLERK_JWT_KEY) so Foundry can verify sign-ins.');
+  if (!env.CLERK_SECRET_KEY && !env.CLERK_JWT_KEY) throw new Error('Set CLERK_SECRET_KEY (or CLERK_JWT_KEY) so Ovelle can verify sign-ins.');
   return { publicUrl, publishableKey, secretKey: env.CLERK_SECRET_KEY ?? null, jwtKey: env.CLERK_JWT_KEY?.replace(/\\n/g, '\n') ?? null, clerkJsVersion: env.CLERK_JS_VERSION ?? '5' };
 }
 
@@ -200,11 +200,12 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
   };
   app.get('/auth/me', async (req, res) => { const id = await userId(req); return id ? res.json({ userId: id }) : res.status(401).json({ error: { kind: 'auth', message: 'Not signed in' } }); });
 
-  // Public files: landing site, login page and the built JS/CSS (no user data in them).
+  // Public files: landing site, login page, logo files and the built JS/CSS (no user data in them).
   if (base.webDist) {
     app.get('/login', (_req, res) => res.sendFile(path.join(base.webDist!, 'login.html')));
     app.use('/site', express.static(path.join(base.webDist, 'site')));
     app.use('/assets', express.static(path.join(base.webDist, 'assets'), { index: false }));
+    app.use('/brand', express.static(path.join(base.webDist, 'brand'), { index: false })); // logo and icons
   }
 
   // Everything else belongs to the signed-in user's own workspace.
@@ -225,7 +226,7 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
       return express.json({ limit: '10kb' })(req, res, async () => {
         if (req.body?.confirm !== 'DELETE MY DATA') return res.status(400).json({ error: { kind: 'bad_request', message: 'Type DELETE MY DATA to confirm. This cannot be undone.' } });
         await spaces.remove(id);
-        res.json({ deleted: true, note: 'Your Foundry data is deleted. Your sign-in account itself is managed by Clerk.' });
+        res.json({ deleted: true, note: 'Your Ovelle data is deleted. Your sign-in account itself is managed by Clerk.' });
       });
     }
     if (spaces.isDeleting(id)) {

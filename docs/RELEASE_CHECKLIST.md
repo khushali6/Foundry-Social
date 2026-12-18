@@ -1,4 +1,4 @@
-# Foundry release checklist: status
+# Ovelle release checklist: status
 
 The source checklist has 10 phases and 26 items. This file gives every item one status and records the evidence. It is updated one phase at a time, and each phase gets its own commit.
 
@@ -19,7 +19,7 @@ The checklist mentions agents named Nia, Bobo and Pip. The team was deliberately
 
 **Design.** Each signed-in Clerk user id (`sub`) gets its own folder: `data/users/<id>`. That folder holds its own SQLite database, files, keys and agents. There are no shared workspaces, teams, roles or invitations, by design.
 
-**Root cause of the risk.** Foundry trusts Clerk to decide which login methods belong to the same person. If Google and email sign-ins for the same address are not linked in Clerk, that person gets two Clerk ids, which means two separate, empty spaces. That is a nuisance, not a leak.
+**Root cause of the risk.** Ovelle trusts Clerk to decide which login methods belong to the same person. If Google and email sign-ins for the same address are not linked in Clerk, that person gets two Clerk ids, which means two separate, empty spaces. That is a nuisance, not a leak.
 
 **Fixed and verified here:**
 - Session ownership is checked on the server for every request. `userId()` in `apps/runtime/src/auth/multiUser.ts` verifies the Clerk JWT signature, expiry and `azp`. It never reads a user id from the browser.
@@ -33,7 +33,7 @@ The checklist mentions agents named Nia, Bobo and Pip. The team was deliberately
 - In Clerk → User & Authentication, turn on account linking by verified email for Google and GitHub.
 - Then run the five manual sign-in tests in the checklist (email, then Google with the same address, then GitHub with the same address, then a different email). Record the Clerk user ids each one resolves to.
 
-**Limitation.** If two people share an email inbox, Clerk will link them. Foundry can't tell them apart.
+**Limitation.** If two people share an email inbox, Clerk will link them. Ovelle can't tell them apart.
 
 ### 2. Workspace and tenant isolation — VERIFIED (automated); manual check with two real accounts still recommended
 
@@ -73,7 +73,7 @@ What's in place:
 
 Limitations:
 - **Roles and admin actions.** There are no roles by design: one person, one space. The kill switch, budgets and backups only affect the caller's own space. There is no admin screen in the hosted app. Operator actions (moving a space, disk alerts) happen on the server shell, not over HTTP.
-- **Logout.** Clerk revokes the session on logout. Foundry checks the signed token without calling Clerk on every request, so a token copied before logout keeps working until it expires. Clerk session tokens last about 60 seconds. Making the server check revocation would mean calling Clerk on each request. That was not done.
+- **Logout.** Clerk revokes the session on logout. Ovelle checks the signed token without calling Clerk on every request, so a token copied before logout keeps working until it expires. Clerk session tokens last about 60 seconds. Making the server check revocation would mean calling Clerk on each request. That was not done.
 
 Still to do: sign out on the deployed server, then confirm the next API call is 401 after the token expires.
 
@@ -130,7 +130,7 @@ The rest of item 21 is re-checked in Phase 7: revoking connected social accounts
 The real app and web build were driven in a headless browser (Playwright), at 1440×900.
 
 **How it was run.**
-- Single-user: `tests/e2eHarness.ts`. This is the real Foundry, with a scripted mock text model, a fake image provider that returns real PNGs, and a small local brand website.
+- Single-user: `tests/e2eHarness.ts`. This is the real Ovelle, with a scripted mock text model, a fake image provider that returns real PNGs, and a small local brand website.
 - Multi-user: `tests/e2eMultiHarness.ts`. This is the real multi-user server, with session tokens signed by a local key instead of Clerk.
 
 Neither harness is part of the product.
@@ -150,7 +150,7 @@ Neither harness is part of the product.
 | E. Unsupported claim | Pass | "Clinically proven … 87%" was caught and forced a revision. |
 | F. Restore a version | Pass | Restoring v1 blocked its claims again. Versions moved out of the collapsed section. The approve button now says "Send back to fix the claims" when claims block approval. |
 | H. Budget cap | Pass | `paused_budget` with a clear message and no charge. Approving raised the cap and finished with exactly one more charge. The progress bar now shows the right step for paused projects. |
-| I. Publish | Partly blocked | No Zernio account. The draft was correctly blocked because an image post needs a public https media URL. The calendar did not say why; it now lists the failed checks with a "Fix in the draft" button. Grammar fixed ("An image post"). **Gap:** media Foundry produces is not at a public URL, so the owner must host it before scheduling. Signed, expiring media links would close this. |
+| I. Publish | Partly blocked | No Zernio account. The draft was correctly blocked because an image post needs a public https media URL. The calendar did not say why; it now lists the failed checks with a "Fix in the draft" button. Grammar fixed ("An image post"). **Gap:** media Ovelle produces is not at a public URL, so the owner must host it before scheduling. Signed, expiring media links would close this. |
 | J. Restart mid-render | Pass | After `kill -9` during a render: `paused_confirm`, "may already have been charged". Approving made the part once more. |
 | K. Export | Pass | The .tar.gz has a verified database copy and the PNG, and no key in plain text. The retention text now differs for local and hosted use (and `docs/PRIVACY.md` matches). |
 | L. Delete my data | Pass | (1) The typed-confirmation button said "Create"; it now says "Delete everything", in red. (2) Afterwards the browser showed raw JSON; it now signs out, and the brief lock shows a readable page that refreshes itself. The space was empty afterwards. |

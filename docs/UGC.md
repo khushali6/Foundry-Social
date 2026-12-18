@@ -20,7 +20,7 @@ Common practice from model guides ([Krea](https://www.krea.ai/blog/the-5-best-ai
 - Prefer hands-only shots, because hands with a product look natural and avoid uncanny AI faces.
 - Check every result against the real product.
 
-## What Foundry does
+## What Ovelle does
 
 **1. Your product.**
 - You give the product name and, optionally, its main benefit.

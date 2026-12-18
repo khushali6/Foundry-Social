@@ -1,8 +1,8 @@
-# Running Foundry for several people
+# Running Ovelle for several people
 
-By default Foundry is a single-owner app that only listens on your own computer. Multi-user mode puts a sign-in in front of it and gives **every user a private workspace**: their own database, files, API keys, budgets, approvals, kill switch and AI team. Nothing is shared between users.
+By default Ovelle is a single-owner app that only listens on your own computer. Multi-user mode puts a sign-in in front of it and gives **every user a private workspace**: their own database, files, API keys, budgets, approvals, kill switch and AI team. Nothing is shared between users.
 
-Sign-in and sign-up are handled by **[Clerk](https://clerk.com)** (free plan). Foundry never stores passwords. Clerk provides the sign-in and sign-up screens, Google/GitHub/email options, password reset, email verification, bot protection and a dashboard to see or remove users.
+Sign-in and sign-up are handled by **[Clerk](https://clerk.com)** (free plan). Ovelle never stores passwords. Clerk provides the sign-in and sign-up screens, Google/GitHub/email options, password reset, email verification, bot protection and a dashboard to see or remove users.
 
 ## 1. Set up Clerk (about 5 minutes)
 

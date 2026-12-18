@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Multi-user backup: consistent online copies of every user's database plus their files, packed into one
-// dated archive. Safe while Foundry is running. Keeps the newest FOUNDRY_BACKUP_KEEP archives (default 14).
+// dated archive. Safe while Ovelle is running. Keeps the newest FOUNDRY_BACKUP_KEEP archives (default 14).
 // Usage: FOUNDRY_DATA_DIR=/srv/foundry/data node scripts/backup-all.mjs [/where/to/put/archives]
 import fs from 'node:fs';
 import os from 'node:os';

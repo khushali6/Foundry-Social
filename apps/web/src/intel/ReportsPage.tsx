@@ -33,7 +33,7 @@ function Inner({ b }: { b: string }) {
             { key: 'verdict', header: 'Evidence', render: (r) => { const v = r.data.verdict as string | undefined; return v ? <Tag color={v === 'strong' ? '#0f7a24' : v === 'partial' ? '#a35a00' : '#6b7280'}>{v}</Tag> : '—'; } },
             { key: 'created', header: 'Created', sort: (a, c) => a.createdAt.localeCompare(c.createdAt), render: (r) => <span style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.createdAt)}</span> }]} />}
       </Section>
-      <Section title="Data exports" sub="Plain CSV files of what Foundry holds for this brand. Secrets and private tokens are never included.">
+      <Section title="Data exports" sub="Plain CSV files of what Ovelle holds for this brand. Secrets and private tokens are never included.">
         <div className="hstack" style={{ flexWrap: 'wrap' }}>{CSVS.map((w) => <Download key={w} href={intel.exportUrl(b, w)}>{w}.csv</Download>)}</div>
       </Section>
       {cur && <Drawer wide title={cur.title} sub={`${KINDS[cur.kind] ?? cur.kind} · ${fmtDate(cur.createdAt)}`} onClose={() => setOpen(null)}

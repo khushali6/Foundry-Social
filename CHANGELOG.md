@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Name and logo
+- Renamed the product from Foundry to Ovelle everywhere people see it: the app, sign-in page, landing page, share image, 3D office wall sign, exported reports, error messages and docs.
+- New logo: an O made of four arcs, one for each teammate, with the gold one stepping forward. Files are in `apps/web/public/brand/` (SVG icon, SVG mark, 180 and 512 px PNGs). It replaces the asterisk and sparkle marks and is now the favicon.
+- Internal names are unchanged so nothing breaks: `FOUNDRY_*` environment variables, `@foundry/*` packages, the data folder and the `foundry.db` file, code type names, and the GitHub repository.
+
 ### Backend security and robustness
 - Fixed: route guards could be bypassed by spelling an API path differently (`/API/agents`, `/api/agents/`, `//api/agents`). Express matched those paths but the guards compared exact strings, so the fixed team could be changed and, in hosted mode, the private-address check on provider URLs, the rate limiter, the storage cap and the local-AI lock could be skipped. Routing is now case-sensitive and strict, and every guard checks a normalised path.
 - Hosted mode: model-provider calls and media downloads now check the resolved address when the connection opens (as web reads already did). A hostname that resolves to a private or metadata address is refused, even after the URL passed validation.

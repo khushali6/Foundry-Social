@@ -50,7 +50,7 @@ export function XrayForm({ onStarted, initial, big }: { onStarted?: (x: XrayDto)
         <Btn type="submit" kind="primary" disabled={!ok || !!busy}>{busy === 'run' ? 'Starting…' : 'Run my free Brand X-Ray'}</Btn>
         <Btn kind="ghost" disabled={!!busy} onClick={() => void demo()}>{busy === 'demo' ? 'Opening…' : 'No website handy? See a demo'}</Btn>
       </div>
-      <small className="dim">Foundry reads your public pages the way a visitor would (it respects robots.txt). Nothing is posted anywhere, and it works without an AI key.</small>
+      <small className="dim">Ovelle reads your public pages the way a visitor would (it respects robots.txt). Nothing is posted anywhere, and it works without an AI key.</small>
     </form>
   );
 }

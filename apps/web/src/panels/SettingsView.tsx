@@ -69,10 +69,10 @@ function BrandSettings() {
 
 type CKind = 'anthropic' | 'ollama' | 'firecrawl' | 'zernio';
 const CONN: Record<CKind, { name: string; blurb: string; caps: string[]; env?: string[] }> = {
-  anthropic: { name: 'Claude API', blurb: 'Anthropic models for planning, writing and reasoning. Billed by Anthropic to your own key; Foundry never activates paid services on its own.', caps: ['Agent reasoning and drafting', 'Brand research synthesis', 'Optional model judge for evaluations'], env: ['ANTHROPIC_API_KEY'] },
+  anthropic: { name: 'Claude API', blurb: 'Anthropic models for planning, writing and reasoning. Billed by Anthropic to your own key; Ovelle never activates paid services on its own.', caps: ['Agent reasoning and drafting', 'Brand research synthesis', 'Optional model judge for evaluations'], env: ['ANTHROPIC_API_KEY'] },
   ollama: { name: 'Ollama', blurb: 'Run models locally. No key and no data leaves your machine, so it is the right choice for private content.', caps: ['Local models', 'No per-token cost', 'Keeps private content on this machine'] },
   firecrawl: { name: 'Firecrawl', blurb: 'Reads JavaScript-rendered websites into clean text so research has real sources. Metered monthly against a hard limit.', caps: ['Scrape rendered pages', 'Map site structure', 'Credit balance check'], env: ['FIRECRAWL_API_KEY'] },
-  zernio: { name: 'Zernio', blurb: 'Reads your authorised social accounts and publishes approved posts. Foundry never publishes without your approval and never scrapes behind a login.', caps: ['Connected account list', 'Collect your own posts and comments', 'Publish approved posts'], env: ['ZERNIO_API_KEY'] },
+  zernio: { name: 'Zernio', blurb: 'Reads your authorised social accounts and publishes approved posts. Ovelle never publishes without your approval and never scrapes behind a login.', caps: ['Connected account list', 'Collect your own posts and comments', 'Publish approved posts'], env: ['ZERNIO_API_KEY'] },
 };
 function Connector({ kind }: { kind: CKind }) {
   const c = CONN[kind]; const toast = useStore((s) => s.toast); const setTab = useStore((s) => s.setTab);
@@ -165,7 +165,7 @@ function Agents() {
   const assign = async (id: string, modelConfigId: string) => { try { await api.updateAgent(id, { config: { modelConfigId: modelConfigId || null } }); await useStore.getState().refreshAgents(); toast({ kind: 'success', title: 'Model saved' }); } catch (e) { toast({ kind: 'error', title: 'Could not save', body: (e as Error).message }); } };
   return (
     <Card title="Models per teammate">
-      <div className="muted" style={{ marginBottom: 10, fontSize: 12.5 }}>Pick the AI model each teammate uses. Their roles, instructions and permissions are set by Foundry so the team keeps working the way it should.</div>
+      <div className="muted" style={{ marginBottom: 10, fontSize: 12.5 }}>Pick the AI model each teammate uses. Their roles, instructions and permissions are set by Ovelle so the team keeps working the way it should.</div>
       <table className="t"><thead><tr><th>Teammate</th><th>Role</th><th>Model</th></tr></thead><tbody>{order.map((id) => { const a = agents[id]; if (!a) return null; return (
         <tr key={id}><td><b>{a.name}</b></td><td>{a.role}</td>
           <td><select style={{ width: 230, maxWidth: '100%' }} value={a.config.modelConfigId ?? ''} onChange={(e) => assign(a.id, e.target.value)}><option value="">Workspace default</option>{data?.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></td></tr>); })}</tbody></table>
@@ -227,7 +227,7 @@ function Backup() {
     <div className="stack">
       <Card title="Backups" right={<Btn kind="primary" small onClick={async () => { const r = await api.backup(); toast({ kind: 'success', title: 'Backup created', body: r.file }); reload(); }}>Back up now</Btn>}>
         {!data?.length ? <Empty art="search" compact>No backups yet.</Empty> : <table className="t"><tbody>{data.map((b) => <tr key={b.name}><td className="mono">{b.name}</td><td>{(b.bytes / 1024).toFixed(0)} KB</td></tr>)}</tbody></table>}
-        <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>Backups are consistent SQLite snapshots in <span className="mono">data/backups/</span>. Restore with <span className="mono">npm run restore -- &lt;file&gt;</span> while Foundry is stopped (see README). API keys are encrypted with <span className="mono">data/master.key</span> — back that up too.</div>
+        <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>Backups are consistent SQLite snapshots in <span className="mono">data/backups/</span>. Restore with <span className="mono">npm run restore -- &lt;file&gt;</span> while Ovelle is stopped (see README). API keys are encrypted with <span className="mono">data/master.key</span> — back that up too.</div>
       </Card>
     </div>
   );

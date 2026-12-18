@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generate Foundry's visual assets with Google's Gemini image API (Imagen) from scripts/assets/gemini-assets.json.
+ * Generate Ovelle's visual assets with Google's Gemini image API (Imagen) from scripts/assets/gemini-assets.json.
  *
  *   node scripts/assets/generate.mjs                  # dry run: prints every prompt, calls nothing
  *   node scripts/assets/generate.mjs --models         # lists the image models your key can use
@@ -52,7 +52,7 @@ async function generate(a) {
   if (!b64) throw new Error('response had no image');
   const raw = path.join(outDir, `${a.id}.raw.png`), out = path.join(outDir, `${a.id}.webp`);
   writeFileSync(raw, Buffer.from(b64, 'base64'));
-  // Resize to the target width and encode WebP q80 (ffmpeg is already a Foundry dependency for media work).
+  // Resize to the target width and encode WebP q80 (ffmpeg is already a Ovelle dependency for media work).
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-vf', `scale='min(${a.width},iw)':-2`, '-c:v', 'libwebp', '-quality', '80', out]);
   rmSync(raw);
   return out;

@@ -1,4 +1,4 @@
-# Foundry — local-first container image. Build: docker compose build   Run: docker compose up -d
+# Ovelle — local-first container image. Build: docker compose build   Run: docker compose up -d
 # Stage 1: build the workspace (TypeScript → JS, Vite web bundle)
 FROM node:22-bookworm-slim AS build
 WORKDIR /app

@@ -64,7 +64,7 @@ export const MEDIA_ENDPOINTS = { openai: 'https://api.openai.com/v1', gemini: 'h
 
 const openaiImages: MediaAdapter = {
   id: 'openai-image', label: 'OpenAI Images (gpt-image-1)', kind: 'image', envKey: 'OPENAI_API_KEY', enabled: true, estCostUsd: '≈ $0.04–0.25 per image depending on size/quality',
-  note: 'Generates at 1024×1024, 1024×1536 or 1536×1024, then Foundry crops to the exact placement size.',
+  note: 'Generates at 1024×1024, 1024×1536 or 1536×1024, then Ovelle crops to the exact placement size.',
   capabilities: { kind: 'image', aspectRatios: ['1:1', '2:3', '3:2'], references: true },
   estUsd: () => 0.1,
   async generate(req, key, signal) {
@@ -88,7 +88,7 @@ const openaiImages: MediaAdapter = {
 
 const geminiImagen: MediaAdapter = {
   id: 'gemini-imagen', label: 'Google Imagen 4 (Gemini API)', kind: 'image', envKey: 'GEMINI_API_KEY', enabled: true, estCostUsd: '≈ $0.02–0.06 per image (check Google pricing)',
-  note: 'Generates at the nearest supported aspect ratio, then Foundry crops to the exact placement size.',
+  note: 'Generates at the nearest supported aspect ratio, then Ovelle crops to the exact placement size.',
   capabilities: { kind: 'image', aspectRatios: ['1:1', '3:4', '4:3', '9:16', '16:9'], references: false },
   estUsd: () => 0.04,
   async generate(req, key, signal) {

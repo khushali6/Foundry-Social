@@ -134,7 +134,7 @@ The job queue saves **checkpoints**. If the app restarts mid-way, the job carrie
 
 ## Step 2 — Evidence pack (no AI call)
 
-Status **`gathering`**. Noah collects and checks (`gather()`). This step makes no AI call. It only reads what Foundry already knows about the brand:
+Status **`gathering`**. Noah collects and checks (`gather()`). This step makes no AI call. It only reads what Ovelle already knows about the brand:
 
 | Source | What's taken |
 |---|---|
@@ -174,7 +174,7 @@ The prompt includes:
 
 It's told to spread ideas across archetypes (at most 2 each), cite only real evidence, never invent statistics or quotes, and never promise reach or virality.
 
-**Robust reading of the reply.** Weaker models often return broken JSON. Foundry repairs common mistakes itself. If that fails, it asks the model to fix its own reply, then tries once more fresh. Only then does it fail with a readable message that names the step.
+**Robust reading of the reply.** Weaker models often return broken JSON. Ovelle repairs common mistakes itself. If that fails, it asks the model to fix its own reply, then tries once more fresh. Only then does it fail with a readable message that names the step.
 
 ---
 
@@ -310,8 +310,8 @@ Status **`producing`**. **Leo** works through the plan. The approval is checked 
    - **Reference images:** your reference photos plus the first generated key visual, so later shots keep the same look. These are sent to providers that support them.
    - The prompt is the beat's visual plus style, tone, "same look across every shot", **no text, logos or real people**, and your restrictions.
    - Every paid request carries an **idempotency key** (project + slot + attempt), and the provider's job id is saved the moment it's accepted.
-   - **Higgsfield / Veo:** the request is submitted, then polled until done. If Foundry stops mid-generation (closed, crashed, restarted), the next run **picks up the same provider job** instead of paying for a new one. A shutdown no longer cancels a paid job. Filtered or failed generations are reported and aren't charged.
-   - **Providers that give no job id** (OpenAI, Imagen, ElevenLabs): if Foundry stopped mid-call, we can't know whether it was billed. The project pauses (status `paused_confirm`) and asks *"Make this part again? It may already have been charged"*. Approve to pay again, reject to skip that part.
+   - **Higgsfield / Veo:** the request is submitted, then polled until done. If Ovelle stops mid-generation (closed, crashed, restarted), the next run **picks up the same provider job** instead of paying for a new one. A shutdown no longer cancels a paid job. Filtered or failed generations are reported and aren't charged.
+   - **Providers that give no job id** (OpenAI, Imagen, ElevenLabs): if Ovelle stopped mid-call, we can't know whether it was billed. The project pauses (status `paused_confirm`) and asks *"Make this part again? It may already have been charged"*. Approve to pay again, reject to skip that part.
    - The returned file is checked: an empty file, an error page or the wrong kind of file (an image where a video was promised) is a **failure**, not an asset. Audio and video must have a readable length. Downloads only come from public https addresses.
    - The result is **cropped to the exact placement size** with FFmpeg.
 4. **Vision check (Ava).** A vision model looks at the image, or 2 frames of a clip. It checks for unwanted text or logos, malformed hands or faces, recognisable real people, restricted topics, and whether the result matches the intent. If it fails, **only that slot is re-made**, with the problems added to the prompt (1 retry by default). If there's no vision model, the slot is marked **"not checked"**, never "passed".
@@ -384,7 +384,7 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
    - the draft **hasn't changed** since you approved it (by fingerprint);
    - the account is still authorised.
    It then calls Zernio with an idempotency key, so a retry can't double-post. Temporary errors are retried up to 4 times. Permanent ones (auth, bad request) stop immediately.
-   - If the connection drops or times out **after sending**, the post is marked **"Checking if it went out"** (`unknown`), not failed. The retry uses the **same** idempotency key; if Zernio answers "duplicate" with the original post id, Foundry records the post as scheduled (*the earlier attempt went through*) and never posts again. If it still can't confirm after 4 tries, it stays `unknown` and asks you to check the account before posting again.
+   - If the connection drops or times out **after sending**, the post is marked **"Checking if it went out"** (`unknown`), not failed. The retry uses the **same** idempotency key; if Zernio answers "duplicate" with the original post id, Ovelle records the post as scheduled (*the earlier attempt went through*) and never posts again. If it still can't confirm after 4 tries, it stays `unknown` and asks you to check the account before posting again.
 5. The result (scheduled, published, partial or failed) and the post link are saved, and result collection is scheduled.
 
 ---
@@ -457,6 +457,6 @@ Media cost figures are **estimates**. The Higgsfield numbers in particular are r
 - See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for what has and hasn't been verified.
 - Media cost estimates are approximations.
 - The vision check needs a vision-capable model. Without one, media is marked "not checked".
-- Publishing needs a public https URL for the media. Foundry doesn't host files publicly.
+- Publishing needs a public https URL for the media. Ovelle doesn't host files publicly.
 - Ideas are only as grounded as the research. With no research run, they rest on the brand profile alone, and the report says so.
 - A voice-over that is still too long after 3 rounds is listed on the approval card. Use **Request changes** ("cut the voice-over to 45 words") or **Edit** before approving.

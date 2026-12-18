@@ -73,7 +73,7 @@ function ModelLine() {
     <section className="hm-side-s">
       <div className="hm-side-h"><h2>AI model</h2><button className="linkbtn" onClick={() => setTab('setup')}>Change</button></div>
       {env.loading && !env.data ? <p className="hm-note">Checking…</p> : m ? <p className="hm-model"><b className="mono">{m.model}</b>{m.provider ? <span className="muted"> · {m.provider}</span> : null}</p>
-        : <p className="hm-note">None set. Foundry uses its built-in rules until you add a model in Settings.</p>}
+        : <p className="hm-note">None set. Ovelle uses its built-in rules until you add a model in Settings.</p>}
     </section>
   );
 }

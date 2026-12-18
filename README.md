@@ -1,14 +1,14 @@
-# ◆ Foundry — Autonomous work. Human control.
+# ◆ Ovelle — Autonomous work. Human control.
 
-**Free forever. No subscription, no mandatory API keys.** Open Foundry, enter your website, and in about a minute get a **Brand X-Ray**: what your brand is missing, five things worth posting, ten hooks, three ready-to-make concepts, who to talk to, and a seven-day plan — every point tied to a real line from your site or marked as a suggestion. It works with no AI at all (built-in rules); with **Ollama** installed (free, on your computer) Foundry connects it automatically and the ideas are written by that model. Paid services (Claude, OpenAI, Firecrawl, Zernio, media generators) are optional extras. Share the result as a self-contained HTML report or a PNG card, with an option to hide the brand name. No website handy? Open the built-in demo (a made-up coffee brand).
+**Free forever. No subscription, no mandatory API keys.** Open Ovelle, enter your website, and in about a minute get a **Brand X-Ray**: what your brand is missing, five things worth posting, ten hooks, three ready-to-make concepts, who to talk to, and a seven-day plan — every point tied to a real line from your site or marked as a suggestion. It works with no AI at all (built-in rules); with **Ollama** installed (free, on your computer) Ovelle connects it automatically and the ideas are written by that model. Paid services (Claude, OpenAI, Firecrawl, Zernio, media generators) are optional extras. Share the result as a self-contained HTML report or a PNG card, with an option to hide the brand name. No website handy? Open the built-in demo (a made-up coffee brand).
 
-Foundry is a **local-first AI marketing studio**. You write a short creative brief; a small team of AI colleagues gathers evidence about your brand, pitches original concepts, writes a script timed to your duration, critiques it (at most three rounds, each with a stated reason), and asks for your approval before anything paid is generated. Then it produces images, video and voice-over at the exact platform size, checks them, and hands you a report with real file links. You watch it happen in a casual 3D startup office. Anything externally visible or paid waits for your approval, enforced by the backend.
+Ovelle is a **local-first AI marketing studio**. You write a short creative brief; a small team of AI colleagues gathers evidence about your brand, pitches original concepts, writes a script timed to your duration, critiques it (at most three rounds, each with a stated reason), and asks for your approval before anything paid is generated. Then it produces images, video and voice-over at the exact platform size, checks them, and hands you a report with real file links. You watch it happen in a casual 3D startup office. Anything externally visible or paid waits for your approval, enforced by the backend.
 
 * **Real execution, not a demo.** Every caption, animation, speech bubble and screen in the office is derived from backend events. If an agent is idle, it looks idle.
-* **Bring your own key.** OpenAI, Gemini, Groq, OpenRouter, Anthropic, local Ollama, or any OpenAI-compatible endpoint. No Foundry account, no paid infrastructure; keys stay on your machine, encrypted.
+* **Bring your own key.** OpenAI, Gemini, Groq, OpenRouter, Anthropic, local Ollama, or any OpenAI-compatible endpoint. No Ovelle account, no paid infrastructure; keys stay on your machine, encrypted.
 * **An agent harness you can inspect and improve.** Every run has a trace (prompt, context sources, tool I/O), a pinned versioned configuration, deterministic output checks, replay without side effects, an evaluation lab and a human-gated improvement loop — see [`docs/HARNESS.md`](docs/HARNESS.md). See [docs/HARNESS_AUDIT.md](docs/HARNESS_AUDIT.md) for how each of the eight harness components maps to the code, including the repeated-action guard and the per-project run log.
 * **A four-person studio team.** Mira (Creative Lead: strategy, ideas, writing), Noah (Research Lead: evidence and references), Ava (Critic & QA) and Leo (Production & Publishing).
-* **A fixed team you don't have to tune.** You choose the AI models (per teammate or a workspace default), add keys in Providers, and pick the type of content for each project. Roles, instructions, permissions, tools, harness profiles, skills and prompt variants are set by Foundry and the API refuses changes to them (developers can set `FOUNDRY_UNLOCK_TEAM=1`).
+* **A fixed team you don't have to tune.** You choose the AI models (per teammate or a workspace default), add keys in Providers, and pick the type of content for each project. Roles, instructions, permissions, tools, harness profiles, skills and prompt variants are set by Ovelle and the API refuses changes to them (developers can set `FOUNDRY_UNLOCK_TEAM=1`).
 * **Product videos (UGC style).** Add 1–4 photos of your product, pick a style (showcase, how it works, unboxing, problem → solution, 3 reasons, customer review, before/after) and who is on screen. The photos are sent to the video model as references, Ava compares each clip with them, and scripts may not invent customer experiences. Without a video key the video is made from your photos for free. See [docs/UGC.md](docs/UGC.md).
 * **Optional multi-user mode.** Sign-in by Clerk (free plan), and a private workspace per user. See [docs/MULTI_USER.md](docs/MULTI_USER.md).
 * **Honest by construction.** Concept scores are a transparent weighted rubric, not a prediction of reach or virality. Evidence is cited or the gap is shown. A missing key is reported by name, never faked.
@@ -24,9 +24,9 @@ npm run build
 npm start            # → http://127.0.0.1:4777
 ```
 
-Open the URL. On a fresh install you land on **Brand X-Ray**: three fields (website, what you sell, where you post), no keys. For better-written ideas, install [Ollama](https://ollama.com/download); Foundry finds it, recommends a model for your computer's memory, downloads it with a progress bar and uses it — no key, no cost per use (AI models page).
+Open the URL. On a fresh install you land on **Brand X-Ray**: three fields (website, what you sell, where you post), no keys. For better-written ideas, install [Ollama](https://ollama.com/download); Ovelle finds it, recommends a model for your computer's memory, downloads it with a progress bar and uses it — no key, no cost per use (AI models page).
 
-To use a paid provider instead, open **More tools → Connections & keys**: paste your provider key(s) (and optional Brave/Tavily search keys or SMTP settings), pick a model, and press **▶ Save & run** — Foundry verifies the model with a real call and drops you in the office with the New mission box open. (The first-run wizard does the same for a single provider; Ollama needs no key.)
+To use a paid provider instead, open **More tools → Connections & keys**: paste your provider key(s) (and optional Brave/Tavily search keys or SMTP settings), pick a model, and press **▶ Save & run** — Ovelle verifies the model with a real call and drops you in the office with the New mission box open. (The first-run wizard does the same for a single provider; Ollama needs no key.)
 
 Development (hot reload): `npm run dev` → UI on <http://127.0.0.1:5173> (proxies `/api` to the runtime on :4777).
 
@@ -36,8 +36,8 @@ Optional configuration lives in `.env` (see [`.env.example`](.env.example)); not
 
 | Area | What it does |
 |---|---|
-| **Office** (default) | Isometric pixel-art night loft (React Three Fiber, orthographic camera rendered at low resolution and upscaled with nearest-neighbour): six desks, sofa + media wall (live mission board), vending machine, crates, glass wall with city skyline and the “Foundry Social” neon sign, task board. Agents are procedurally drawn pixel sprites (hair, glasses, headphones, cap…) whose frames — typing, reading, thinking, talking, waving for approval, head-shaking on errors, jumping with confetti — are chosen **only** from real backend status; the speech-bubble glyph (pencil, chart, magnifier, rocket…) reflects what the agent is actually doing. Pan / zoom, focus an agent, reset view, **Pixel ⇄ Smooth** rendering toggle, effects toggle; rendering pauses when the tab is hidden. |
-| **Env** | One place for every key: AI providers (OpenAI, Anthropic, Gemini, Groq, OpenRouter, custom OpenAI-compatible, Ollama), search (Brave, Tavily, SearXNG), SMTP. Values are sent once to the local backend, stored AES-256-GCM encrypted, **never returned** (only `••••last4` + where the value comes from: Foundry / .env / not set), deletable, audited by name only. A readiness checklist and **Save & run** verify the model with a real call. Paste a `.env` to import. |
+| **Office** (default) | Isometric pixel-art night loft (React Three Fiber, orthographic camera rendered at low resolution and upscaled with nearest-neighbour): six desks, sofa + media wall (live mission board), vending machine, crates, glass wall with city skyline and the “Ovelle Social” neon sign, task board. Agents are procedurally drawn pixel sprites (hair, glasses, headphones, cap…) whose frames — typing, reading, thinking, talking, waving for approval, head-shaking on errors, jumping with confetti — are chosen **only** from real backend status; the speech-bubble glyph (pencil, chart, magnifier, rocket…) reflects what the agent is actually doing. Pan / zoom, focus an agent, reset view, **Pixel ⇄ Smooth** rendering toggle, effects toggle; rendering pauses when the tab is hidden. |
+| **Env** | One place for every key: AI providers (OpenAI, Anthropic, Gemini, Groq, OpenRouter, custom OpenAI-compatible, Ollama), search (Brave, Tavily, SearXNG), SMTP. Values are sent once to the local backend, stored AES-256-GCM encrypted, **never returned** (only `••••last4` + where the value comes from: Ovelle / .env / not set), deletable, audited by name only. A readiness checklist and **Save & run** verify the model with a real call. Paste a `.env` to import. |
 | **Characters** | Six distinct procedural 3D characters with: name + role chip, live caption, speech bubble (from real messages), status ring, and animations for idle, walking, running, typing, reading, thinking, talking, listening, collaborating, presenting, waiting-for-approval, blocked/error, celebrating and paused. They path-find to colleagues' desks to hand over work. |
 | **Agent profile** | Click a character: objective, current task + progress, status, history, messages, memory, tools & per-agent permissions, model/fallback/temperature/budgets, errors & recovery, pause/resume/retry, and direct chat ("Mira, help Noah with the research" goes through the real agent system and can create real tasks). |
 | **Workflows** | The executable task graph (DAG) with owners, state, retries, revisions, checkpoints, recovery log, deliverables, execution history; per-task retry with guidance. |
@@ -124,7 +124,7 @@ Owner objective ─► Mira plans (JSON DAG, validated + auto-repaired) ─► t
 
 ## Brand intelligence & marketing
 
-Foundry includes a brand-intelligence platform built on the same office, agents, approvals and traces:
+Ovelle includes a brand-intelligence platform built on the same office, agents, approvals and traces:
 
 - **Research Center** — a 15-stage, resumable research run per brand (website, products, market, competitors, social presence, content, comments, audience, trends, knowledge graph, opportunities, synthesis) with a coverage report that says exactly what was *not* analysed and why.
 - **Evidence first** — every fact is a verbatim quote from a stored source; statements are labelled *stated*, *observed*, *interpretation*, *hypothesis* or *prediction*. Ungrounded model output is discarded.
@@ -188,7 +188,7 @@ The mock-model suite covers: the full end-to-end scenario (plan → parallel res
 
 ```bash
 npm run backup                              # consistent snapshot → data/backups/foundry-<time>.db (safe while running)
-npm run restore -- data/backups/foundry-….db  # stop Foundry first; current DB is kept as *.before-restore-*
+npm run restore -- data/backups/foundry-….db  # stop Ovelle first; current DB is kept as *.before-restore-*
 ```
 Also back up `data/master.key` (or remember `FOUNDRY_MASTER_KEY`), otherwise stored API keys can't be decrypted (just re-enter them). Workspace files/deliverable exports are in `data/workspace/`.
 
@@ -196,7 +196,7 @@ Also back up `data/master.key` (or remember `FOUNDRY_MASTER_KEY`), otherwise sto
 
 | Symptom | Fix |
 |---|---|
-| "No AI model is configured" | Open the **Env** tab, add a key and press Save & run (or use Settings → AI models). Foundry never fakes AI output. |
+| "No AI model is configured" | Open the **Env** tab, add a key and press Save & run (or use Settings → AI models). Ovelle never fakes AI output. |
 | Provider test fails with `auth` / `rate_limit` / `bad_request` | Wrong/expired key, free-tier limit reached, or wrong model id. The error text from the provider is shown (keys redacted). |
 | Agents keep failing with `invalid_json` | The chosen model is too weak at following a strict JSON protocol; pick a stronger one (or set it as that agent's model). |
 | Web search returns rate-limit errors | DuckDuckGo throttles automated clients. Add a Brave/Tavily key in the **Env** tab, or choose SearXNG (Settings → Tools). |

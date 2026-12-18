@@ -21,13 +21,13 @@ This spec covers what each page is for and how it is laid out. Every page uses t
 
 The landing is a single file with its own CSS and vanilla JavaScript. It uses local Inter and makes no external requests. It uses the same tokens as the app.
 
-1. **Navigation:** logo, section links, **Get Foundry free** (gold). On phones the links move into a menu sheet.
+1. **Navigation:** logo, section links, **Get Ovelle free** (gold). On phones the links move into a menu sheet.
 2. **Hero:**
    - **Left column:**
      - the badge "Free · runs on your computer · no keys needed";
      - the headline, with *its own AI marketing team* in ultramarine (the page's one ultramarine moment);
      - the supporting line "Four AI teammates research your brand, find what's missing, develop original ideas and turn them into content you approve.";
-     - **Get Foundry free** (gold) and **Explore the demo** (outline);
+     - **Get Ovelle free** (gold) and **Explore the demo** (outline);
      - differentiator pills;
      - the X-Ray preview field. It is preview only: it makes no network call and says so.
    - **Right column:** a sky 40 px panel with a real Home screenshot and a Mira caption.
@@ -39,7 +39,7 @@ The landing is a single file with its own CSS and vanilla JavaScript. It uses lo
 8. **Free and local:** pastel cards (no subscription, runs on your computer, you stay in control) and the "what runs where" stack.
 9. **Product screenshots:** four real captures (X-Ray, Ideas, Create, Settings) of the running app with the demo brand, labelled "Nothing here is a mock-up".
 10. **FAQ:** white cards.
-11. **Final CTA and footer:** a white CTA box with the same preview form, an oversized concrete "Foundry" wordmark, and links to GitHub, Docs, and Privacy & local data.
+11. **Final CTA and footer:** a white CTA box with the same preview form, an oversized concrete "Ovelle" wordmark, and links to GitHub, Docs, and Privacy & local data.
 
 ## Home
 

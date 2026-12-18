@@ -1,4 +1,4 @@
-# Local deployment. Foundry has no login: the port is published on 127.0.0.1 only.
+# Local deployment. Ovelle has no login: the port is published on 127.0.0.1 only.
 # For access from other machines read docs/DEPLOYMENT.md (reverse proxy with authentication + TLS).
 services:
   foundry:

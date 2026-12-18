@@ -12,7 +12,7 @@ function compactSchema(t: ToolDef): string {
 
 export interface PromptExtras { addendum?: string; skills?: { name: string; instructions: string; outputContract?: string; requiredTools?: string[] }[]; wrapUntrusted?: boolean; lazyTools?: boolean }
 export function agentSystemPrompt(agent: AgentDto, team: AgentDto[], tools: { tool: ToolDef; level: PermissionLevel }[], mode: 'task' | 'consult' | 'chat', extras: PromptExtras = {}): string {
-  const head = `You are ${agent.name}, ${agent.role} at Foundry — an AI office working for its human owner.
+  const head = `You are ${agent.name}, ${agent.role} at Ovelle — an AI office working for its human owner.
 Personality: ${agent.personality || 'professional and concise'}
 ${agent.instructions ? `Standing instructions: ${agent.instructions}\n` : ''}
 Your colleagues:

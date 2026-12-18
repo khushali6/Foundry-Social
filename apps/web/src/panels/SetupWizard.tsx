@@ -37,7 +37,7 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal stack" role="dialog" aria-label="Model setup">
-        <div><h2>Connect an AI model</h2><div className="sub muted">Foundry is bring-your-own-key: your key stays on this machine (encrypted at rest), is never sent to the browser, and no paid Foundry account exists. Provider pricing and free tiers change — check your provider.</div></div>
+        <div><h2>Connect an AI model</h2><div className="sub muted">Ovelle is bring-your-own-key: your key stays on this machine (encrypted at rest), is never sent to the browser, and no paid Ovelle account exists. Provider pricing and free tiers change — check your provider.</div></div>
         {result ? (<><div className="banner" style={{ background: 'rgba(15,122,36,.12)', borderColor: 'rgba(15,122,36,.5)', color: '#0f7a24' }}>✓ {result}</div><div className="muted">You can assign different models to different agents later in Settings → Models / each agent's Config tab.</div><div className="hstack" style={{ justifyContent: 'flex-end' }}><Btn kind="primary" onClick={onClose}>Start working</Btn></div></>) : (<>
           {step === 1 && <div className="grid2">{presets.map((p) => <button key={p.kind} className="list-item" style={{ textAlign: 'left' }} onClick={() => pick(p)}><b>{p.label}</b><small>{p.note}</small><div>{p.needsKey ? <Tag color="#a35a00">API key</Tag> : <Tag color="#0f7a24">No key needed</Tag>}{p.envVar && <small> · env {p.envVar}</small>}</div></button>)}</div>}
           {step === 2 && preset && <>

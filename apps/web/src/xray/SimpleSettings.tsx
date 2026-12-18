@@ -48,7 +48,7 @@ export function SimpleSettingsView() {
           <section id="st-adv" className="st-sec stack sm">
             <h3 className="xr-subhead">7 · Advanced</h3>
             <Card>
-              <p className="muted" style={{ marginTop: 0 }}>Model per job, usage logs, permissions, agents, connections (Firecrawl, Zernio, media generators) and more. You don’t need any of it to use Foundry.</p>
+              <p className="muted" style={{ marginTop: 0 }}>Model per job, usage logs, permissions, agents, connections (Firecrawl, Zernio, media generators) and more. You don’t need any of it to use Ovelle.</p>
               <div className="hstack" style={{ flexWrap: 'wrap' }}><Btn small onClick={() => setTab('providers')}>Advanced AI settings</Btn><Btn small onClick={() => setTab('settings')}>All settings</Btn><Btn small onClick={() => setTab('env')}>Providers</Btn><Btn small kind="ghost" onClick={() => setSimple(false)}>Show all tools in the sidebar</Btn></div>
             </Card>
           </section>
@@ -83,7 +83,7 @@ function AiSection() {
       {cur && <Banner kind="ok">Your team writes with <b className="mono">{cur.model}</b>{cur.provider ? <> via {cur.provider}</> : null}.</Banner>}
       <LocalAiCard />
       <Card title="Already pay for an AI service?" right={!open && <Btn small onClick={() => setOpen(true)}>Use my key</Btn>}>
-        {!open ? <p className="muted" style={{ margin: 0 }}>Optional. If you have a key for Claude, ChatGPT, Gemini, OpenRouter or Groq, Foundry can use it instead. That service charges you per use; Foundry itself stays free.</p>
+        {!open ? <p className="muted" style={{ margin: 0 }}>Optional. If you have a key for Claude, ChatGPT, Gemini, OpenRouter or Groq, Ovelle can use it instead. That service charges you per use; Ovelle itself stays free.</p>
           : <form className="stack" onSubmit={(e) => { e.preventDefault(); if (key.trim().length > 8 && !busy) void connect(); }}>
             <div className="segmented" role="radiogroup" aria-label="Service">{PAID.map((x) => <button type="button" key={x.kind} role="radio" aria-checked={kind === x.kind} className={kind === x.kind ? 'on' : ''} onClick={() => setKind(x.kind)} style={{ textTransform: 'none' }}>{x.label}</button>)}</div>
             <label className="field"><span>Your {p.label} key</span><input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste the key here" />
@@ -127,7 +127,7 @@ function SpendSection() {
     <section className="stack sm">
       <h3 className="xr-subhead">3 · Spending</h3>
       <Card>
-        <p style={{ marginTop: 0 }}>Foundry, the Brand X-Ray and local AI cost nothing. Money is only spent if you connect a paid service and approve work that uses it — you are always asked first.</p>
+        <p style={{ marginTop: 0 }}>Ovelle, the Brand X-Ray and local AI cost nothing. Money is only spent if you connect a paid service and approve work that uses it — you are always asked first.</p>
         <div className="hstack" style={{ alignItems: 'flex-end' }}>
           <label className="field" style={{ width: 220 }}><span>Monthly limit for paid services (USD)</span><input type="number" min={1} value={cap} onChange={(e) => setCap(e.target.value)} placeholder="No limit" /></label>
           <Btn small onClick={() => void save()}>Save</Btn>
@@ -147,7 +147,7 @@ function BackupSection() {
     <section className="stack sm">
       <h3 className="xr-subhead">4 · Backup</h3>
       <Card right={<Status color={last ? 'var(--teal)' : 'var(--amber)'}>{last ? `${list.data!.length} backup${list.data!.length === 1 ? '' : 's'}` : 'No backup yet'}</Status>}>
-        <p style={{ marginTop: 0 }}>Saves your brands, reports and settings to a file in Foundry’s <span className="mono">data/backups</span> folder.{last && when ? <> Latest: {ago(`${when[1]}T${when[2]}:${when[3]}:00Z`)}.</> : null}</p>
+        <p style={{ marginTop: 0 }}>Saves your brands, reports and settings to a file in Ovelle’s <span className="mono">data/backups</span> folder.{last && when ? <> Latest: {ago(`${when[1]}T${when[2]}:${when[3]}:00Z`)}.</> : null}</p>
         <Btn small kind="primary" disabled={busy} onClick={() => void backup()}>{busy ? 'Backing up…' : 'Back up now'}</Btn>
       </Card>
     </section>

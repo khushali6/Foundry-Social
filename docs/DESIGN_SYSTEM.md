@@ -1,6 +1,6 @@
-# Foundry design system (v7, Studio)
+# Ovelle design system (v7, Studio)
 
-Foundry uses one light design system on every route: the app, the landing page (`/site/`) and the sign-in page.
+Ovelle uses one light design system on every route: the app, the landing page (`/site/`) and the sign-in page.
 
 The look is warm ivory paper, deep navy ink and two quiet accents: sky for evidence and progress, and mint for done. Headlines are set in a serif with real character. The four teammates each own one colour. There are no purple gradients, glass panels, blobs or decorative motion.
 

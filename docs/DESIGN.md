@@ -1,4 +1,4 @@
-# Foundry design history — "Sunset Glass" (superseded)
+# Ovelle design history — "Sunset Glass" (superseded)
 
 > **Superseded.** The current system is the v5 light system in `docs/DESIGN_SYSTEM.md` (cream, Inter only, gold CTA, no glass). This file is kept for its asset licences and as history.
 
@@ -15,7 +15,7 @@ Replaces the earlier Neon Future palette. One warm, cinematic language across th
 
 Type: **Instrument Serif** for display (brand, page titles, hero; italic for the tagline), **Plus Jakarta Sans** for everything else; mono only for IDs/tokens. Fonts are bundled (`@fontsource`), no network needed.
 
-Layout: left glass sidebar (brand + 14 destinations, collapsible, active item lit, approvals badge), status cluster top right, and on Home: hero (“Foundry — A living office for autonomous AI. Plan. Execute. Improve.” + Start New Mission), Live Activity (real events), four glass cards — Current Mission, Team Performance (success rate, avg time, tokens, est. cost from the analytics API), Approvals (first pending request + Review), Quick Actions — and a footer. Other pages sit on frosted glass over the blurred scene.
+Layout: left glass sidebar (brand + 14 destinations, collapsible, active item lit, approvals badge), status cluster top right, and on Home: hero (“Ovelle — A living office for autonomous AI. Plan. Execute. Improve.” + Start New Mission), Live Activity (real events), four glass cards — Current Mission, Team Performance (success rate, avg time, tokens, est. cost from the analytics API), Approvals (first pending request + Review), Quick Actions — and a footer. Other pages sit on frosted glass over the blurred scene.
 
 Scene: perspective 3D office facing a glass wall, with a painted dusk panorama (sun glow, snow-capped range, layered lit skyline) as the backdrop behind the transparent canvas; wooden desks, light polished floor, plants, lounge, TV and task board (live data); six 3D characters whose poses, name cards (role badge · name · live caption) and speech bubbles come only from real backend state. Effects (shadows, bloom, SMAA) can be switched to Light mode.
 

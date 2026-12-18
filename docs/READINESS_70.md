@@ -6,7 +6,7 @@ Each scenario is checked against the code. Statuses:
 - **Implemented**: in the code, but with no dedicated test.
 - **Partial**: some of the protection exists.
 - **Missing**: not implemented.
-- **N/A**: does not apply to Foundry's model.
+- **N/A**: does not apply to Ovelle's model.
 
 **The model.** One signed-in user is one fully isolated space. There are no shared workspaces, teams, roles or invitations (an owner decision). In multi-user mode, each Clerk user gets:
 - their own database, folder and media;
@@ -26,14 +26,14 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 | 3 Memory contamination | Implemented | Memory lives in the user's own DB. Within a user, memory and feedback are keyed by brand |
 | 4 Vector search leakage | Implemented | Semantic search runs inside the user's DB and is filtered by brand |
 | 5 File URL guessing | Implemented | Files are served only through the user's own app (`/api/intel/:brand/media/:id/file`), with no raw paths. Another user's IDs don't exist in your DB |
-| 6 Job under wrong user | Implemented | Each user has their own Foundry instance and queue, so a job can't run in another user's process |
+| 6 Job under wrong user | Implemented | Each user has their own Ovelle instance and queue, so a job can't run in another user's process |
 | 7 Backup mixes data | Tested | Backups are per user, inside that user's folder. Every backup is integrity-checked; `care.test.ts` runs a restore drill |
 
 ## 2. Accounts
 
 | # | Status | Note |
 |---|---|---|
-| 8 Duplicate accounts | Config | Set in Clerk, not code: Dashboard → User & authentication → keep "account linking" on so Google and GitHub sign-ins with the same verified email become one user. Foundry keys on Clerk's user ID |
+| 8 Duplicate accounts | Config | Set in Clerk, not code: Dashboard → User & authentication → keep "account linking" on so Google and GitHub sign-ins with the same verified email become one user. Ovelle keys on Clerk's user ID |
 | 9 Session expires mid-run | Implemented | Jobs run server-side, independent of the browser. They continue and are visible at the next sign-in |
 | 10 Deleted user keeps jobs | **Tested (new)** | `DELETE /api/account` with `{confirm:"DELETE MY DATA"}` stops the user's instance (jobs, schedules, timers) and deletes their whole folder. The Clerk login itself is removed in Clerk |
 | 11 Roles | N/A | Single owner per space, by decision |

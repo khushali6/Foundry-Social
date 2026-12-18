@@ -9,7 +9,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** Connected, authorized accounts are kept strictly apart from public profiles that were merely discovered. */
 export function SocialView() {
-  const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Social Accounts" sub="Connect the accounts you own so Foundry can read their posts and performance."><NeedBrand what="social accounts" /></Page>;
+  const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Social Accounts" sub="Connect the accounts you own so Ovelle can read their posts and performance."><NeedBrand what="social accounts" /></Page>;
 }
 function Inner({ b }: { b: string }) {
   const brand = useStore((s) => s.brands.find((x) => x.id === b)); const setTab = useStore((s) => s.setTab);
@@ -24,7 +24,7 @@ function Inner({ b }: { b: string }) {
       {linked.some((a) => (a as { status?: string }).status === 'needs_reconnect') && <Banner kind="bad"><b>Reconnect needed.</b> Publishing to {linked.filter((a) => (a as { status?: string }).status === 'needs_reconnect').map((a) => `@${a.handle}`).join(', ')} was refused because the authorization expired or was revoked. Reconnect the account in Zernio, then press “Sync all” and retry the post.</Banner>}
       {zErr && <Banner kind="bad">Could not list Zernio accounts: {zErr}</Banner>}
 
-      <Section title="Connected accounts" sub={`Authorized and assigned to ${brand?.name ?? 'this brand'}. Foundry can read these.`}>
+      <Section title="Connected accounts" sub={`Authorized and assigned to ${brand?.name ?? 'this brand'}. Ovelle can read these.`}>
         {acc.loading && !acc.data ? <Loading /> : <DataTable label="Connected accounts" rows={linked} rowKey={(a) => a.id} pageSize={10} empty={<Empty compact title="No connected accounts">{caps.data?.zernio ? 'Link an account from the Zernio list below to collect its available posts and performance data.' : 'Connect a supported account to collect its available posts and performance data.'}</Empty>} cols={[
           { key: 'p', header: 'Platform', render: (a) => <span className="hstack nowrap" style={{ gap: 10 }}><Plat p={a.platform} />{cap(a.platform)}</span>, sort: (a, c) => a.platform.localeCompare(c.platform) },
           { key: 'n', header: 'Account', render: (a) => <div><b style={{ fontWeight: 600 }}>@{a.handle}</b>{a.displayName && <div className="muted" style={{ fontSize: 12.5 }}>{a.displayName} · {num(a.followers)} followers</div>}</div> },
@@ -43,7 +43,7 @@ function Inner({ b }: { b: string }) {
         {unlinked.length === 0 && (z.data ?? []).length > 0 && <p className="dim" style={{ fontSize: 13, marginTop: 8 }}>Every Zernio account is already assigned.</p>}
       </Section>}
 
-      <Section title="Discovered profiles" sub="Public profiles found on the brand's website or noted by you. They are not authorized, so Foundry does not read their content." right={<Btn small icon="plus" onClick={() => setNote({ platform: 'instagram', handle: '' })}>Note a profile</Btn>}>
+      <Section title="Discovered profiles" sub="Public profiles found on the brand's website or noted by you. They are not authorized, so Ovelle does not read their content." right={<Btn small icon="plus" onClick={() => setNote({ platform: 'instagram', handle: '' })}>Note a profile</Btn>}>
         <DataTable label="Discovered profiles" rows={discovered} rowKey={(a) => a.id} pageSize={10} empty={<Empty compact title="No discovered profiles">Research lists the social profiles it finds on the brand's website here.</Empty>} cols={[
           { key: 'p', header: 'Platform', render: (a) => <span className="hstack nowrap" style={{ gap: 10 }}><Plat p={a.platform} />{cap(a.platform)}</span> }, { key: 'h', header: 'Profile', render: (a) => a.url ? <a href={a.url} target="_blank" rel="noreferrer noopener">@{a.handle}</a> : `@${a.handle}` },
           { key: 's', header: 'Found via', render: (a) => a.source }, { key: 'st', header: 'Status', render: () => <Status color="var(--text-3)">Not authorized · not analysed</Status> },

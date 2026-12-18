@@ -316,7 +316,7 @@ export class ResearchEngine {
       if (facts.length) {
         try {
           const res = await this.d.gateway.call({ agentId: 'ava', workflowId: sx.wf, purpose: 'research.competitor_identification', json: true, signal: sx.signal, messages: [
-            { role: 'system', content: 'You are Ava, Quality and Strategy at Foundry. From the numbered facts ONLY, list brands that compete directly with the subject brand. Each must be named verbatim in a fact. Return JSON {"competitors":[{"name":"","fact_id":"","why":""}]} (max 6). If none are named, return an empty list.' },
+            { role: 'system', content: 'You are Ava, Quality and Strategy at Ovelle. From the numbered facts ONLY, list brands that compete directly with the subject brand. Each must be named verbatim in a fact. Return JSON {"competitors":[{"name":"","fact_id":"","why":""}]} (max 6). If none are named, return an empty list.' },
             { role: 'user', content: `Subject brand: ${brand.name} (${brand.category ?? brand.industry ?? 'category unknown'})\nFacts:\n${facts.map((f) => `[${f.id}] ${f.statement}`).join('\n')}` }] });
           const out = parseJson<any>(res.text) as { competitors?: { name?: string; fact_id?: string; why?: string }[] };
           for (const c of out.competitors ?? []) {
@@ -468,7 +468,7 @@ export class ResearchEngine {
       if (facts.length >= 3) {
         try {
           const res = await this.d.gateway.call({ agentId: 'mira', workflowId: sx.wf, purpose: 'research.opportunities', json: true, signal: sx.signal, messages: [
-            { role: 'system', content: 'You are Mira, the creative lead at Foundry. Propose up to 5 marketing opportunities for the brand, each supported ONLY by the numbered facts. Never claim anything will go viral. Return JSON {"opportunities":[{"statement":"","fact_ids":[""],"confidence":0.0}]}.' },
+            { role: 'system', content: 'You are Mira, the creative lead at Ovelle. Propose up to 5 marketing opportunities for the brand, each supported ONLY by the numbered facts. Never claim anything will go viral. Return JSON {"opportunities":[{"statement":"","fact_ids":[""],"confidence":0.0}]}.' },
             { role: 'user', content: `Brand: ${brand.name}\nRestrictions: ${brand.restrictions ?? 'none'}\nFacts:\n${facts.map((f) => `[${f.id}] (${f.claimType}) ${f.statement}`).join('\n')}` }] });
           const out = parseJson<any>(res.text) as { opportunities?: { statement?: string; fact_ids?: string[]; confidence?: number }[] };
           for (const o of (out.opportunities ?? []).slice(0, 5)) { const ids = (o.fact_ids ?? []).filter((id) => facts.some((f) => f.id === id)); if (o.statement && ids.length && !/guarantee|will go viral|guaranteed/i.test(o.statement)) add(String(o.statement).slice(0, 500), ids, Math.min(0.7, Number(o.confidence ?? 0.5))); }

@@ -74,7 +74,7 @@ export class ReportService {
 body{font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:#1d2430;max-width:860px;margin:32px auto;padding:0 20px}h1{font:600 28px Georgia,serif;margin:0 0 4px}h2{font:600 18px Georgia,serif;border-bottom:1px solid #dde3ea;padding-bottom:4px;margin-top:28px}h3{font-size:15px;margin:6px 0}
 table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border-bottom:1px solid #eef1f4;padding:4px 6px;text-align:left;vertical-align:top;font-size:13px}.q{color:#5b6573;font-size:12px;margin:2px 0 8px}.tag{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:8px;background:#eef1f4}
 .tag.observed{background:#e3f2ea}.tag.stated{background:#e6eefc}.tag.hypothesis{background:#fbf0dc}.tag.interpretation{background:#f1e8fb}.card{border:1px solid #e2e7ee;border-radius:10px;padding:10px 14px;margin:10px 0}.warn{color:#a24a14}.muted,small{color:#6a7482}pre{white-space:pre-wrap;font:13px/1.5 system-ui}.u{word-break:break-all;color:#4a5a70}@media print{body{margin:0}section{break-inside:avoid-page}}
-</style></head><body><h1>${esc(r.title)}</h1><p class="muted">Generated ${esc(r.createdAt.slice(0, 16).replace('T', ' '))} UTC by Foundry · evidence frozen at generation time</p>${body}</body></html>`;
+</style></head><body><h1>${esc(r.title)}</h1><p class="muted">Generated ${esc(r.createdAt.slice(0, 16).replace('T', ' '))} UTC by Ovelle · evidence frozen at generation time</p>${body}</body></html>`;
   }
   csv(brandId: string, what: 'facts' | 'sources' | 'content' | 'performance' | 'audience'): string {
     const i = this.intel;
