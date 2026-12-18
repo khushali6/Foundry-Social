@@ -1,13 +1,13 @@
 [Unit]
-Description=Foundry (multi-user)
+Description=Ovelle (multi-user)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=foundry
-WorkingDirectory=/srv/foundry/app
-EnvironmentFile=/srv/foundry/foundry.env
+User=ovelle
+WorkingDirectory=/srv/ovelle/app
+EnvironmentFile=/srv/ovelle/ovelle.env
 ExecStart=/usr/bin/node apps/runtime/dist/index.js
 Restart=always
 RestartSec=3
@@ -16,7 +16,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/srv/foundry/data /srv/foundry/backups
+ReadWritePaths=/srv/ovelle/data /srv/ovelle/backups
 LimitNOFILE=65536
 
 [Install]

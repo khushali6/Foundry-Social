@@ -1,5 +1,5 @@
 {
-  "name": "foundry",
+  "name": "ovelle",
   "version": "1.1.0",
   "private": true,
   "description": "Ovelle — Autonomous work. Human control. A local-first 3D AI office.",
@@ -7,13 +7,13 @@
   "engines": { "node": ">=20" },
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
-    "dev": "concurrently -n runtime,web -c magenta,cyan \"npm run dev -w @foundry/runtime\" \"npm run dev -w @foundry/web\"",
-    "build": "npm run build -w @foundry/shared && npm run build -w @foundry/runtime && npm run build -w @foundry/web",
+    "dev": "concurrently -n runtime,web -c magenta,cyan \"npm run dev -w @ovelle/runtime\" \"npm run dev -w @ovelle/web\"",
+    "build": "npm run build -w @ovelle/shared && npm run build -w @ovelle/runtime && npm run build -w @ovelle/web",
     "start": "node apps/runtime/dist/index.js",
-    "typecheck": "npm run build -w @foundry/shared && npm run typecheck -w @foundry/runtime && npm run typecheck -w @foundry/web",
-    "test": "npm run build -w @foundry/shared && npm run test -w @foundry/runtime",
-    "test:integration": "npm run build -w @foundry/shared && npm run test:integration -w @foundry/runtime",
-    "migrate": "npm run migrate -w @foundry/runtime",
+    "typecheck": "npm run build -w @ovelle/shared && npm run typecheck -w @ovelle/runtime && npm run typecheck -w @ovelle/web",
+    "test": "npm run build -w @ovelle/shared && npm run test -w @ovelle/runtime",
+    "test:integration": "npm run build -w @ovelle/shared && npm run test:integration -w @ovelle/runtime",
+    "migrate": "npm run migrate -w @ovelle/runtime",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",
     "assets:generate": "node scripts/assets/generate.mjs"

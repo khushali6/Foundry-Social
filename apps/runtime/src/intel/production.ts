@@ -1,5 +1,5 @@
 import { parseJson } from './studio-craft.js';
-import type { BrandDto, DraftDto, QaCheck } from '@foundry/shared';
+import type { BrandDto, DraftDto, QaCheck } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ModelGateway } from '../providers/gateway.js';
@@ -9,7 +9,7 @@ import type { BrandService } from '../services/brands.js';
 import type { PerformanceService } from './performance.js';
 import type { Crew } from './crew.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError, isAbort } from '../errors.js';
+import { OvelleError, isAbort } from '../errors.js';
 import { hashtags, normKey, tokens } from './text.js';
 
 /** Platform limits used by Ava's QA (characters / hashtags). Conservative public limits; a failing check blocks scheduling. */
@@ -30,7 +30,7 @@ export class ProductionService {
   constructor(private db: DB, private bus: EventBus, private gateway: ModelGateway, private evidence: EvidenceService, private campaigns: CampaignService, private brands: BrandService, private perf: PerformanceService, private crew: Crew, private hasModel: () => boolean) {}
 
   private dto(r: Record<string, any>): DraftDto { return { id: r.id, brandId: r.brand_id, campaignId: r.campaign_id, conceptId: r.concept_id, platform: r.platform, format: r.format, caption: r.caption, script: r.script, shotList: safeJson(r.shot_list, []), hashtags: safeJson(r.hashtags, []), altText: r.alt_text, mediaUrl: r.media_url, variantOf: r.variant_of, author: r.author, method: r.method, status: r.status, qa: safeJson(r.qa, null), createdAt: r.created_at, updatedAt: r.updated_at }; }
-  get(brandId: string, id: string): DraftDto { const r = this.db.prepare('SELECT * FROM content_drafts WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Draft not found'); return this.dto(r); }
+  get(brandId: string, id: string): DraftDto { const r = this.db.prepare('SELECT * FROM content_drafts WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Draft not found'); return this.dto(r); }
   list(brandId: string, f: { campaignId?: string; status?: string } = {}): DraftDto[] {
     const w = ['brand_id=?']; const a: unknown[] = [brandId]; if (f.campaignId) { w.push('campaign_id=?'); a.push(f.campaignId); } if (f.status) { w.push('status=?'); a.push(f.status); }
     return (this.db.prepare(`SELECT * FROM content_drafts WHERE ${w.join(' AND ')} ORDER BY created_at DESC`).all(...a) as Record<string, any>[]).map((r) => this.dto(r));
@@ -39,7 +39,7 @@ export class ProductionService {
     this.db.prepare('INSERT INTO draft_revisions (id,draft_id,brand_id,caption,script,hashtags,alt_text,media_url,author,note,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(newId('rev'), d.id, brandId, d.caption, d.script, JSON.stringify(d.hashtags), d.altText, d.mediaUrl, author, note, nowIso());
   }
   revisions(brandId: string, id: string) { this.get(brandId, id); return (this.db.prepare('SELECT * FROM draft_revisions WHERE draft_id=? AND brand_id=? ORDER BY created_at DESC, rowid DESC').all(id, brandId) as Record<string, any>[]).map((r) => ({ id: r.id, caption: r.caption, script: r.script, hashtags: safeJson<string[]>(r.hashtags, []), altText: r.alt_text, mediaUrl: r.media_url, author: r.author, note: r.note, createdAt: r.created_at })); }
-  restore(brandId: string, id: string, revId: string) { const r = this.revisions(brandId, id).find((x) => x.id === revId); if (!r) throw new FoundryError('missing_input', 'Revision not found'); return this.update(brandId, id, { caption: r.caption, script: r.script, hashtags: r.hashtags, altText: r.altText, mediaUrl: r.mediaUrl }, `Restored revision from ${r.createdAt.slice(0, 16)}`); }
+  restore(brandId: string, id: string, revId: string) { const r = this.revisions(brandId, id).find((x) => x.id === revId); if (!r) throw new OvelleError('missing_input', 'Revision not found'); return this.update(brandId, id, { caption: r.caption, script: r.script, hashtags: r.hashtags, altText: r.altText, mediaUrl: r.mediaUrl }, `Restored revision from ${r.createdAt.slice(0, 16)}`); }
   private insert(brandId: string, d: Omit<DraftDto, 'id' | 'brandId' | 'status' | 'qa' | 'createdAt' | 'updatedAt'>): DraftDto {
     const id = newId('drf'); const tags = d.hashtags.length ? d.hashtags : hashtags(d.caption);
     this.db.prepare('INSERT INTO content_drafts (id,brand_id,campaign_id,concept_id,platform,format,caption,script,shot_list,hashtags,alt_text,media_url,variant_of,author,method,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -49,13 +49,13 @@ export class ProductionService {
     return this.get(brandId, id);
   }
   update(brandId: string, id: string, p: Partial<Pick<DraftDto, 'caption' | 'script' | 'shotList' | 'hashtags' | 'altText' | 'mediaUrl' | 'platform'>>, note = 'Edited by you'): DraftDto {
-    const d = this.get(brandId, id); if (['scheduled', 'published'].includes(d.status)) throw new FoundryError('bad_request', 'Scheduled or published drafts cannot be edited');
-    if (p.mediaUrl && !/^https:\/\//.test(p.mediaUrl)) throw new FoundryError('bad_request', 'Media URL must be a public https URL');
+    const d = this.get(brandId, id); if (['scheduled', 'published'].includes(d.status)) throw new OvelleError('bad_request', 'Scheduled or published drafts cannot be edited');
+    if (p.mediaUrl && !/^https:\/\//.test(p.mediaUrl)) throw new OvelleError('bad_request', 'Media URL must be a public https URL');
     const n = { ...d, ...p }; this.db.prepare('UPDATE content_drafts SET caption=?, script=?, shot_list=?, hashtags=?, alt_text=?, media_url=?, platform=?, updated_at=? WHERE id=?').run(n.caption, n.script, JSON.stringify(n.shotList), JSON.stringify(p.hashtags ?? hashtags(n.caption)), n.altText, n.mediaUrl, n.platform, nowIso(), id);
     this.snap(brandId, { id, caption: n.caption, script: n.script, hashtags: p.hashtags ?? hashtags(n.caption), altText: n.altText, mediaUrl: n.mediaUrl }, 'you', note);
     this.review(brandId, id); return this.get(brandId, id);
   }
-  remove(brandId: string, id: string) { const d = this.get(brandId, id); if (d.status === 'scheduled') throw new FoundryError('bad_request', 'Cancel the scheduled post first'); this.db.prepare('DELETE FROM content_drafts WHERE id=?').run(id); }
+  remove(brandId: string, id: string) { const d = this.get(brandId, id); if (d.status === 'scheduled') throw new OvelleError('bad_request', 'Cancel the scheduled post first'); this.db.prepare('DELETE FROM content_drafts WHERE id=?').run(id); }
 
   /** Ava's QA. Deterministic checks (always) — the result is stored on the draft and decides whether it may be scheduled. */
   review(brandId: string, id: string): DraftDto {
@@ -86,9 +86,9 @@ export class ProductionService {
 
   /** Mira drafts copy for each platform of an approved concept, plus one alternative. */
   async produce(brandId: string, conceptId: string, signal?: AbortSignal): Promise<DraftDto[]> {
-    const r = this.db.prepare('SELECT campaign_id FROM campaign_concepts WHERE id=? AND brand_id=?').get(conceptId, brandId) as { campaign_id: string } | undefined; if (!r) throw new FoundryError('missing_input', 'Concept not found');
+    const r = this.db.prepare('SELECT campaign_id FROM campaign_concepts WHERE id=? AND brand_id=?').get(conceptId, brandId) as { campaign_id: string } | undefined; if (!r) throw new OvelleError('missing_input', 'Concept not found');
     const camp = this.campaigns.get(brandId, r.campaign_id); const k = camp.concepts.find((x) => x.id === conceptId)!;
-    if (k.status !== 'approved') throw new FoundryError('permission', 'Only concepts you have approved can go into production');
+    if (k.status !== 'approved') throw new OvelleError('permission', 'Only concepts you have approved can go into production');
     const brand = this.brands.require(brandId); const out: DraftDto[] = []; const wf = camp.workflowId;
     if (wf) { this.crew.work('mira', wf, 'working', `Drafting “${k.title}”`); }
     try {

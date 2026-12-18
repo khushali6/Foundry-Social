@@ -24,20 +24,20 @@ Optional local tools that unlock more of the platform — none are required:
 
 ```bash
 docker compose up -d --build        # http://127.0.0.1:4777
-docker compose logs -f foundry
+docker compose logs -f ovelle
 ```
 
-- The port is published on **127.0.0.1 only**. The container listens on `0.0.0.0` internally, and the Host-header guard (`FOUNDRY_ALLOWED_HOSTS=localhost,127.0.0.1`) rejects requests addressed to any other name (DNS-rebinding defence).
+- The port is published on **127.0.0.1 only**. The container listens on `0.0.0.0` internally, and the Host-header guard (`OVELLE_ALLOWED_HOSTS=localhost,127.0.0.1`) rejects requests addressed to any other name (DNS-rebinding defence).
 - Data is stored in the named volume `foundry-data` (`/data` in the container). The container runs as an unprivileged user (uid 10001).
 - The image includes `ffmpeg`. Transcription engines are not bundled (large models); mount one in and set `WHISPER_MODEL` if you want transcripts.
 - Keys can go in `.env` (see `.env.example`, which contains no real keys) or, preferably, be entered in the app under **Env & Keys** (stored encrypted, never shown again).
-- Ollama on the host: set the provider base URL to `http://host.docker.internal:11434/v1` and uncomment `FOUNDRY_ALLOW_PRIVATE_NETWORKS: "1"` in `docker-compose.yml`. That flag also lets research fetch private-network URLs, so leave it off unless you need it.
+- Ollama on the host: set the provider base URL to `http://host.docker.internal:11434/v1` and uncomment `OVELLE_ALLOW_PRIVATE_NETWORKS: "1"` in `docker-compose.yml`. That flag also lets research fetch private-network URLs, so leave it off unless you need it.
 
 Behind a TLS-inspecting corporate proxy, pass the proxy and its CA as a **build secret** (it is not stored in the image):
 
 ```bash
 docker build --secret id=extra_ca,src=/path/to/proxy-ca.crt \
-  --build-arg HTTPS_PROXY=http://proxy:3128 --build-arg HTTP_PROXY=http://proxy:3128 -t foundry:local .
+  --build-arg HTTPS_PROXY=http://proxy:3128 --build-arg HTTP_PROXY=http://proxy:3128 -t ovelle:local .
 ```
 
 `--build-arg SYSTEM_PACKAGES=0` skips apt entirely (for networks where Debian mirrors are blocked); the image then has no ffmpeg and media analysis reports itself as unavailable.
@@ -45,7 +45,7 @@ docker build --secret id=extra_ca,src=/path/to/proxy-ca.crt \
 Backups with Docker:
 
 ```bash
-docker compose exec foundry node -e "fetch('http://127.0.0.1:4777/api/data/backup',{method:'POST',headers:{host:'localhost'}}).then(r=>r.text()).then(console.log)"
+docker compose exec ovelle node -e "fetch('http://127.0.0.1:4777/api/data/backup',{method:'POST',headers:{host:'localhost'}}).then(r=>r.text()).then(console.log)"
 docker run --rm -v foundry_foundry-data:/data -v "$PWD":/out busybox tar czf /out/foundry-data.tgz /data
 ```
 
@@ -57,25 +57,25 @@ Required:
 
 1. **Authentication in front of Ovelle.** Use a reverse proxy that enforces login before any request reaches Ovelle — e.g. an identity-aware proxy (Cloudflare Access, Tailscale Serve/Funnel with ACLs, oauth2-proxy, Authelia) or at minimum HTTP basic auth over TLS. A private VPN (Tailscale/WireGuard) with no public exposure is the simplest safe option.
 2. **TLS** terminated at the proxy.
-3. **Allowed hosts.** Set `FOUNDRY_ALLOWED_HOSTS` to the exact public hostname(s), e.g. `foundry.example.com`. Requests for any other Host are refused.
+3. **Allowed hosts.** Set `OVELLE_ALLOWED_HOSTS` to the exact public hostname(s), e.g. `ovelle.example.com`. Requests for any other Host are refused.
 4. **Keep Ovelle on a private interface.** Publish the container only to the proxy (same Docker network or `127.0.0.1`), not to `0.0.0.0` on the host.
-5. **Persistent, backed-up volume** for `/data`, and a strong `FOUNDRY_MASTER_KEY` (or keep the generated `master.key` backed up separately — without it stored credentials cannot be decrypted).
+5. **Persistent, backed-up volume** for `/data`, and a strong `OVELLE_MASTER_KEY` (or keep the generated `master.key` backed up separately — without it stored credentials cannot be decrypted).
 6. **Budgets.** Set the monthly limits under **Usage & Jobs** and per-provider budgets before connecting paid APIs.
 
 Example Caddy front-end with basic auth (generate the hash with `caddy hash-password`):
 
 ```caddyfile
-foundry.example.com {
+ovelle.example.com {
   basicauth {
     owner $2a$14$REPLACE_WITH_BCRYPT_HASH
   }
-  reverse_proxy foundry:4777 {
-    header_up Host foundry.example.com
+  reverse_proxy ovelle:4777 {
+    header_up Host ovelle.example.com
   }
 }
 ```
 
-and in `docker-compose.yml`: remove the `ports:` mapping, put Caddy and Ovelle on the same network, and set `FOUNDRY_ALLOWED_HOSTS: foundry.example.com`.
+and in `docker-compose.yml`: remove the `ports:` mapping, put Caddy and Ovelle on the same network, and set `OVELLE_ALLOWED_HOSTS: ovelle.example.com`.
 
 What is still single-user when hosted: there are no per-user accounts or roles; every authenticated person acts as the owner (including approving publishing). Treat access to the proxy login as owner access.
 

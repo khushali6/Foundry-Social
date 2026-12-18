@@ -26,7 +26,7 @@ export const RETENTION = [
 /** On the owner's own computer there is no account to delete: the data is a folder they control. */
 const RETENTION_LOCAL = [...RETENTION.slice(0, 4), 'Everything lives in Ovelle’s data folder on this computer. To remove it all, stop Ovelle and delete that folder; export first if you want a copy.'];
 
-/** True when Foundry runs as a shared, signed-in server (each user has a private space) rather than on the owner's computer. */
+/** True when Ovelle runs as a shared, signed-in server (each user has a private space) rather than on the owner's computer. */
 export function useMultiUser() {
   const [multi, setMulti] = useState(false);
   useEffect(() => { fetch('/auth/me').then(async (r) => setMulti(r.ok && !!(await r.json().catch(() => null))?.userId)).catch(() => setMulti(false)); }, []);
@@ -124,7 +124,7 @@ export function Help() {
     try {
       const d = await call<unknown>('/api/diagnostics');
       const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
-      const a = document.createElement('a'); a.href = url; a.download = `foundry-diagnostics-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(url);
+      const a = document.createElement('a'); a.href = url; a.download = `ovelle-diagnostics-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(url);
     } catch (e) { toast({ kind: 'error', title: 'Could not create diagnostics', body: (e as Error).message }); } finally { setBusy(false); }
   };
   return (

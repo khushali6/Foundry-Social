@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { AgentDto, AgentStatus } from '@foundry/shared';
+import type { AgentDto, AgentStatus } from '@ovelle/shared';
 
 /** Small inline SVG glyphs used by the in-scene labels, speech-bubble icons and the HUD. */
 const S = (children: ReactNode, vb = 24) => <svg viewBox={`0 0 ${vb} ${vb}`} width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{children}</svg>;

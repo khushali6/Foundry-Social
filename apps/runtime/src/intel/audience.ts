@@ -1,11 +1,11 @@
-import type { AudienceInsightDto, BrandDto, ClaimType, CompetitorDto } from '@foundry/shared';
+import type { AudienceInsightDto, BrandDto, ClaimType, CompetitorDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { CommentService } from './comments.js';
 import type { EvidenceService } from './evidence.js';
 import type { PerformanceService } from './performance.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 
 const conf = (n: number) => +Math.min(0.9, 0.25 + Math.log10(Math.max(1, n)) / 3).toFixed(2);
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
@@ -56,7 +56,7 @@ export class CompetitorService {
     return (this.db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM facts f WHERE f.brand_id=c.brand_id AND lower(f.subject)=lower(c.name) AND f.status='grounded') nfacts FROM competitors c WHERE c.brand_id=? ${status ? 'AND c.status=?' : ''} ORDER BY c.status, c.name`).all(...(status ? [brandId, status] : [brandId])) as Record<string, any>[]).map((r) => this.dto(r));
   }
   upsert(brandId: string, i: { name: string; domain?: string | null; status: CompetitorDto['status']; source: string; rationale?: string | null }): CompetitorDto {
-    const name = i.name.trim().slice(0, 120); if (!name) throw new FoundryError('bad_request', 'Competitor name is required');
+    const name = i.name.trim().slice(0, 120); if (!name) throw new OvelleError('bad_request', 'Competitor name is required');
     const domain = i.domain ? i.domain.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase() || null : null;
     const ex = this.db.prepare('SELECT * FROM competitors WHERE brand_id=? AND lower(name)=lower(?)').get(brandId, name) as Record<string, any> | undefined;
     if (ex) {
@@ -70,7 +70,7 @@ export class CompetitorService {
     return this.list(brandId).find((c) => c.id === id)!;
   }
   decide(brandId: string, id: string, status: 'confirmed' | 'rejected', domain?: string | null): CompetitorDto {
-    const r = this.db.prepare('SELECT * FROM competitors WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Competitor not found');
+    const r = this.db.prepare('SELECT * FROM competitors WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Competitor not found');
     this.db.prepare('UPDATE competitors SET status=?, domain=COALESCE(?,domain), updated_at=? WHERE id=?').run(status, domain ? domain.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase() : null, nowIso(), id);
     this.bus.emit({ type: 'intel.updated', payload: { brandId, area: 'competitors' } });
     return this.list(brandId).find((c) => c.id === id)!;

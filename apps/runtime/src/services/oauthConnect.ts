@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { redact } from '../security/redact.js';
 import { KEY_NAME } from './envService.js';
 
 /**
- * "Connect" buttons: sign in on the provider's site and Foundry receives the API key itself, so nobody pastes a key.
+ * "Connect" buttons: sign in on the provider's site and Ovelle receives the API key itself, so nobody pastes a key.
  * Only providers that publish such a flow are listed. Today that is OpenRouter (OAuth PKCE → POST /api/v1/auth/keys).
  * Anthropic, OpenAI, Google, Groq, Brave, Tavily, Firecrawl and Zernio document no browser-to-key flow, so for those the
  * UI links to the provider's key page and offers one-click paste instead. Nothing here guesses undocumented endpoints.
@@ -24,7 +24,7 @@ export class OAuthConnect {
   constructor(private save: (envName: string, key: string) => void, private fetchImpl: typeof fetch = fetch, private now: () => number = Date.now) {}
 
   start(envName: string, callbackBase: string): { url: string; provider: string } {
-    const p = CONNECT_PROVIDERS[envName]; if (!p) throw new FoundryError('bad_request', 'Sign-in connect is not available for this provider — use "Get key" and paste it.');
+    const p = CONNECT_PROVIDERS[envName]; if (!p) throw new OvelleError('bad_request', 'Sign-in connect is not available for this provider — use "Get key" and paste it.');
     for (const [k, v] of this.pending) if (v.expires < this.now()) this.pending.delete(k);
     const verifier = b64u(crypto.randomBytes(48)); const state = b64u(crypto.randomBytes(24));
     this.pending.set(state, { envName, verifier, expires: this.now() + TTL_MS });
@@ -34,17 +34,17 @@ export class OAuthConnect {
     return { url: u.toString(), provider: p.label };
   }
 
-  /** Called when the provider redirects back. Returns the env name that was saved. Throws a FoundryError on any problem. */
+  /** Called when the provider redirects back. Returns the env name that was saved. Throws a OvelleError on any problem. */
   async finish(state: string, code: string): Promise<string> {
     const rec = this.pending.get(state); this.pending.delete(state); // single use, even on failure
-    if (!rec || rec.expires < this.now()) throw new FoundryError('bad_request', 'This sign-in link expired or was already used. Start again from Ovelle.');
-    if (!code || code.length > 2000) throw new FoundryError('bad_request', 'The provider did not return a sign-in code.');
+    if (!rec || rec.expires < this.now()) throw new OvelleError('bad_request', 'This sign-in link expired or was already used. Start again from Ovelle.');
+    if (!code || code.length > 2000) throw new OvelleError('bad_request', 'The provider did not return a sign-in code.');
     const p = CONNECT_PROVIDERS[rec.envName];
     let r: Response;
     try { r = await this.fetchImpl(p.exchangeUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, code_verifier: rec.verifier, code_challenge_method: 'S256' }), signal: AbortSignal.timeout(20_000) }); }
-    catch (e) { throw new FoundryError('network', `${p.label} could not be reached: ${redact((e as Error).message, [code])}`); }
+    catch (e) { throw new OvelleError('network', `${p.label} could not be reached: ${redact((e as Error).message, [code])}`); }
     const body = await r.json().catch(() => null) as { key?: unknown; error?: unknown } | null;
-    if (!r.ok || typeof body?.key !== 'string' || !body.key) throw new FoundryError('server', `${p.label} did not issue a key (HTTP ${r.status}). Paste a key instead.`);
+    if (!r.ok || typeof body?.key !== 'string' || !body.key) throw new OvelleError('server', `${p.label} did not issue a key (HTTP ${r.status}). Paste a key instead.`);
     this.save(rec.envName, body.key);
     return rec.envName;
   }

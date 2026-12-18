@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ProviderPreset } from '@foundry/shared';
+import type { ProviderPreset } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Btn, Field, Tag } from '../ui';

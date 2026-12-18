@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseHarnessConfig, type HarnessConfig } from '@foundry/shared';
+import { parseHarnessConfig, type HarnessConfig } from '@ovelle/shared';
 import { applyPatch, assertSafePatch, categorize } from '../src/harness/improvement.js';
 import { J, LONG, final, makeHarness, plan, tool, waitFor, waitWorkflow, type Harness } from './helpers.js';
 

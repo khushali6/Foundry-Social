@@ -17,6 +17,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test --workspace @foundry/runtime
-      - run: npm run build --workspace @foundry/web
+      - run: npm test --workspace @ovelle/runtime
+      - run: npm run build --workspace @ovelle/web
       - run: npm audit --audit-level=high

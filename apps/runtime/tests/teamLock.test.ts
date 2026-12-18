@@ -6,12 +6,12 @@ import { makeHarness, type Harness } from './helpers.js';
 
 let h: Harness; let base: string; let server: http.Server;
 beforeEach(async () => {
-  delete process.env.FOUNDRY_UNLOCK_TEAM;
+  delete process.env.OVELLE_UNLOCK_TEAM;
   h = await makeHarness();
   server = createApp(h.f).listen(0, '127.0.0.1'); await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-afterEach(async () => { process.env.FOUNDRY_UNLOCK_TEAM = '1'; server.closeAllConnections(); await new Promise((r) => server.close(r)); await h.cleanup(); });
+afterEach(async () => { process.env.OVELLE_UNLOCK_TEAM = '1'; server.closeAllConnections(); await new Promise((r) => server.close(r)); await h.cleanup(); });
 const send = async (path: string, method: string, body?: unknown) => { const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return r.status; };
 
 describe('team lock (owner can only pick models, keys and content type)', () => {

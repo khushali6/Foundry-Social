@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { SettingsDto } from '@foundry/shared';
+import type { SettingsDto } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Modal, Status, ago } from '../ui';

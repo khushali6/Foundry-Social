@@ -12,23 +12,23 @@ export type FailureKind =
 /** Failures worth retrying on the same model after a backoff. */
 export const RETRYABLE: ReadonlySet<FailureKind> = new Set(['rate_limit', 'timeout', 'network', 'server']);
 
-export class FoundryError extends Error {
+export class OvelleError extends Error {
   constructor(public kind: FailureKind, message: string, public opts: { status?: number; retryAfterMs?: number; cause?: unknown; detail?: string; requestId?: string } = {}) {
     super(message);
-    this.name = 'FoundryError';
+    this.name = 'OvelleError';
   }
   get retryable() { return RETRYABLE.has(this.kind); }
   get status() { return this.opts.status; }
   get retryAfterMs() { return this.opts.retryAfterMs; }
 }
-export const isAbort = (e: unknown) => e instanceof Error && (e.name === 'AbortError' || (e instanceof FoundryError && e.kind === 'cancelled'));
+export const isAbort = (e: unknown) => e instanceof Error && (e.name === 'AbortError' || (e instanceof OvelleError && e.kind === 'cancelled'));
 
-export function classifyUnknown(e: unknown): FoundryError {
-  if (e instanceof FoundryError) return e;
+export function classifyUnknown(e: unknown): OvelleError {
+  if (e instanceof OvelleError) return e;
   if (e instanceof Error) {
-    if (e.name === 'AbortError') return new FoundryError('cancelled', 'Cancelled');
-    if (e.name === 'TimeoutError') return new FoundryError('timeout', e.message || 'Timed out');
-    return new FoundryError('agent_crash', e.message || String(e), { cause: e });
+    if (e.name === 'AbortError') return new OvelleError('cancelled', 'Cancelled');
+    if (e.name === 'TimeoutError') return new OvelleError('timeout', e.message || 'Timed out');
+    return new OvelleError('agent_crash', e.message || String(e), { cause: e });
   }
-  return new FoundryError('unknown', String(e));
+  return new OvelleError('unknown', String(e));
 }

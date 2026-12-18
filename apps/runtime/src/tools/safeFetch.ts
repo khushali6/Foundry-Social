@@ -1,7 +1,7 @@
 import dns from 'node:dns';
 import net from 'node:net';
 import { Agent, fetch as undiciFetch } from 'undici';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 
 export function isPrivateAddress(addr: string): boolean {
   if (addr.startsWith('::ffff:')) return isPrivateAddress(addr.slice(7));
@@ -22,7 +22,7 @@ export function guardedLookup(allowPrivate: boolean) {
       const list = addrs as dns.LookupAddress[];
       if (!allowPrivate) {
         const bad = list.find((a) => isPrivateAddress(a.address));
-        if (bad) return cb(new FoundryError('permission', `Blocked: ${hostname} resolves to a private address (${bad.address})`));
+        if (bad) return cb(new OvelleError('permission', `Blocked: ${hostname} resolves to a private address (${bad.address})`));
       }
       if ((options as any)?.all) return cb(null, list);
       return cb(null, list[0].address, list[0].family);
@@ -44,20 +44,20 @@ export async function safeFetch(rawUrl: string, o: SafeFetchOptions = {}): Promi
     let url = rawUrl;
     for (let hop = 0; hop <= (o.maxRedirects ?? 5); hop++) {
       let u: URL;
-      try { u = new URL(url); } catch { throw new FoundryError('missing_input', `Invalid URL: ${url}`); }
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new FoundryError('permission', `Only http(s) URLs are allowed (got ${u.protocol})`);
-      if (!o.allowPrivate && net.isIP(u.hostname.replace(/^\[|\]$/g, '')) && isPrivateAddress(u.hostname.replace(/^\[|\]$/g, ''))) throw new FoundryError('permission', `Blocked: private address ${u.hostname}`);
+      try { u = new URL(url); } catch { throw new OvelleError('missing_input', `Invalid URL: ${url}`); }
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new OvelleError('permission', `Only http(s) URLs are allowed (got ${u.protocol})`);
+      if (!o.allowPrivate && net.isIP(u.hostname.replace(/^\[|\]$/g, '')) && isPrivateAddress(u.hostname.replace(/^\[|\]$/g, ''))) throw new OvelleError('permission', `Blocked: private address ${u.hostname}`);
       const timeout = AbortSignal.timeout(o.timeoutMs ?? 15_000);
       const signal = o.signal ? AbortSignal.any([o.signal, timeout]) : timeout;
       let res;
       try {
-        res = await undiciFetch(u, { dispatcher: agent, redirect: 'manual', signal, method: o.method ?? 'GET', body: o.body, headers: { 'user-agent': 'Mozilla/5.0 (compatible; FoundryBot/1.0)', accept: 'text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.5', ...o.headers } });
+        res = await undiciFetch(u, { dispatcher: agent, redirect: 'manual', signal, method: o.method ?? 'GET', body: o.body, headers: { 'user-agent': 'Mozilla/5.0 (compatible; OvelleBot/1.0)', accept: 'text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.5', ...o.headers } });
       } catch (e) {
-        if (o.signal?.aborted) throw new FoundryError('cancelled', 'Cancelled');
-        if (timeout.aborted) throw new FoundryError('timeout', `Fetch timed out: ${url}`);
+        if (o.signal?.aborted) throw new OvelleError('cancelled', 'Cancelled');
+        if (timeout.aborted) throw new OvelleError('timeout', `Fetch timed out: ${url}`);
         const cause = (e as { cause?: unknown }).cause;
-        if (cause instanceof FoundryError) throw cause;
-        throw new FoundryError('network', `Fetch failed for ${u.host}: ${(cause as Error)?.message ?? (e as Error).message}`);
+        if (cause instanceof OvelleError) throw cause;
+        throw new OvelleError('network', `Fetch failed for ${u.host}: ${(cause as Error)?.message ?? (e as Error).message}`);
       }
       if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = new URL(res.headers.get('location')!, u).toString(); await res.body?.cancel(); continue; }
       const chunks: Uint8Array[] = []; let size = 0; let truncated = false;
@@ -66,7 +66,7 @@ export async function safeFetch(rawUrl: string, o: SafeFetchOptions = {}): Promi
       }
       return { url: u.toString(), status: res.status, contentType: res.headers.get('content-type') ?? '', body: Buffer.concat(chunks).toString('utf8'), truncated };
     }
-    throw new FoundryError('bad_request', 'Too many redirects');
+    throw new OvelleError('bad_request', 'Too many redirects');
   } finally { await agent.close().catch(() => undefined); }
 }
 

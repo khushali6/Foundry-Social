@@ -1,4 +1,4 @@
-# Foundry — build plan
+# Ovelle — build plan
 
 This is a living plan. Update the status column as work lands. Related docs:
 
@@ -16,7 +16,7 @@ This is a living plan. Update the status column as work lands. Related docs:
 | Type | Inter only, sans headings. Scale 48 / 40 / 32 / 25 / 20 / 16 / 14 / 11 |
 | Shape | Inputs 4 px, cards 24 px, hero panels 40 px, buttons and chips 999 px. No shadows, glow or glass |
 | Navigation | Main: Home, Brand X-Ray, Ideas, Create, Campaigns, Growth & Learnings, My AI Team. More tools (collapsed). Advanced: Settings, AI settings, Providers, Advanced configuration |
-| Copy | Existing Foundry copy kept. Landing headline "Your brand deserves its own AI marketing team." |
+| Copy | Existing Ovelle copy kept. Landing headline "Your brand deserves its own AI marketing team." |
 | Assets | Pastel flat-editorial illustrations and seven avatars, generated with Gemini by `npm run assets:generate` once a key exists. To provide the key: add a network secret for `generativelanguage.googleapis.com` (Bearer) in the environment settings, then start a new session |
 
 ## Stages

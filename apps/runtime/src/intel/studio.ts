@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import { conflicts, imageSizeOfFile, isStale, MIN_PRODUCT_SIDE } from '../services/care.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { PreflightCheck, PreflightDto, PreflightKey, ProjectRunLog, RunLogStep } from '@foundry/shared';
+import type { PreflightCheck, PreflightDto, PreflightKey, ProjectRunLog, RunLogStep } from '@ovelle/shared';
 import { ENV_CATALOG } from '../services/envService.js';
-import type { ApprovalDto, AssetDto, BrandDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CreativeRequest, CritiqueIssue, EvidenceRef, IterationDto, PolicyFinding, ProjectReport, ProjectStatus, PromptStage, ScriptDto, VisionVerdict } from '@foundry/shared';
-import { ARCHETYPES, creativeRequestSchema } from '@foundry/shared';
+import type { ApprovalDto, AssetDto, BrandDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CreativeRequest, CritiqueIssue, EvidenceRef, IterationDto, PolicyFinding, ProjectReport, ProjectStatus, PromptStage, ScriptDto, VisionVerdict } from '@ovelle/shared';
+import { ARCHETYPES, creativeRequestSchema } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ModelGateway } from '../providers/gateway.js';
@@ -31,7 +31,7 @@ import { assemble, resizeTo } from '../media/assembly.js';
 import { visionCheck } from '../media/vision.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { neutralize, screen } from '../security/untrusted.js';
-import { FoundryError, isAbort } from '../errors.js';
+import { OvelleError, isAbort } from '../errors.js';
 import { normKey, overlap, tokens } from './text.js';
 import { policyCheck } from './claims.js';
 import { isUgc, ugcMediaSuffix, ugcPolicy } from './ugc.js';
@@ -117,7 +117,7 @@ export class CreativeStudio {
     if (typeof patch.status === 'string') {
       const cur = (this.d.db.prepare('SELECT status FROM creative_projects WHERE id=?').get(id) as { status: ProjectStatus } | undefined)?.status;
       // A stale worker, a replayed approval or a double click must never move a project somewhere it cannot go (e.g. cancelled → producing).
-      if (cur && cur !== patch.status && !canMove(cur, patch.status as ProjectStatus)) throw new FoundryError('bad_request', `This project is ${STATUS_WORDS[cur] ?? cur} and can't move to “${STATUS_WORDS[patch.status as ProjectStatus] ?? patch.status}”`, { detail: 'invalid_transition' });
+      if (cur && cur !== patch.status && !canMove(cur, patch.status as ProjectStatus)) throw new OvelleError('bad_request', `This project is ${STATUS_WORDS[cur] ?? cur} and can't move to “${STATUS_WORDS[patch.status as ProjectStatus] ?? patch.status}”`, { detail: 'invalid_transition' });
     }
     this.d.db.prepare(`UPDATE creative_projects SET ${keys.map((k) => `${k}=?`).join(', ')}, updated_at=? WHERE id=?`).run(...keys.map((k) => { const v = patch[k]; return v !== null && typeof v === 'object' ? JSON.stringify(v) : v; }), nowIso(), id);
     const r = this.d.db.prepare('SELECT brand_id FROM creative_projects WHERE id=?').get(id) as { brand_id: string } | undefined;
@@ -129,7 +129,7 @@ export class CreativeStudio {
   private adto(r: Record<string, any>): AssetDto { return { id: r.id, kind: r.kind, status: r.status, provider: r.provider, model: r.model, width: r.width, height: r.height, durationSec: r.duration_sec, url: r.status === 'ready' ? `/api/studio/${r.brand_id}/assets/${r.id}/file` : null, error: r.error, qa: safeJson(r.qa, null), meta: { ...safeJson(r.meta, {}), slot: r.slot }, createdAt: r.created_at, attempts: r.attempts ?? 0, vision: safeJson(r.vision, null) }; }
 
   get(brandId: string, id: string): CreativeProjectDto {
-    const r = this.row(id); if (!r || r.brand_id !== brandId) throw new FoundryError('missing_input', 'Project not found');
+    const r = this.row(id); if (!r || r.brand_id !== brandId) throw new OvelleError('missing_input', 'Project not found');
     const rank = (c: ConceptDto2) => (c.status === 'selected' ? 3 : c.status === 'shortlisted' ? 2 : c.status === 'candidate' ? 1 : 0);
     const concepts = (this.d.db.prepare('SELECT * FROM creative_concepts WHERE project_id=? ORDER BY created_at').all(id) as Record<string, any>[]).map((x) => this.cdto(x)).sort((a, b) => rank(b) - rank(a) || b.score.total - a.score.total);
     const scripts = (this.d.db.prepare('SELECT * FROM creative_scripts WHERE project_id=? ORDER BY iteration').all(id) as Record<string, any>[]).map((x) => this.sdto(x));
@@ -145,16 +145,16 @@ export class CreativeStudio {
     const req = creativeRequestSchema.parse(input);
     const brand = this.d.brands.requireActive(brandId);
     const preset = presetOf(req.preset);
-    if (!preset) throw new FoundryError('bad_request', `Unknown format preset "${req.preset}"`);
-    if (preset.platform !== req.platform) throw new FoundryError('bad_request', `Preset ${req.preset} is for ${preset.platform}, not ${req.platform}`);
-    for (const x of req.extraPresets ?? []) if (!presetOf(x)) throw new FoundryError('bad_request', `Unknown extra placement "${x}"`);
-    if ((req.deliverables.includes('video') || req.deliverables.includes('voiceover')) && !req.durationSec) throw new FoundryError('missing_input', 'Video and voice-over need a duration in seconds');
+    if (!preset) throw new OvelleError('bad_request', `Unknown format preset "${req.preset}"`);
+    if (preset.platform !== req.platform) throw new OvelleError('bad_request', `Preset ${req.preset} is for ${preset.platform}, not ${req.platform}`);
+    for (const x of req.extraPresets ?? []) if (!presetOf(x)) throw new OvelleError('bad_request', `Unknown extra placement "${x}"`);
+    if ((req.deliverables.includes('video') || req.deliverables.includes('voiceover')) && !req.durationSec) throw new OvelleError('missing_input', 'Video and voice-over need a duration in seconds');
     if (req.idempotencyKey) { const ex = this.d.db.prepare('SELECT id FROM creative_projects WHERE idempotency_key=? AND brand_id=?').get(`${brandId}:${req.idempotencyKey}`, brandId) as { id: string } | undefined; if (ex) return this.get(brandId, ex.id); }
     for (const aid of [...(req.referenceAssetIds ?? []), ...(req.musicAssetId ? [req.musicAssetId] : [])]) this.d.media.asset(brandId, aid); // must belong to this brand
     this.productPhotos(brandId, req, true);
-    if (!this.d.hasModel()) throw new FoundryError('no_model', 'The studio needs an AI model for ideas, scripts and critique. Add one in Settings → Providers.');
+    if (!this.d.hasModel()) throw new OvelleError('no_model', 'The studio needs an AI model for ideas, scripts and critique. Add one in Settings → Providers.');
     const pf = this.preflight(brandId, req);
-    if (!pf.ok) { const miss = pf.checks.filter((c) => c.status === 'missing'); throw new FoundryError('missing_input', `This project can't start yet. ${miss.map((c) => `${c.label}: ${c.detail}`).join(' ')}`, { detail: 'preflight' }); }
+    if (!pf.ok) { const miss = pf.checks.filter((c) => c.status === 'missing'); throw new OvelleError('missing_input', `This project can't start yet. ${miss.map((c) => `${c.label}: ${c.detail}`).join(' ')}`, { detail: 'preflight' }); }
     const id = newId('proj'); const title = shortTitle(req.brief);
     const budget = req.budgetUsd ?? this.d.settings.get().defaultProjectBudgetUsd ?? null;
     // Project row and its first job are written together: a project can never exist without the job that runs it.
@@ -228,8 +228,8 @@ export class CreativeStudio {
   }
   retry(brandId: string, id: string): CreativeProjectDto {
     const p = this.get(brandId, id);
-    if (p.status !== 'failed') throw new FoundryError('bad_request', 'Only a failed project can be retried');
-    if (!this.d.hasModel()) throw new FoundryError('no_model', 'The studio needs an AI model for ideas, scripts and critique. Add one in Settings → Providers.');
+    if (p.status !== 'failed') throw new OvelleError('bad_request', 'Only a failed project can be retried');
+    if (!this.d.hasModel()) throw new OvelleError('no_model', 'The studio needs an AI model for ideas, scripts and critique. Add one in Settings → Providers.');
     const r = this.row(id)!; const appr = r.approval_id ? this.d.approvals.get(r.approval_id) : null;
     const inProduction = appr?.status === 'approved' && (appr.proposedAction as { scriptId?: string }).scriptId === r.current_script_id;
     if (p.workflowId) this.d.workflows.setStatus(p.workflowId, 'running', { error: null, completed: false });
@@ -252,15 +252,15 @@ export class CreativeStudio {
    */
   retryParts(brandId: string, id: string, o: { providers?: Partial<Record<'image' | 'video' | 'audio', string>> } = {}): CreativeProjectDto {
     const p = this.get(brandId, id);
-    if (p.status !== 'completed') throw new FoundryError('bad_request', `Only a finished project can retry parts (this one is ${STATUS_WORDS[p.status] ?? p.status})`);
+    if (p.status !== 'completed') throw new OvelleError('bad_request', `Only a finished project can retry parts (this one is ${STATUS_WORDS[p.status] ?? p.status})`);
     const bad = p.assets.filter((a) => ['failed', 'missing_key', 'skipped'].includes(a.status));
-    if (!bad.length) throw new FoundryError('bad_request', 'Nothing to retry — every part finished');
+    if (!bad.length) throw new OvelleError('bad_request', 'Nothing to retry — every part finished');
     const req: CreativeRequest = { ...p.request };
     for (const [kind, pid] of Object.entries(o.providers ?? {})) {
       if (!pid) continue;
       const ad = this.d.generator.adapters.find((x) => x.id === pid && x.kind === kind);
-      if (!ad) throw new FoundryError('bad_request', `“${pid}” can't make ${kind}`);
-      if (!ad.enabled) throw new FoundryError('bad_request', `${ad.label} is turned off in Settings → Providers`);
+      if (!ad) throw new OvelleError('bad_request', `“${pid}” can't make ${kind}`);
+      if (!ad.enabled) throw new OvelleError('bad_request', `${ad.label} is turned off in Settings → Providers`);
       req.providerPrefs = { ...req.providerPrefs, [kind]: pid };
     }
     if (o.providers) this.d.db.prepare('UPDATE creative_projects SET request=?, updated_at=? WHERE id=?').run(JSON.stringify(req), nowIso(), id);
@@ -302,10 +302,10 @@ export class CreativeStudio {
   /** Owner decision on the approval card, optionally switching to another concept (counts as an iteration). */
   decide(brandId: string, id: string, decision: 'approve' | 'reject' | 'request_changes', comment?: string, conceptId?: string): CreativeProjectDto {
     const p = this.get(brandId, id);
-    if (p.status !== 'awaiting_approval' || !p.approvalId) throw new FoundryError('bad_request', `Project is ${p.status}, not awaiting approval`);
+    if (p.status !== 'awaiting_approval' || !p.approvalId) throw new OvelleError('bad_request', `Project is ${p.status}, not awaiting approval`);
     if (conceptId) {
-      const c = p.concepts.find((x) => x.id === conceptId && x.status !== 'rejected'); if (!c) throw new FoundryError('missing_input', 'Concept not found in this project');
-      if (decision !== 'request_changes') throw new FoundryError('bad_request', 'Switching concept needs “request changes” so a new script can be written and reviewed first');
+      const c = p.concepts.find((x) => x.id === conceptId && x.status !== 'rejected'); if (!c) throw new OvelleError('missing_input', 'Concept not found in this project');
+      if (decision !== 'request_changes') throw new OvelleError('bad_request', 'Switching concept needs “request changes” so a new script can be written and reviewed first');
       this.d.db.prepare('UPDATE creative_projects SET selected_concept_id=? WHERE id=?').run(conceptId, id);
     }
     this.d.approvals.resolve(p.approvalId, decision, comment ?? (conceptId ? `Use concept “${p.concepts.find((x) => x.id === conceptId)!.title}” instead` : undefined));
@@ -401,7 +401,7 @@ export class CreativeStudio {
     this.set(r.id, { status: pa.resume.kind === 'studio.produce' ? 'producing' : 'scripting', stage: 'resumed', error: null, job_id: job.id });
   }
   private capOf(e: unknown): CapHit | null {
-    const fe = e instanceof FoundryError ? e : null; if (fe?.kind !== 'budget' || !fe.opts.detail?.startsWith('cap:')) return null;
+    const fe = e instanceof OvelleError ? e : null; if (fe?.kind !== 'budget' || !fe.opts.detail?.startsWith('cap:')) return null;
     return { scope: fe.opts.detail === 'cap:month' ? 'month' : 'project', message: fe.message, spent: 0, cap: 0, projectId: null };
   }
 
@@ -459,7 +459,7 @@ export class CreativeStudio {
       if (isAbort(e) || ctx.signal.aborted) throw e;
       const cap = this.capOf(e);
       if (cap) { for (const a of ['noah', 'mira', 'ava']) this.d.crew.idle(a); return this.pauseForBudget(p.projectId, { ...cap, ...this.capNumbers(p.projectId, cap.scope) }, { kind: 'studio.plan', payload: { projectId: p.projectId, ...(p.revision ? { revision: p.revision } : {}) } }); }
-      const fe = e instanceof FoundryError ? e : null;
+      const fe = e instanceof OvelleError ? e : null;
       const msg = fe?.kind === 'no_model' || fe?.kind === 'invalid_json' ? e instanceof Error ? e.message : String(e) : `${fe?.kind ? `${fe.kind}: ` : ''}${(e as Error).message}`.slice(0, 600);
       this.set(p.projectId, { status: 'failed', stage: null, error: msg, completed_at: nowIso() });
       this.d.crew.say(wf, 'mira', 'ava', 'escalation', `“${r0.title}” stopped: ${msg}`);
@@ -526,7 +526,7 @@ export class CreativeStudio {
       this.d.crew.idle('mira');
       const ok = rough.filter((c) => c.status === 'candidate').length;
       this.d.crew.say(wf, 'mira', 'ava', 'task_completed', `${rough.length} rough ideas; ${ok} survived the checks (${rough.length - ok} dropped: repeats, restricted topics, copies of references or ideas you turned down). Ava, can you judge them?`);
-      if (!ok) throw new FoundryError('invalid_deliverable', 'Every proposed concept was rejected (restricted topics, repeats of earlier ideas or ideas you turned down). Try a different brief.');
+      if (!ok) throw new OvelleError('invalid_deliverable', 'Every proposed concept was rejected (restricted topics, repeats of earlier ideas or ideas you turned down). Try a different brief.');
       ctx.heartbeat();
     }
     // 2b. Rubric judge over every surviving candidate, then the top 3 (distinct archetypes) are shortlisted.
@@ -601,7 +601,7 @@ export class CreativeStudio {
 
   private async scriptAndCritique(projectId: string, brand: BrandDto, req: CreativeRequest, craft: CraftCtx, ctx: JobCtx, ownerNote: string | null) {
     const wf = craft.wf as string; let r = this.row(projectId)!; const iters = safeJson<IterationDto[]>(r.iterations, []);
-    const concept = this.get(brand.id, projectId).concepts.find((c) => c.id === r.selected_concept_id); if (!concept) throw new FoundryError('missing_input', 'No concept selected');
+    const concept = this.get(brand.id, projectId).concepts.find((c) => c.id === r.selected_concept_id); if (!concept) throw new OvelleError('missing_input', 'No concept selected');
     if (concept.status !== 'selected') { this.d.db.prepare("UPDATE creative_concepts SET status='shortlisted' WHERE project_id=? AND status='selected'").run(projectId); this.d.db.prepare("UPDATE creative_concepts SET status='selected' WHERE id=?").run(concept.id); }
     let prev = r.current_script_id ? this.get(brand.id, projectId).scripts.find((s) => s.id === r.current_script_id) ?? null : null;
     let pendingIssues: CritiqueIssue[] = iters.at(-1)?.issues ?? [];
@@ -684,8 +684,8 @@ export class CreativeStudio {
     const out: { id: string; filename: string; path: string; mime: string }[] = [];
     for (const id of [...new Set(req.ugc.productAssetIds)]) {
       let a; try { a = this.d.media.asset(brandId, id); } catch (e) { if (strict) throw e; continue; }
-      if (!a.mime.startsWith('image/')) { if (strict) throw new FoundryError('bad_request', `“${a.filename}” is not an image. Product photos must be JPG, PNG or WebP.`); continue; }
-      if (!a.rightsConfirmed) { if (strict) throw new FoundryError('missing_input', `Confirm that “${a.filename}” is a photo of your own product before it is sent to an image or video provider.`); continue; }
+      if (!a.mime.startsWith('image/')) { if (strict) throw new OvelleError('bad_request', `“${a.filename}” is not an image. Product photos must be JPG, PNG or WebP.`); continue; }
+      if (!a.rightsConfirmed) { if (strict) throw new OvelleError('missing_input', `Confirm that “${a.filename}” is a photo of your own product before it is sent to an image or video provider.`); continue; }
       out.push({ id: a.id, filename: a.filename, path: a.path, mime: a.mime });
     }
     return out;
@@ -830,7 +830,7 @@ export class CreativeStudio {
           } catch (e) {
             // Interrupted (cancel or shutdown): the reservation stays open, with the provider job id if we have one, for the next run to settle.
             if (isAbort(e) || ctx.signal.aborted) { upd(id, { status: 'pending' }); throw e; }
-            const fe = e instanceof FoundryError ? e : null; const billed = settleFor(e, { submitted });
+            const fe = e instanceof OvelleError ? e : null; const billed = settleFor(e, { submitted });
             this.d.spend.settle(reservation, billed, { note: `${item.slot}: ${fe?.kind ?? 'error'}${billed === 'unknown' ? ' (may have been charged)' : ' (not charged)'}` });
             upd(id, { status: fe?.kind === 'auth' ? 'missing_key' : 'failed', error: `${fe?.kind ?? 'error'}: ${(e as Error).message}${billed === 'unknown' ? ' — this attempt may have been charged and is counted in the spend' : ''}`.slice(0, 500), attempts: attempts + 1, meta: { failedProvider: item.adapter.id, failureKind: fe?.kind ?? 'error' } });
             this.d.crew.say(wf, 'leo', 'mira', 'escalation', `${item.slot} failed on ${item.adapter.label}: ${(e as Error).message.slice(0, 200)}`);
@@ -985,15 +985,15 @@ export class CreativeStudio {
    */
   async edit(brandId: string, id: string, instruction: string): Promise<CreativeProjectDto> {
     const p = this.get(brandId, id); const text = instruction.trim();
-    if (text.length < 4) throw new FoundryError('bad_request', 'Say what to change, e.g. “make the hook punchier”');
-    if (!['awaiting_approval', 'completed'].includes(p.status) || !p.script) throw new FoundryError('bad_request', `Edits work on a script waiting for approval or a completed project (this one is ${p.status})`);
+    if (text.length < 4) throw new OvelleError('bad_request', 'Say what to change, e.g. “make the hook punchier”');
+    if (!['awaiting_approval', 'completed'].includes(p.status) || !p.script) throw new OvelleError('bad_request', `Edits work on a script waiting for approval or a completed project (this one is ${p.status})`);
     const brand = this.d.brands.require(brandId); const r = this.row(id)!; const wf = r.workflow_id as string;
     const pack: Pack = { evidence: p.evidencePack?.evidence ?? [], text: (p.evidencePack?.evidence ?? []).map((e, i) => `[F${i + 1}] ${e.label}`).join('\n'), gaps: [], brandAssets: [] };
     const craft = this.craft(brand, p.request, pack, wf, new AbortController().signal, id);
     this.d.crew.work('mira', wf, 'working', `Editing: ${text.slice(0, 60)}`);
     let res;
     try { res = await partialEdit(craft, this.draftOf(p.script), text); } finally { this.d.crew.idle('mira'); }
-    if (!res.changed.length) throw new FoundryError('invalid_response', 'The edit changed nothing — try a more specific instruction (e.g. “make the hook a question”)');
+    if (!res.changed.length) throw new OvelleError('invalid_response', 'The edit changed nothing — try a more specific instruction (e.g. “make the hook a question”)');
     const iteration = Math.max(...p.scripts.map((s) => s.iteration)) + 1;
     const concept = p.concepts.find((c) => c.status === 'selected')!;
     const script = this.saveScript(id, concept.id, iteration, p.request.durationSec ?? null, res.draft, 'edit');
@@ -1024,9 +1024,9 @@ export class CreativeStudio {
    */
   restoreScript(brandId: string, id: string, scriptId: string): CreativeProjectDto {
     const p = this.get(brandId, id); const old = p.scripts.find((x) => x.id === scriptId);
-    if (!old) throw new FoundryError('bad_request', 'That script version does not belong to this project');
-    if (!['awaiting_approval', 'completed'].includes(p.status) || !p.script) throw new FoundryError('bad_request', `Versions can be restored on a script waiting for approval or a completed project (this one is ${p.status})`);
-    if (old.id === p.script.id) throw new FoundryError('bad_request', 'That version is already the current one');
+    if (!old) throw new OvelleError('bad_request', 'That script version does not belong to this project');
+    if (!['awaiting_approval', 'completed'].includes(p.status) || !p.script) throw new OvelleError('bad_request', `Versions can be restored on a script waiting for approval or a completed project (this one is ${p.status})`);
+    if (old.id === p.script.id) throw new OvelleError('bad_request', 'That version is already the current one');
     const brand = this.d.brands.require(brandId); const r = this.row(id)!; const wf = r.workflow_id as string;
     const pack: Pack = { evidence: p.evidencePack?.evidence ?? [], text: '', gaps: [], brandAssets: [] };
     const craft = this.craft(brand, p.request, pack, wf, new AbortController().signal, id);
@@ -1054,11 +1054,11 @@ export class CreativeStudio {
    * draft's QA says so when it is missing. Scheduling then goes through the normal publish approval.
    */
   toDraft(brandId: string, id: string, mediaUrl?: string | null): string {
-    const p = this.get(brandId, id); if (p.status !== 'completed' || !p.script) throw new FoundryError('bad_request', 'Only completed projects can be scheduled');
+    const p = this.get(brandId, id); if (p.status !== 'completed' || !p.script) throw new OvelleError('bad_request', 'Only completed projects can be scheduled');
     const ex = this.d.db.prepare('SELECT id FROM content_drafts WHERE studio_project_id=? AND brand_id=?').get(id, brandId) as { id: string } | undefined;
     const format = p.request.deliverables.includes('video') ? 'video' : p.request.deliverables.includes('carousel') ? 'carousel' : 'image';
     const caption = `${p.script.caption}${p.script.hashtags.length ? `\n\n${p.script.hashtags.join(' ')}` : ''}`.slice(0, 6000);
-    let url: string | null = null; if (mediaUrl?.trim()) { try { const u = new URL(mediaUrl.trim()); if (u.protocol !== 'https:') throw new Error('x'); url = u.toString(); } catch { throw new FoundryError('bad_request', 'The media URL must be a public https link'); } }
+    let url: string | null = null; if (mediaUrl?.trim()) { try { const u = new URL(mediaUrl.trim()); if (u.protocol !== 'https:') throw new Error('x'); url = u.toString(); } catch { throw new OvelleError('bad_request', 'The media URL must be a public https link'); } }
     if (ex) { this.d.db.prepare('UPDATE content_drafts SET caption=?, media_url=COALESCE(?,media_url), updated_at=? WHERE id=?').run(caption, url, nowIso(), ex.id); return ex.id; }
     const did = newId('drf');
     this.d.db.prepare("INSERT INTO content_drafts (id,brand_id,campaign_id,concept_id,platform,format,caption,script,shot_list,hashtags,alt_text,media_url,author,method,status,studio_project_id,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,'mira','studio','draft',?,?,?)")
@@ -1068,7 +1068,7 @@ export class CreativeStudio {
 
   assetFile(brandId: string, assetId: string): { path: string; mime: string } {
     const r = this.d.db.prepare('SELECT path, mime, status FROM creative_assets WHERE id=? AND brand_id=?').get(assetId, brandId) as { path: string; mime: string; status: string } | undefined;
-    if (!r || !['ready', 'stale'].includes(r.status) || !r.path || !fs.existsSync(r.path)) throw new FoundryError('missing_input', 'Asset not found');
+    if (!r || !['ready', 'stale'].includes(r.status) || !r.path || !fs.existsSync(r.path)) throw new OvelleError('missing_input', 'Asset not found');
     return { path: r.path, mime: r.mime };
   }
   /** Concepts used across this brand's projects, for the diversity view. */

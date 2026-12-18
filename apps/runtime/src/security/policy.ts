@@ -1,4 +1,4 @@
-import type { AgentDto, HarnessConfig, PolicyDecisionDto } from '@foundry/shared';
+import type { AgentDto, HarnessConfig, PolicyDecisionDto } from '@ovelle/shared';
 import type { ToolRegistry } from '../tools/registry.js';
 import type { ToolDef } from '../tools/types.js';
 import type { SettingsService } from '../services/settings.js';

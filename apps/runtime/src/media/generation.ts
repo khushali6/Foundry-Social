@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { httpJson } from '../providers/http.js';
 import { redact } from '../security/redact.js';
 import { sleep } from '../util/ids.js';
@@ -77,10 +77,10 @@ const openaiImages: MediaAdapter = {
       for (const [i, ref] of req.references.slice(0, 4).entries()) form.append('image[]', new Blob([fs.readFileSync(ref.path)], { type: ref.mime }), `ref-${i}.${ref.mime.split('/')[1] ?? 'png'}`);
       const res = await fetch(`${MEDIA_ENDPOINTS.openai}/images/edits`, { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form, signal });
       const text = await res.text();
-      if (!res.ok) { const { classifyHttp } = await import('../providers/http.js'); throw new FoundryError(classifyHttp(res.status, text), `OpenAI image edit HTTP ${res.status}: ${redact(text.slice(0, 300), [key])}`, { status: res.status }); }
+      if (!res.ok) { const { classifyHttp } = await import('../providers/http.js'); throw new OvelleError(classifyHttp(res.status, text), `OpenAI image edit HTTP ${res.status}: ${redact(text.slice(0, 300), [key])}`, { status: res.status }); }
       json = JSON.parse(text);
     } else json = (await httpJson(`${MEDIA_ENDPOINTS.openai}/images/generations`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ model: 'gpt-image-1', prompt: req.prompt, size, n: 1 }), signal, timeoutMs: 180_000, secrets: [key] })).json;
-    const b64 = json?.data?.[0]?.b64_json; if (!b64) throw new FoundryError('invalid_response', 'OpenAI returned no image data');
+    const b64 = json?.data?.[0]?.b64_json; if (!b64) throw new OvelleError('invalid_response', 'OpenAI returned no image data');
     const [w, h] = size.split('x').map(Number);
     return { bytes: Buffer.from(b64, 'base64'), mime: 'image/png', ext: 'png', model: 'gpt-image-1', width: w, height: h, meta: { size, references: req.references?.length ?? 0 } };
   },
@@ -95,7 +95,7 @@ const geminiImagen: MediaAdapter = {
     const aspectRatio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!);
     const model = 'imagen-4.0-generate-001';
     const r = await httpJson(`${MEDIA_ENDPOINTS.gemini}/models/${model}:predict`, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ instances: [{ prompt: req.prompt }], parameters: { sampleCount: 1, aspectRatio } }), signal, timeoutMs: 180_000, secrets: [key] });
-    const b64 = r.json?.predictions?.[0]?.bytesBase64Encoded; if (!b64) throw new FoundryError(r.json?.predictions ? 'invalid_response' : 'refusal', 'Imagen returned no image (it may have been filtered)');
+    const b64 = r.json?.predictions?.[0]?.bytesBase64Encoded; if (!b64) throw new OvelleError(r.json?.predictions ? 'invalid_response' : 'refusal', 'Imagen returned no image (it may have been filtered)');
     return { bytes: Buffer.from(b64, 'base64'), mime: r.json.predictions[0].mimeType ?? 'image/png', ext: 'png', model, meta: { aspectRatio } };
   },
 };
@@ -110,18 +110,18 @@ const geminiVeo: MediaAdapter = {
     const base = MEDIA_ENDPOINTS.gemini; const model = 'veo-3.0-generate-001';
     const aspectRatio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!);
     const op = opts?.resumeId ? { json: { name: opts.resumeId } } : await httpJson(`${base}/models/${model}:predictLongRunning`, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ instances: [{ prompt: req.prompt, ...(req.references?.length ? { image: { bytesBase64Encoded: fs.readFileSync(req.references[0].path).toString('base64'), mimeType: req.references[0].mime } } : {}) }], parameters: { aspectRatio } }), signal, timeoutMs: 60_000, secrets: [key] });
-    const name = op.json?.name; if (!name) throw new FoundryError('invalid_response', 'Veo did not return an operation name');
+    const name = op.json?.name; if (!name) throw new OvelleError('invalid_response', 'Veo did not return an operation name');
     if (!opts?.resumeId) opts?.onSubmitted?.(name);
     const t0 = Date.now();
     for (;;) {
-      if (Date.now() - t0 > 10 * 60_000) throw new FoundryError('timeout', 'Veo generation did not finish within 10 minutes');
+      if (Date.now() - t0 > 10 * 60_000) throw new OvelleError('timeout', 'Veo generation did not finish within 10 minutes');
       await sleep(veoPollMs.value, signal);
       let st;
       try { st = await httpJson(`${base}/${name}`, { method: 'GET', headers: { 'x-goog-api-key': key }, signal, timeoutMs: 30_000, secrets: [key] }); }
-      catch (e) { if (e instanceof FoundryError && ['network', 'server', 'timeout', 'rate_limit'].includes(e.kind)) continue; throw e; } // status reads are safe to retry
-      if (st.json?.error) throw new FoundryError('server', `Veo failed: ${redact(JSON.stringify(st.json.error).slice(0, 300), [key])}`);
+      catch (e) { if (e instanceof OvelleError && ['network', 'server', 'timeout', 'rate_limit'].includes(e.kind)) continue; throw e; } // status reads are safe to retry
+      if (st.json?.error) throw new OvelleError('server', `Veo failed: ${redact(JSON.stringify(st.json.error).slice(0, 300), [key])}`);
       if (!st.json?.done) continue;
-      const uri = st.json?.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri; if (!uri) throw new FoundryError('refusal', 'Veo finished without a video (it may have been filtered)');
+      const uri = st.json?.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri; if (!uri) throw new OvelleError('refusal', 'Veo finished without a video (it may have been filtered)');
       const bytes = await safeDownload(uri, signal, { 'x-goog-api-key': key }, 'the Veo clip', /^https:\/\/[^/]*googleapis\.com\//.test(uri) || uri.startsWith(`${base}/`));
       return { bytes, mime: 'video/mp4', ext: 'mp4', model, meta: { aspectRatio, operation: name } };
     }
@@ -155,7 +155,7 @@ const KIND_OF: Record<string, MediaKind> = { png: 'image', jpeg: 'image', webp: 
 /** A provider can answer 200 with an empty file, an HTML error page or the wrong kind of media: refuse it before it is stored or paid for again. */
 export function assertMedia(bytes: Buffer, kind: MediaKind, provider: string) {
   const t = sniff(bytes);
-  if (!t || KIND_OF[t] !== kind || bytes.length < 64) throw new FoundryError('invalid_response', `${provider} returned ${bytes.length ? `a file that is not a valid ${kind}${t ? ` (looks like ${t})` : ''}` : 'an empty file'}`, { detail: 'invalid_output' });
+  if (!t || KIND_OF[t] !== kind || bytes.length < 64) throw new OvelleError('invalid_response', `${provider} returned ${bytes.length ? `a file that is not a valid ${kind}${t ? ` (looks like ${t})` : ''}` : 'an empty file'}`, { detail: 'invalid_output' });
   return t;
 }
 /** Hosts a download may never reach: loopback, private ranges, link-local (cloud metadata), and non-https URLs. */
@@ -171,16 +171,16 @@ export function isPublicHttps(raw: string): boolean {
 }
 /** Download a provider output: public https only (or the provider's own configured base), size-capped, retried once on a network blip. */
 export async function safeDownload(url: string, signal: AbortSignal | undefined, headers: Record<string, string>, what: string, trusted = false, maxBytes = 512 * 1024 * 1024): Promise<Buffer> {
-  if (!trusted && !isPublicHttps(url)) throw new FoundryError('invalid_response', `Refused to download ${what} from a non-public address`);
+  if (!trusted && !isPublicHttps(url)) throw new OvelleError('invalid_response', `Refused to download ${what} from a non-public address`);
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await guardedFetch(url, { headers, signal, redirect: trusted ? 'follow' : 'error' });
-      if (!res.ok) throw new FoundryError(res.status === 403 || res.status === 404 || res.status === 410 ? 'invalid_response' : 'server', `Downloading ${what} failed (HTTP ${res.status}${res.status === 403 || res.status === 410 ? ': the link may have expired' : ''})`);
-      const len = Number(res.headers.get('content-length') ?? 0); if (len > maxBytes) throw new FoundryError('invalid_response', `${what} is too large (${Math.round(len / 1e6)} MB)`);
-      const buf = Buffer.from(await res.arrayBuffer()); if (buf.length > maxBytes) throw new FoundryError('invalid_response', `${what} is too large`);
+      if (!res.ok) throw new OvelleError(res.status === 403 || res.status === 404 || res.status === 410 ? 'invalid_response' : 'server', `Downloading ${what} failed (HTTP ${res.status}${res.status === 403 || res.status === 410 ? ': the link may have expired' : ''})`);
+      const len = Number(res.headers.get('content-length') ?? 0); if (len > maxBytes) throw new OvelleError('invalid_response', `${what} is too large (${Math.round(len / 1e6)} MB)`);
+      const buf = Buffer.from(await res.arrayBuffer()); if (buf.length > maxBytes) throw new OvelleError('invalid_response', `${what} is too large`);
       return buf;
     } catch (e) {
-      if (signal?.aborted || attempt >= 2 || (e instanceof FoundryError && e.kind !== 'server')) throw e instanceof FoundryError ? e : new FoundryError('network', `Downloading ${what} failed: ${(e as Error).message}`);
+      if (signal?.aborted || attempt >= 2 || (e instanceof OvelleError && e.kind !== 'server')) throw e instanceof OvelleError ? e : new OvelleError('network', `Downloading ${what} failed: ${(e as Error).message}`);
       await sleep(500, signal);
     }
   }
@@ -190,32 +190,32 @@ async function hfUpload(key: string, file: { path: string; mime: string }, signa
   const mime = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'].includes(file.mime) ? file.mime : 'image/png';
   const u = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/files/generate-upload-url`, { method: 'POST', headers: { ...hfAuth(key), 'content-type': 'application/json' }, body: JSON.stringify({ content_type: mime }), signal, timeoutMs: 30_000, secrets: [key] });
   const { upload_url: put, upload_headers: headers, public_url: pub } = u.json ?? {};
-  if (!put || !pub) throw new FoundryError('invalid_response', 'Higgsfield did not return an upload URL');
+  if (!put || !pub) throw new OvelleError('invalid_response', 'Higgsfield did not return an upload URL');
   const res = await guardedFetch(put, { method: 'PUT', headers: headers ?? { 'content-type': mime }, body: fs.readFileSync(file.path), signal }); // no API credentials on the storage URL
-  if (!res.ok) throw new FoundryError('server', `Uploading the reference image to Higgsfield failed (HTTP ${res.status})`);
+  if (!res.ok) throw new OvelleError('server', `Uploading the reference image to Higgsfield failed (HTTP ${res.status})`);
   return String(pub);
 }
 /** Submit, poll to a terminal state, cancel on abort/timeout, return the first output URL. */
 async function hfRun(key: string, model: string, body: Record<string, unknown>, pick: (j: any) => string | undefined, label: string, signal?: AbortSignal, limitMs = 15 * 60_000, opts?: GenerateOpts): Promise<{ url: string; requestId: string }> {
   let id = opts?.resumeId ?? undefined;
   if (!id) {
-    const sub = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/${model}`, { method: 'POST', headers: { ...hfAuth(key), 'content-type': 'application/json', 'idempotency-key': opts?.idempotencyKey ?? `foundry-${Date.now()}-${Math.random().toString(36).slice(2)}` }, body: JSON.stringify(body), signal, timeoutMs: 60_000, secrets: [key] });
-    id = sub.json?.request_id as string | undefined; if (!id) throw new FoundryError('invalid_response', `Higgsfield (${label}) did not return a request id`);
+    const sub = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/${model}`, { method: 'POST', headers: { ...hfAuth(key), 'content-type': 'application/json', 'idempotency-key': opts?.idempotencyKey ?? `ovelle-${Date.now()}-${Math.random().toString(36).slice(2)}` }, body: JSON.stringify(body), signal, timeoutMs: 60_000, secrets: [key] });
+    id = sub.json?.request_id as string | undefined; if (!id) throw new OvelleError('invalid_response', `Higgsfield (${label}) did not return a request id`);
     opts?.onSubmitted?.(id); // stored before we wait: a crash from here on resumes this job instead of paying for a new one
   }
   const cancel = () => fetch(`${MEDIA_ENDPOINTS.higgsfield}/requests/${id}/cancel`, { method: 'POST', headers: hfAuth(key) }).catch(() => undefined); // stopping polling alone does not stop a paid generation
   const t0 = Date.now(); let wait = hfPollMs.value;
   try {
     for (;;) {
-      if (Date.now() - t0 > limitMs) { await cancel(); throw new FoundryError('timeout', `Higgsfield ${label} did not finish within ${Math.round(limitMs / 60_000)} minutes`); }
+      if (Date.now() - t0 > limitMs) { await cancel(); throw new OvelleError('timeout', `Higgsfield ${label} did not finish within ${Math.round(limitMs / 60_000)} minutes`); }
       await sleep(wait, signal); wait = Math.min(wait * 1.5, 15_000);
       let st;
       try { st = await httpJson(`${MEDIA_ENDPOINTS.higgsfield}/requests/${id}/status`, { method: 'GET', headers: hfAuth(key), signal, timeoutMs: 30_000, secrets: [key] }); }
-      catch (e) { if (e instanceof FoundryError && ['network', 'server', 'timeout', 'rate_limit'].includes(e.kind)) continue; throw e; } // status reads are safe to retry
+      catch (e) { if (e instanceof OvelleError && ['network', 'server', 'timeout', 'rate_limit'].includes(e.kind)) continue; throw e; } // status reads are safe to retry
       const s = st.json?.status;
-      if (s === 'completed') { const url = pick(st.json); if (!url) throw new FoundryError('invalid_response', `Higgsfield ${label} finished without an output`); return { url, requestId: id }; }
-      if (s === 'nsfw') throw new FoundryError('refusal', `Higgsfield filtered the ${label} as unsafe (not charged). Try a different visual.`, { detail: 'not_charged' });
-      if (s === 'failed' || s === 'canceled') throw new FoundryError('server', `Higgsfield ${label} ${s}${st.json?.error ? `: ${redact(String(st.json.error).slice(0, 200), [key])}` : ''} (not charged)`, { detail: 'not_charged' });
+      if (s === 'completed') { const url = pick(st.json); if (!url) throw new OvelleError('invalid_response', `Higgsfield ${label} finished without an output`); return { url, requestId: id }; }
+      if (s === 'nsfw') throw new OvelleError('refusal', `Higgsfield filtered the ${label} as unsafe (not charged). Try a different visual.`, { detail: 'not_charged' });
+      if (s === 'failed' || s === 'canceled') throw new OvelleError('server', `Higgsfield ${label} ${s}${st.json?.error ? `: ${redact(String(st.json.error).slice(0, 200), [key])}` : ''} (not charged)`, { detail: 'not_charged' });
     }
   } catch (e) {
     // Cancelled by the owner: stop the paid job too. Shutting down: leave it running; the next start resumes it by id (no new charge).
@@ -264,7 +264,7 @@ const openaiTts: MediaAdapter = {
   async generate(req, key, signal) {
     const text = (req.text ?? req.prompt).slice(0, 4000); const voice = req.voice && this.capabilities.voices!.includes(req.voice) ? req.voice : 'coral';
     const res = await fetch(`${MEDIA_ENDPOINTS.openai}/audio/speech`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice, input: text, response_format: 'mp3' }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000) });
-    if (!res.ok) { const { classifyHttp } = await import('../providers/http.js'); const body = await res.text(); throw new FoundryError(classifyHttp(res.status, body), `OpenAI TTS HTTP ${res.status}: ${redact(body.slice(0, 300), [key])}`); }
+    if (!res.ok) { const { classifyHttp } = await import('../providers/http.js'); const body = await res.text(); throw new OvelleError(classifyHttp(res.status, body), `OpenAI TTS HTTP ${res.status}: ${redact(body.slice(0, 300), [key])}`); }
     return { bytes: Buffer.from(await res.arrayBuffer()), mime: 'audio/mpeg', ext: 'mp3', model: 'gpt-4o-mini-tts', meta: { voice } };
   },
 };
@@ -276,7 +276,7 @@ const elevenlabs: MediaAdapter = {
   async generate(req, key, signal) {
     const voice = req.voice ?? this.capabilities.voices![0];
     const res = await fetch(`${MEDIA_ENDPOINTS.elevenlabs}/text-to-speech/${encodeURIComponent(voice)}`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text: (req.text ?? req.prompt).slice(0, 5000), model_id: 'eleven_multilingual_v2' }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000) });
-    if (!res.ok) { const { classifyHttp } = await import('../providers/http.js'); const body = await res.text(); throw new FoundryError(classifyHttp(res.status, body), `ElevenLabs HTTP ${res.status}: ${redact(body.slice(0, 300), [key])}`); }
+    if (!res.ok) { const { classifyHttp } = await import('../providers/http.js'); const body = await res.text(); throw new OvelleError(classifyHttp(res.status, body), `ElevenLabs HTTP ${res.status}: ${redact(body.slice(0, 300), [key])}`); }
     return { bytes: Buffer.from(await res.arrayBuffer()), mime: 'audio/mpeg', ext: 'mp3', model: 'eleven_multilingual_v2', meta: { voice } };
   },
 };
@@ -286,7 +286,7 @@ export const MEDIA_ADAPTERS: MediaAdapter[] = [higgsfieldImage, openaiImages, ge
 
 /* ───────── post-processing ───────── */
 
-const ff = (args: string[], signal?: AbortSignal) => withRender(() => new Promise<string>((resolve, reject) => execFile(FFMPEG[0], [...FFMPEG.slice(1), '-hide_banner', '-loglevel', 'error', '-y', ...args], { signal, timeout: 300_000 }, (e, _o, err) => (e ? reject(new FoundryError('tool_failure', `ffmpeg: ${String(err || e.message).slice(0, 300)}`)) : resolve('')))));
+const ff = (args: string[], signal?: AbortSignal) => withRender(() => new Promise<string>((resolve, reject) => execFile(FFMPEG[0], [...FFMPEG.slice(1), '-hide_banner', '-loglevel', 'error', '-y', ...args], { signal, timeout: 300_000 }, (e, _o, err) => (e ? reject(new OvelleError('tool_failure', `ffmpeg: ${String(err || e.message).slice(0, 300)}`)) : resolve('')))));
 export const probe = (file: string) => new Promise<{ width?: number; height?: number; durationSec?: number }>((resolve) => execFile('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', file], { timeout: 30_000 }, (e, out) => {
   if (e) return resolve({}); try { const j = JSON.parse(out); const s = (j.streams ?? []).find((x: { width?: number }) => x.width) ?? {}; resolve({ width: s.width, height: s.height, durationSec: j.format?.duration ? Number(j.format.duration) : undefined }); } catch { resolve({}); }
 }));
@@ -349,11 +349,11 @@ export class MediaGenerator {
   }
   /** Generate, store and (for images/video) fit to the exact preset size. Returns the stored file and verified dimensions. */
   async generate(adapter: MediaAdapter, req: MediaRequest, outDir: string, baseName: string, signal?: AbortSignal, opts?: GenerateOpts) {
-    const key = this.keyOf(adapter.envKey); if (!key) throw new FoundryError('auth', `${adapter.envKey} is not set`);
+    const key = this.keyOf(adapter.envKey); if (!key) throw new OvelleError('auth', `${adapter.envKey} is not set`);
     const r = await adapter.generate(req, key, signal, opts);
     assertMedia(r.bytes, req.kind, adapter.label); // a 200 with an empty or wrong file is a failure, not an asset
     fs.mkdirSync(outDir, { recursive: true });
-    const raw = path.join(os.tmpdir(), `foundry-gen-${baseName}.${r.ext}`); fs.writeFileSync(raw, r.bytes);
+    const raw = path.join(os.tmpdir(), `ovelle-gen-${baseName}.${r.ext}`); fs.writeFileSync(raw, r.bytes);
     const final = path.join(outDir, `${baseName}.${r.ext}`);
     let fitted = false;
     try {
@@ -363,7 +363,7 @@ export class MediaGenerator {
     const dims = this.hasFfmpeg() ? await probe(final) : {};
     if ((req.kind === 'audio' || req.kind === 'video') && this.hasFfmpeg() && !(Number(dims.durationSec) > 0.2)) {
       fs.rmSync(final, { force: true });
-      throw new FoundryError('invalid_response', `${adapter.label} returned ${req.kind === 'audio' ? 'audio' : 'a video'} that does not play (no readable length)`, { detail: 'invalid_output' });
+      throw new OvelleError('invalid_response', `${adapter.label} returned ${req.kind === 'audio' ? 'audio' : 'a video'} that does not play (no readable length)`, { detail: 'invalid_output' });
     }
     return { file: final, mime: r.mime, model: r.model, fitted, width: dims.width ?? r.width, height: dims.height ?? r.height, durationSec: dims.durationSec ?? r.durationSec, meta: r.meta ?? {}, bytes: fs.statSync(final).size };
   }

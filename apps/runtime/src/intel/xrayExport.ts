@@ -1,4 +1,4 @@
-import type { XrayReport } from '@foundry/shared';
+import type { XrayReport } from '@ovelle/shared';
 
 /**
  * Shareable Brand X-Ray: one self-contained HTML file (no scripts, no external requests, no tracking) and a 1200×630 SVG card.

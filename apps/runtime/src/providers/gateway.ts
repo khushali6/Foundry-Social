@@ -5,7 +5,7 @@ import type { ProviderService } from '../services/providerService.js';
 import type { SettingsService } from '../services/settings.js';
 import type { UsageService } from '../services/usage.js';
 import type { RecoveryService } from '../services/recovery.js';
-import { FoundryError, classifyUnknown, type FailureKind } from '../errors.js';
+import { OvelleError, classifyUnknown, type FailureKind } from '../errors.js';
 import { approxTokens, newId, sleep } from '../util/ids.js';
 import { CircuitBreaker, Limiter, RetryBudget, fingerprint, keyFingerprint, type BreakerSnapshot } from './limits.js';
 import { redact } from '../security/redact.js';
@@ -121,9 +121,9 @@ export class ModelGateway {
   }
 
   async call(o: CallOptions): Promise<CallResult> {
-    if (this.isKilled()) throw new FoundryError('permission', 'Model calls are blocked: the global kill switch is engaged');
+    if (this.isKilled()) throw new OvelleError('permission', 'Model calls are blocked: the global kill switch is engaged');
     const chain = this.chainFor(o.agentId, o.modelChain, o.purpose);
-    if (!chain.length) throw new FoundryError('no_model', jobKindFor(o.purpose) === 'vision' ? 'No vision model is chosen. Pick one (or “Auto”) for Vision QA in Settings → Providers.' : 'No AI model is configured. Add a provider and model in Settings → Models.');
+    if (!chain.length) throw new OvelleError('no_model', jobKindFor(o.purpose) === 'vision' ? 'No vision model is chosen. Pick one (or “Auto”) for Vision QA in Settings → Providers.' : 'No AI model is configured. Add a provider and model in Settings → Models.');
     const ttlH = this.settings.get().cacheTtlHours ?? 24;
     const useCache = !!this.db && ttlH > 0 && (o.cache ?? CACHEABLE.test(o.purpose));
     const ckey = useCache ? createHash('sha256').update(JSON.stringify({ m: chain[0], msgs: o.messages, json: !!o.json, p: o.purpose })).digest('hex') : '';
@@ -157,9 +157,9 @@ export class ModelGateway {
   /** Wait for a shared call; the underlying request is aborted only when every subscriber has gone away. */
   private join(entry: Inflight, signal?: AbortSignal): Promise<CallResult> {
     if (!signal) return entry.promise;
-    if (signal.aborted) { this.leave(entry); return Promise.reject(new FoundryError('cancelled', 'Cancelled')); }
+    if (signal.aborted) { this.leave(entry); return Promise.reject(new OvelleError('cancelled', 'Cancelled')); }
     return new Promise<CallResult>((resolve, reject) => {
-      const onAbort = () => { this.leave(entry); reject(new FoundryError('cancelled', 'Cancelled')); };
+      const onAbort = () => { this.leave(entry); reject(new OvelleError('cancelled', 'Cancelled')); };
       signal.addEventListener('abort', onAbort, { once: true });
       entry.promise.then((r) => { signal.removeEventListener('abort', onAbort); resolve(r); }, (e) => { signal.removeEventListener('abort', onAbort); reject(e); });
     });
@@ -172,7 +172,7 @@ export class ModelGateway {
     const maxAttempts = (agentCfg?.maxRetries ?? this.settings.get().maxRetries) + 1;
     let messages = o.messages;
     let pending: string | null = null;
-    let lastErr: FoundryError | null = null;
+    let lastErr: OvelleError | null = null;
     let totalAttempts = 0;
     const settle = (status: 'succeeded' | 'failed', detail?: string) => { if (pending) { this.recovery.finish(pending, status, detail); pending = null; } };
 
@@ -224,7 +224,7 @@ export class ModelGateway {
       }
     }
     settle('failed', 'All configured models failed');
-    throw lastErr ?? new FoundryError('unknown', 'Model call failed');
+    throw lastErr ?? new OvelleError('unknown', 'Model call failed');
   }
 
   private async attempt(mc: NonNullable<ReturnType<ProviderService['getModelConfig']>>, messages: ChatMessage[], o: CallOptions, requestId: string, attemptNo: number) {

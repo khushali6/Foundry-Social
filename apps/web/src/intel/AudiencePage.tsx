@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CommentThemeDto } from '@foundry/shared';
+import type { CommentThemeDto } from '@ovelle/shared';
 import { useStore } from '../store';
 import { BarList, Donut, C } from '../charts';
 import { Banner, Btn, Card, DataTable, Drawer, Empty, KeyFigures, Loading, Section, Tag, fmtDate } from '../ui';

@@ -1,25 +1,25 @@
 /**
  * Real-provider integration tests. They spend YOUR API credits, so they only run when you opt in:
  *
- *   FOUNDRY_IT_PROVIDER=groq FOUNDRY_IT_MODEL=<model id> FOUNDRY_IT_API_KEY=<your key> npm run test:integration
- *   (optional: FOUNDRY_IT_BASE_URL=... for openai_compatible / ollama; ollama needs no key)
+ *   OVELLE_IT_PROVIDER=groq OVELLE_IT_MODEL=<model id> OVELLE_IT_API_KEY=<your key> npm run test:integration
+ *   (optional: OVELLE_IT_BASE_URL=... for openai_compatible / ollama; ollama needs no key)
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Foundry } from '../../src/core.js';
+import { Ovelle } from '../../src/core.js';
 import { loadConfig } from '../../src/config.js';
 
-const kind = process.env.FOUNDRY_IT_PROVIDER; const model = process.env.FOUNDRY_IT_MODEL; const key = process.env.FOUNDRY_IT_API_KEY;
+const kind = process.env.OVELLE_IT_PROVIDER; const model = process.env.OVELLE_IT_MODEL; const key = process.env.OVELLE_IT_API_KEY;
 const enabled = !!kind && !!model && (!!key || kind === 'ollama' || kind === 'openai_compatible');
 const maybe = enabled ? describe : describe.skip;
 
 maybe(`real provider (${kind}/${model})`, () => {
   const make = () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foundry-it-'));
-    const f = new Foundry(loadConfig({ dataDir: dir, dbPath: path.join(dir, 'f.db'), workspaceDir: path.join(dir, 'ws'), masterKey: 'it', allowPrivateNetworks: false }));
-    const p = f.providers.create({ kind: kind!, name: 'IT', apiKey: key, baseUrl: process.env.FOUNDRY_IT_BASE_URL });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-it-'));
+    const f = new Ovelle(loadConfig({ dataDir: dir, dbPath: path.join(dir, 'f.db'), workspaceDir: path.join(dir, 'ws'), masterKey: 'it', allowPrivateNetworks: false }));
+    const p = f.providers.create({ kind: kind!, name: 'IT', apiKey: key, baseUrl: process.env.OVELLE_IT_BASE_URL });
     const m = f.providers.createModelConfig({ providerId: p.id, model: model!, maxTokens: 1500 });
     f.settings.patch({ defaultModelConfigId: m.id, taskTimeoutMs: 240_000 });
     f.search.override = { async search(q) { return [{ title: 'Example Domain', url: 'https://example.com', snippet: `Search stub for: ${q}` }]; } };

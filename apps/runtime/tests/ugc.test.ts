@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { creativeRequestSchema, ugcBrief, UGC_STYLES } from '@foundry/shared';
+import { creativeRequestSchema, ugcBrief, UGC_STYLES } from '@ovelle/shared';
 import { makeHarness, J, type Harness } from './helpers.js';
 import type { MediaAdapter, MediaRequest } from '../src/media/generation.js';
 import type { ChatRequest } from '../src/providers/types.js';

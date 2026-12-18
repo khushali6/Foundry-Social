@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { WatchDto } from '@foundry/shared';
+import type { WatchDto } from '@ovelle/shared';
 import { Banner, Btn, Card, Empty, Loading, Status, Tag, ago } from '../ui';
 import { NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';
 import { studio, type MinedGroup } from './api';

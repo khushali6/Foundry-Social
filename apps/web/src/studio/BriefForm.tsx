@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ugcBrief, ugcStyle, type CreativeProjectDto, type CreativeRequest, type MediaAssetDto, type PreflightDto } from '@foundry/shared';
+import { ugcBrief, ugcStyle, type CreativeProjectDto, type CreativeRequest, type MediaAssetDto, type PreflightDto } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Btn, Field } from '../ui';
 import { studio, type Preset } from './api';

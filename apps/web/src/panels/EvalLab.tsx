@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ASSERTION_TYPES, type Assertion, type EvalCaseDto, type EvalComparisonDto, type EvalRunDto, type EvalSuiteDto } from '@foundry/shared';
+import { ASSERTION_TYPES, type Assertion, type EvalCaseDto, type EvalComparisonDto, type EvalRunDto, type EvalSuiteDto } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Banner, Btn, Card, DataTable, Drawer, Empty, Field, KeyFigures, Loading, Modal, Progress, Section, Tabs, Tag, ago, dur, fmtDate, money, useAsync, ask } from '../ui';

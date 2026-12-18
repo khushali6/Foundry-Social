@@ -1,3 +1,4 @@
+import { adoptLegacySpaces } from '../legacyNames.js';
 import { canonicalPath } from '../api/teamLock.js';
 import fs from 'node:fs';
 import { diskStatus } from '../services/care.js';
@@ -6,19 +7,19 @@ import path from 'node:path';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import Database from 'better-sqlite3';
 import { verifyToken } from '@clerk/backend';
-import { Foundry } from '../core.js';
+import { Ovelle } from '../core.js';
 import type { RuntimeConfig } from '../config.js';
 import { createApp, securityHeaders } from '../api/server.js';
 import { guardOutbound } from '../security/outbound.js';
 import { isPrivateAddress } from '../tools/safeFetch.js';
 
 /**
- * Multi-user mode. Sign-in and sign-up are handled entirely by Clerk (clerk.com, free plan): Foundry never sees
+ * Multi-user mode. Sign-in and sign-up are handled entirely by Clerk (clerk.com, free plan): Ovelle never sees
  * passwords. Each request carries Clerk's short-lived session token (the `__session` cookie, kept fresh by Clerk's
  * script in the page); we verify it and route the request to that user's private workspace.
  */
 export interface MultiUserOptions {
-  publicUrl: string;            // e.g. https://foundry.example.com
+  publicUrl: string;            // e.g. https://ovelle.example.com
   publishableKey: string;       // CLERK_PUBLISHABLE_KEY (safe to show in the browser)
   secretKey: string | null;     // CLERK_SECRET_KEY (server only)
   jwtKey: string | null;        // CLERK_JWT_KEY: optional PEM public key for verifying without a network call
@@ -26,10 +27,10 @@ export interface MultiUserOptions {
 }
 
 export function multiUserOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): MultiUserOptions {
-  const publicUrl = (env.FOUNDRY_PUBLIC_URL ?? '').replace(/\/+$/, '');
-  if (!publicUrl) throw new Error('FOUNDRY_PUBLIC_URL is required when FOUNDRY_MULTI_USER=1 (for example https://foundry.example.com).');
+  const publicUrl = (env.OVELLE_PUBLIC_URL ?? '').replace(/\/+$/, '');
+  if (!publicUrl) throw new Error('OVELLE_PUBLIC_URL is required when OVELLE_MULTI_USER=1 (for example https://ovelle.example.com).');
   const publishableKey = env.CLERK_PUBLISHABLE_KEY ?? env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-  if (!publishableKey) throw new Error('CLERK_PUBLISHABLE_KEY is required when FOUNDRY_MULTI_USER=1. Create a free application at clerk.com.');
+  if (!publishableKey) throw new Error('CLERK_PUBLISHABLE_KEY is required when OVELLE_MULTI_USER=1. Create a free application at clerk.com.');
   if (!env.CLERK_SECRET_KEY && !env.CLERK_JWT_KEY) throw new Error('Set CLERK_SECRET_KEY (or CLERK_JWT_KEY) so Ovelle can verify sign-ins.');
   return { publicUrl, publishableKey, secretKey: env.CLERK_SECRET_KEY ?? null, jwtKey: env.CLERK_JWT_KEY?.replace(/\\n/g, '\n') ?? null, clerkJsVersion: env.CLERK_JS_VERSION ?? '5' };
 }
@@ -49,16 +50,16 @@ function cookie(req: Request, name: string): string | undefined {
 
 /**
  * One private workspace (its own database, files, keys, budgets and AI team) per signed-in user.
- * Workspaces open when their user signs in and close after FOUNDRY_IDLE_MINUTES (default 30) with no requests,
+ * Workspaces open when their user signs in and close after OVELLE_IDLE_MINUTES (default 30) with no requests,
  * open connections or unfinished work. A sweep every few minutes reopens any closed workspace that has
  * background work due (queued jobs, research watches), so schedules keep running for people who are away.
  */
 export class Workspaces {
-  private live = new Map<string, { foundry: Foundry; app: Express; lastUsed: number; open: number }>();
+  private live = new Map<string, { ovelle: Ovelle; app: Express; lastUsed: number; open: number }>();
   private timer: NodeJS.Timeout | null = null;
-  constructor(private base: RuntimeConfig, private idleMs = Math.max(1, Number(process.env.FOUNDRY_IDLE_MINUTES) || 30) * 60_000) {}
+  constructor(private base: RuntimeConfig, private idleMs = Math.max(1, Number(process.env.OVELLE_IDLE_MINUTES) || 30) * 60_000) {}
   private root() { return path.join(this.base.dataDir, 'users'); }
-  existing(): string[] { try { return fs.readdirSync(this.root()).filter((d) => /^[A-Za-z0-9_-]{3,80}$/.test(d) && fs.existsSync(path.join(this.root(), d, 'foundry.db'))); } catch { return []; } }
+  existing(): string[] { try { return fs.readdirSync(this.root()).filter((d) => /^[A-Za-z0-9_-]{3,80}$/.test(d) && fs.existsSync(path.join(this.root(), d, 'ovelle.db'))); } catch { return []; } }
   loaded(): string[] { return [...this.live.keys()]; }
   /** Spaces being deleted: no request or background wake may reopen them until the files are gone. */
   private deleting = new Set<string>();
@@ -69,10 +70,10 @@ export class Workspaces {
       if (!/^[A-Za-z0-9_-]{3,80}$/.test(userId)) throw new Error('bad user id');
       if (this.deleting.has(userId)) throw new Error('workspace is being deleted');
       const dir = path.join(this.root(), userId); fs.mkdirSync(dir, { recursive: true });
-      const cfg: RuntimeConfig = { ...this.base, dataDir: dir, dbPath: path.join(dir, 'foundry.db'), workspaceDir: path.join(dir, 'workspace'), allowPrivateNetworks: false, enableMockProvider: false, smtp: null, braveKey: null, tavilyKey: null };
+      const cfg: RuntimeConfig = { ...this.base, dataDir: dir, dbPath: path.join(dir, 'ovelle.db'), workspaceDir: path.join(dir, 'workspace'), allowPrivateNetworks: false, enableMockProvider: false, smtp: null, braveKey: null, tavilyKey: null };
       // Users only use keys they add themselves; the server's own environment keys are never shared with them.
-      const foundry = new Foundry(cfg, { env: {} }); foundry.start();
-      w = { foundry, app: createApp(foundry), lastUsed: Date.now(), open: 0 }; this.live.set(userId, w);
+      const ovelle = new Ovelle(cfg, { env: {} }); ovelle.start();
+      w = { ovelle, app: createApp(ovelle), lastUsed: Date.now(), open: 0 }; this.live.set(userId, w);
     }
     w.lastUsed = Date.now();
     return w;
@@ -107,14 +108,14 @@ export class Workspaces {
   disk: ReturnType<typeof diskStatus> = null;
   async sweep() {
     const now = Date.now();
-    this.disk = diskStatus(this.root()); if (this.disk && this.disk.level !== 'ok') console.error(`[foundry] disk ${this.disk.level}: ${this.disk.freeMb} MB free of ${this.disk.totalMb} MB under ${this.root()}`);
+    this.disk = diskStatus(this.root()); if (this.disk && this.disk.level !== 'ok') console.error(`[ovelle] disk ${this.disk.level}: ${this.disk.freeMb} MB free of ${this.disk.totalMb} MB under ${this.root()}`);
     for (const [id, w] of this.live) {
       if (w.open > 0 || now - w.lastUsed < this.idleMs) continue;
-      if (Workspaces.hasPendingWork(w.foundry.cfg.dbPath, true)) continue;
+      if (Workspaces.hasPendingWork(w.ovelle.cfg.dbPath, true)) continue;
       this.live.delete(id);
-      try { await w.foundry.stop(); } catch { /* already stopped */ }
+      try { await w.ovelle.stop(); } catch { /* already stopped */ }
     }
-    for (const id of this.existing()) if (!this.live.has(id) && !this.deleting.has(id) && Workspaces.hasPendingWork(path.join(this.root(), id, 'foundry.db'), true)) this.get(id);
+    for (const id of this.existing()) if (!this.live.has(id) && !this.deleting.has(id) && Workspaces.hasPendingWork(path.join(this.root(), id, 'ovelle.db'), true)) this.get(id);
   }
   dir(userId: string) { return path.join(this.root(), userId); }
   /** Bytes a user's workspace uses on disk (database, uploads, generated media, backups). */
@@ -128,7 +129,7 @@ export class Workspaces {
     this.deleting.add(userId);
     try {
       const w = this.live.get(userId); this.live.delete(userId);
-      if (w) { try { await w.foundry.stop(); } catch { /* already stopped */ } }
+      if (w) { try { await w.ovelle.stop(); } catch { /* already stopped */ } }
       // Move the folder aside in one step (so nothing can read half-deleted data), then delete it.
       const dir = this.dir(userId);
       if (fs.existsSync(dir)) {
@@ -145,13 +146,13 @@ export class Workspaces {
     } catch (e) { this.deleting.delete(userId); throw e; }
   }
   startSweeper(everyMs = 5 * 60_000) { if (!this.timer) { this.timer = setInterval(() => void this.sweep(), everyMs); this.timer.unref(); } }
-  async stopAll() { if (this.timer) clearInterval(this.timer); this.timer = null; for (const w of this.live.values()) await w.foundry.stop(); this.live.clear(); }
+  async stopAll() { if (this.timer) clearInterval(this.timer); this.timer = null; for (const w of this.live.values()) await w.ovelle.stop(); this.live.clear(); }
 }
 
-/** Per-user request budget: FOUNDRY_RATE_PER_MIN requests a minute (default 600), writes a fifth of that. */
+/** Per-user request budget: OVELLE_RATE_PER_MIN requests a minute (default 600), writes a fifth of that. */
 class RateLimiter {
   private hits = new Map<string, { reads: number; writes: number; resetAt: number }>();
-  constructor(private perMin = Math.max(10, Number(process.env.FOUNDRY_RATE_PER_MIN) || 600)) {}
+  constructor(private perMin = Math.max(10, Number(process.env.OVELLE_RATE_PER_MIN) || 600)) {}
   allow(userId: string, write: boolean): boolean {
     const now = Date.now(); let h = this.hits.get(userId);
     if (!h || h.resetAt <= now) { h = { reads: 0, writes: 0, resetAt: now + 60_000 }; this.hits.set(userId, h); if (this.hits.size > 50_000) this.hits.clear(); }
@@ -161,14 +162,15 @@ class RateLimiter {
 }
 
 export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) {
+  adoptLegacySpaces(path.join(base.dataDir, 'users')); // spaces made before the rename have foundry.db
   const spaces = new Workspaces(base);
   // Open only workspaces with unfinished work at startup; everyone else opens on sign-in.
-  for (const id of spaces.existing()) if (Workspaces.hasPendingWork(path.join(base.dataDir, 'users', id, 'foundry.db'), false)) spaces.get(id);
+  for (const id of spaces.existing()) if (Workspaces.hasPendingWork(path.join(base.dataDir, 'users', id, 'ovelle.db'), false)) spaces.get(id);
   spaces.startSweeper();
   // Provider calls and media downloads may not reach the server's private network. The server's own Ollama stays
-  // reachable only if the operator opts in to sharing it (FOUNDRY_SHARED_LOCAL_AI=1).
+  // reachable only if the operator opts in to sharing it (OVELLE_SHARED_LOCAL_AI=1).
   const ollama = (() => { try { const r = process.env.OLLAMA_HOST ?? '127.0.0.1:11434'; const u = new URL(r.startsWith('http') ? r : `http://${r}`); return `${u.hostname.toLowerCase()}:${u.port || '80'}`; } catch { return '127.0.0.1:11434'; } })();
-  guardOutbound(true, process.env.FOUNDRY_SHARED_LOCAL_AI === '1' ? [ollama, ollama.replace(/^127\.0\.0\.1:/, 'localhost:')] : []);
+  guardOutbound(true, process.env.OVELLE_SHARED_LOCAL_AI === '1' ? [ollama, ollama.replace(/^127\.0\.0\.1:/, 'localhost:')] : []);
   const limiter = new RateLimiter();
   const origin = new URL(opts.publicUrl).origin;
   const frontendApi = clerkFrontendApi(opts.publishableKey);
@@ -234,22 +236,22 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
       if (p.startsWith('/api/')) return res.status(409).json({ error: { kind: 'conflict', message: msg } });
       return res.status(409).type('html').send(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Deleting your data</title><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 16px;color:#1f2430"><h1 style="font-size:1.25rem">Deleting your data</h1><p>${msg} This page checks again on its own.</p></body>`);
     }
-    // Per-user storage cap (FOUNDRY_USER_STORAGE_MB, default 2048) so one person's uploads can't fill the server.
+    // Per-user storage cap (OVELLE_USER_STORAGE_MB, default 2048) so one person's uploads can't fill the server.
     // When the server disk is nearly full, uploads and new production are refused for everyone until space is freed.
     if (req.method === 'POST' && spaces.disk?.level === 'critical' && /^\/api\/(intel\/[^/]+\/media|studio\/[^/]+\/(projects|plans))/.test(p)) return res.status(507).json({ error: { kind: 'limit', message: 'The server is almost out of disk space, so new uploads and videos are paused. The operator has been alerted; please try again later.' } });
     // Generated media counts too: new projects, plans and retries are refused once the space is full, before anything is paid for.
     if (req.method === 'POST' && /^\/api\/studio\/[^/]+\/(projects|plans)(\/[^/]+\/(retry|retry-parts))?$/.test(p)) {
-      const cap = Math.max(50, Number(process.env.FOUNDRY_USER_STORAGE_MB) || 2048) * 1024 * 1024;
+      const cap = Math.max(50, Number(process.env.OVELLE_USER_STORAGE_MB) || 2048) * 1024 * 1024;
       if (spaces.usage(id) > cap * 0.98) return res.status(413).json({ error: { kind: 'limit', message: `Your storage is full (${Math.round(cap / 1048576)} MB), so new videos and images can't be made. Delete old media or backups, then try again.` } });
     }
     if (req.method === 'POST' && /^\/api\/intel\/[^/]+\/media$/.test(p)) {
-      const cap = Math.max(50, Number(process.env.FOUNDRY_USER_STORAGE_MB) || 2048) * 1024 * 1024;
+      const cap = Math.max(50, Number(process.env.OVELLE_USER_STORAGE_MB) || 2048) * 1024 * 1024;
       const incoming = Number(req.headers['content-length'] ?? 0);
       if (spaces.usage(id) + incoming > cap) return res.status(413).json({ error: { kind: 'limit', message: `Your storage is full (${Math.round(cap / 1048576)} MB). Delete old media or backups, then try again.` } });
     }
     // Shared-server guards: a user may not point a model provider at the server's own network, or download models onto it.
     // The server's own Ollama is the operator's machine, not the user's: connecting to it is off unless the operator opts in.
-    if (req.method === 'POST' && p === '/api/local-ai/connect' && process.env.FOUNDRY_SHARED_LOCAL_AI !== '1') return res.status(403).json({ error: { kind: 'permission', message: 'Local AI on the server is turned off on a shared server. Add your own provider key instead.' } });
+    if (req.method === 'POST' && p === '/api/local-ai/connect' && process.env.OVELLE_SHARED_LOCAL_AI !== '1') return res.status(403).json({ error: { kind: 'permission', message: 'Local AI on the server is turned off on a shared server. Add your own provider key instead.' } });
     if (req.method === 'POST' && p === '/api/local-ai/pull') return res.status(403).json({ error: { kind: 'permission', message: 'Downloading local models is turned off on a shared server.' } });
     if ((req.method === 'POST' && p === '/api/providers') || (req.method === 'PATCH' && /^\/api\/providers\/[^/]+$/.test(p))) {
       return express.json({ limit: '1mb' })(req, res, () => {

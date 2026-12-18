@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FoundryError } from '../src/errors.js';
+import { OvelleError } from '../src/errors.js';
 import { LONG, final, hang, makeHarness, plan, reopen, tool, waitFor, waitWorkflow, type Harness } from './helpers.js';
 
 let h: Harness;
@@ -13,7 +13,7 @@ const strategies = (wfId: string) => h.f.recovery.list({ workflowId: wfId }).map
 describe('API failures, retry & backoff', () => {
   it('retries a 5xx with backoff, records the recovery, and succeeds', async () => {
     let n = 0;
-    h.script.on('plan', onePlan()).persist('noah', () => { if (++n === 1) throw new FoundryError('server', 'HTTP 503 upstream unavailable'); return final(LONG('Research findings with sources'), 'ok'); }); leoOk();
+    h.script.on('plan', onePlan()).persist('noah', () => { if (++n === 1) throw new OvelleError('server', 'HTTP 503 upstream unavailable'); return final(LONG('Research findings with sources'), 'ok'); }); leoOk();
     const wf = h.f.engine.createWorkflow('Research a topic for me please');
     const done = await waitWorkflow(h, wf.id, ['completed', 'failed']);
     expect(done.status).toBe('completed');
@@ -25,7 +25,7 @@ describe('API failures, retry & backoff', () => {
 
   it('tracks rate limits (429 + retry-after) and keeps retrying within the cap', async () => {
     let n = 0;
-    h.script.on('plan', onePlan()).persist('noah', () => { if (++n <= 2) throw new FoundryError('rate_limit', 'HTTP 429', { status: 429, retryAfterMs: 15 }); return final(LONG('Findings after rate limit'), 'ok'); }); leoOk();
+    h.script.on('plan', onePlan()).persist('noah', () => { if (++n <= 2) throw new OvelleError('rate_limit', 'HTTP 429', { status: 429, retryAfterMs: 15 }); return final(LONG('Findings after rate limit'), 'ok'); }); leoOk();
     const wf = h.f.engine.createWorkflow('Research something that gets rate limited');
     expect((await waitWorkflow(h, wf.id, ['completed', 'failed'])).status).toBe('completed');
     expect(h.f.usage.summary().totals.rateLimited).toBe(2);
@@ -40,7 +40,7 @@ describe('API failures, retry & backoff', () => {
     const used: string[] = [];
     h.mock.handler = async (req) => {
       const sys = req.messages[0].content;
-      if (sys.includes('You are Noah,')) { used.push(req.model); if (req.model === 'mock-model') throw new FoundryError('auth', 'HTTP 401 bad key'); return final(LONG('Findings from the fallback model'), 'ok'); }
+      if (sys.includes('You are Noah,')) { used.push(req.model); if (req.model === 'mock-model') throw new OvelleError('auth', 'HTTP 401 bad key'); return final(LONG('Findings from the fallback model'), 'ok'); }
       return h.script.handler(req);
     };
     h.script.on('plan', onePlan()); leoOk();
@@ -56,7 +56,7 @@ describe('API failures, retry & backoff', () => {
     const huge = 'X'.repeat(20_000);
     let seenLens: number[] = [];
     h.script.on('plan', onePlan('Noah', { description: `Analyse this long brief: ${huge}` }))
-      .persist('noah', (req) => { const len = req.messages.at(-1)!.content.length; seenLens.push(len); if (len > 9500) throw new FoundryError('context_overflow', 'HTTP 400: maximum context length exceeded'); return final(LONG('Findings from a shrunk prompt'), 'ok'); }); leoOk();
+      .persist('noah', (req) => { const len = req.messages.at(-1)!.content.length; seenLens.push(len); if (len > 9500) throw new OvelleError('context_overflow', 'HTTP 400: maximum context length exceeded'); return final(LONG('Findings from a shrunk prompt'), 'ok'); }); leoOk();
     const wf = h.f.engine.createWorkflow('Analyse a very long brief');
     expect((await waitWorkflow(h, wf.id, ['completed', 'failed'])).status).toBe('completed');
     expect(seenLens[0]).toBeGreaterThan(9500); expect(seenLens.at(-1)!).toBeLessThan(seenLens[0]);

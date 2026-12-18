@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ContextSource, SessionDto, SpanKind, TraceSpanDto } from '@foundry/shared';
+import type { ContextSource, SessionDto, SpanKind, TraceSpanDto } from '@ovelle/shared';
 import { api, type ReplayResult } from '../api';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Drawer, Empty, Loading, Modal, Tag, ago, dur, fmtDate, useAsync, ask } from '../ui';

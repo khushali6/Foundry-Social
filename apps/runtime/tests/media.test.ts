@@ -10,7 +10,7 @@ const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: '
 const KEY = 'sk-test-SECRETKEY123456';
 const saved = { ...MEDIA_ENDPOINTS };
 afterEach(() => Object.assign(MEDIA_ENDPOINTS, saved));
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'foundry-media-'));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-media-'));
 const pngB64 = (w: number, h: number) => { const f = path.join(tmp(), 'x.png'); execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=c=blue:s=${w}x${h}`, '-frames:v', '1', f]); return fs.readFileSync(f).toString('base64'); };
 
 describe('format presets', () => {

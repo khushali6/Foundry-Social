@@ -1,4 +1,4 @@
-import { UGC_PRESENTER_INFO, ugcStyle, type Beat, type CreativeRequest, type CritiqueIssue, type PolicyFinding, type UgcRequest } from '@foundry/shared';
+import { UGC_PRESENTER_INFO, ugcStyle, type Beat, type CreativeRequest, type CritiqueIssue, type PolicyFinding, type UgcRequest } from '@ovelle/shared';
 
 /**
  * Prompt rules and deterministic checks for product videos in a UGC style. Everything here is a no-op when the request has no

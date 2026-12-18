@@ -1,9 +1,9 @@
-import type { WatchDto } from '@foundry/shared';
+import type { WatchDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ResearchEngine } from './research.js';
 import { newId, nowIso } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 
 /** Which research stages each watch re-runs. Trends needs web search; competitor watch needs confirmed competitors with a website. */
 export const WATCH_STAGES: Record<WatchDto['kind'], string[]> = { trends: ['trends'], competitors: ['competitor_analysis'] };
@@ -24,8 +24,8 @@ export class WatchService {
   list(brandId: string): WatchDto[] { return (this.db.prepare('SELECT * FROM watches WHERE brand_id=? ORDER BY kind').all(brandId) as Record<string, any>[]).map((r) => this.dto(r)); }
   /** Create or update the brand's watch of this kind. */
   set(brandId: string, kind: string, i: { everyHours?: number; enabled?: boolean }): WatchDto {
-    if (!(kind in WATCH_STAGES)) throw new FoundryError('bad_request', 'Watch kind must be "trends" or "competitors"');
-    const every = Math.round(i.everyHours ?? 168); if (every < 6 || every > 24 * 31) throw new FoundryError('bad_request', 'Run every 6 hours to 31 days');
+    if (!(kind in WATCH_STAGES)) throw new OvelleError('bad_request', 'Watch kind must be "trends" or "competitors"');
+    const every = Math.round(i.everyHours ?? 168); if (every < 6 || every > 24 * 31) throw new OvelleError('bad_request', 'Run every 6 hours to 31 days');
     const ex = this.db.prepare('SELECT * FROM watches WHERE brand_id=? AND kind=?').get(brandId, kind) as Record<string, any> | undefined;
     const enabled = i.enabled ?? true;
     if (ex) this.db.prepare('UPDATE watches SET every_hours=?, enabled=?, next_run_at=? WHERE id=?').run(every, enabled ? 1 : 0, ex.last_run_at ? new Date(Date.parse(ex.last_run_at) + every * 3600_000).toISOString() : nowIso(), ex.id);

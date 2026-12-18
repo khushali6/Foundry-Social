@@ -1,4 +1,4 @@
-import { FoundryError, type FailureKind } from '../errors.js';
+import { OvelleError, type FailureKind } from '../errors.js';
 import { redact } from '../security/redact.js';
 import { guardedFetch } from '../security/outbound.js';
 
@@ -24,7 +24,7 @@ export function classifyHttp(status: number, body: string): FailureKind {
   return status >= 400 ? 'bad_request' : 'unknown';
 }
 
-/** fetch wrapper that maps transport + HTTP failures onto FoundryError kinds and never leaks the key in messages. */
+/** fetch wrapper that maps transport + HTTP failures onto OvelleError kinds and never leaks the key in messages. */
 export async function httpJson(url: string, init: RequestInit & { timeoutMs?: number; secrets?: string[] }): Promise<{ status: number; json: any; headers: Headers }> {
   const timeoutMs = init.timeoutMs ?? 120_000;
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -33,18 +33,18 @@ export async function httpJson(url: string, init: RequestInit & { timeoutMs?: nu
   try {
     res = await guardedFetch(url, { ...init, signal });
   } catch (e) {
-    if (e instanceof FoundryError) throw e; // refused by the outbound guard
-    if (init.signal?.aborted) throw new FoundryError('cancelled', 'Request cancelled');
-    if (timeout.aborted) throw new FoundryError('timeout', `Request timed out after ${timeoutMs}ms`);
+    if (e instanceof OvelleError) throw e; // refused by the outbound guard
+    if (init.signal?.aborted) throw new OvelleError('cancelled', 'Request cancelled');
+    if (timeout.aborted) throw new OvelleError('timeout', `Request timed out after ${timeoutMs}ms`);
     const cause = (e as Error & { cause?: { code?: string; message?: string } }).cause;
-    throw new FoundryError('network', redact(`Network error: ${cause?.code ?? ''} ${cause?.message ?? (e as Error).message}`.trim(), init.secrets));
+    throw new OvelleError('network', redact(`Network error: ${cause?.code ?? ''} ${cause?.message ?? (e as Error).message}`.trim(), init.secrets));
   }
   const text = await res.text();
   if (!res.ok) {
     const kind = classifyHttp(res.status, text);
     const hint = redact(text.slice(0, 400), init.secrets);
-    throw new FoundryError(kind, `HTTP ${res.status}: ${hint}`, { status: res.status, retryAfterMs: parseRetryAfter(res.headers.get('retry-after')), detail: hint });
+    throw new OvelleError(kind, `HTTP ${res.status}: ${hint}`, { status: res.status, retryAfterMs: parseRetryAfter(res.headers.get('retry-after')), detail: hint });
   }
   try { return { status: res.status, json: text ? JSON.parse(text) : {}, headers: res.headers }; }
-  catch { throw new FoundryError('invalid_response', `Provider returned non-JSON: ${redact(text.slice(0, 200), init.secrets)}`); }
+  catch { throw new OvelleError('invalid_response', `Provider returned non-JSON: ${redact(text.slice(0, 200), init.secrets)}`); }
 }

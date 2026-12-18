@@ -1,7 +1,7 @@
 import type { Express, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import type { Foundry } from '../core.js';
-import { FoundryError } from '../errors.js';
+import type { Ovelle } from '../core.js';
+import { OvelleError } from '../errors.js';
 import { ENV_CATALOG, KEY_NAME } from '../services/envService.js';
 import { OAuthConnect } from '../services/oauthConnect.js';
 
@@ -9,7 +9,7 @@ const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) =
 const setBody = z.object({ values: z.record(z.string(), z.string().max(2000).nullable()).refine((v) => Object.keys(v).length <= 40, 'too many values') });
 const importBody = z.object({ text: z.string().max(20_000) });
 
-export function envOverview(f: Foundry) {
+export function envOverview(f: Ovelle) {
   const providers = f.providers.list(); const models = f.providers.listModelConfigs();
   const defId = f.settings.get().defaultModelConfigId;
   const def = models.find((m) => m.id === defId) ?? models[0] ?? null;
@@ -30,13 +30,13 @@ export function envOverview(f: Foundry) {
 
 const page = (ok: boolean, msg: string) => `<!doctype html><meta charset="utf-8"><title>Ovelle</title><body style="font:16px system-ui;background:#0f1115;color:#e8eaf0;display:grid;place-items:center;height:100vh;margin:0"><div style="max-width:420px;text-align:center"><h2>${ok ? 'Connected' : 'Could not connect'}</h2><p style="color:#9aa3b2">${msg.replace(/[<>&]/g, '')}</p><a style="color:#7cc4ff" href="/">Back to Ovelle</a></div><script>${ok ? "setTimeout(function(){location.replace('/')},1500)" : ''}</script>`;
 
-export function registerEnvRoutes(app: Express, f: Foundry, fetchImpl: typeof fetch = fetch) {
+export function registerEnvRoutes(app: Express, f: Ovelle, fetchImpl: typeof fetch = fetch) {
   const connect = new OAuthConnect((name, key) => { f.env.set({ [name]: key }); f.providers.seedFromEnv(); f.audit.log('user', 'env.connect', null, { name }); }, fetchImpl);
   app.post('/api/env/connect/:name/start', wrap((req) => connect.start(String(req.params.name), `http://localhost:${f.cfg.port}`)));
   app.get('/api/env/connect/callback', async (req, res) => {
     res.set('cache-control', 'no-store').set('referrer-policy', 'no-referrer').type('html');
     try { const name = await connect.finish(String(req.query.state ?? ''), String(req.query.code ?? '')); res.send(page(true, `${ENV_CATALOG.find((e) => e.name === name)?.label ?? name} is connected. Returning to Ovelle…`)); }
-    catch (e) { res.status(400).send(page(false, e instanceof FoundryError ? e.message : 'Something went wrong.')); }
+    catch (e) { res.status(400).send(page(false, e instanceof OvelleError ? e.message : 'Something went wrong.')); }
   });
   app.get('/api/env', wrap(() => envOverview(f)));
   app.put('/api/env', wrap((req) => {
@@ -47,7 +47,7 @@ export function registerEnvRoutes(app: Express, f: Foundry, fetchImpl: typeof fe
   }));
   app.delete('/api/env/:name', wrap((req) => {
     const name = String(req.params.name);
-    if (!f.env.isKnown(name)) throw new FoundryError('missing_input', 'Unknown setting');
+    if (!f.env.isKnown(name)) throw new OvelleError('missing_input', 'Unknown setting');
     f.env.set({ [name]: null });
     return envOverview(f);
   }));
@@ -65,10 +65,10 @@ export function registerEnvRoutes(app: Express, f: Foundry, fetchImpl: typeof fe
     if (t === 'zernio') return f.env.verifyZernio();
     if (t === 'search') {
       const t0 = Date.now();
-      try { const r = await f.search.search('foundry agent', 3); return { ok: true, results: r.length, latencyMs: Date.now() - t0 }; }
+      try { const r = await f.search.search('ovelle agent', 3); return { ok: true, results: r.length, latencyMs: Date.now() - t0 }; }
       catch (e) { return { ok: false, error: (e as Error).message, latencyMs: Date.now() - t0 }; }
     }
-    throw new FoundryError('bad_request', 'target must be smtp, search, firecrawl or zernio');
+    throw new OvelleError('bad_request', 'target must be smtp, search, firecrawl or zernio');
   }));
   app.get('/api/env/catalog', wrap(() => ENV_CATALOG));
 }

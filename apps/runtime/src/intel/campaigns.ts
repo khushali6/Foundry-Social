@@ -1,5 +1,5 @@
 import { parseJson } from './studio-craft.js';
-import type { BrandDto, CampaignDto, ConceptDto, OpportunityScore, ScoreComponent } from '@foundry/shared';
+import type { BrandDto, CampaignDto, ConceptDto, OpportunityScore, ScoreComponent } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ModelGateway } from '../providers/gateway.js';
@@ -14,7 +14,7 @@ import type { WorkflowStore } from '../orchestration/stores.js';
 import type { Crew } from './crew.js';
 import { DEFAULT_WEIGHTS } from './budget.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError, isAbort } from '../errors.js';
+import { OvelleError, isAbort } from '../errors.js';
 import { clamp01, jaccard, normKey, overlap, tokens } from './text.js';
 
 const LABELS: Record<keyof ScoreWeights, string> = { brandFit: 'Brand fit', audienceResonance: 'Audience resonance', evidenceStrength: 'Evidence strength', culturalRelevance: 'Cultural relevance', distinctiveness: 'Distinctiveness', feasibility: 'Feasibility', brandSafety: 'Brand safety' };
@@ -35,7 +35,7 @@ export class CampaignService {
 
   private cdto(r: Record<string, any>): ConceptDto { return { id: r.id, campaignId: r.campaign_id, title: r.title, idea: r.idea, hook: r.hook, format: r.format, platforms: safeJson(r.platforms, []), rationale: r.rationale, evidence: safeJson(r.evidence, []), score: safeJson(r.score, null as never), risks: safeJson(r.risks, []), status: r.status, author: r.author, method: r.method, decidedAt: r.decided_at, createdAt: r.created_at }; }
   get(brandId: string, id: string): CampaignDto {
-    const r = this.db.prepare('SELECT * FROM campaigns WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Campaign not found');
+    const r = this.db.prepare('SELECT * FROM campaigns WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Campaign not found');
     const concepts = (this.db.prepare('SELECT * FROM campaign_concepts WHERE campaign_id=? ORDER BY created_at').all(id) as Record<string, any>[]).map((x) => this.cdto(x)).sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0));
     return { id: r.id, brandId: r.brand_id, name: r.name, objective: r.objective, brief: safeJson(r.brief, {}), status: r.status, weights: safeJson(r.weights, { ...DEFAULT_WEIGHTS }), workflowId: r.workflow_id, createdAt: r.created_at, updatedAt: r.updated_at, concepts };
   }
@@ -51,7 +51,7 @@ export class CampaignService {
   remove(brandId: string, id: string) { this.get(brandId, id); this.db.prepare('DELETE FROM campaigns WHERE id=?').run(id); }
   setWeights(brandId: string, id: string, weights: Partial<ScoreWeights>): CampaignDto {
     const c = this.get(brandId, id); const w = { ...c.weights, ...weights } as ScoreWeights; const sum = Object.values(w).reduce((a, b) => a + b, 0);
-    if (Math.round(sum) !== 100) throw new FoundryError('bad_request', `Weights must sum to 100 (got ${sum})`);
+    if (Math.round(sum) !== 100) throw new OvelleError('bad_request', `Weights must sum to 100 (got ${sum})`);
     this.db.prepare('UPDATE campaigns SET weights=?, updated_at=? WHERE id=?').run(JSON.stringify(w), nowIso(), id);
     this.rescore(brandId, id); return this.get(brandId, id);
   }
@@ -128,7 +128,7 @@ export class CampaignService {
   }
   /** Human concept approval. Production refuses concepts that were not approved here. */
   decide(brandId: string, conceptId: string, status: 'approved' | 'rejected'): ConceptDto {
-    const r = this.db.prepare('SELECT campaign_id FROM campaign_concepts WHERE id=? AND brand_id=?').get(conceptId, brandId) as { campaign_id: string } | undefined; if (!r) throw new FoundryError('missing_input', 'Concept not found');
+    const r = this.db.prepare('SELECT campaign_id FROM campaign_concepts WHERE id=? AND brand_id=?').get(conceptId, brandId) as { campaign_id: string } | undefined; if (!r) throw new OvelleError('missing_input', 'Concept not found');
     this.db.prepare('UPDATE campaign_concepts SET status=?, decided_at=? WHERE id=?').run(status, nowIso(), conceptId);
     if (status === 'approved') { this.db.prepare("UPDATE campaigns SET status='approved', updated_at=? WHERE id=? AND status IN ('draft','concepts_ready')").run(nowIso(), r.campaign_id); const c = this.get(brandId, r.campaign_id); const k = c.concepts.find((x) => x.id === conceptId)!; this.graph.link(brandId, this.graph.upsertNode(brandId, 'campaign', c.name).id, this.graph.upsertNode(brandId, 'concept', k.title, { conceptId }, 0.9).id, 'uses_concept', { confidence: 1, method: 'human_approval' }); }
     this.bus.emit({ type: 'intel.updated', payload: { brandId, area: 'campaigns', campaignId: r.campaign_id } });

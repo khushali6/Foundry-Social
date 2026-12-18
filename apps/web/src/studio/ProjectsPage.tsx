@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AssetDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CritiqueIssue, EvidenceRef, PolicyFinding, ProjectStatus } from '@foundry/shared';
-import { ugcStyle } from '@foundry/shared';
+import type { AssetDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CritiqueIssue, EvidenceRef, PolicyFinding, ProjectStatus } from '@ovelle/shared';
+import { ugcStyle } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, KeyFigures, Loading, Status, Tag, ago, askText, ask, cx, money } from '../ui';
 import { AGENT_NAME, NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';

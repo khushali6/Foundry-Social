@@ -4,12 +4,12 @@ import { json, startServer } from './fakeProvider.js';
 import { OpenAICompatAdapter } from '../src/providers/openaiCompat.js';
 import { GeminiAdapter } from '../src/providers/gemini.js';
 import { AnthropicAdapter } from '../src/providers/anthropic.js';
-import { FoundryError } from '../src/errors.js';
+import { OvelleError } from '../src/errors.js';
 import { backoffDelay, shrinkMessages } from '../src/providers/gateway.js';
 
 const KEY = 'sk-live-TOPSECRETKEY1234567890';
 const msgs = [{ role: 'system' as const, content: 'sys' }, { role: 'user' as const, content: 'hi' }];
-const kindOf = async (p: Promise<unknown>) => p.then(() => 'ok', (e: FoundryError) => e.kind);
+const kindOf = async (p: Promise<unknown>) => p.then(() => 'ok', (e: OvelleError) => e.kind);
 
 describe('OpenAI-compatible adapter', () => {
   it('sends bearer auth, parses text + usage, lists models', async () => {
@@ -37,7 +37,7 @@ describe('OpenAI-compatible adapter', () => {
     let i = 0; const srv = await startServer((_r, res) => { const [s, b, hd] = cases[i++]; json(res, s, b, hd); });
     for (const [, , , kind] of cases) {
       try { await new OpenAICompatAdapter('openai').chat({ model: 'm', messages: msgs }, { baseUrl: srv.url, apiKey: KEY, kind: 'openai' }); expect.unreachable(); }
-      catch (e) { const fe = e as FoundryError; expect(fe.kind).toBe(kind); expect(fe.message).not.toContain('TOPSECRET'); if (kind === 'rate_limit') expect(fe.retryAfterMs).toBe(2000); }
+      catch (e) { const fe = e as OvelleError; expect(fe.kind).toBe(kind); expect(fe.message).not.toContain('TOPSECRET'); if (kind === 'rate_limit') expect(fe.retryAfterMs).toBe(2000); }
     }
     await srv.close();
   });

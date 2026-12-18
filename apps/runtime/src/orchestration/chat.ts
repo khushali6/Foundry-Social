@@ -7,7 +7,7 @@ import type { WorkflowStore, TaskStore } from './stores.js';
 import type { Engine } from './engine.js';
 import { agentSystemPrompt } from '../agents/prompts.js';
 import { extractJsonObject } from '../agents/json.js';
-import { FoundryError, classifyUnknown } from '../errors.js';
+import { OvelleError, classifyUnknown } from '../errors.js';
 import { truncate } from '../util/ids.js';
 
 export interface ChatResult { reply: string; actions: { type: string; ok: boolean; detail: string }[]; workflowId: string | null }
@@ -70,7 +70,7 @@ If the instruction is unclear, ask a question in "reply" and use no actions.`;
     try {
       switch (type) {
         case 'message': {
-          const to = this.agents.findByNameOrId(String(a.to ?? '')); if (!to || to.id === agentId) throw new FoundryError('missing_input', `no colleague "${a.to}"`);
+          const to = this.agents.findByNameOrId(String(a.to ?? '')); if (!to || to.id === agentId) throw new OvelleError('missing_input', `no colleague "${a.to}"`);
           this.messages.send({ workflowId, from: agentId, to: to.id, type: 'info', content: String(a.message ?? '').slice(0, 1500) });
           return { type, ok: true, detail: `messaged ${to.name}` };
         }
@@ -80,23 +80,23 @@ If the instruction is unclear, ask a question in "reply" and use no actions.`;
           return { type, ok: true, detail: 'saved to memory' };
         }
         case 'create_task': {
-          if (!canPlan) throw new FoundryError('permission', 'only the coordinator can create tasks');
-          if (!workflowId) throw new FoundryError('missing_input', 'there is no active workflow');
+          if (!canPlan) throw new OvelleError('permission', 'only the coordinator can create tasks');
+          if (!workflowId) throw new OvelleError('missing_input', 'there is no active workflow');
           const t = this.engine.addTask(workflowId, { title: String(a.title), description: String(a.description), agent: String(a.agent), dependsOn: Array.isArray(a.dependsOn) ? a.dependsOn.map(String) : [], kind: a.kind === 'review' ? 'review' : 'work' }, agentId);
           return { type, ok: true, detail: `created task ${t.key}` };
         }
         case 'start_workflow': {
-          if (!canPlan) throw new FoundryError('permission', 'only the coordinator can start workflows');
+          if (!canPlan) throw new OvelleError('permission', 'only the coordinator can start workflows');
           const w = this.engine.createWorkflow(String(a.objective ?? ''));
           return { type, ok: true, detail: `started workflow ${w.id}` };
         }
         case 'retry_task': {
-          if (!canPlan || !workflowId) throw new FoundryError('permission', 'not allowed');
-          const t = this.tasks.byKey(workflowId, String(a.key)); if (!t) throw new FoundryError('missing_input', `no task ${a.key}`);
+          if (!canPlan || !workflowId) throw new OvelleError('permission', 'not allowed');
+          const t = this.tasks.byKey(workflowId, String(a.key)); if (!t) throw new OvelleError('missing_input', `no task ${a.key}`);
           this.engine.retryTask(t.id, a.guidance ? String(a.guidance) : undefined, agentId);
           return { type, ok: true, detail: `retrying ${t.key}` };
         }
-        default: throw new FoundryError('bad_request', `unknown action "${type}"`);
+        default: throw new OvelleError('bad_request', `unknown action "${type}"`);
       }
     } catch (e) { return { type, ok: false, detail: classifyUnknown(e).message }; }
   }

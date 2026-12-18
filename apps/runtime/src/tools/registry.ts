@@ -1,4 +1,4 @@
-import { DEFAULT_PERMISSIONS, type ToolDto } from '@foundry/shared';
+import { DEFAULT_PERMISSIONS, type ToolDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import { nowIso } from '../util/ids.js';
 import { zodToJsonSchema, type ToolDef } from './types.js';

@@ -2,11 +2,12 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MIGRATIONS } from './migrations.js';
+import { adoptLegacyDb } from '../legacyNames.js';
 
 export type DB = Database.Database;
 
 export function openDatabase(dbPath: string): DB {
-  if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  if (dbPath !== ':memory:') { fs.mkdirSync(path.dirname(dbPath), { recursive: true }); adoptLegacyDb(dbPath); }
   const db = new Database(dbPath);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');

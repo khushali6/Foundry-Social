@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ModelConfigDto, ProviderDto } from '@foundry/shared';
+import type { ModelConfigDto, ProviderDto } from '@ovelle/shared';
 import { api, type EnvEntry, type EnvOverview } from '../api';
 import { useStore } from '../store';
 import { ask, Banner, Btn, Card, Field, Loading, Modal, Tabs, Tag } from '../ui';
@@ -155,7 +155,7 @@ export function EnvView() {
         <Card title="Readiness" right={<Tag color={ov.ready ? '#0f7a24' : '#a35a00'}>{ov.ready ? 'Ready to run' : 'Not ready'}</Tag>}>
           <ul className="checks">{ov.checks.map((c) => <li key={c.id} className={c.ok ? 'ok' : c.required ? 'bad' : 'opt'}><span aria-hidden>{c.ok ? '✓' : c.required ? '✕' : '○'}</span><span><b>{c.label}</b>{!c.ok && <small className="muted"> — {c.hint}</small>}{c.required ? '' : <small className="muted"> (optional)</small>}</span></li>)}</ul></Card>
         <div className="intgrid">{rows.map((r) => <button key={r.id} className="intcard" onClick={() => setTab2(r.id)}><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{r.name}</b><Tag color={r.ok ? '#0f7a24' : '#6b7280'}>{r.ok ? 'connected' : 'not connected'}</Tag></div><p>{r.what}</p><small>{r.note}</small></button>)}</div>
-        <small className="muted">Runtime variables like <code>FOUNDRY_HOST</code>, <code>FOUNDRY_PORT</code> and <code>FOUNDRY_MASTER_KEY</code> are read at startup from <code>.env</code> only; they cannot be changed from the browser.</small></div>}
+        <small className="muted">Runtime variables like <code>OVELLE_HOST</code>, <code>OVELLE_PORT</code> and <code>OVELLE_MASTER_KEY</code> are read at startup from <code>.env</code> only; they cannot be changed from the browser.</small></div>}
       {tab === 'ai' && <div className="stack lg">
         <Card title="Provider keys" right={<span className="dim" style={{ fontSize: 13 }}>Bring your own key</span>}><div className="envgrid">{group('ai')}</div>
           <div className="hstack" style={{ marginTop: 16, flexWrap: 'wrap' }}>

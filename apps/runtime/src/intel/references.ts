@@ -1,8 +1,8 @@
-import type { ReferenceDto } from '@foundry/shared';
+import type { ReferenceDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { fence } from '../security/untrusted.js';
 import { jaccard, tokens } from './text.js';
 
@@ -12,7 +12,7 @@ export const COPY_THRESHOLD = 0.45;
 /**
  * Creative-reference library: posts, ads or formats the owner admires, with a note on why they work. The studio may cite them for
  * structure, pacing or format ("R2"), never copy wording, characters, music, footage or branding; a concept that overlaps a reference
- * too much is rejected as a copy. Foundry never downloads the referenced media.
+ * too much is rejected as a copy. Ovelle never downloads the referenced media.
  */
 export class ReferenceService {
   constructor(private db: DB, private bus: EventBus) {}
@@ -20,9 +20,9 @@ export class ReferenceService {
   list(brandId: string): ReferenceDto[] { return (this.db.prepare('SELECT * FROM creative_references WHERE brand_id=? ORDER BY created_at DESC, rowid DESC').all(brandId) as Record<string, any>[]).map((r) => this.dto(r)); }
   add(brandId: string, i: { title: string; url?: string | null; note: string; why?: string; tags?: string[] }): ReferenceDto {
     const title = i.title.trim().slice(0, 160); const note = i.note.trim().slice(0, 1200);
-    if (!title || note.length < 10) throw new FoundryError('bad_request', 'A reference needs a title and a description of at least a sentence (what happens in it)');
+    if (!title || note.length < 10) throw new OvelleError('bad_request', 'A reference needs a title and a description of at least a sentence (what happens in it)');
     let url: string | null = null;
-    if (i.url?.trim()) { try { const u = new URL(i.url.trim()); if (!/^https?:$/.test(u.protocol)) throw new Error('scheme'); url = u.toString().slice(0, 500); } catch { throw new FoundryError('bad_request', 'The link must be an http(s) URL'); } }
+    if (i.url?.trim()) { try { const u = new URL(i.url.trim()); if (!/^https?:$/.test(u.protocol)) throw new Error('scheme'); url = u.toString().slice(0, 500); } catch { throw new OvelleError('bad_request', 'The link must be an http(s) URL'); } }
     const id = newId('ref');
     this.db.prepare('INSERT INTO creative_references (id,brand_id,title,url,note,why,tags,fingerprint,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(id, brandId, title, url, note, (i.why ?? '').trim().slice(0, 600), JSON.stringify((i.tags ?? []).map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 8)), JSON.stringify([...new Set(tokens(`${title} ${note}`))]), nowIso());

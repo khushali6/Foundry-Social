@@ -17,18 +17,18 @@ apt-get update && apt-get install -y caddy
 # Firewall: SSH and web only. The app itself listens on 127.0.0.1.
 ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
 
-id foundry >/dev/null 2>&1 || useradd --system --create-home --home-dir /srv/foundry --shell /usr/sbin/nologin foundry
-mkdir -p /srv/foundry/data /srv/foundry/backups
-[ -d /srv/foundry/app ] || git clone -b "$BRANCH" "$REPO" /srv/foundry/app
-cd /srv/foundry/app && npm ci && npm run build
-[ -f /srv/foundry/foundry.env ] || { cp deploy/foundry.env.example /srv/foundry/foundry.env; sed -i "s/foundry.example.com/$DOMAIN/g" /srv/foundry/foundry.env; sed -i "s|^FOUNDRY_MASTER_KEY=$|FOUNDRY_MASTER_KEY=$(openssl rand -base64 36 | tr -d '\n/+=')|" /srv/foundry/foundry.env; }
-chown -R foundry:foundry /srv/foundry && chmod 600 /srv/foundry/foundry.env
+id ovelle >/dev/null 2>&1 || useradd --system --create-home --home-dir /srv/ovelle --shell /usr/sbin/nologin ovelle
+mkdir -p /srv/ovelle/data /srv/ovelle/backups
+[ -d /srv/ovelle/app ] || git clone -b "$BRANCH" "$REPO" /srv/ovelle/app
+cd /srv/ovelle/app && npm ci && npm run build
+[ -f /srv/ovelle/ovelle.env ] || { cp deploy/ovelle.env.example /srv/ovelle/ovelle.env; sed -i "s/ovelle.example.com/$DOMAIN/g" /srv/ovelle/ovelle.env; sed -i "s|^OVELLE_MASTER_KEY=$|OVELLE_MASTER_KEY=$(openssl rand -base64 36 | tr -d '\n/+=')|" /srv/ovelle/ovelle.env; }
+chown -R ovelle:ovelle /srv/ovelle && chmod 600 /srv/ovelle/ovelle.env
 
-cp deploy/foundry.service /etc/systemd/system/foundry.service
-sed "s/foundry.example.com/$DOMAIN/g" deploy/Caddyfile > /etc/caddy/Caddyfile
+cp deploy/ovelle.service /etc/systemd/system/ovelle.service
+sed "s/ovelle.example.com/$DOMAIN/g" deploy/Caddyfile > /etc/caddy/Caddyfile
 # Nightly backup at 03:17
-echo "17 3 * * * foundry cd /srv/foundry/app && FOUNDRY_DATA_DIR=/srv/foundry/data /usr/bin/node scripts/backup-all.mjs /srv/foundry/backups >> /srv/foundry/backups/backup.log 2>&1" > /etc/cron.d/foundry-backup
+echo "17 3 * * * ovelle cd /srv/ovelle/app && OVELLE_DATA_DIR=/srv/ovelle/data /usr/bin/node scripts/backup-all.mjs /srv/ovelle/backups >> /srv/ovelle/backups/backup.log 2>&1" > /etc/cron.d/ovelle-backup
 
-systemctl daemon-reload && systemctl enable foundry && systemctl reload caddy || systemctl restart caddy
+systemctl daemon-reload && systemctl enable ovelle && systemctl reload caddy || systemctl restart caddy
 echo
-echo "Done. Next: put your Clerk keys in /srv/foundry/foundry.env, then: systemctl start foundry"
+echo "Done. Next: put your Clerk keys in /srv/ovelle/ovelle.env, then: systemctl start ovelle"

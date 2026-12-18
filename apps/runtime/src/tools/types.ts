@@ -1,14 +1,14 @@
 import { z } from 'zod';
 /** Zod 4's own `ZodTypeAny` infers `unknown`; tools need the output type, so keep the loose form here. */
 export type ZodTypeAny = z.ZodType<any, any>;
-import type { PermissionCategory, PermissionLevel, AgentDto } from '@foundry/shared';
+import type { PermissionCategory, PermissionLevel, AgentDto } from '@ovelle/shared';
 import type { WorkspaceFs } from '../services/workspaceFs.js';
 import type { DeliverableService } from '../services/deliverables.js';
 import type { MessageService } from '../services/messages.js';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { SearchResult } from './search.js';
 import type { SafeFetchResult } from './safeFetch.js';
-import type { AgentStatus, Fixtures, SideEffect } from '@foundry/shared';
+import type { AgentStatus, Fixtures, SideEffect } from '@ovelle/shared';
 
 export interface ToolResult { output: string; data?: unknown }
 /** Per-run overrides for isolated execution (evaluations / replay): fixture-backed network, a scratch workspace, a domain allow-list. */
@@ -38,7 +38,7 @@ export interface ToolDef<S extends ZodTypeAny = ZodTypeAny> {
   sideEffect: SideEffect;
   /** True if executing twice with the same arguments is harmless (reads, overwrites). False tools are never re-run on restart replay. */
   idempotent: boolean;
-  /** Output originates outside Foundry's control (web pages, files, other models) and is wrapped + scanned as untrusted data. */
+  /** Output originates outside Ovelle's control (web pages, files, other models) and is wrapped + scanned as untrusted data. */
   untrustedOutput: boolean;
   /** Secret-backed capabilities this tool needs; obtained only through the credential proxy under a task grant. */
   capabilities: string[];

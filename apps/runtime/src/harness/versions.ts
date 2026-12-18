@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import type { ConfigVersionDto } from '@foundry/shared';
+import type { ConfigVersionDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { AuditLog } from '../services/audit.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 
 export type VersionKind = ConfigVersionDto['kind'];
@@ -20,7 +20,7 @@ export class VersionService {
     const r = this.db.prepare('SELECT * FROM config_versions WHERE id=?').get(id) as Record<string, any> | undefined;
     return r ? this.toDto(r, this.activeId(r.kind, r.ref_id)) : null;
   }
-  require(id: string): ConfigVersionDto { const v = this.get(id); if (!v) throw new FoundryError('missing_input', `Version ${id} not found`); return v; }
+  require(id: string): ConfigVersionDto { const v = this.get(id); if (!v) throw new OvelleError('missing_input', `Version ${id} not found`); return v; }
   active(kind: VersionKind, refId: string): ConfigVersionDto | null { const a = this.activeId(kind, refId); return a ? this.get(a) : null; }
   list(kind: VersionKind, refId: string): ConfigVersionDto[] {
     const a = this.activeId(kind, refId);

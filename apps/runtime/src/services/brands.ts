@@ -1,9 +1,9 @@
-import type { BrandDto } from '@foundry/shared';
+import type { BrandDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { AuditLog } from './audit.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 
 type BrandInput = Partial<Omit<BrandDto, 'id' | 'createdAt' | 'updatedAt' | 'stats'>> & { name?: string };
 const COLS: Record<string, string> = { name: 'name', domain: 'domain', description: 'description', industry: 'industry', category: 'category', geography: 'geography', positioning: 'positioning', audience: 'audience', tone: 'tone', values: 'brand_values', restrictions: 'restrictions', status: 'status' };
@@ -30,9 +30,9 @@ export class BrandService {
   }
   list(includeArchived = true): BrandDto[] { return (this.db.prepare(`SELECT * FROM brands WHERE workspace_id=? ${includeArchived ? '' : "AND status='active'"} ORDER BY status, lower(name)`).all(this.workspaceId) as Record<string, any>[]).map((r) => this.dto(r)); }
   get(id: string): BrandDto | null { const r = this.db.prepare('SELECT * FROM brands WHERE id=? AND workspace_id=?').get(id, this.workspaceId) as Record<string, any> | undefined; return r ? this.dto(r) : null; }
-  require(id: string): BrandDto { const b = this.get(id); if (!b) throw new FoundryError('missing_input', 'Brand not found'); return b; }
+  require(id: string): BrandDto { const b = this.get(id); if (!b) throw new OvelleError('missing_input', 'Brand not found'); return b; }
   /** A brand id that work may be attached to: it must exist in this workspace and not be archived. */
-  requireActive(id: string): BrandDto { const b = this.require(id); if (b.status !== 'active') throw new FoundryError('bad_request', `Brand "${b.name}" is archived — restore it before starting new work`); return b; }
+  requireActive(id: string): BrandDto { const b = this.require(id); if (b.status !== 'active') throw new OvelleError('bad_request', `Brand "${b.name}" is archived — restore it before starting new work`); return b; }
 
   create(i: BrandInput & { name: string }): BrandDto {
     const id = newId('brand'); const now = nowIso();
@@ -40,7 +40,7 @@ export class BrandService {
       this.db.prepare(`INSERT INTO brands (id,workspace_id,name,domain,description,industry,category,geography,languages,positioning,audience,tone,brand_values,restrictions,products,competitors,status,created_at,updated_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'active',?,?)`).run(id, this.workspaceId, i.name.trim(), normDomain(i.domain), i.description ?? null, i.industry ?? null, i.category ?? null, i.geography ?? null,
         JSON.stringify(i.languages ?? []), i.positioning ?? null, i.audience ?? null, i.tone ?? null, i.values ?? null, i.restrictions ?? null, JSON.stringify(i.products ?? []), JSON.stringify(i.competitors ?? []), now, now);
-    } catch (e) { if (/UNIQUE/i.test((e as Error).message)) throw new FoundryError('bad_request', `A brand named "${i.name}" already exists`); throw e; }
+    } catch (e) { if (/UNIQUE/i.test((e as Error).message)) throw new OvelleError('bad_request', `A brand named "${i.name}" already exists`); throw e; }
     this.audit.log('user', 'brand.create', id, { name: i.name });
     this.bus.emit({ type: 'system.notice', payload: { message: `Brand workspace created: ${i.name}`, brandId: id } });
     return this.changed(this.require(id));
@@ -52,7 +52,7 @@ export class BrandService {
     if (!sets.length) return this.require(id);
     sets.push('updated_at=?'); args.push(nowIso());
     try { this.db.prepare(`UPDATE brands SET ${sets.join(',')} WHERE id=?`).run(...args, id); }
-    catch (e) { if (/UNIQUE/i.test((e as Error).message)) throw new FoundryError('bad_request', `A brand named "${p.name}" already exists`); throw e; }
+    catch (e) { if (/UNIQUE/i.test((e as Error).message)) throw new OvelleError('bad_request', `A brand named "${p.name}" already exists`); throw e; }
     this.audit.log('user', p.status ? `brand.${p.status === 'archived' ? 'archive' : 'restore'}` : 'brand.update', id, { fields: Object.keys(p) });
     return this.changed(this.require(id));
   }
@@ -61,7 +61,7 @@ export class BrandService {
     const b = this.require(id);
     const running = (this.db.prepare("SELECT COUNT(*) n FROM workflows WHERE brand_id=? AND kind='live' AND status IN ('planning','running','paused','needs_attention')").get(id) as { n: number }).n
       + (this.db.prepare("SELECT COUNT(*) n FROM research_runs WHERE brand_id=? AND status IN ('queued','running')").get(id) as { n: number }).n;
-    if (running) throw new FoundryError('bad_request', `"${b.name}" has ${running} active workflow(s). Stop them before deleting the brand.`);
+    if (running) throw new OvelleError('bad_request', `"${b.name}" has ${running} active workflow(s). Stop them before deleting the brand.`);
     this.onRemove?.(id);
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM memory_records WHERE brand_id=?').run(id);

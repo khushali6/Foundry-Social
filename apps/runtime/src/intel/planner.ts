@@ -1,5 +1,5 @@
-import type { ApprovalDto, ContentPlanDto, ContentPlanItemDto, CreativeRequest, EvidenceRef } from '@foundry/shared';
-import { ARCHETYPES, DELIVERABLES } from '@foundry/shared';
+import type { ApprovalDto, ContentPlanDto, ContentPlanItemDto, CreativeRequest, EvidenceRef } from '@ovelle/shared';
+import { ARCHETYPES, DELIVERABLES } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ModelGateway } from '../providers/gateway.js';
@@ -15,7 +15,7 @@ import { FORMAT_PRESETS, presetOf } from '../media/generation.js';
 import { ask, brandBlock, listOf } from './studio-craft.js';
 import { fence } from '../security/untrusted.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError, isAbort } from '../errors.js';
+import { OvelleError, isAbort } from '../errors.js';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /** Monday (UTC) of the week containing `d`, or of next week when `next` is set. */
@@ -43,7 +43,7 @@ export class PlannerService {
   }
   get(brandId: string, id: string): ContentPlanDto {
     const r = this.d.db.prepare('SELECT * FROM content_plans WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined;
-    if (!r) throw new FoundryError('missing_input', 'Plan not found');
+    if (!r) throw new OvelleError('missing_input', 'Plan not found');
     const items = (this.d.db.prepare('SELECT * FROM content_plan_items WHERE plan_id=? ORDER BY day, rowid').all(id) as Record<string, any>[]).map((x) => this.idto(x));
     let status = r.status as ContentPlanDto['status'];
     const started = items.filter((i) => i.projectId);
@@ -54,11 +54,11 @@ export class PlannerService {
 
   draft(brandId: string, i: { weekStart?: string; posts?: number; platforms?: string[]; budgetUsd?: number | null; focus?: string } = {}): ContentPlanDto {
     const brand = this.d.brands.requireActive(brandId);
-    if (!this.d.hasModel()) throw new FoundryError('no_model', 'Planning needs an AI model. Add one in Settings → Providers.');
+    if (!this.d.hasModel()) throw new OvelleError('no_model', 'Planning needs an AI model. Add one in Settings → Providers.');
     const ws = i.weekStart && /^\d{4}-\d{2}-\d{2}$/.test(i.weekStart) ? i.weekStart : weekStartOf();
     const posts = Math.max(3, Math.min(7, Math.round(i.posts ?? 5)));
     const platforms = (i.platforms?.length ? i.platforms : ['instagram']).filter((p) => ['instagram', 'linkedin', 'tiktok', 'youtube'].includes(p));
-    if (!platforms.length) throw new FoundryError('bad_request', 'Choose at least one platform');
+    if (!platforms.length) throw new OvelleError('bad_request', 'Choose at least one platform');
     const open = this.d.db.prepare("SELECT id FROM content_plans WHERE brand_id=? AND week_start=? AND status IN ('drafting','awaiting_approval')").get(brandId, ws) as { id: string } | undefined;
     if (open) return this.get(brandId, open.id);
     const id = newId('plan'); const wf = this.d.workflows.create(`Weekly plan · ${brand.name} · week of ${ws}`, null, 'intel', 'running', brandId);
@@ -95,7 +95,7 @@ Return JSON {"rationale":"one paragraph","items":[{"day":"Mon|Tue|Wed|Thu|Fri|Sa
         const evidence: EvidenceRef[] = (Array.isArray(x.evidence) ? x.evidence : []).map(String).map((k) => evById.get(k)).filter((e): e is EvidenceRef => !!e);
         items.push({ day: dayDate(r.week_start, dayI >= 0 ? dayI : items.length % 7), platform, preset, deliverables, durationSec: dur, brief: brief.slice(0, 1200), goal: String(x.goal ?? '').slice(0, 300) || null, archetype: (ARCHETYPES as readonly string[]).includes(String(x.archetype)) ? String(x.archetype) : null, why: String(x.why ?? '').slice(0, 500), evidence });
       }
-      if (!items.length) throw new FoundryError('invalid_response', 'The plan had no usable posts (wrong formats or empty briefs)');
+      if (!items.length) throw new OvelleError('invalid_response', 'The plan had no usable posts (wrong formats or empty briefs)');
       const ins = this.d.db.prepare('INSERT INTO content_plan_items (id,plan_id,brand_id,day,platform,preset,deliverables,duration_sec,brief,goal,archetype,why,evidence,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
       this.d.db.transaction(() => { for (const it of items) ins.run(newId('pli'), r.id, r.brand_id, it.day, it.platform, it.preset, JSON.stringify(it.deliverables), it.durationSec, it.brief, it.goal, it.archetype, it.why, JSON.stringify(it.evidence), 'proposed'); })();
       this.d.db.prepare('UPDATE content_plans SET rationale=?, updated_at=? WHERE id=?').run(String(out.rationale ?? '').slice(0, 1500), nowIso(), r.id);
@@ -122,12 +122,12 @@ Return JSON {"rationale":"one paragraph","items":[{"day":"Mon|Tue|Wed|Thu|Fri|Sa
   }
   /** Drop, restore or reword one item before approving. Re-issues the plan approval so the owner approves exactly what will run. */
   setItem(brandId: string, planId: string, itemId: string, patch: { removed?: boolean; brief?: string; day?: string }): ContentPlanDto {
-    const p = this.get(brandId, planId); if (p.status !== 'awaiting_approval') throw new FoundryError('bad_request', 'Only a plan waiting for approval can be edited');
-    const it = p.items.find((i) => i.id === itemId); if (!it) throw new FoundryError('missing_input', 'Item not found');
-    if (patch.brief !== undefined) { const b = patch.brief.trim(); if (b.length < 10) throw new FoundryError('bad_request', 'Brief needs at least a sentence'); this.d.db.prepare('UPDATE content_plan_items SET brief=? WHERE id=?').run(b.slice(0, 1200), itemId); }
+    const p = this.get(brandId, planId); if (p.status !== 'awaiting_approval') throw new OvelleError('bad_request', 'Only a plan waiting for approval can be edited');
+    const it = p.items.find((i) => i.id === itemId); if (!it) throw new OvelleError('missing_input', 'Item not found');
+    if (patch.brief !== undefined) { const b = patch.brief.trim(); if (b.length < 10) throw new OvelleError('bad_request', 'Brief needs at least a sentence'); this.d.db.prepare('UPDATE content_plan_items SET brief=? WHERE id=?').run(b.slice(0, 1200), itemId); }
     if (patch.day && /^\d{4}-\d{2}-\d{2}$/.test(patch.day)) this.d.db.prepare('UPDATE content_plan_items SET day=? WHERE id=?').run(patch.day, itemId);
     if (patch.removed !== undefined) this.d.db.prepare('UPDATE content_plan_items SET status=? WHERE id=?').run(patch.removed ? 'removed' : 'proposed', itemId);
-    if (!this.get(brandId, planId).items.some((i) => i.status !== 'removed')) throw new FoundryError('bad_request', 'Keep at least one post, or reject the plan');
+    if (!this.get(brandId, planId).items.some((i) => i.status !== 'removed')) throw new OvelleError('bad_request', 'Keep at least one post, or reject the plan');
     this.requestApproval(brandId, planId);
     return this.get(brandId, planId);
   }

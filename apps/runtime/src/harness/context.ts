@@ -1,4 +1,4 @@
-import type { AgentDto, ContextSource, HarnessConfig, MemoryDto, MessageDto, PermissionLevel, TaskDto } from '@foundry/shared';
+import type { AgentDto, ContextSource, HarnessConfig, MemoryDto, MessageDto, PermissionLevel, TaskDto } from '@ovelle/shared';
 import type { ChatMessage } from '../providers/types.js';
 import type { ToolDef } from '../tools/types.js';
 import { agentSystemPrompt, taskPrompt } from '../agents/prompts.js';

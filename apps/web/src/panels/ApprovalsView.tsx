@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ApprovalDto } from '@foundry/shared';
+import type { ApprovalDto } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Btn, Card, Empty, Tag, ago, useAsync } from '../ui';

@@ -1,8 +1,8 @@
-import type { MemoryDto, MemoryKind, MemoryScope } from '@foundry/shared';
+import type { MemoryDto, MemoryKind, MemoryScope } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import { newId, nowIso } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 
 const STOP = new Set('the a an and or of to in on for with is are was were be been it this that as at by from your you we our they their i me my not no do does did will would can could should have has had'.split(' '));
 export function ftsQuery(text: string): string | null {
@@ -15,8 +15,8 @@ export class MemoryService {
   constructor(private db: DB, private bus: EventBus) {}
   add(i: { scope: MemoryScope; agentId?: string | null; kind?: MemoryKind; content: string; source?: string | null; sourceRef?: string | null; importance?: number; retentionDays?: number | null; trust?: 'trusted' | 'unverified'; brandId?: string | null }): MemoryDto {
     const content = i.content.trim(); const brandId = i.brandId ?? null;
-    if (!content) throw new FoundryError('missing_input', 'Memory content is empty');
-    if (i.scope === 'agent' && !i.agentId) throw new FoundryError('missing_input', 'Agent memory needs an agentId');
+    if (!content) throw new OvelleError('missing_input', 'Memory content is empty');
+    if (i.scope === 'agent' && !i.agentId) throw new OvelleError('missing_input', 'Agent memory needs an agentId');
     const agentId = i.scope === 'agent' ? i.agentId! : null;
     const dup = this.db.prepare('SELECT * FROM memory_records WHERE scope=? AND COALESCE(agent_id,\'\')=? AND COALESCE(brand_id,\'\')=? AND content=?').get(i.scope, agentId ?? '', brandId ?? '', content) as Record<string, any> | undefined;
     if (dup) { this.db.prepare('UPDATE memory_records SET updated_at=?, importance=MAX(importance,?) WHERE id=?').run(nowIso(), i.importance ?? 0.5, dup.id); return toDto({ ...dup, updated_at: nowIso() }); }
@@ -38,7 +38,7 @@ export class MemoryService {
     return (this.db.prepare(`SELECT * FROM memory_records WHERE ${where.join(' AND ')} ORDER BY updated_at DESC LIMIT ?`).all(...args, f.limit ?? 300) as Record<string, any>[]).map(toDto);
   }
   update(id: string, p: { content?: string; importance?: number; kind?: MemoryKind; retentionDays?: number | null; trust?: 'trusted' | 'unverified' }): MemoryDto {
-    if (!this.get(id)) throw new FoundryError('missing_input', 'Memory not found');
+    if (!this.get(id)) throw new OvelleError('missing_input', 'Memory not found');
     if (p.content !== undefined) this.db.prepare('UPDATE memory_records SET content=?, source=?, updated_at=? WHERE id=?').run(p.content.trim(), 'user-correction', nowIso(), id);
     if (p.importance !== undefined) this.db.prepare('UPDATE memory_records SET importance=?, updated_at=? WHERE id=?').run(p.importance, nowIso(), id);
     if (p.kind !== undefined) this.db.prepare('UPDATE memory_records SET kind=?, updated_at=? WHERE id=?').run(p.kind, nowIso(), id);

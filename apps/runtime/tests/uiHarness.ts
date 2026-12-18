@@ -5,15 +5,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Foundry } from '../src/core.js';
+import { Ovelle } from '../src/core.js';
 import { loadConfig } from '../src/config.js';
 import { createApp } from '../src/api/server.js';
 import type { ChatRequest } from '../src/providers/types.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foundry-ui-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-ui-'));
 const port = Number(process.env.PORT ?? 4777); const latency = Number(process.env.LATENCY ?? 2500);
 const cfg = loadConfig({ dataDir: dir, dbPath: path.join(dir, 'f.db'), workspaceDir: path.join(dir, 'ws'), masterKey: 'ui', enableMockProvider: true, allowPrivateNetworks: true, port, webDist: path.resolve(import.meta.dirname, '../../web/dist') });
-const f = new Foundry(cfg, { mailer: { configured: () => true, send: async () => ({ messageId: '<ui@foundry>' }) } });
+const f = new Ovelle(cfg, { mailer: { configured: () => true, send: async () => ({ messageId: '<ui@ovelle>' }) } });
 f.presence.dwellMs = 3500;
 if (!process.env.NO_MODEL) { const p = f.providers.create({ kind: 'mock', name: 'Mock' }); const m = f.providers.createModelConfig({ providerId: p.id, model: 'mock-model' }); f.settings.patch({ defaultModelConfigId: m.id }); }
 f.search.override = { async search(q) { return [{ title: 'Acme AI — agents for teams', url: 'https://acme.example/about', snippet: `Result for ${q}` }]; } };

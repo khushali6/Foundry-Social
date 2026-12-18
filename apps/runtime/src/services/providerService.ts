@@ -1,9 +1,9 @@
-import type { ModelConfigDto, ProviderDto } from '@foundry/shared';
+import type { ModelConfigDto, ProviderDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { SecretBox } from '../security/crypto.js';
 import { keyHint, redact } from '../security/redact.js';
 import { newId, nowIso } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import type { ProviderAdapter, Connection } from '../providers/types.js';
 import { PRESETS, presetFor } from '../providers/types.js';
 import { OpenAICompatAdapter } from '../providers/openaiCompat.js';
@@ -24,7 +24,7 @@ export class ProviderService {
   registerAdapter(a: ProviderAdapter) { this.adapters.set(a.kind, a); }
   adapterFor(kind: string): ProviderAdapter {
     const a = this.adapters.get(kind);
-    if (!a) throw new FoundryError('bad_request', `No adapter registered for provider kind "${kind}"`);
+    if (!a) throw new OvelleError('bad_request', `No adapter registered for provider kind "${kind}"`);
     return a;
   }
   mock(): MockAdapter | undefined { return this.adapters.get('mock') as MockAdapter | undefined; }
@@ -47,7 +47,7 @@ export class ProviderService {
 
   create(input: { kind: string; name: string; baseUrl?: string; apiKey?: string }): ProviderDto {
     const preset = presetFor(input.kind);
-    if (!preset && !this.adapters.has(input.kind)) throw new FoundryError('bad_request', `Unknown provider kind ${input.kind}`);
+    if (!preset && !this.adapters.has(input.kind)) throw new OvelleError('bad_request', `Unknown provider kind ${input.kind}`);
     const id = newId('prov');
     let credId: string | null = null;
     if (input.apiKey) credId = this.storeCredential(input.apiKey);
@@ -58,7 +58,7 @@ export class ProviderService {
   }
   update(id: string, p: { name?: string; baseUrl?: string; apiKey?: string }): ProviderDto {
     const row = this.db.prepare('SELECT * FROM model_providers WHERE id=?').get(id) as ProviderRow | undefined;
-    if (!row) throw new FoundryError('missing_input', 'Provider not found');
+    if (!row) throw new OvelleError('missing_input', 'Provider not found');
     if (p.apiKey) {
       const credId = this.storeCredential(p.apiKey);
       this.db.prepare('UPDATE model_providers SET credential_id=? WHERE id=?').run(credId, id);
@@ -71,7 +71,7 @@ export class ProviderService {
   }
   removeCredential(id: string) {
     const row = this.db.prepare('SELECT credential_id FROM model_providers WHERE id=?').get(id) as { credential_id: string | null } | undefined;
-    if (!row) throw new FoundryError('missing_input', 'Provider not found');
+    if (!row) throw new OvelleError('missing_input', 'Provider not found');
     if (row.credential_id) { this.db.prepare('UPDATE model_providers SET credential_id=NULL WHERE id=?').run(id); this.db.prepare('DELETE FROM credentials WHERE id=?').run(row.credential_id); }
     this.audit.log('user', 'provider.credential_removed', id);
   }
@@ -92,14 +92,14 @@ export class ProviderService {
   /** Decrypted connection details — only ever used server-side, immediately before an outbound call. */
   connection(providerId: string): Connection {
     const r = this.db.prepare('SELECT * FROM model_providers WHERE id=?').get(providerId) as ProviderRow | undefined;
-    if (!r) throw new FoundryError('no_model', 'Provider no longer exists');
+    if (!r) throw new OvelleError('no_model', 'Provider no longer exists');
     let apiKey: string | null = null;
     if (r.credential_id) {
       const c = this.db.prepare('SELECT ciphertext,iv,tag FROM credentials WHERE id=?').get(r.credential_id) as { ciphertext: string; iv: string; tag: string };
-      try { apiKey = this.box.decrypt(c); } catch { throw new FoundryError('auth', 'Stored credential could not be decrypted (master key changed?). Re-enter the API key.'); }
+      try { apiKey = this.box.decrypt(c); } catch { throw new OvelleError('auth', 'Stored credential could not be decrypted (master key changed?). Re-enter the API key.'); }
     } else apiKey = this.envKeyFor(r.kind);
     const preset = presetFor(r.kind);
-    if (preset?.needsKey && !apiKey) throw new FoundryError('auth', `No API key configured for provider "${r.name}". Add one in Settings → Models.`);
+    if (preset?.needsKey && !apiKey) throw new OvelleError('auth', `No API key configured for provider "${r.name}". Add one in Settings → Models.`);
     return { baseUrl: r.base_url, apiKey, kind: r.kind };
   }
 
@@ -115,7 +115,7 @@ export class ProviderService {
     return r ? { ...this.mcToDto(r), kind: r.kind, providerName: r.provider_name } : null;
   }
   createModelConfig(i: { providerId: string; model: string; label?: string; temperature?: number | null; maxTokens?: number | null; inputPricePerM?: number | null; outputPricePerM?: number | null; contextWindow?: number | null }): ModelConfigDto {
-    if (!this.get(i.providerId)) throw new FoundryError('missing_input', 'Provider not found');
+    if (!this.get(i.providerId)) throw new OvelleError('missing_input', 'Provider not found');
     const id = newId('mdl');
     this.db.prepare('INSERT INTO model_configs (id,provider_id,model,label,temperature,max_tokens,input_price_per_m,output_price_per_m,context_window,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .run(id, i.providerId, i.model, i.label || i.model, i.temperature ?? null, i.maxTokens ?? null, i.inputPricePerM ?? null, i.outputPricePerM ?? null, i.contextWindow ?? null, nowIso());
@@ -126,7 +126,7 @@ export class ProviderService {
     const map: Record<string, string> = { model: 'model', label: 'label', temperature: 'temperature', maxTokens: 'max_tokens', inputPricePerM: 'input_price_per_m', outputPricePerM: 'output_price_per_m', contextWindow: 'context_window' };
     for (const [k, v] of Object.entries(p)) if (v !== undefined && map[k]) this.db.prepare(`UPDATE model_configs SET ${map[k]}=? WHERE id=?`).run(v, id);
     const r = this.db.prepare('SELECT * FROM model_configs WHERE id=?').get(id) as Record<string, any> | undefined;
-    if (!r) throw new FoundryError('missing_input', 'Model not found');
+    if (!r) throw new OvelleError('missing_input', 'Model not found');
     return this.mcToDto(r);
   }
   removeModelConfig(id: string) { this.db.prepare('DELETE FROM model_configs WHERE id=?').run(id); this.audit.log('user', 'model.remove', id); }
@@ -145,7 +145,7 @@ export class ProviderService {
       }
       return { ok: true, models, latencyMs: Date.now() - t0 };
     } catch (e) {
-      const fe = e instanceof FoundryError ? e : new FoundryError('unknown', (e as Error).message);
+      const fe = e instanceof OvelleError ? e : new OvelleError('unknown', (e as Error).message);
       return { ok: false, error: redact(fe.message), kind: fe.kind, latencyMs: Date.now() - t0 };
     }
   }

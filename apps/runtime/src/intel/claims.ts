@@ -1,4 +1,4 @@
-import type { Beat, ClaimFinding, PolicyFinding } from '@foundry/shared';
+import type { Beat, ClaimFinding, PolicyFinding } from '@ovelle/shared';
 import { normKey, tokens } from './text.js';
 
 /**

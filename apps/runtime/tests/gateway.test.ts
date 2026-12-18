@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, hang, type Harness } from './helpers.js';
 import { CircuitBreaker, Limiter, RetryBudget } from '../src/providers/limits.js';
 import { classifyHttp } from '../src/providers/http.js';
-import { FoundryError } from '../src/errors.js';
+import { OvelleError } from '../src/errors.js';
 import { createApp } from '../src/api/server.js';
 
 const msgs = (s = 'hi') => [{ role: 'user' as const, content: s }];
@@ -13,8 +13,8 @@ describe('error taxonomy', () => {
     expect(classifyHttp(429, '{"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}')).toBe('quota');
     expect(classifyHttp(400, '{"error":{"message":"Your credit balance is too low to access the API"}}')).toBe('quota');
     expect(classifyHttp(429, '{"error":"Too many requests"}')).toBe('rate_limit');
-    expect(new FoundryError('quota', 'x').retryable).toBe(false);
-    expect(new FoundryError('refusal', 'x').retryable).toBe(false);
+    expect(new OvelleError('quota', 'x').retryable).toBe(false);
+    expect(new OvelleError('refusal', 'x').retryable).toBe(false);
   });
 });
 
@@ -100,7 +100,7 @@ describe('ModelGateway hardening', () => {
   });
 
   it('does not retry quota exhaustion and opens the breaker so later calls fail fast without being sent', async () => {
-    let sent = 0; h.mock.handler = async () => { sent++; throw new FoundryError('quota', 'HTTP 402: insufficient credits'); };
+    let sent = 0; h.mock.handler = async () => { sent++; throw new OvelleError('quota', 'HTTP 402: insufficient credits'); };
     await expect(h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('1') })).rejects.toMatchObject({ kind: 'quota' });
     expect(sent).toBe(1); // no retry storm
     await expect(h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('2') })).rejects.toMatchObject({ kind: 'circuit_open' });
@@ -115,7 +115,7 @@ describe('ModelGateway hardening', () => {
     const p2 = h.f.providers.create({ kind: 'mock', name: 'Mock 2' });
     const m2 = h.f.providers.createModelConfig({ providerId: p2.id, model: 'mock-b' });
     h.f.settings.patch({ fallbackModelConfigIds: [m2.id] });
-    h.mock.handler = async (req) => { if (req.model === 'mock-model') throw new FoundryError('auth', 'HTTP 401'); return `from ${req.model}`; };
+    h.mock.handler = async (req) => { if (req.model === 'mock-model') throw new OvelleError('auth', 'HTTP 401'); return `from ${req.model}`; };
     expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('1') })).text).toBe('from mock-b');
     expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('2') })).text).toBe('from mock-b');
     expect(h.f.gateway.counters.circuitRejected).toBe(1); // second call skipped the dead provider without sending
@@ -131,7 +131,7 @@ describe('ModelGateway hardening', () => {
 
   it('stops retrying a provider once the per-minute retry budget is spent', async () => {
     h.f.settings.patch({ retryBudgetPerMinute: 2, maxRetries: 5 });
-    let sent = 0; h.mock.handler = async () => { sent++; throw new FoundryError('server', 'HTTP 503'); };
+    let sent = 0; h.mock.handler = async () => { sent++; throw new OvelleError('server', 'HTTP 503'); };
     await expect(h.f.gateway.call({ agentId: 'noah', purpose: 'p', messages: msgs('z') })).rejects.toMatchObject({ kind: 'server' });
     expect(sent).toBe(3); // first try + 2 budgeted retries, not 6
     expect(h.f.gateway.counters.retryBudgetExhausted).toBe(1);

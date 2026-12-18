@@ -62,14 +62,14 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 | 24 Fallback quality | Implemented | Fallback output goes through the same schema checks and critique |
 | 25 Rate limits | Implemented | Per-provider concurrency and backoff with jitter |
 | 26 Price changes | Implemented | Estimates sit next to the real invoice amount the owner types in (Settings → Your data → Provider bills). Not pulled automatically from provider APIs |
-| 27 API changes | Implemented | `tests/contracts.live.test.ts` checks the real OpenAI, Gemini, ElevenLabs and Zernio response shapes. Opt-in (`FOUNDRY_LIVE_TESTS=1` plus keys); not yet run against the real services |
+| 27 API changes | Implemented | `tests/contracts.live.test.ts` checks the real OpenAI, Gemini, ElevenLabs and Zernio response shapes. Opt-in (`OVELLE_LIVE_TESTS=1` plus keys); not yet run against the real services |
 
 ## 5. Money
 
 | # | Status | Note |
 |---|---|---|
 | 28 Concurrent overspend | Tested | Atomic spend reservations (`production-safety.test.ts`) |
-| 29 Actual > estimate | Tested | Each paid step must fit under the caps with a 25% margin (`FOUNDRY_SPEND_MARGIN`). Bill comparison flags months off by more than 20%; OpenAI bills can be imported |
+| 29 Actual > estimate | Tested | Each paid step must fit under the caps with a 25% margin (`OVELLE_SPEND_MARGIN`). Bill comparison flags months off by more than 20%; OpenAI bills can be imported |
 | 30 Cap hit mid-run | Tested | Pauses, keeps finished parts, and asks in Approvals |
 | 31 Charged but timed out | Tested | Unknown-charge state; the run resumes by provider job ID or asks before paying again |
 | 32 "Free" checks | Implemented | Key checks use free endpoints, and the UI says which steps cost money |
@@ -147,7 +147,7 @@ Fixed in this pass: **#10 and #70** (account data deletion), **#40** (uploads mu
 Everything that can be fixed in code is done. What remains needs something outside the code:
 
 1. **Legal review** of `docs/PRIVACY.md` (#70) — a lawyer, not code.
-2. **Run the live contract tests** with real keys (#27, #51): `FOUNDRY_LIVE_TESTS=1 npx vitest run tests/contracts.live.test.ts`.
+2. **Run the live contract tests** with real keys (#27, #51): `OVELLE_LIVE_TESTS=1 npx vitest run tests/contracts.live.test.ts`.
 3. **Clerk account linking** stays on in the Clerk dashboard (#8).
 4. **Hard per-user CPU/memory limits** (#60) need the deployment (containers or cgroups).
 5. **"Delete my data" with a real Clerk sign-in** — tested with signed test tokens only.

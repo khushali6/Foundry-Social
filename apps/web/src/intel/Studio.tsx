@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { CampaignDto, ConceptDto } from '@foundry/shared';
+import type { CampaignDto, ConceptDto } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, Field, Loading, Modal, Tag, ago, ask } from '../ui';
 import { intel } from './api';

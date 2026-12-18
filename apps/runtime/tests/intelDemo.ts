@@ -8,10 +8,10 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import type { Foundry } from '../src/core.js';
+import type { Ovelle } from '../src/core.js';
 
 const page = (t: string, d: string, body: string) => `<!doctype html><html><head><title>${t}</title><meta name="description" content="${d}"></head><body>${body}</body></html>`;
-export async function seedIntelDemo(f: Foundry, opts: { port?: number; runResearch?: boolean } = {}) {
+export async function seedIntelDemo(f: Ovelle, opts: { port?: number; runResearch?: boolean } = {}) {
   const port = opts.port ?? 4798; const base = `http://127.0.0.1:${port}`;
   const delay = Number(process.env.INTEL_DEMO_LATENCY ?? 0); // emulate real-world network latency for screenshots
   const srv = http.createServer((req, res) => setTimeout(() => {

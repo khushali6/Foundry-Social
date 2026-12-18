@@ -44,7 +44,7 @@ Last run: 27 test files passed and 1 skipped; 255 tests passed and 2 skipped. Th
 
 ### D. Publishing duplicates: fixed
 
-- Every post is sent with the idempotency key `foundry-<publish id>`.
+- Every post is sent with the idempotency key `ovelle-<publish id>`.
 - A timeout or lost connection after sending marks the post **`unknown`** ("Checking if it went out"), not failed. The retry reuses the same key. If Zernio answers "duplicate" with the original post id, Ovelle records it as scheduled and never posts again. Test: `intel` › P0-D block.
 - A disconnected account is never posted to. Test: `intel` › ST-015 block.
 - If the outcome still can't be confirmed after 4 tries, the post stays `unknown` and the owner is asked to check the account before posting again.

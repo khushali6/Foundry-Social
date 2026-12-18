@@ -295,7 +295,7 @@ describe('social ingestion, comments, audience, campaigns, production and approv
     expect(log.filter((l) => l.method === 'POST')).toHaveLength(before4);
     h.f.db.prepare('UPDATE social_accounts SET authorized=1 WHERE id=?').run(acc.id);
     // P0-D: Zernio receives the post but the connection drops before we hear back. The retry reuses the same Idempotency-Key,
-    // Zernio answers 409 with the original post, and Foundry records it as sent instead of failing or posting again.
+    // Zernio answers 409 with the original post, and Ovelle records it as sent instead of failing or posting again.
     h.f.intel.jobs.backoffBaseMs = 0; const base = h.f.intel.zernio.fetchImpl; let dropped = false;
     h.f.intel.zernio.fetchImpl = (async (u: string | URL, init: RequestInit = {}) => {
       if (String(u).endsWith('/v1/posts') && init.method === 'POST') {

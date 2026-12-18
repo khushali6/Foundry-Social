@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import type { DB } from '../db/database.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { newId } from '../util/ids.js';
 
 /**
@@ -81,17 +81,17 @@ export function sweepLateSchedules(db: DB, graceMin = 15, now = Date.now()): { i
 export interface BillRow { month: string; provider: string; estimateUsd: number; actualUsd: number | null; diffUsd: number | null; note: string | null; id: string | null }
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 export function addBill(db: DB, b: { month: string; provider: string; actualUsd: number; note?: string | null }) {
-  if (!MONTH.test(b.month)) throw new FoundryError('bad_request', 'Month must look like 2026-12');
+  if (!MONTH.test(b.month)) throw new OvelleError('bad_request', 'Month must look like 2026-12');
   const provider = String(b.provider ?? '').trim().toLowerCase().slice(0, 60);
-  if (!provider) throw new FoundryError('bad_request', 'Choose a provider');
-  const usd = Number(b.actualUsd); if (!Number.isFinite(usd) || usd < 0 || usd > 1e7) throw new FoundryError('bad_request', 'Enter the amount on the bill in US dollars');
+  if (!provider) throw new OvelleError('bad_request', 'Choose a provider');
+  const usd = Number(b.actualUsd); if (!Number.isFinite(usd) || usd < 0 || usd > 1e7) throw new OvelleError('bad_request', 'Enter the amount on the bill in US dollars');
   db.prepare('DELETE FROM provider_bills WHERE month=? AND provider=?').run(b.month, provider);
   const id = newId('bill');
   db.prepare('INSERT INTO provider_bills (id, month, provider, actual_usd, note, created_at) VALUES (?,?,?,?,?,?)').run(id, b.month, provider, Math.round(usd * 100) / 100, b.note ? String(b.note).slice(0, 300) : null, new Date().toISOString());
   return { id };
 }
 export function removeBill(db: DB, id: string) { db.prepare('DELETE FROM provider_bills WHERE id=?').run(id); }
-/** Foundry's own estimate per provider per month (model calls + charged media spend) next to the bills the owner typed in. */
+/** Ovelle's own estimate per provider per month (model calls + charged media spend) next to the bills the owner typed in. */
 export function bills(db: DB, months = 6): BillRow[] {
   const since = new Date(); since.setUTCDate(1); since.setUTCMonth(since.getUTCMonth() - (months - 1)); const from = since.toISOString().slice(0, 7);
   const est = new Map<string, number>(); const k = (m: string, p: string) => `${m}|${p.toLowerCase()}`;
@@ -190,14 +190,14 @@ export function diskStatus(dir: string): { freeMb: number; totalMb: number; leve
  * Sums every daily bucket's amounts in USD, following pagination.
  */
 export async function openAiMonthCost(adminKey: string, month: string, fetchImpl: typeof fetch = fetch): Promise<number> {
-  if (!MONTH.test(month)) throw new FoundryError('bad_request', 'Month must look like 2026-12');
+  if (!MONTH.test(month)) throw new OvelleError('bad_request', 'Month must look like 2026-12');
   const [y, m] = month.split('-').map(Number); const start = Date.UTC(y, m - 1, 1) / 1000; const end = Date.UTC(y, m, 1) / 1000;
   let page: string | null = null; let usd = 0; let guard = 0;
   do {
     const u = new URL('https://api.openai.com/v1/organization/costs'); u.searchParams.set('start_time', String(start)); u.searchParams.set('end_time', String(end)); u.searchParams.set('bucket_width', '1d'); u.searchParams.set('limit', '31'); if (page) u.searchParams.set('page', page);
     const r = await fetchImpl(u, { headers: { authorization: `Bearer ${adminKey}` } });
-    if (r.status === 401 || r.status === 403) throw new FoundryError('auth', 'OpenAI refused the admin key. Costs need an organization admin key, not a normal API key.');
-    if (!r.ok) throw new FoundryError('server', `OpenAI costs request failed (${r.status})`);
+    if (r.status === 401 || r.status === 403) throw new OvelleError('auth', 'OpenAI refused the admin key. Costs need an organization admin key, not a normal API key.');
+    if (!r.ok) throw new OvelleError('server', `OpenAI costs request failed (${r.status})`);
     const body = await r.json() as { data?: { results?: { amount?: { value?: number; currency?: string } }[] }[]; has_more?: boolean; next_page?: string | null };
     for (const b of body.data ?? []) for (const x of b.results ?? []) if ((x.amount?.currency ?? 'usd').toLowerCase() === 'usd') usd += Number(x.amount?.value ?? 0);
     page = body.has_more ? body.next_page ?? null : null;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BrandDto } from '@foundry/shared';
+import type { BrandDto } from '@ovelle/shared';
 import { api } from '../api';
 import { intel } from '../intel/api';
 import { useStore } from '../store';

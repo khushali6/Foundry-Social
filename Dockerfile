@@ -23,17 +23,17 @@ ARG HTTP_PROXY HTTPS_PROXY
 # SYSTEM_PACKAGES=0 skips apt (e.g. where Debian mirrors are unreachable); media analysis is then reported as unavailable.
 ARG SYSTEM_PACKAGES=1
 RUN --mount=type=secret,id=extra_ca,required=false sh -c 'set -e; [ "$SYSTEM_PACKAGES" = "1" ] || exit 0; O=""; if [ -f /run/secrets/extra_ca ]; then sed -i "s#http://deb.debian.org#https://deb.debian.org#g" /etc/apt/sources.list.d/debian.sources; O="-o Acquire::https::CAInfo=/run/secrets/extra_ca"; fi; apt-get $O update && apt-get $O install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*'
-RUN useradd --create-home --uid 10001 foundry && mkdir -p /data && chown foundry /data
+RUN useradd --create-home --uid 10001 ovelle && mkdir -p /data && chown ovelle /data
 WORKDIR /app
-COPY --from=build --chown=foundry /app/package.json ./
-COPY --from=build --chown=foundry /app/node_modules node_modules
-COPY --from=build --chown=foundry /app/packages/shared/package.json packages/shared/package.json
-COPY --from=build --chown=foundry /app/packages/shared/dist packages/shared/dist
-COPY --from=build --chown=foundry /app/apps/runtime/package.json apps/runtime/package.json
-COPY --from=build --chown=foundry /app/apps/runtime/dist apps/runtime/dist
-COPY --from=build --chown=foundry /app/apps/web/dist apps/web/dist
-USER foundry
-ENV NODE_ENV=production FOUNDRY_DATA_DIR=/data FOUNDRY_HOST=0.0.0.0 FOUNDRY_PORT=4777 FOUNDRY_ALLOWED_HOSTS=localhost,127.0.0.1
+COPY --from=build --chown=ovelle /app/package.json ./
+COPY --from=build --chown=ovelle /app/node_modules node_modules
+COPY --from=build --chown=ovelle /app/packages/shared/package.json packages/shared/package.json
+COPY --from=build --chown=ovelle /app/packages/shared/dist packages/shared/dist
+COPY --from=build --chown=ovelle /app/apps/runtime/package.json apps/runtime/package.json
+COPY --from=build --chown=ovelle /app/apps/runtime/dist apps/runtime/dist
+COPY --from=build --chown=ovelle /app/apps/web/dist apps/web/dist
+USER ovelle
+ENV NODE_ENV=production OVELLE_DATA_DIR=/data OVELLE_HOST=0.0.0.0 OVELLE_PORT=4777 OVELLE_ALLOWED_HOSTS=localhost,127.0.0.1
 EXPOSE 4777
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:4777/api/health',{headers:{host:'localhost'}}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

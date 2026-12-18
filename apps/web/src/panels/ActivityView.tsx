@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { FoundryEvent } from '@foundry/shared';
+import type { OvelleEvent } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Btn, Empty, ago } from '../ui';
@@ -14,7 +14,7 @@ const dayOf = (ts: string) => { const d = new Date(ts); const t = new Date(); co
 const clock = (ts: string) => new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const SKIP = new Set(['agent.status_changed', 'agent.moved', 'task.updated', 'task.created', 'agent.updated', 'memory.changed', 'model.call_started', 'tool.started', 'intel.updated', 'job.updated']);
 
-export function describe(e: FoundryEvent, nm: (id: string | null) => string): string {
+export function describe(e: OvelleEvent, nm: (id: string | null) => string): string {
   const p = e.payload as Record<string, any>; const who = nm(e.agentId);
   switch (e.type) {
     case 'agent.message_created': { const m = p.message; return `${m.from === 'user' ? 'Owner' : nm(m.from)} → ${m.to === 'user' ? 'Owner' : nm(m.to)} (${String(m.type).replace(/_/g, ' ')}): ${m.content}`; }
@@ -40,11 +40,11 @@ export function describe(e: FoundryEvent, nm: (id: string | null) => string): st
 
 export function ActivityView() {
   const events = useStore((s) => s.events); const agents = useStore((s) => s.agents); const workflows = useStore((s) => s.workflows);
-  const [cat, setCat] = useState<Cat>('all'); const [agent, setAgent] = useState(''); const [wf, setWf] = useState(''); const [more, setMore] = useState<FoundryEvent[] | null>(null); const [talk, setTalk] = useState(false);
+  const [cat, setCat] = useState<Cat>('all'); const [agent, setAgent] = useState(''); const [wf, setWf] = useState(''); const [more, setMore] = useState<OvelleEvent[] | null>(null); const [talk, setTalk] = useState(false);
   const nm = (id: string | null) => (id ? agents[id]?.name ?? id : '');
-  const merged = useMemo(() => { const m = new Map<number, FoundryEvent>(); for (const e of [...(more ?? []), ...events]) m.set(e.seq, e); return [...m.values()].sort((a, b) => b.seq - a.seq); }, [events, more]);
+  const merged = useMemo(() => { const m = new Map<number, OvelleEvent>(); for (const e of [...(more ?? []), ...events]) m.set(e.seq, e); return [...m.values()].sort((a, b) => b.seq - a.seq); }, [events, more]);
   const rows = merged.filter((e) => !SKIP.has(e.type) && (cat === 'all' || CAT_OF(e.type) === cat) && (!agent || e.agentId === agent) && (!wf || e.workflowId === wf) && (talk || e.type !== 'agent.banter')).slice(0, 400);
-  const groups = useMemo(() => { const g = new Map<string, FoundryEvent[]>(); for (const e of rows) { const k = dayOf(e.ts); g.set(k, [...(g.get(k) ?? []), e]); } return [...g.entries()]; }, [rows]);
+  const groups = useMemo(() => { const g = new Map<string, OvelleEvent[]>(); for (const e of rows) { const k = dayOf(e.ts); g.set(k, [...(g.get(k) ?? []), e]); } return [...g.entries()]; }, [rows]);
   const cats: Cat[] = ['all', 'messages', 'tasks', 'tools', 'models', 'problems', 'approvals', 'deliverables'];
   return (
     <Page title="Activity" sub="Every message, task, tool call, model call, approval and error, as it happens.">

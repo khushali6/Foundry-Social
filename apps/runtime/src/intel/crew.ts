@@ -1,4 +1,4 @@
-import type { AgentStatus, MessageType } from '@foundry/shared';
+import type { AgentStatus, MessageType } from '@ovelle/shared';
 import type { PresenceService } from '../services/presence.js';
 import type { MessageService } from '../services/messages.js';
 import type { AgentStore } from '../agents/agentStore.js';

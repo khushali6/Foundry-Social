@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DESK_SLOTS, PERMISSION_CATEGORIES, PERMISSION_LABELS, DEFAULT_PERMISSIONS, type ModelConfigDto, type PermissionLevel, type ProviderDto, type SettingsDto } from '@foundry/shared';
+import { DESK_SLOTS, PERMISSION_CATEGORIES, PERMISSION_LABELS, DEFAULT_PERMISSIONS, type ModelConfigDto, type PermissionLevel, type ProviderDto, type SettingsDto } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, Field, Loading, Tag, ago, fmtDate, money, useAsync, ask } from '../ui';
@@ -19,8 +19,8 @@ const GROUPS: { label: string; items: [Sub, string][] }[] = [
 ];
 
 export function SettingsView({ onSetup }: { onSetup?: () => void }) {
-  const [sub, setSub] = useState<Sub>(() => { try { return (localStorage.getItem('foundry.settings') as Sub) || 'workspace'; } catch { return 'workspace'; } });
-  const pick = (k: Sub) => { setSub(k); try { localStorage.setItem('foundry.settings', k); } catch { /* ignore */ } };
+  const [sub, setSub] = useState<Sub>(() => { try { return (localStorage.getItem('ovelle.settings') as Sub) || 'workspace'; } catch { return 'workspace'; } });
+  const pick = (k: Sub) => { setSub(k); try { localStorage.setItem('ovelle.settings', k); } catch { /* ignore */ } };
   const title = GROUPS.flatMap((g) => g.items).find(([k]) => k === sub)?.[1] ?? 'Settings';
   return (
     <Page title="Advanced configuration" sub="Every setting. Saved keys stay on the server and cannot be read back.">

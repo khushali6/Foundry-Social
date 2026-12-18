@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { DESK_SLOTS, DESK_SIZE, SEAT_LOCAL, type AgentDto } from '@foundry/shared';
+import { DESK_SLOTS, DESK_SIZE, SEAT_LOCAL, type AgentDto } from '@ovelle/shared';
 import { DeskFrame, DeskLamp, DeskPlant, Keyboard, Monitor, Mug, OfficeChair, Papers } from './furniture';
 import { useStore } from '../store';
 import { canvasTexture, redraw, wrapText } from './materials';

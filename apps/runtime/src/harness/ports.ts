@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ChatMessage } from '../providers/types.js';
 import type { ModelGateway } from '../providers/gateway.js';
 import type { ToolExecutor, ToolObservation, ToolRunInput } from '../tools/executor.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import type { FailureKind } from '../errors.js';
 
 export interface ModelCallInput {
@@ -42,7 +42,7 @@ export class RecordedModelPort implements ModelPort {
   constructor(private texts: string[]) {}
   get consumed() { return this.i; }
   async call(): Promise<{ text: string; model: string }> {
-    if (this.i >= this.texts.length) throw new FoundryError('invalid_response', `Replay diverged: the recording has ${this.texts.length} model response(s) but the harness asked for another`);
+    if (this.i >= this.texts.length) throw new OvelleError('invalid_response', `Replay diverged: the recording has ${this.texts.length} model response(s) but the harness asked for another`);
     return { text: this.texts[this.i++], model: 'recorded' };
   }
 }

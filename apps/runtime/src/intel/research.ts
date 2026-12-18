@@ -1,5 +1,5 @@
 import { parseJson } from './studio-craft.js';
-import type { BrandDto, CoverageDimension, CoverageDto, ResearchRunDto, ResearchStageDto, StageStatus, SourceDto } from '@foundry/shared';
+import type { BrandDto, CoverageDimension, CoverageDto, ResearchRunDto, ResearchStageDto, StageStatus, SourceDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { JobCtx, JobQueue } from './jobs.js';
@@ -20,7 +20,7 @@ import type { SearchService } from '../tools/search.js';
 import type { ModelGateway } from '../providers/gateway.js';
 import type { Crew } from './crew.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError, isAbort } from '../errors.js';
+import { OvelleError, isAbort } from '../errors.js';
 import { hashtags, normKey, hookOf } from './text.js';
 import { parseSocialProfile } from './social.js';
 import { host } from './extract.js';
@@ -70,7 +70,7 @@ export class ResearchEngine {
   private sdto(r: Record<string, any>): ResearchStageDto { return { key: r.key, idx: r.idx, title: r.title, agentId: r.agent_id, status: r.status, reason: r.reason, detail: safeJson(r.detail, {}), startedAt: r.started_at, endedAt: r.ended_at }; }
   get(id: string, brandId?: string): ResearchRunDto {
     const r = this.d.db.prepare('SELECT * FROM research_runs WHERE id=?').get(id) as Record<string, any> | undefined;
-    if (!r || (brandId && r.brand_id !== brandId)) throw new FoundryError('missing_input', 'Research run not found');
+    if (!r || (brandId && r.brand_id !== brandId)) throw new OvelleError('missing_input', 'Research run not found');
     const stages = (this.d.db.prepare('SELECT * FROM research_stages WHERE run_id=? ORDER BY idx').all(id) as Record<string, any>[]).map((x) => this.sdto(x));
     return { id: r.id, brandId: r.brand_id, workflowId: r.workflow_id, jobId: r.job_id, status: r.status, objective: r.objective, options: safeJson(r.options, {}), coverage: safeJson(r.coverage, null), summary: r.summary, error: r.error, createdAt: r.created_at, startedAt: r.started_at, endedAt: r.ended_at, stages };
   }
@@ -80,7 +80,7 @@ export class ResearchEngine {
   start(brandId: string, o: ResearchOptions = {}): ResearchRunDto {
     const brand = this.d.brands.requireActive(brandId);
     const active = this.d.db.prepare("SELECT id FROM research_runs WHERE brand_id=? AND status IN ('queued','running')").get(brandId) as { id: string } | undefined;
-    if (active) throw new FoundryError('bad_request', 'A research run is already in progress for this brand');
+    if (active) throw new OvelleError('bad_request', 'A research run is already in progress for this brand');
     const objective = o.objective?.trim() || `Research ${brand.name}: brand, products, market, competitors, social presence, audience and opportunities`;
     const wf = this.d.workflows.create(objective, null, 'intel', 'running', brandId);
     this.d.traces.start({ traceId: wf.id, kind: 'workflow', name: `Brand research · ${brand.name}`, workflowId: wf.id, agentId: 'mira', input: { brandId, objective } });
@@ -103,9 +103,9 @@ export class ResearchEngine {
     this.emit(id);
     return this.get(id);
   }
-  pause(id: string, brandId: string) { const r = this.get(id, brandId); if (!['queued', 'running'].includes(r.status)) throw new FoundryError('bad_request', `Run is ${r.status}`); this.setRun(id, { status: 'paused' }); this.d.workflows.setStatus(r.workflowId!, 'paused', { paused: true }); this.emit(id); return this.get(id); }
+  pause(id: string, brandId: string) { const r = this.get(id, brandId); if (!['queued', 'running'].includes(r.status)) throw new OvelleError('bad_request', `Run is ${r.status}`); this.setRun(id, { status: 'paused' }); this.d.workflows.setStatus(r.workflowId!, 'paused', { paused: true }); this.emit(id); return this.get(id); }
   resume(id: string, brandId: string) {
-    const r = this.get(id, brandId); if (!['paused', 'needs_input', 'failed', 'cancelled'].includes(r.status)) throw new FoundryError('bad_request', `Run is ${r.status}`);
+    const r = this.get(id, brandId); if (!['paused', 'needs_input', 'failed', 'cancelled'].includes(r.status)) throw new OvelleError('bad_request', `Run is ${r.status}`);
     for (const s of r.stages) if (s.status === 'running') this.setStage(id, s.key, { status: 'pending' });
     this.setRun(id, { status: 'queued', error: null, ended_at: null });
     const n = (this.d.db.prepare("SELECT COUNT(*) n FROM jobs WHERE kind='research.run' AND json_extract(payload,'$.runId')=?").get(id) as { n: number }).n;
@@ -119,8 +119,8 @@ export class ResearchEngine {
     this.d.workflows.setStatus(r.workflowId!, 'cancelled', { completed: true }); this.emit(id); return this.get(id);
   }
   rerunStage(id: string, brandId: string, key: string) {
-    const r = this.get(id, brandId); if (!STAGES.some((s) => s.key === key)) throw new FoundryError('bad_request', 'Unknown stage');
-    if (['queued', 'running'].includes(r.status)) throw new FoundryError('bad_request', 'Wait for the run to finish or pause it first');
+    const r = this.get(id, brandId); if (!STAGES.some((s) => s.key === key)) throw new OvelleError('bad_request', 'Unknown stage');
+    if (['queued', 'running'].includes(r.status)) throw new OvelleError('bad_request', 'Wait for the run to finish or pause it first');
     this.setStage(id, key, { status: 'pending', reason: null }); this.setRun(id, { status: 'queued' });
     const job = this.d.jobs.enqueue({ kind: 'research.run', brandId, payload: { runId: id, only: [key, 'synthesis'] }, idempotencyKey: `research:${id}:rerun:${key}:${Date.now()}`, maxAttempts: 2 });
     this.setRun(id, { job_id: job.id }); this.d.workflows.setStatus(r.workflowId!, 'running'); this.emit(id); return this.get(id);
@@ -161,7 +161,7 @@ export class ResearchEngine {
       try { out = await this.runStage(st.key, { run: cur, brand: this.d.brands.require(brand.id), signal: ctx.signal, wf: cur.workflowId!, heartbeat: ctx.heartbeat }); }
       catch (e) {
         if (isAbort(e) || ctx.signal.aborted) { this.setStage(p.runId, st.key, { status: 'pending', reason: null }); this.d.traces.end(span, { status: 'cancelled' }); this.d.crew.idle(st.agent); throw e; }
-        const fe = e instanceof FoundryError ? e : null;
+        const fe = e instanceof OvelleError ? e : null;
         out = { status: fe?.kind === 'budget' || fe?.kind === 'auth' || fe?.kind === 'permission' ? 'blocked' : 'failed', reason: (e as Error).message.slice(0, 500) };
       }
       if (out.status === 'completed') {
@@ -206,7 +206,7 @@ export class ResearchEngine {
       return { source, page };
     } catch (e) {
       if (isAbort(e) || sx.signal.aborted) throw e;
-      if (e instanceof FoundryError && e.kind === 'budget') throw e;
+      if (e instanceof OvelleError && e.kind === 'budget') throw e;
       this.d.evidence.addSource({ brandId: sx.brand.id, runId: sx.run.id, url, title: host(url), kind, fetchedVia: this.d.web.firecrawlConfigured() ? 'firecrawl' : 'direct', status: 'failed', error: (e as Error).message.slice(0, 400) });
       return null;
     }
@@ -238,7 +238,7 @@ export class ResearchEngine {
       case 'knowledge_graph': return this.stGraph(sx);
       case 'opportunities': return this.stOpportunities(sx);
       case 'synthesis': return this.stSynthesis(sx);
-      default: throw new FoundryError('bad_request', `Unknown stage ${key}`);
+      default: throw new OvelleError('bad_request', `Unknown stage ${key}`);
     }
   }
 

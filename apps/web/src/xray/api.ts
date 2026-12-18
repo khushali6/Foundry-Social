@@ -1,4 +1,4 @@
-import type { XrayDto } from '@foundry/shared';
+import type { XrayDto } from '@ovelle/shared';
 import { ApiError } from '../api';
 
 async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> {

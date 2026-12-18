@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { Bloom, EffectComposer, N8AO, SMAA, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
-import { DESK_SLOTS, resolveLocation } from '@foundry/shared';
+import { DESK_SLOTS, resolveLocation } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Character, LabelLayout } from './Character';
 import { preloadCore } from './models';

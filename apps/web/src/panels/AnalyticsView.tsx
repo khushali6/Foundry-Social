@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { AnalyticsDto } from '@foundry/shared';
+import type { AnalyticsDto } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Portrait } from '../art';

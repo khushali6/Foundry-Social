@@ -1,10 +1,10 @@
-import type { BrandDto, XrayCompetitor, XrayConcept, XrayDay, XrayDto, XrayEvidence, XrayInput, XrayOpportunity, XrayReport, XraySignal } from '@foundry/shared';
-import { xrayInputSchema } from '@foundry/shared';
+import type { BrandDto, XrayCompetitor, XrayConcept, XrayDay, XrayDto, XrayEvidence, XrayInput, XrayOpportunity, XrayReport, XraySignal } from '@ovelle/shared';
+import { xrayInputSchema } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ModelGateway } from '../providers/gateway.js';
 import type { BrandService } from '../services/brands.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { UNTRUSTED_RULE, fence, screen } from '../security/untrusted.js';
 import type { WebConnector, FetchedPage } from './connectors.js';
@@ -46,7 +46,7 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const CTA: Record<string, string> = { instagram: 'Save this and follow for more', tiktok: 'Follow for part 2', linkedin: 'Tell us in the comments', youtube: 'Subscribe for more' };
 
 export const normalizeUrl = (raw: string) => {
-  const s = raw.trim(); const bad = () => new FoundryError('bad_request', 'Use a website address like yourbrand.com');
+  const s = raw.trim(); const bad = () => new OvelleError('bad_request', 'Use a website address like yourbrand.com');
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s) && !/^https?:\/\//i.test(s)) throw bad();
   let u: URL; try { u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`); } catch { throw bad(); }
   if (!/^https?:$/.test(u.protocol) || !(u.hostname.includes('.') || u.hostname === 'localhost')) throw bad();
@@ -227,7 +227,7 @@ export class BrandXray {
     const r = this.d.db.prepare('SELECT brand_id, status, stage, progress FROM xray_reports WHERE id=?').get(id) as Record<string, any>;
     this.d.bus.emit({ type: 'xray.updated', payload: { id, brandId: r.brand_id, status: r.status, stage: r.stage, progress: r.progress } });
   }
-  get(brandId: string, id: string): XrayDto { const r = this.d.db.prepare('SELECT * FROM xray_reports WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'X-Ray not found'); return this.dto(r); }
+  get(brandId: string, id: string): XrayDto { const r = this.d.db.prepare('SELECT * FROM xray_reports WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'X-Ray not found'); return this.dto(r); }
   list(brandId: string): XrayDto[] { return (this.d.db.prepare('SELECT * FROM xray_reports WHERE brand_id=? ORDER BY created_at DESC LIMIT 30').all(brandId) as Record<string, any>[]).map((r) => this.dto(r)); }
   latest(brandId: string): XrayDto | null { const r = this.d.db.prepare("SELECT * FROM xray_reports WHERE brand_id=? AND status='completed' ORDER BY created_at DESC LIMIT 1").get(brandId) as Record<string, any> | undefined; return r ? this.dto(r) : null; }
 
@@ -279,7 +279,7 @@ export class BrandXray {
       this.set(p.id, { status: 'running', stage: `Noah is reading ${domain}`, progress: 10, error: null });
       this.d.crew.work('noah', null, 'working', `Reading ${domain}`);
       const home = await this.read(i.url, brand.id, ctx.signal);
-      if (!home.ok) throw new FoundryError('missing_input', `Couldn't read ${domain}: ${home.error ?? 'no readable text'}. Check the address, or try the page that describes your products.`);
+      if (!home.ok) throw new OvelleError('missing_input', `Couldn't read ${domain}: ${home.error ?? 'no readable text'}. Check the address, or try the page that describes your products.`);
       // Nobody typed a name: use the name the site gives itself (its page title) rather than a piece of the web address.
       if (i.autoName) { const n = nameFromTitle(home.title, domain); if (n && n !== brand.name) { try { brand = this.d.brands.update(brand.id, { name: n } as never); } catch { /* keep the address-based name */ } } }
       const origin = new URL(home.url).origin;
@@ -350,7 +350,7 @@ export class BrandXray {
     const angles = (Array.isArray(j?.audienceAngles) ? j.audienceAngles : []).map((a: any) => (str(a?.segment, 80) && str(a?.angle, 300) ? { segment: str(a.segment, 80)!, angle: str(a.angle, 300)!, why: str(a.why, 300) ?? '' } : null)).filter(Boolean);
     const plan = (Array.isArray(j?.plan) ? j.plan : []).map((d: any, k: number) => (str(d?.idea, 300) ? { day: DAYS[k] ?? str(d.day, 20) ?? '', format: str(d.format, 40) ?? FORMAT[i.platform][k % 7], idea: str(d.idea, 300)!, hook: str(d.hook, 160) ?? '' } : null)).filter(Boolean).slice(0, 7);
     // Too little usable output: keep the rules report (and say why) rather than a half-empty one.
-    if (opps.length < 3 || hooks.length < 5) throw new FoundryError('invalid_response', 'the model returned too few usable ideas');
+    if (opps.length < 3 || hooks.length < 5) throw new OvelleError('invalid_response', 'the model returned too few usable ideas');
     const fill = <T>(got: T[], fallback: T[], n: number) => [...got, ...fallback.slice(got.length)].slice(0, n);
     return { ...base, positioning: { ...base.positioning, summary: str(j?.summary, 500) ?? base.positioning.summary },
       opportunities: fill(opps, base.opportunities, 5), hooks: fill(hooks, base.hooks, 10), concepts: fill(concepts, base.concepts, 3), audienceAngles: angles.length >= 2 ? angles : base.audienceAngles, plan: plan.length === 7 ? plan : base.plan,

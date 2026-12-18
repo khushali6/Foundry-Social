@@ -1,4 +1,4 @@
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { decodeEntities, safeFetch } from './safeFetch.js';
 import type { SettingsService } from '../services/settings.js';
 
@@ -29,28 +29,28 @@ export class SearchService implements SearchProvider {
     switch (s.searchProvider) {
       case 'brave': {
         const brave = this.keys.brave();
-        if (!brave) throw new FoundryError('auth', 'Brave search selected but no Brave key is set (Env tab)');
+        if (!brave) throw new OvelleError('auth', 'Brave search selected but no Brave key is set (Env tab)');
         const r = await safeFetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${max}`, { headers: { 'x-subscription-token': brave, accept: 'application/json' }, signal });
-        if (r.status >= 400) throw new FoundryError(r.status === 429 ? 'rate_limit' : 'tool_failure', `Brave search HTTP ${r.status}`);
+        if (r.status >= 400) throw new OvelleError(r.status === 429 ? 'rate_limit' : 'tool_failure', `Brave search HTTP ${r.status}`);
         return ((JSON.parse(r.body).web?.results ?? []) as any[]).slice(0, max).map((x) => ({ title: x.title, url: x.url, snippet: decodeEntities(String(x.description ?? '').replace(/<[^>]+>/g, '')) }));
       }
       case 'tavily': {
         const tavily = this.keys.tavily();
-        if (!tavily) throw new FoundryError('auth', 'Tavily search selected but no Tavily key is set (Env tab)');
+        if (!tavily) throw new OvelleError('auth', 'Tavily search selected but no Tavily key is set (Env tab)');
         const r = await safeFetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tavily}` }, body: JSON.stringify({ query, max_results: max }), signal });
-        if (r.status >= 400) throw new FoundryError(r.status === 429 ? 'rate_limit' : 'tool_failure', `Tavily HTTP ${r.status}`);
+        if (r.status >= 400) throw new OvelleError(r.status === 429 ? 'rate_limit' : 'tool_failure', `Tavily HTTP ${r.status}`);
         return ((JSON.parse(r.body).results ?? []) as any[]).slice(0, max).map((x) => ({ title: x.title, url: x.url, snippet: x.content ?? '' }));
       }
       case 'searxng': {
-        if (!s.searchBaseUrl) throw new FoundryError('missing_input', 'SearXNG selected but no base URL configured');
+        if (!s.searchBaseUrl) throw new OvelleError('missing_input', 'SearXNG selected but no base URL configured');
         const r = await safeFetch(`${s.searchBaseUrl.replace(/\/+$/, '')}/search?q=${encodeURIComponent(query)}&format=json`, { allowPrivate: this.keys.allowPrivateNetworks || /^https?:\/\/(localhost|127\.|192\.168\.|10\.)/.test(s.searchBaseUrl), signal });
-        if (r.status >= 400) throw new FoundryError('tool_failure', `SearXNG HTTP ${r.status}`);
+        if (r.status >= 400) throw new OvelleError('tool_failure', `SearXNG HTTP ${r.status}`);
         return ((JSON.parse(r.body).results ?? []) as any[]).slice(0, max).map((x) => ({ title: x.title, url: x.url, snippet: x.content ?? '' }));
       }
       default: {
         const r = await safeFetch('https://html.duckduckgo.com/html/', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `q=${encodeURIComponent(query)}`, signal });
-        if (r.status === 202 || r.status === 429 || /anomaly|captcha|unusual traffic/i.test(r.body.slice(0, 4000))) throw new FoundryError('rate_limit', 'DuckDuckGo is rate-limiting this client. Add a Brave/Tavily key in the Env tab or choose SearXNG in Settings → Tools for reliable search.', { retryAfterMs: 8000 });
-        if (r.status >= 400) throw new FoundryError('tool_failure', `DuckDuckGo HTTP ${r.status}`);
+        if (r.status === 202 || r.status === 429 || /anomaly|captcha|unusual traffic/i.test(r.body.slice(0, 4000))) throw new OvelleError('rate_limit', 'DuckDuckGo is rate-limiting this client. Add a Brave/Tavily key in the Env tab or choose SearXNG in Settings → Tools for reliable search.', { retryAfterMs: 8000 });
+        if (r.status >= 400) throw new OvelleError('tool_failure', `DuckDuckGo HTTP ${r.status}`);
         return parseDuckDuckGoHtml(r.body, max);
       }
     }

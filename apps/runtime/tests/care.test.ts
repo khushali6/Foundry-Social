@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/api/server.js';
-import { Foundry } from '../src/core.js';
+import { Ovelle } from '../src/core.js';
 import { addBill, bills, captionMarginV, openAiMonthCost, closest, conflicts, diskStatus, imageSize, isStale, overlap, redact, sweepLateSchedules, verifyBackup } from '../src/services/care.js';
 import { findClaims } from '../src/intel/claims.js';
 import { makeHarness, type Harness } from './helpers.js';
@@ -46,9 +46,9 @@ describe('care: backups', () => {
     const b = h.f.brands.create({ name: 'Drill Brand' } as never);
     const file = await h.f.backup();
     expect(verifyBackup(file).ok).toBe(true);
-    // Restore drill: a fresh Foundry on a copy of the backup sees the same brand.
-    const dir = fs.mkdtempSync(path.join(h.dir, 'restore-')); fs.copyFileSync(file, path.join(dir, 'foundry.db'));
-    const f2 = new Foundry({ ...h.f.cfg, dataDir: dir, dbPath: path.join(dir, 'foundry.db'), workspaceDir: path.join(dir, 'ws') }, { env: {} });
+    // Restore drill: a fresh Ovelle on a copy of the backup sees the same brand.
+    const dir = fs.mkdtempSync(path.join(h.dir, 'restore-')); fs.copyFileSync(file, path.join(dir, 'ovelle.db'));
+    const f2 = new Ovelle({ ...h.f.cfg, dataDir: dir, dbPath: path.join(dir, 'ovelle.db'), workspaceDir: path.join(dir, 'ws') }, { env: {} });
     try { expect(f2.brands.list().map((x) => x.id)).toContain(b.id); } finally { await f2.stop(); }
   });
   it('flags a damaged backup', () => {
@@ -86,10 +86,10 @@ describe('care: export and diagnostics', () => {
   it('exports a tar.gz with a database copy and never the master key', async () => {
     fs.writeFileSync(path.join(h.f.cfg.dataDir, 'master.key'), 'secret-test-key');
     const r = await fetch(`${base}/api/data/export`); expect(r.status).toBe(200);
-    expect(r.headers.get('content-disposition')).toMatch(/foundry-export-.*\.tar\.gz/);
+    expect(r.headers.get('content-disposition')).toMatch(/ovelle-export-.*\.tar\.gz/);
     const out = path.join(h.dir, 'export.tar.gz'); fs.writeFileSync(out, Buffer.from(await r.arrayBuffer()));
     const list = execFileSync('tar', ['-tzf', out]).toString();
-    expect(list).toMatch(/backups\/foundry-.*\.db/); expect(list).not.toContain('master.key');
+    expect(list).toMatch(/backups\/ovelle-.*\.db/); expect(list).not.toContain('master.key');
   });
   it('serves diagnostics without key values', async () => {
     const r = await fetch(`${base}/api/diagnostics`); const d = await r.json();

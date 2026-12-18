@@ -1,4 +1,4 @@
-import type { SettingsDto } from '@foundry/shared';
+import type { SettingsDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import { nowIso, safeJson } from '../util/ids.js';
 

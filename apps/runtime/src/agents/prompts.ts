@@ -1,4 +1,4 @@
-import type { AgentDto, MemoryDto, MessageDto, PermissionLevel, TaskDto } from '@foundry/shared';
+import type { AgentDto, MemoryDto, MessageDto, PermissionLevel, TaskDto } from '@ovelle/shared';
 import { zodToJsonSchema, type ToolDef } from '../tools/types.js';
 import { truncate } from '../util/ids.js';
 

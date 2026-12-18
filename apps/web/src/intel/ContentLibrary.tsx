@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { ContentItemDto } from '@foundry/shared';
+import type { ContentItemDto } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Btn, DataTable, Drawer, Empty, Loading, SearchInput, Status, Tag, fmtDate } from '../ui';
 import { I } from '../icons';
@@ -11,10 +11,10 @@ export function LibraryView() { const b = useBrand(); return b ? <Inner b={b} />
 
 function Inner({ b }: { b: string }) {
   const rev = useStore((s) => s.intelRev); const setTab = useStore((s) => s.setTab); const campaigns = useLoad(() => intel.campaigns(b), [b]);
-  const [f, setF] = useState({ q: '', platform: '', kind: '', perf: '', from: '', to: '', sort: 'date', order: 'desc', page: 1 }); const [mode, setMode] = useState<'grid' | 'table'>(() => (localStorage.getItem('foundry.lib') as 'grid' | 'table') ?? 'grid'); const [open, setOpen] = useState<string | null>(null);
+  const [f, setF] = useState({ q: '', platform: '', kind: '', perf: '', from: '', to: '', sort: 'date', order: 'desc', page: 1 }); const [mode, setMode] = useState<'grid' | 'table'>(() => (localStorage.getItem('ovelle.lib') as 'grid' | 'table') ?? 'grid'); const [open, setOpen] = useState<string | null>(null);
   const size = mode === 'grid' ? 24 : 25; const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, page: 1, ...p }));
   const lib = useLoad(() => intel.content(b, { ...f, pageSize: size }), [b, JSON.stringify(f), mode, rev]); const fileRef = useRef<HTMLInputElement>(null); const { run } = useAct(); const toast = useStore((s) => s.toast);
-  const setView = (m: 'grid' | 'table') => { setMode(m); try { localStorage.setItem('foundry.lib', m); } catch { /* ignore */ } };
+  const setView = (m: 'grid' | 'table') => { setMode(m); try { localStorage.setItem('ovelle.lib', m); } catch { /* ignore */ } };
   const importFile = async (file: File) => { const r = await run('imp', async () => intel.importCsv(b, await file.text())); if (r) { toast({ kind: r.skipped ? 'warn' : 'success', title: `Imported ${r.imported} post(s)`, body: r.skipped ? `${r.skipped} skipped: ${r.errors[0] ?? ''}` : undefined }); lib.reload(); } };
   const total = lib.data?.total ?? 0; const pages = Math.max(1, Math.ceil(total / size)); const filtered = !!(f.q || f.platform || f.kind || f.perf || f.from || f.to);
   return (

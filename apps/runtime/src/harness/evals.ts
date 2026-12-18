@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import type { Assertion, EvalCaseDto, EvalComparisonDto, EvalResultDto, EvalRunDto, EvalSuiteDto, Fixtures } from '@foundry/shared';
-import { fixturesSchema } from '@foundry/shared';
+import type { Assertion, EvalCaseDto, EvalComparisonDto, EvalResultDto, EvalRunDto, EvalSuiteDto, Fixtures } from '@ovelle/shared';
+import { fixturesSchema } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { AgentStore } from '../agents/agentStore.js';
@@ -12,7 +12,7 @@ import type { TaskStore, WorkflowStore } from '../orchestration/stores.js';
 import type { TraceService } from '../services/trace.js';
 import type { SecurityService } from '../security/guard.js';
 import { WorkspaceFs } from '../services/workspaceFs.js';
-import { FoundryError, classifyUnknown } from '../errors.js';
+import { OvelleError, classifyUnknown } from '../errors.js';
 import { extractJsonObject } from '../agents/json.js';
 import { newId, nowIso, safeJson, truncate } from '../util/ids.js';
 import { runAssertions, type EvalObservation } from './assertions.js';
@@ -34,7 +34,7 @@ export class EvalService {
   private caseDto(r: Record<string, any>): EvalCaseDto { return { id: r.id, suiteId: r.suite_id, name: r.name, agentId: r.agent_id, prompt: r.prompt, assertions: safeJson(r.assertions, []), fixtures: fixturesSchema.parse(safeJson(r.fixtures, {})), judge: safeJson(r.judge, null), generated: !!r.generated, sourceRef: r.source_ref }; }
   suiteHash(suiteId: string): string { const cs = (this.db.prepare('SELECT name,agent_id,prompt,assertions,fixtures,judge FROM eval_cases WHERE suite_id=? ORDER BY id').all(suiteId)); return createHash('sha256').update(JSON.stringify(cs)).digest('hex').slice(0, 12); }
   getSuite(id: string): EvalSuiteDto {
-    const s = this.db.prepare('SELECT * FROM eval_suites WHERE id=?').get(id) as Record<string, any> | undefined; if (!s) throw new FoundryError('missing_input', `Suite ${id} not found`);
+    const s = this.db.prepare('SELECT * FROM eval_suites WHERE id=?').get(id) as Record<string, any> | undefined; if (!s) throw new OvelleError('missing_input', `Suite ${id} not found`);
     const cases = (this.db.prepare('SELECT * FROM eval_cases WHERE suite_id=? ORDER BY created_at, rowid').all(id) as Record<string, any>[]).map((r) => this.caseDto(r));
     return { id: s.id, name: s.name, description: s.description, cases, createdAt: s.created_at, updatedAt: s.updated_at, hash: this.suiteHash(id) };
   }
@@ -48,7 +48,7 @@ export class EvalService {
     this.db.prepare('UPDATE eval_suites SET updated_at=? WHERE id=?').run(nowIso(), suiteId); return this.caseDto(this.db.prepare('SELECT * FROM eval_cases WHERE id=?').get(id) as Record<string, any>);
   }
   updateCase(id: string, c: { name?: string; agentId?: string; prompt?: string; assertions?: Assertion[]; fixtures?: Fixtures; judge?: unknown }): EvalCaseDto {
-    const cur = this.db.prepare('SELECT * FROM eval_cases WHERE id=?').get(id) as Record<string, any> | undefined; if (!cur) throw new FoundryError('missing_input', 'Case not found');
+    const cur = this.db.prepare('SELECT * FROM eval_cases WHERE id=?').get(id) as Record<string, any> | undefined; if (!cur) throw new OvelleError('missing_input', 'Case not found');
     this.db.prepare('UPDATE eval_cases SET name=?, agent_id=?, prompt=?, assertions=?, fixtures=?, judge=?, generated=0 WHERE id=?').run(c.name ?? cur.name, c.agentId ?? cur.agent_id, c.prompt ?? cur.prompt, JSON.stringify(c.assertions ?? safeJson(cur.assertions, [])), JSON.stringify(c.fixtures ?? safeJson(cur.fixtures, {})), c.judge === undefined ? cur.judge : c.judge ? JSON.stringify(c.judge) : null, id);
     this.db.prepare('UPDATE eval_suites SET updated_at=? WHERE id=?').run(nowIso(), cur.suite_id); return this.caseDto(this.db.prepare('SELECT * FROM eval_cases WHERE id=?').get(id) as Record<string, any>);
   }
@@ -68,7 +68,7 @@ export class EvalService {
 
   /* ───────── runs ───────── */
   private runDto(id: string): EvalRunDto {
-    const r = this.db.prepare('SELECT r.*, s.name suite_name FROM eval_runs r JOIN eval_suites s ON s.id=r.suite_id WHERE r.id=?').get(id) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', `Run ${id} not found`);
+    const r = this.db.prepare('SELECT r.*, s.name suite_name FROM eval_runs r JOIN eval_suites s ON s.id=r.suite_id WHERE r.id=?').get(id) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', `Run ${id} not found`);
     const results: EvalResultDto[] = (this.db.prepare('SELECT * FROM eval_results WHERE run_id=? ORDER BY rowid').all(id) as Record<string, any>[]).map((x) => ({ id: x.id, runId: x.run_id, caseId: x.case_id, caseName: x.case_name, passed: !!x.passed, score: x.score, deterministic: safeJson(x.deterministic, []), judged: safeJson(x.judged, null), traceId: x.trace_id, sessionId: x.session_id, tokens: x.tokens, costUsd: x.cost_usd, latencyMs: x.latency_ms, steps: x.steps, output: x.output, error: x.error }));
     return { id: r.id, suiteId: r.suite_id, suiteName: r.suite_name, label: r.label, config: safeJson(r.config, {}), status: r.status, evaluatorVersion: r.evaluator_version, startedAt: r.started_at, endedAt: r.ended_at, totals: safeJson(r.totals, null), error: r.error, results };
   }
@@ -82,8 +82,8 @@ export class EvalService {
   async runAndWait(suiteId: string, cfg: RunConfig = {}): Promise<EvalRunDto> { const { runId, done } = this.begin(suiteId, cfg); await done; return this.runDto(runId); }
 
   private begin(suiteId: string, cfg: RunConfig) {
-    if (this.security.isKilled()) throw new FoundryError('permission', 'The kill switch is engaged');
-    const suite = this.getSuite(suiteId); if (!suite.cases.length) throw new FoundryError('bad_request', 'The suite has no test cases');
+    if (this.security.isKilled()) throw new OvelleError('permission', 'The kill switch is engaged');
+    const suite = this.getSuite(suiteId); if (!suite.cases.length) throw new OvelleError('bad_request', 'The suite has no test cases');
     const runId = newId('run'); const ctl = new AbortController(); this.controllers.set(runId, ctl);
     this.db.prepare('INSERT INTO eval_runs (id,suite_id,label,config,status,evaluator_version,suite_hash,started_at) VALUES (?,?,?,?,?,?,?,?)').run(runId, suiteId, cfg.label ?? `${suite.name} · ${new Date().toLocaleString('en', { hour12: false })}`, JSON.stringify(cfg), 'running', EVALUATOR_VERSION, suite.hash, nowIso());
     this.bus.emit({ type: 'eval.run_updated', payload: { runId, status: 'running' } });
@@ -146,7 +146,7 @@ export class EvalService {
       { role: 'system', content: 'You are a strict, impartial evaluator of AI-agent work. Score each criterion from 0 (fails) to 1 (fully meets). Judge only what is written. Reply with ONE JSON object: {"scores":{"<criterion>":<0..1>},"notes":"<one or two sentences>"}.' },
       { role: 'user', content: `TASK GIVEN TO THE AGENT:\n${c.prompt}\n\nAGENT OUTPUT:\n${truncate(output, 8000)}\n\nCRITERIA:\n${j.criteria.map((x) => `- ${x.name}: ${x.description}`).join('\n')}` }] });
     const obj = extractJsonObject(res.text) as { scores?: Record<string, number>; notes?: string } | undefined;
-    if (!obj?.scores) throw new FoundryError('invalid_response', 'judge did not return scores');
+    if (!obj?.scores) throw new OvelleError('invalid_response', 'judge did not return scores');
     const totalW = j.criteria.reduce((a, x) => a + x.weight, 0) || 1; const score = j.criteria.reduce((a, x) => a + x.weight * Math.min(1, Math.max(0, Number(obj.scores![x.name]) || 0)), 0) / totalW;
     return { score, passed: score >= j.passScore, notes: String(obj.notes ?? ''), model: res.model };
   }

@@ -1,12 +1,12 @@
-import type { TaskKind } from '@foundry/shared';
-import type { AgentDto } from '@foundry/shared';
+import type { TaskKind } from '@ovelle/shared';
+import type { AgentDto } from '@ovelle/shared';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { ModelGateway } from '../providers/gateway.js';
 import type { MemoryService } from '../services/memory.js';
 import type { RecoveryService } from '../services/recovery.js';
 import type { SettingsService } from '../services/settings.js';
 import type { EventBus } from '../events/eventBus.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { extractJsonObject } from '../agents/json.js';
 import { agentSystemPrompt, teamRoster } from '../agents/prompts.js';
 import type { TaskStore, WorkflowStore } from './stores.js';
@@ -62,7 +62,7 @@ export class Planner {
   async createPlan(workflowId: string, signal: AbortSignal): Promise<Plan> {
     const wf = this.workflows.require(workflowId);
     const planner = this.agents.planner();
-    if (!planner) throw new FoundryError('missing_input', 'No enabled agent is allowed to plan (enable Mira or mark an agent as coordinator).');
+    if (!planner) throw new OvelleError('missing_input', 'No enabled agent is allowed to plan (enable Mira or mark an agent as coordinator).');
     const team = this.agents.list(); const max = this.settings.get().maxTasksPerPlan;
     const mem = this.memory.retrieve({ agentId: planner.id, query: wf.objective, limit: 5, brandId: wf.brand_id ?? null });
     const planTask = this.tasks.byKey(workflowId, 'plan');
@@ -88,10 +88,10 @@ ${teamRoster(team)}
       const v = validatePlan(raw, team, max, planner);
       if (v.plan) { if (openRepair) this.recovery.finish(openRepair, 'succeeded', 'Valid plan produced'); return v.plan; }
       if (openRepair) this.recovery.finish(openRepair, 'failed', 'Plan still invalid');
-      if (round === 2) throw new FoundryError('invalid_deliverable', `Could not produce a valid plan: ${v.errors.join('; ')}`);
+      if (round === 2) throw new OvelleError('invalid_deliverable', `Could not produce a valid plan: ${v.errors.join('; ')}`);
       openRepair = this.recovery.begin({ workflowId, taskId: planTask?.id, agentId: planner.id, failureKind: raw ? 'invalid_deliverable' : 'invalid_json', error: v.errors.join('; '), strategy: 'repair_plan', detail: `Asked ${planner.name} to fix the plan (${round + 1}/2)` });
       messages.push({ role: 'assistant', content: res.text }, { role: 'user', content: `Your plan was rejected:\n- ${v.errors.join('\n- ')}\nReply with the corrected JSON object only.` });
     }
-    throw new FoundryError('invalid_deliverable', 'Planning failed');
+    throw new OvelleError('invalid_deliverable', 'Planning failed');
   }
 }

@@ -1,4 +1,4 @@
-import type { AgentMood, ApprovalDto, FoundryEvent } from '@foundry/shared';
+import type { AgentMood, ApprovalDto, OvelleEvent } from '@ovelle/shared';
 import type { EventBus } from '../events/eventBus.js';
 import type { PresenceService } from './presence.js';
 
@@ -34,7 +34,7 @@ export class MoodEngine {
     this.lastFrustration.set(agentId, this.now()); this.set(agentId, 'frustrated', reason);
   }
 
-  on(e: FoundryEvent) {
+  on(e: OvelleEvent) {
     const p = e.payload as Record<string, any>;
     switch (e.type) {
       case 'model.call_failed': case 'model.call_skipped': {

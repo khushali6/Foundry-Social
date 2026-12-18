@@ -1,5 +1,5 @@
 {
-  "name": "@foundry/web",
+  "name": "@ovelle/web",
   "version": "1.1.0",
   "type": "module",
   "scripts": {
@@ -15,7 +15,7 @@
     "@fontsource-variable/roboto-mono": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.0",
     "@fontsource/instrument-serif": "^5.3.0",
-    "@foundry/shared": "*",
+    "@ovelle/shared": "*",
     "@react-three/drei": "^9.117.3",
     "@react-three/fiber": "^8.17.10",
     "@react-three/postprocessing": "^2.16.3",

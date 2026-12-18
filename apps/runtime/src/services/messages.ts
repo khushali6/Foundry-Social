@@ -1,11 +1,11 @@
-import type { MessageDto, MessageType } from '@foundry/shared';
+import type { MessageDto, MessageType } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { PresenceService } from './presence.js';
 import type { SettingsService } from './settings.js';
 import { newId, nowIso, safeJson, truncate } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import type { TraceService } from './trace.js';
 
 export interface SendInput {
@@ -32,7 +32,7 @@ export class MessageService {
 
   send(i: SendInput): MessageDto {
     if (CHATTER.has(i.type) && i.workflowId && i.from !== 'user') {
-      if (this.chatterCount(i.workflowId) >= this.settings.get().maxMessagesPerWorkflow) throw new FoundryError('tool_failure', 'Agent message limit reached for this workflow (conversation-loop protection)');
+      if (this.chatterCount(i.workflowId) >= this.settings.get().maxMessagesPerWorkflow) throw new OvelleError('tool_failure', 'Agent message limit reached for this workflow (conversation-loop protection)');
     }
     const id = newId('msg');
     this.db.prepare('INSERT INTO agent_messages (id,workflow_id,task_id,from_id,to_id,type,content,context_refs,in_reply_to,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')

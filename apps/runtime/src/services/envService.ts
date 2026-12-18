@@ -5,13 +5,13 @@ import type { RuntimeConfig } from '../config.js';
 import type { AuditLog } from './audit.js';
 import { keyHint, redact } from '../security/redact.js';
 import { nowIso } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 
 export type EnvGroup = 'ai' | 'search' | 'email' | 'integrations' | 'media';
-/** Name to give every key created for Foundry, so it is recognisable (and revocable) in each provider's dashboard. */
+/** Name to give every key created for Ovelle, so it is recognisable (and revocable) in each provider's dashboard. */
 export const KEY_NAME = 'Cofoundary Social';
 export interface ZernioAccountInfo { id: string; platform: string; username: string | null; displayName: string | null; profile: string | null; connected: boolean }
-export interface EnvSpec { name: string; label: string; group: EnvGroup; secret: boolean; help: string; placeholder?: string; /** where the user creates this key (opened in a new tab) */ keyUrl?: string; /** true when Foundry can obtain the key through a browser sign-in (see oauthConnect.ts) */ connect?: boolean }
+export interface EnvSpec { name: string; label: string; group: EnvGroup; secret: boolean; help: string; placeholder?: string; /** where the user creates this key (opened in a new tab) */ keyUrl?: string; /** true when Ovelle can obtain the key through a browser sign-in (see oauthConnect.ts) */ connect?: boolean }
 export interface EnvEntry extends EnvSpec { source: 'ui' | 'env' | 'none'; hint: string | null; /** only for non-secret entries */ value: string | null }
 
 /** The only names the Env tab may read or write. Anything else is rejected. */
@@ -79,14 +79,14 @@ export class EnvService {
   /** Set (string) or delete (null/empty string) each named value. Returns the names that changed — never the values. */
   set(values: Record<string, string | null>): string[] {
     const changed: string[] = [];
-    for (const name of Object.keys(values)) if (!NAMES.has(name)) throw new FoundryError('bad_request', `"${name}" is not a configurable setting`);
+    for (const name of Object.keys(values)) if (!NAMES.has(name)) throw new OvelleError('bad_request', `"${name}" is not a configurable setting`);
     for (const [name, raw] of Object.entries(values)) {
       const v = raw === null ? '' : String(raw).trim();
-      if (/[\r\n\0]/.test(v)) throw new FoundryError('bad_request', `${name}: value must be a single line`);
-      if (v.length > 2000) throw new FoundryError('bad_request', `${name}: value is too long`);
+      if (/[\r\n\0]/.test(v)) throw new OvelleError('bad_request', `${name}: value must be a single line`);
+      if (v.length > 2000) throw new OvelleError('bad_request', `${name}: value is too long`);
       const spec = ENV_CATALOG.find((e) => e.name === name)!;
-      if (name === 'SMTP_PORT' && v && !(Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 65536)) throw new FoundryError('bad_request', 'SMTP port must be a number between 1 and 65535');
-      if (name === 'SMTP_SECURE' && v && !['0', '1'].includes(v)) throw new FoundryError('bad_request', 'Implicit TLS must be 0 or 1');
+      if (name === 'SMTP_PORT' && v && !(Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 65536)) throw new OvelleError('bad_request', 'SMTP port must be a number between 1 and 65535');
+      if (name === 'SMTP_SECURE' && v && !['0', '1'].includes(v)) throw new OvelleError('bad_request', 'Implicit TLS must be 0 or 1');
       if (!v) { if (this.db.prepare('DELETE FROM env_values WHERE name=?').run(name).changes) changed.push(name); continue; }
       const enc = this.box.encrypt(v);
       this.db.prepare('INSERT INTO env_values (name,ciphertext,iv,tag,hint,secret,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET ciphertext=excluded.ciphertext, iv=excluded.iv, tag=excluded.tag, hint=excluded.hint, secret=excluded.secret, updated_at=excluded.updated_at')

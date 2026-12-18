@@ -1,9 +1,9 @@
-import type { TaskDto, TaskKind, TaskStatus, WorkflowDto, WorkflowStatus, WorkflowExecutionDto } from '@foundry/shared';
+import type { TaskDto, TaskKind, TaskStatus, WorkflowDto, WorkflowStatus, WorkflowExecutionDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { UsageService } from '../services/usage.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 
 export interface TaskRow { id: string; workflow_id: string; key: string; title: string; description: string; kind: TaskKind; agent_id: string; original_agent_id: string; status: TaskStatus; attempt: number; revision_count: number; result: string | null; summary: string | null; error: string | null; reviews_task_id: string | null; feedback: string | null; progress: number; tokens_used: number; timeout_ms: number | null; deadline_at: string | null; created_at: string; started_at: string | null; ended_at: string | null }
 export const TERMINAL: ReadonlySet<TaskStatus> = new Set(['done', 'failed', 'cancelled', 'blocked']);
@@ -12,7 +12,7 @@ export const ACTIVE: ReadonlySet<TaskStatus> = new Set(['pending', 'queued', 'ru
 export class TaskStore {
   constructor(private db: DB, private bus: EventBus) {}
   row(id: string): TaskRow | undefined { return this.db.prepare('SELECT * FROM tasks WHERE id=?').get(id) as TaskRow | undefined; }
-  require(id: string): TaskRow { const r = this.row(id); if (!r) throw new FoundryError('missing_input', `Task ${id} not found`); return r; }
+  require(id: string): TaskRow { const r = this.row(id); if (!r) throw new OvelleError('missing_input', `Task ${id} not found`); return r; }
   byKey(workflowId: string, key: string): TaskRow | undefined { return this.db.prepare('SELECT * FROM tasks WHERE workflow_id=? AND key=?').get(workflowId, key) as TaskRow | undefined; }
   rows(workflowId: string): TaskRow[] { return this.db.prepare('SELECT * FROM tasks WHERE workflow_id=? ORDER BY rowid').all(workflowId) as TaskRow[]; }
   depsOf(taskId: string): string[] { return (this.db.prepare('SELECT depends_on_task_id d FROM task_dependencies WHERE task_id=?').all(taskId) as { d: string }[]).map((r) => r.d); }
@@ -62,7 +62,7 @@ export class WorkflowStore {
     return { id };
   }
   row(id: string) { return this.db.prepare('SELECT * FROM workflows WHERE id=?').get(id) as Record<string, any> | undefined; }
-  require(id: string) { const r = this.row(id); if (!r) throw new FoundryError('missing_input', `Workflow ${id} not found`); return r; }
+  require(id: string) { const r = this.row(id); if (!r) throw new OvelleError('missing_input', `Workflow ${id} not found`); return r; }
   setStatus(id: string, status: WorkflowStatus, extra: { error?: string | null; summary?: string | null; completed?: boolean; started?: boolean; paused?: boolean; title?: string; plan?: unknown } = {}) {
     const sets = ['status=?']; const args: unknown[] = [status];
     if (extra.error !== undefined) { sets.push('error=?'); args.push(extra.error); }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LOUNGE_SPOT_COUNT, LOUNGE_SPOT_KIND, PERSONAS, SMALL_TALK_TOPICS, PLAY_SPOT_COUNT, ZONES, resolveLocation, zoneAt, DESK_SLOTS, PING_PONG, FOOSBALL, BEAN_BAGS } from '@foundry/shared';
+import { LOUNGE_SPOT_COUNT, LOUNGE_SPOT_KIND, PERSONAS, SMALL_TALK_TOPICS, PLAY_SPOT_COUNT, ZONES, resolveLocation, zoneAt, DESK_SLOTS, PING_PONG, FOOSBALL, BEAN_BAGS } from '@ovelle/shared';
 import { makeHarness, type Harness } from './helpers.js';
 import { BanterService } from '../src/services/banter.js';
 import { Crew } from '../src/intel/crew.js';

@@ -1,10 +1,10 @@
-import type { Beat, BrandDto, ClaimFinding, CreativeRequest, CritiqueIssue, EvidenceRef, HookOption, PromptStage, ReferenceDto, ScoreLine } from '@foundry/shared';
+import type { Beat, BrandDto, ClaimFinding, CreativeRequest, CritiqueIssue, EvidenceRef, HookOption, PromptStage, ReferenceDto, ScoreLine } from '@ovelle/shared';
 import { closest } from '../services/care.js';
-import { ARCHETYPES, ugcStyle } from '@foundry/shared';
+import { ARCHETYPES, ugcStyle } from '@ovelle/shared';
 import { ugcCritiqueRules, ugcIdeationRules, ugcRuleCheck, ugcScriptRules } from './ugc.js';
 import type { ModelGateway } from '../providers/gateway.js';
 import { presetOf } from '../media/generation.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { UNTRUSTED_RULE, fence, screen } from '../security/untrusted.js';
 import { jaccard, tokens } from './text.js';
 import { findClaims, policyCheck } from './claims.js';
@@ -55,7 +55,7 @@ export const words = (s: string) => (s.trim().match(/\S+/g) ?? []).length;
  * Lenient JSON reader for model output. Small models routinely: wrap JSON in prose or code fences; copy a `...` placeholder;
  * leave trailing commas or comments; stop mid-object; put raw line breaks inside strings; quote text inside a string
  * without escaping it ("Narrator: "Welcome""); use curly quotes or single quotes as delimiters; or write True/None.
- * This fixes all of that outside of real string content, then parses. It throws a plain FoundryError, never a SyntaxError.
+ * This fixes all of that outside of real string content, then parses. It throws a plain OvelleError, never a SyntaxError.
  */
 export function repairJson(text: string, from = -1): string {
   let t = text.replace(/```(?:json)?/gi, '').replace(/[“”]/g, '"').trim();
@@ -113,7 +113,7 @@ export const parseJson = <T>(text: string): T => {
     if (clean[i] !== '{' && clean[i] !== '[') continue; tries++;
     try { const v = JSON.parse(repairJson(clean, i)); if (v && typeof v === 'object') return v as T; } catch { /* next start */ }
   }
-  throw new FoundryError('invalid_json', 'The model replied in a format we could not read');
+  throw new OvelleError('invalid_json', 'The model replied in a format we could not read');
 };
 const withAddendum = (sys: string, add: string) => (add ? `${sys}\nHOUSE INSTRUCTIONS (approved by the owner):\n${add}` : sys);
 
@@ -146,10 +146,10 @@ export async function ask<T>(ctx: Pick<CraftCtx, 'gateway' | 'wf' | 'signal'>, a
       const again = await ctx.gateway.call({ agentId, workflowId: ctx.wf, purpose: `${purpose}.repair`, json: true, signal: ctx.signal, dedupe: false, cache: false, messages: [{ role: 'system', content: system }, { role: 'user', content: user }, { role: 'assistant', content: res.text.slice(0, 4000) }, { role: 'user', content: fix }] });
       return parseJson<T>(again.text);
     } catch (e) {
-      if (!(e instanceof FoundryError) || e.kind !== 'invalid_json') throw e;
+      if (!(e instanceof OvelleError) || e.kind !== 'invalid_json') throw e;
       const fresh = await ctx.gateway.call({ agentId, workflowId: ctx.wf, purpose: `${purpose}.retry`, json: true, signal: ctx.signal, dedupe: false, cache: false, messages: [{ role: 'system', content: `${system}\n- ${fix}` }, { role: 'user', content: user }] });
       try { return parseJson<T>(fresh.text); }
-      catch { throw new FoundryError('invalid_json', `${STEP_NAME[purpose] ?? purpose}: the model's reply could not be read after 3 attempts. A stronger model on Providers usually fixes this.`); }
+      catch { throw new OvelleError('invalid_json', `${STEP_NAME[purpose] ?? purpose}: the model's reply could not be read after 3 attempts. A stronger model on Providers usually fixes this.`); }
     }
   }
 }
@@ -175,7 +175,7 @@ Return JSON {"concepts":[{"title":"","angle":"one sentence: the idea","hook":"th
     pack.brandAssets.length ? `Brand assets on file: ${pack.brandAssets.join(', ')}` : '', extras(ctx, ['feedback', 'history', 'references']), evidenceSection(pack)].filter(Boolean).join('\n\n');
   const out = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'mira', 'studio.ideation.wide', sys, user);
   const raw = listOf(out, 'concepts', ['title', 'hook', 'angle']).slice(0, Math.max(n, 8) + 4);
-  if (!raw.length) throw new FoundryError('invalid_response', 'The ideation model returned no concepts');
+  if (!raw.length) throw new OvelleError('invalid_response', 'The ideation model returned no concepts');
   return scoreConcepts(ctx, raw);
 }
 
@@ -361,7 +361,7 @@ Return JSON {"verdict":"approve|revise","issues":[{"severity":"blocker|major|min
   try { out = await ask<{ verdict?: string; issues?: Record<string, unknown>[] }>(ctx, 'ava', 'studio.critique', sys, user); }
   catch (e) {
     // An unreadable critic reply must not sink the project: the deterministic checks still decide, and the owner is told.
-    if (!(e instanceof FoundryError) || e.kind !== 'invalid_json') throw e;
+    if (!(e instanceof OvelleError) || e.kind !== 'invalid_json') throw e;
     out = { issues: [{ severity: 'minor', area: 'review', detail: "Ava's written review could not be read this round, so only the automatic checks were applied.", fix: 'Read the script yourself before approving, or use a stronger model on Providers' }] };
   }
   const critic: CritiqueIssue[] = listOf(out, 'issues', ['detail', 'severity']).slice(0, 12).map((x) => ({ severity: (['blocker', 'major', 'minor'].includes(String(x.severity)) ? x.severity : 'minor') as CritiqueIssue['severity'], area: String(x.area ?? 'general').slice(0, 40), detail: String(x.detail ?? '').slice(0, 400), fix: String(x.fix ?? '').slice(0, 300), source: 'critic' as const })).filter((x) => x.detail);
@@ -419,6 +419,6 @@ Return JSON {"beats":[{"t0":0,"t1":0,"visual":"","voiceover":"","on_screen":""}]
   if (JSON.stringify(next.beats.map((b) => [b.t0, b.t1])) !== JSON.stringify(current.beats.map((b) => [b.t0, b.t1]))) changed.push('timing');
   if (next.caption !== current.caption) changed.push('caption'); if (JSON.stringify(next.hashtags) !== JSON.stringify(current.hashtags)) changed.push('hashtags'); if (next.cta !== current.cta) changed.push('cta');
   const injected = screen(`${next.caption} ${next.beats.map((b) => `${b.voiceover} ${b.onScreen}`).join(' ')}`);
-  if (injected.length) throw new FoundryError('invalid_response', `The edited text contains instruction-like content (${injected.join(', ')}) and was discarded`);
+  if (injected.length) throw new OvelleError('invalid_response', `The edited text contains instruction-like content (${injected.join(', ')}) and was discarded`);
   return { draft: next, changed, summary: String(out.summary ?? '').slice(0, 300), scope: [...scope] };
 }

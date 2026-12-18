@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { CoverageDimension, FactDto, ResearchRunDto, ResearchStageDto, SourceDto, StageStatus } from '@foundry/shared';
+import type { CoverageDimension, FactDto, ResearchRunDto, ResearchStageDto, SourceDto, StageStatus } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Banner, Btn, Card, DataTable, Drawer, Empty, Field, Loading, Progress, SearchInput, Section, Status, Tabs, Tag, dur, fmtDate, type Col } from '../ui';

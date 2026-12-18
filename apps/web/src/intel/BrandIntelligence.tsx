@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { FactDto } from '@foundry/shared';
+import type { FactDto } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Card, DataTable, Empty, Loading, SearchInput, Tag, ago } from '../ui';
 import { intel } from './api';

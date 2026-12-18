@@ -1,9 +1,9 @@
-import type { ApprovalDto, ApprovalStatus } from '@foundry/shared';
+import type { ApprovalDto, ApprovalStatus } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { AuditLog } from './audit.js';
 import { newId, nowIso } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import type { TraceService } from './trace.js';
 
 export type Decision = 'approve' | 'reject' | 'request_changes';
@@ -44,9 +44,9 @@ export class ApprovalService {
 
   resolve(id: string, decision: Decision, comment: string | undefined, by = 'owner'): ApprovalDto {
     const cur = this.get(id);
-    if (!cur) throw new FoundryError('missing_input', 'Approval request not found');
-    if (cur.status !== 'pending') throw new FoundryError('bad_request', `Approval already resolved (${cur.status})`);
-    if (decision === 'request_changes' && !comment?.trim()) throw new FoundryError('missing_input', 'Please describe the changes you want');
+    if (!cur) throw new OvelleError('missing_input', 'Approval request not found');
+    if (cur.status !== 'pending') throw new OvelleError('bad_request', `Approval already resolved (${cur.status})`);
+    if (decision === 'request_changes' && !comment?.trim()) throw new OvelleError('missing_input', 'Please describe the changes you want');
     this.db.transaction(() => {
       this.db.prepare('UPDATE approval_requests SET status=?, resolved_at=? WHERE id=? AND status=\'pending\'').run(STATUS[decision], nowIso(), id);
       this.db.prepare('INSERT INTO approval_decisions (id,approval_id,decision,comment,decided_by,decided_at) VALUES (?,?,?,?,?,?)').run(newId('dec'), id, decision, comment ?? null, by, nowIso());
@@ -69,7 +69,7 @@ export class ApprovalService {
     const cur = this.get(id);
     if (cur && cur.status !== 'pending') return Promise.resolve(cur);
     return new Promise((resolve, reject) => {
-      const onAbort = () => reject(new FoundryError('cancelled', 'Cancelled while waiting for approval'));
+      const onAbort = () => reject(new OvelleError('cancelled', 'Cancelled while waiting for approval'));
       if (signal?.aborted) return onAbort();
       const w = (a: ApprovalDto) => { signal?.removeEventListener('abort', onAbort); resolve(a); };
       signal?.addEventListener('abort', () => { const arr = this.waiters.get(id) ?? []; this.waiters.set(id, arr.filter((x) => x !== w)); onAbort(); }, { once: true });
