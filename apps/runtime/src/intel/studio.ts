@@ -818,6 +818,7 @@ export class CreativeStudio {
     if (p.status !== 'awaiting_approval' || !p.approvalId) throw new OvelleError('bad_request', `Scripts can be swapped while the project waits for your approval (this one is ${STATUS_WORDS[p.status] ?? p.status})`);
     const t = p.craft?.tournament; const e = t?.entries.find((x) => x.conceptId === conceptId);
     if (!t || !e) throw new OvelleError('missing_input', 'That script is not one of this project\'s compared scripts');
+    if (e.issues.blocker > 0) throw new OvelleError('bad_request', `That script failed a hard check and cannot be used: ${e.issues.top[0] ?? 'see the comparison'}`);
     if (e.conceptId === p.concepts.find((c) => c.status === 'selected')?.id && p.script && JSON.stringify(p.script.beats) === JSON.stringify(e.draft.beats)) throw new OvelleError('bad_request', 'That script is already the current one');
     const concept = p.concepts.find((c) => c.id === conceptId); if (!concept) throw new OvelleError('missing_input', 'Concept not found in this project');
     const brand = this.d.brands.require(brandId); const r = this.row(id)!; const wf = r.workflow_id as string;

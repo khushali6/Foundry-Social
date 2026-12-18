@@ -1,3 +1,4 @@
+import { ELEVENLABS_VOICES, OPENAI_VOICES } from '@ovelle/shared';
 import { FFMPEG, withRender } from './renderGate.js';
 import { guardedFetch } from '../security/outbound.js';
 import { execFile } from 'node:child_process';
@@ -259,7 +260,7 @@ const higgsfieldImage: MediaAdapter = {
 
 const openaiTts: MediaAdapter = {
   id: 'openai-tts', label: 'OpenAI text-to-speech', kind: 'audio', envKey: 'OPENAI_API_KEY', enabled: true, estCostUsd: '≈ $0.015 per minute of speech',
-  note: 'Voice-over from the approved script.', capabilities: { kind: 'audio', voices: ['alloy', 'ash', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer'], maxChars: 4000 },
+  note: 'Voice-over from the approved script.', capabilities: { kind: 'audio', voices: OPENAI_VOICES.map((v) => v.id), maxChars: 4000 },
   estUsd: (req) => Math.max(0.005, ((req.text ?? req.prompt).length / 900) * 0.015),
   async generate(req, key, signal) {
     const text = (req.text ?? req.prompt).slice(0, 4000); const voice = req.voice && this.capabilities.voices!.includes(req.voice) ? req.voice : 'coral';
@@ -269,11 +270,7 @@ const openaiTts: MediaAdapter = {
   },
 };
 
-/** ElevenLabs premade voices offered in the New video screen (the owner's own cloned voices work too, by id). */
-export const ELEVENLABS_VOICES: { id: string; label: string }[] = [
-  { id: '21m00Tcm4TlvDq8ikWAM', label: 'Rachel: calm, warm' }, { id: 'EXAVITQu4vr4xnSDxMaL', label: 'Sarah: soft, friendly' }, { id: 'cgSgspJ2msm6clMCkdW9', label: 'Jessica: bright, expressive' },
-  { id: 'JBFqnCBsd6RMkjVDRZzb', label: 'George: warm, British' }, { id: 'TX3LPaxmHKxFdv7VOQHJ', label: 'Liam: young, upbeat' }, { id: 'nPczCjzI2devNBz1zQrb', label: 'Brian: deep, steady' },
-];
+export { ELEVENLABS_VOICES, OPENAI_VOICES } from '@ovelle/shared';
 export interface WordTime { w: string; t0: number; t1: number }
 /** Word start/end times from ElevenLabs' character alignment (whitespace splits words exactly as in the text that was sent). */
 export function wordsFromAlignment(a: { characters?: string[]; character_start_times_seconds?: number[]; character_end_times_seconds?: number[] } | null | undefined): WordTime[] {

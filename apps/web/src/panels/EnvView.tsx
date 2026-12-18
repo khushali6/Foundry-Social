@@ -129,7 +129,7 @@ export function EnvView() {
       {e.secret && e.keyUrl && <div className="hstack" style={{ marginTop: 6 }}>
         {e.connect && <Btn small kind="primary" onClick={() => void connectSignIn(e)}>Connect with {e.label}</Btn>}
         <a className="btn small" href={e.keyUrl} target="_blank" rel="noopener noreferrer" onClick={() => { if (KEY_FORMAT[e.name]) setWatching(e.name); }}>Get key ↗</a>
-        <Btn small kind="ghost" title="Copy the name to give the key, so you can recognise it later" onClick={() => { void navigator.clipboard?.writeText(ov?.keyName ?? 'Cofoundary Social').then(() => toast({ kind: 'info', title: 'Key name copied', body: `Name the new key “${ov?.keyName ?? 'Cofoundary Social'}”.` })).catch(() => undefined); }}>Copy key name</Btn>
+        <Btn small kind="ghost" title="Copy the name to give the key, so you can recognise it later" onClick={() => { void navigator.clipboard?.writeText(ov?.keyName ?? 'Ovelle').then(() => toast({ kind: 'info', title: 'Key name copied', body: `Name the new key “${ov?.keyName ?? 'Ovelle'}”.` })).catch(() => undefined); }}>Copy key name</Btn>
         <Btn small onClick={() => void pasteClip(e)}>Paste from clipboard</Btn>
       </div>}
       <small className="muted">{e.help}</small>
