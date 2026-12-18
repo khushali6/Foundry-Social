@@ -269,15 +269,39 @@ const openaiTts: MediaAdapter = {
   },
 };
 
+/** ElevenLabs premade voices offered in the New video screen (the owner's own cloned voices work too, by id). */
+export const ELEVENLABS_VOICES: { id: string; label: string }[] = [
+  { id: '21m00Tcm4TlvDq8ikWAM', label: 'Rachel: calm, warm' }, { id: 'EXAVITQu4vr4xnSDxMaL', label: 'Sarah: soft, friendly' }, { id: 'cgSgspJ2msm6clMCkdW9', label: 'Jessica: bright, expressive' },
+  { id: 'JBFqnCBsd6RMkjVDRZzb', label: 'George: warm, British' }, { id: 'TX3LPaxmHKxFdv7VOQHJ', label: 'Liam: young, upbeat' }, { id: 'nPczCjzI2devNBz1zQrb', label: 'Brian: deep, steady' },
+];
+export interface WordTime { w: string; t0: number; t1: number }
+/** Word start/end times from ElevenLabs' character alignment (whitespace splits words exactly as in the text that was sent). */
+export function wordsFromAlignment(a: { characters?: string[]; character_start_times_seconds?: number[]; character_end_times_seconds?: number[] } | null | undefined): WordTime[] {
+  const ch = a?.characters ?? []; const st = a?.character_start_times_seconds ?? []; const en = a?.character_end_times_seconds ?? []; const out: WordTime[] = [];
+  let cur: WordTime | null = null;
+  for (let i = 0; i < ch.length; i++) {
+    if (/\s/.test(ch[i])) { if (cur) { out.push(cur); cur = null; } continue; }
+    const t0 = Number(st[i] ?? 0), t1 = Number(en[i] ?? t0);
+    if (!cur) cur = { w: ch[i], t0, t1 }; else { cur.w += ch[i]; cur.t1 = t1; }
+  }
+  if (cur) out.push(cur);
+  return out.map((x) => ({ w: x.w, t0: +x.t0.toFixed(3), t1: +x.t1.toFixed(3) }));
+}
 const elevenlabs: MediaAdapter = {
   id: 'elevenlabs-tts', label: 'ElevenLabs text-to-speech', kind: 'audio', envKey: 'ELEVENLABS_API_KEY', enabled: true, estCostUsd: 'Per character (check your ElevenLabs plan)',
-  note: 'Voice-over from the approved script.', capabilities: { kind: 'audio', voices: ['21m00Tcm4TlvDq8ikWAM'], maxChars: 5000 },
+  note: 'Voice-over from the approved script, with the time of every word, so captions and cuts land on the words.', capabilities: { kind: 'audio', voices: ELEVENLABS_VOICES.map((v) => v.id), maxChars: 5000 },
   estUsd: (req) => (req.text ?? req.prompt).length * 0.0003,
   async generate(req, key, signal) {
-    const voice = req.voice ?? this.capabilities.voices![0];
-    const res = await fetch(`${MEDIA_ENDPOINTS.elevenlabs}/text-to-speech/${encodeURIComponent(voice)}`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text: (req.text ?? req.prompt).slice(0, 5000), model_id: 'eleven_multilingual_v2' }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000) });
+    // Any ElevenLabs voice id works (premade or the owner's own); an OpenAI voice name falls back to the default.
+    const voice = req.voice && /^[A-Za-z0-9]{16,40}$/.test(req.voice) ? req.voice : this.capabilities.voices![0];
+    const res = await fetch(`${MEDIA_ENDPOINTS.elevenlabs}/text-to-speech/${encodeURIComponent(voice)}/with-timestamps?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ text: (req.text ?? req.prompt).slice(0, 5000), model_id: 'eleven_multilingual_v2' }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000) });
     if (!res.ok) { const { classifyHttp } = await import('../providers/http.js'); const body = await res.text(); throw new OvelleError(classifyHttp(res.status, body), `ElevenLabs HTTP ${res.status}: ${redact(body.slice(0, 300), [key])}`); }
-    return { bytes: Buffer.from(await res.arrayBuffer()), mime: 'audio/mpeg', ext: 'mp3', model: 'eleven_multilingual_v2', meta: { voice } };
+    if (!(res.headers.get('content-type') ?? '').includes('json')) return { bytes: Buffer.from(await res.arrayBuffer()), mime: 'audio/mpeg', ext: 'mp3', model: 'eleven_multilingual_v2', meta: { voice } };
+    let j: { audio_base64?: string; alignment?: Parameters<typeof wordsFromAlignment>[0] };
+    try { j = await res.json() as typeof j; } catch { throw new OvelleError('invalid_response', 'ElevenLabs returned an unreadable reply'); }
+    if (!j.audio_base64) throw new OvelleError('invalid_response', 'ElevenLabs returned no audio');
+    const words = wordsFromAlignment(j.alignment);
+    return { bytes: Buffer.from(j.audio_base64, 'base64'), mime: 'audio/mpeg', ext: 'mp3', model: 'eleven_multilingual_v2', meta: { voice, words: words.length ? words : undefined } };
   },
 };
 

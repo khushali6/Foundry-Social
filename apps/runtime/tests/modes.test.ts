@@ -126,3 +126,18 @@ describe('research mode', () => {
     expect(briefFocus({ brief: 'Morning routine for busy parents', products: ['Glow Serum'] })).toBe('Glow Serum Morning routine busy parents');
   });
 });
+
+describe('video plan: one shot per beat', () => {
+  it('plans a clip per beat at its own length, priced per clip; without a script, one every ~4 s', () => {
+    const b = mkBrand();
+    const r = { brief: 'A Reel about busy mornings.', platform: 'instagram', preset: 'instagram_story', deliverables: ['video', 'voiceover'], durationSec: 15, shots: 'per_beat' } as never;
+    const sc = { beats: [[0, 3], [3, 7], [7, 10], [10, 15]].map(([t0, t1], i) => ({ t0, t1, visual: `shot ${i}`, voiceover: 'a b c', onScreen: '' })), imagePrompt: '' } as never;
+    const plan = h.f.intel.studio.productionPlan(r, b.id, sc);
+    const clips = plan.filter((x) => x.slot.startsWith('clip-'));
+    expect(clips.map((x) => [x.slot, x.beats, x.sec])).toEqual([['clip-1', [0], 4], ['clip-2', [1], 4], ['clip-3', [2], 4], ['clip-4', [3], 5]]);
+    expect(clips.reduce((a, x) => a + x.estUsd, 0)).toBeCloseTo(1.7, 5); // 17 s of Seedance at the $0.10/s budget estimate
+    expect(h.f.intel.studio.productionPlan(r, b.id, null).filter((x) => x.slot.startsWith('clip-'))).toHaveLength(4);
+    // the original plan is unchanged when shots are not chosen
+    expect(h.f.intel.studio.productionPlan({ ...(r as object), shots: undefined } as never, b.id, sc).filter((x) => x.slot.startsWith('clip-'))).toHaveLength(1);
+  });
+});

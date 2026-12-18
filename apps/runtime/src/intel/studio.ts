@@ -28,7 +28,7 @@ import type { ReferenceService } from './references.js';
 import type { PromptVariantService } from './promptVariants.js';
 import { settleFor } from '../services/spend.js';
 import { MediaGenerator, presetOf, type MediaAdapter, type MediaKind, type MediaRequest } from '../media/generation.js';
-import { assemble, resizeTo } from '../media/assembly.js';
+import { assemble, frameOf, resizeTo } from '../media/assembly.js';
 import { visionCheck } from '../media/vision.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { neutralize, screen } from '../security/untrusted.js';
@@ -100,6 +100,16 @@ interface PlanCheckpoint { pack?: Pack; researched?: boolean; ideated?: boolean;
 export interface PlanSlot {
   kind: MediaKind; slot: string; deliverable: string; source: 'generate' | 'brand' | 'assemble' | 'resize'; adapter: MediaAdapter | null; missing: { envKey: string; label: string }[]; reason: string; estUsd: number;
   brandAsset?: { id: string; filename: string; path: string; mime: string }; preset?: string; beat?: number;
+  /** One shot per beat: the beats this clip covers and its own length in seconds. */ beats?: number[]; sec?: number;
+}
+/**
+ * One shot per script beat, at most `maxShots`: the shortest neighbouring beats are joined first. Each shot is generated at its beat's
+ * length within the provider's limits (a 2 s beat is made as a 4 s clip and trimmed), so every cut lands on a change in the script.
+ */
+export function shotGroups(beats: { t0: number; t1: number }[], minD: number, maxD: number, maxShots = 8): { beats: number[]; sec: number }[] {
+  const g = beats.map((b, i) => ({ beats: [i], len: Math.max(0.5, b.t1 - b.t0) }));
+  while (g.length > maxShots) { let k = 0, best = Infinity; for (let i = 0; i < g.length - 1; i++) { const l = g[i].len + g[i + 1].len; if (l < best) { best = l; k = i; } } g.splice(k, 2, { beats: [...g[k].beats, ...g[k + 1].beats], len: best }); }
+  return g.map((x) => ({ beats: x.beats, sec: Math.max(minD, Math.min(maxD, Math.ceil(x.len - 0.05))) }));
 }
 const LIVE_SLOT = /^(clip|scene)-\d+$/;
 
@@ -922,7 +932,12 @@ export class CreativeStudio {
         const v = sel('video'); const maxD = v.adapter?.capabilities.maxDurationSec ?? req.durationSec ?? 8;
         const sceneBeats = beats.length ? beats.slice(0, 6) : [{ visual: script?.imagePrompt ?? '' }];
         const scenes: PlanSlot[] = [];
-        if (v.adapter) {
+        if (v.adapter && req.shots === 'per_beat') {
+          const cap = v.adapter.capabilities; const minD = cap.minDurationSec ?? 1; const total = req.durationSec ?? maxD;
+          // Before the script exists (the estimate on the New video screen) assume a shot every ~4 seconds.
+          const groups = beats.length ? shotGroups(beats, minD, maxD, 8) : (() => { const n = Math.min(8, Math.max(1, Math.round(total / 4))); return Array.from({ length: n }, (_, i) => ({ beats: [i], sec: Math.max(minD, Math.min(maxD, Math.ceil(total / n))) })); })();
+          groups.forEach((g, i) => { const vis = g.beats.map((k) => beats[k]?.visual ?? '').filter(Boolean).join(' '); scenes.push({ ...ownOr('video', `clip-${i + 1}`, dlv, vis || script?.imagePrompt || '', ['video'], g.beats[0]), beats: beats.length ? g.beats : undefined, sec: g.sec }); });
+        } else if (v.adapter) {
           const n = Math.min(4, Math.max(1, Math.ceil((req.durationSec ?? maxD) / maxD)));
           for (let i = 1; i <= n; i++) { const b = sceneBeats[Math.min(sceneBeats.length - 1, Math.floor(((i - 1) * sceneBeats.length) / n))]; scenes.push(ownOr('video', `clip-${i}`, dlv, b?.visual ?? '', ['video'], i - 1)); }
         } else if (own) sceneBeats.forEach((b, i) => { const m = this.brandMatch(brandId!, b.visual ?? '', ['video', 'image'], used); if (m) { used.add(m.id); scenes.push({ kind: m.mime.startsWith('video/') ? 'video' : 'image', slot: `scene-${i + 1}`, deliverable: dlv, source: 'brand', adapter: null, missing: [], reason: 'Your own asset matches this scene', estUsd: 0, brandAsset: m, beat: i }); } });
@@ -934,7 +949,7 @@ export class CreativeStudio {
         }
         if (!scenes.length) { out.push({ kind: 'video', slot: 'video', deliverable: dlv, source: 'generate', ...v, estUsd: 0 }); continue; }
         const per = Math.ceil((req.durationSec ?? maxD) / scenes.length);
-        for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; c.estUsd = estimateUsd(c.adapter, { kind: 'video', prompt: '', durationSec: Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }); }
+        for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; c.estUsd = estimateUsd(c.adapter, { kind: 'video', prompt: '', durationSec: c.sec ?? Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }); }
         out.push(...scenes);
         out.push(this.d.media.ffmpeg ? { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'Assembled locally with FFmpeg', estUsd: 0 } : { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'SKIP FFmpeg is not installed, so clips cannot be joined into one video', estUsd: 0 });
       }
@@ -982,6 +997,17 @@ export class CreativeStudio {
     const upd = (id: string, patch: Record<string, unknown>) => { const k = Object.keys(patch); this.d.db.prepare(`UPDATE creative_assets SET ${k.map((x) => `${x}=?`).join(', ')}, updated_at=? WHERE id=?`).run(...k.map((x) => (patch[x] !== null && typeof patch[x] === 'object' ? JSON.stringify(patch[x]) : patch[x])), nowIso(), id); this.d.bus.emit({ type: 'studio.updated', payload: { projectId: p.projectId, brandId: brand.id, assetId: id } }); };
     // The first generated shot of this post that passed its vision check anchors the look; later shots are compared with it.
     const firstGood = (slot: string) => { const rows = this.d.db.prepare("SELECT path, kind, vision FROM creative_assets WHERE project_id=? AND slot<>? AND status='ready' AND kind IN ('image','video') AND provider NOT IN ('ffmpeg','brand-library') ORDER BY created_at, slot").all(p.projectId, slot) as { path: string; kind: 'image' | 'video'; vision: string | null }[]; const g = rows.find((x) => safeJson<VisionVerdict | null>(x.vision, null)?.ok === true && x.path && fs.existsSync(x.path)); return g ? { file: g.path, kind: g.kind } : null; };
+    // One shot per beat: a frame of the first accepted clip is a reference for the later clips (same person, place, light, colours).
+    let anchor: { path: string; mime: string } | null = null;
+    const anchorFrame = async (slot: string) => {
+      if (anchor && fs.existsSync(anchor.path)) return anchor;
+      if (!this.d.media.ffmpeg) return null;
+      const rows = this.d.db.prepare("SELECT path, vision FROM creative_assets WHERE project_id=? AND slot<>? AND slot LIKE 'clip-%' AND kind='video' AND status='ready' AND provider NOT IN ('ffmpeg','brand-library') ORDER BY created_at, slot").all(p.projectId, slot) as { path: string; vision: string | null }[];
+      const g = rows.find((x) => { const v = safeJson<VisionVerdict | null>(x.vision, null); return (!v || v.ok || v.skipped) && x.path && fs.existsSync(x.path); }); if (!g) return null;
+      const out = path.join(outDir, `anchor-${path.basename(g.path, path.extname(g.path))}.jpg`);
+      try { if (!fs.existsSync(out)) await frameOf(g.path, 1, out, ctx.signal); } catch (e) { if (isAbort(e) || ctx.signal.aborted) throw e; return null; }
+      anchor = { path: out, mime: 'image/jpeg' }; return anchor;
+    };
     const keyVisual = () => { const k = this.d.db.prepare("SELECT path, mime FROM creative_assets WHERE project_id=? AND kind='image' AND status='ready' AND provider NOT IN ('ffmpeg') ORDER BY created_at LIMIT 1").get(p.projectId) as { path: string; mime: string } | undefined; return k && fs.existsSync(k.path) ? k : null; };
     try {
       for (const item of plan.filter((x) => x.source === 'brand' || x.source === 'generate')) {
@@ -991,7 +1017,7 @@ export class CreativeStudio {
           const left = this.d.spend.open(p.projectId, item.slot); if (left && ex.status === 'ready') this.d.spend.settle(left.id, 'charged'); // crashed between "stored" and "settled"
           continue;
         }
-        const basePrompt = this.mediaPrompt(item.kind, item.slot, brand, concept, script, item.beat, req);
+        const basePrompt = this.mediaPrompt(item.kind, item.slot, brand, concept, script, item.beat, req, item.beats);
         const id = ensure(item, basePrompt);
         if (item.source === 'brand') {
           const ext = path.extname(item.brandAsset!.path) || (item.kind === 'video' ? '.mp4' : '.png'); const file = path.join(outDir, `${item.slot}-${id}${item.kind === 'image' ? '.png' : ext}`); fs.mkdirSync(outDir, { recursive: true });
@@ -1022,10 +1048,12 @@ export class CreativeStudio {
             reservation = held.id;
           }
           upd(id, { status: 'generating', provider: item.adapter.id, error: null, prompt });
-          const refList = item.kind !== 'audio' && item.adapter.capabilities.references ? [...refs, ...(keyVisual() ? [keyVisual()!] : [])].slice(0, 4) : [];
+          const anchorRef = item.kind === 'video' && req.shots === 'per_beat' && item.adapter.capabilities.references ? await anchorFrame(item.slot) : null;
+          const refList = item.kind !== 'audio' && item.adapter.capabilities.references ? [...[...refs, ...(keyVisual() ? [keyVisual()!] : [])].slice(0, anchorRef ? 3 : 4), ...(anchorRef ? [anchorRef] : [])] : [];
+          if (anchorRef && !prompt.includes('frame from the first shot')) prompt = `${prompt} The last reference image is a frame from the first shot of this video: keep the same person, place, light and colours, and change only what this shot describes.`.slice(0, 3900);
           let res; let submitted = !!resume?.requestId;
           try {
-            res = await this.d.generator.generate(item.adapter, { kind: item.kind, prompt, width: preset.width, height: preset.height, durationSec: item.kind === 'video' ? clipSec(item.adapter) : req.durationSec ?? undefined, text: item.kind === 'audio' ? script.beats.map((b) => b.voiceover).filter(Boolean).join(' ') : undefined, references: refList.length ? refList : undefined }, outDir, `${item.slot}-${id}${attempts ? `-r${attempts}` : ''}`, ctx.signal,
+            res = await this.d.generator.generate(item.adapter, { kind: item.kind, prompt, width: preset.width, height: preset.height, durationSec: item.kind === 'video' ? item.sec ?? clipSec(item.adapter) : req.durationSec ?? undefined, voice: item.kind === 'audio' ? req.voice : undefined, text: item.kind === 'audio' ? script.beats.map((b) => b.voiceover).filter(Boolean).join(' ') : undefined, references: refList.length ? refList : undefined }, outDir, `${item.slot}-${id}${attempts ? `-r${attempts}` : ''}`, ctx.signal,
               { idempotencyKey: `foundry:${p.projectId}:${item.slot}:${attempts + 1}`, resumeId: resume?.requestId ?? null, onSubmitted: (rid) => { submitted = true; this.d.spend.attachRequest(reservation, rid); } });
           } catch (e) {
             // Interrupted (cancel or shutdown): the reservation stays open, with the provider job id if we have one, for the next run to settle.
@@ -1061,12 +1089,16 @@ export class CreativeStudio {
         if (item.reason.startsWith('SKIP')) { upd(id, { status: 'skipped', error: item.reason.slice(5) }); continue; }
         const parts = (this.d.db.prepare("SELECT slot, kind, path FROM creative_assets WHERE project_id=? AND status='ready'").all(p.projectId) as { slot: string; kind: string; path: string }[]).filter((x) => LIVE_SLOT.test(x.slot)).sort((x, y) => Number(x.slot.split('-')[1]) - Number(y.slot.split('-')[1]));
         if (!parts.length) { upd(id, { status: 'skipped', error: 'No clips or scenes were produced, so there is nothing to assemble' }); continue; }
-        const vo = this.d.db.prepare("SELECT path FROM creative_assets WHERE project_id=? AND slot='voiceover' AND status='ready'").get(p.projectId) as { path: string } | undefined;
+        const vo = this.d.db.prepare("SELECT path, meta FROM creative_assets WHERE project_id=? AND slot='voiceover' AND status='ready'").get(p.projectId) as { path: string; meta: string | null } | undefined;
+        const voWords = safeJson<{ words?: { w: string; t0: number; t1: number }[] }>(vo?.meta ?? null, {}).words;
+        // One shot per beat: each beat plays its own clip (a clip that covers two beats plays on, not from its start again).
+        const shotOf = new Map(plan.filter((x) => x.slot.startsWith('clip-') && x.beats).flatMap((x) => x.beats!.map((k) => [k, x.slot] as const)));
+        const sceneOfBeat = shotOf.size ? script.beats.map((_, k) => parts.findIndex((x) => x.slot === shotOf.get(k))) : undefined;
         let music: string | null = null; const notes: string[] = [];
         if (req.musicAssetId) { try { const m = this.d.media.asset(brand.id, req.musicAssetId); if (m.rightsConfirmed && m.mime.startsWith('audio/')) music = m.path; else notes.push(`Music “${m.filename}” left out: ${m.rightsConfirmed ? 'it is not an audio file' : 'its rights are not confirmed'}`); } catch { notes.push('Music file not found'); } }
         this.d.crew.work('leo', wf, 'working', `Editing ${parts.length} clip(s) into one video`);
         try {
-          const res = await assemble({ scenes: parts.map((x) => ({ file: x.path, kind: x.kind === 'video' ? 'video' : 'image' })), beats: script.beats, width: preset.width, height: preset.height, durationSec: req.durationSec ?? 8, voiceover: vo?.path ?? null, music, captions: true, captionStyle: req.ugc ? 'ugc' : 'standard', platform: req.platform, out: path.join(outDir, `video-${id}.mp4`), signal: ctx.signal });
+          const res = await assemble({ scenes: parts.map((x) => ({ file: x.path, kind: x.kind === 'video' ? 'video' : 'image' })), beats: script.beats, width: preset.width, height: preset.height, durationSec: req.durationSec ?? 8, voiceover: vo?.path ?? null, words: voWords, sceneOfBeat, music, captions: true, captionStyle: req.ugc ? 'ugc' : 'standard', platform: req.platform, out: path.join(outDir, `video-${id}.mp4`), signal: ctx.signal });
           upd(id, { status: 'ready', provider: 'ffmpeg', model: 'assembly', path: res.file, mime: 'video/mp4', width: res.width, height: res.height, duration_sec: res.durationSec, bytes: fs.statSync(res.file).size, attempts: 1, meta: { scenes: parts.map((x) => x.slot), captions: res.captions.length, notes: [...res.notes, ...notes], timing: res.timing, cost: 0 } });
         } catch (e) { if (isAbort(e) || ctx.signal.aborted) throw e; upd(id, { status: 'failed', error: (e as Error).message.slice(0, 500) }); }
       }
@@ -1116,9 +1148,11 @@ export class CreativeStudio {
     return { status: 'completed', ready };
   }
 
-  private mediaPrompt(kind: MediaKind, slot: string, brand: BrandDto, concept: ConceptDto2, s: ScriptDto, beat?: number, req?: CreativeRequest) {
+  private mediaPrompt(kind: MediaKind, slot: string, brand: BrandDto, concept: ConceptDto2, s: ScriptDto, beat?: number, req?: CreativeRequest, group?: number[]) {
     if (kind === 'audio') return 'Voice-over of the approved script';
-    const b = beat !== undefined ? s.beats[beat] : slot.startsWith('slide-') ? s.beats[Number(slot.split('-')[1]) - 1] : null;
+    const b0 = beat !== undefined ? s.beats[beat] : slot.startsWith('slide-') ? s.beats[Number(slot.split('-')[1]) - 1] : null;
+    // A shot that covers two beats (very short beats joined) describes both, in order.
+    const b = b0 && group && group.length > 1 ? { ...b0, visual: group.map((k) => s.beats[k]?.visual).filter(Boolean).join(' Then: ') } : b0;
     const ugc = req && isUgc(req);
     return [b?.visual || s.imagePrompt || concept.visual, kind === 'video' && !ugc ? 'Smooth, natural motion; vertical-friendly framing.' : '', ugc ? ugcMediaSuffix(req, kind === 'video' ? 'video' : 'image') : '', `Style: ${concept.tone}${brand.tone ? `; brand tone ${brand.tone}` : ''}. Keep the same look, palette and subject across every shot of this post.`,
       // A product's own packaging carries its name and label; only ADDED text is unwanted.
