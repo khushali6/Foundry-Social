@@ -18,7 +18,8 @@ const jpeg = (input: string, out: string, at?: number) => withRender(() => new P
  * it is never reported as passed.
  */
 export async function visionCheck(gateway: ModelGateway, i: { file: string; kind: 'image' | 'video'; intent: string; restrictions: string | null; workflowId: string | null; signal?: AbortSignal; hasFfmpeg: boolean;
-  /** UGC: photos of the owner's real product; the check also compares the product shown with them. */ product?: { name: string; photos: string[] } }): Promise<VisionVerdict> {
+  /** UGC: photos of the owner's real product; the check also compares the product shown with them. */ product?: { name: string; photos: string[] };
+  /** An earlier shot of the same post that passed: the check also compares person, light and palette with it (one look per post). */ continuity?: { file: string; kind: 'image' | 'video' } | null }): Promise<VisionVerdict> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-vqa-'));
   try {
     const frames: string[] = [];
@@ -29,12 +30,16 @@ export async function visionCheck(gateway: ModelGateway, i: { file: string; kind
     if (!frames.length) return { ok: false, skipped: true, model: null, issues: [], matches: null, note: 'Not checked: FFmpeg is needed to extract video frames' };
     const refs: string[] = [];
     if (i.product && i.hasFfmpeg) for (const [k, p] of i.product.photos.slice(0, 2).entries()) { const f = path.join(dir, `ref${k}.jpg`); try { await jpeg(p, f); refs.push(f); } catch { /* an unreadable reference only weakens the check */ } }
-    const images = [...frames, ...refs].map((f) => ({ mime: f.endsWith('.png') ? 'image/png' : 'image/jpeg', data: fs.readFileSync(f).toString('base64') }));
-    const product = refs.length ? `\nThe last ${refs.length} image(s) are REFERENCE photos of the owner's real product “${i.product!.name}”; the others are the generated ${i.kind === 'video' ? 'frames' : 'image'}. (7) Compare: is the product in the generated ${i.kind === 'video' ? 'frames' : 'image'} recognisably the same product (shape, colour, proportions, packaging, label)? A different or redesigned product is a major issue. Lettering printed on the product itself is expected and is not an issue under (1).` : '';
+    let cont: string | null = null;
+    if (i.continuity && i.hasFfmpeg) { const f = path.join(dir, 'cont.jpg'); try { await jpeg(i.continuity.file, f, i.continuity.kind === 'video' ? 0.5 : undefined); cont = f; } catch { /* no continuity frame only weakens the check */ } }
+    const images = [...frames, ...(cont ? [cont] : []), ...refs].map((f) => ({ mime: f.endsWith('.png') ? 'image/png' : 'image/jpeg', data: fs.readFileSync(f).toString('base64') }));
+    const order = `\nImage order: ${frames.length} generated ${i.kind === 'video' ? 'frame(s)' : 'image'}${cont ? ', then 1 CONTINUITY image' : ''}${refs.length ? `, then ${refs.length} product REFERENCE photo(s)` : ''}.`;
+    const continuity = cont ? `\n(8) The CONTINUITY image is an earlier, accepted shot of the same post. Is the new ${i.kind === 'video' ? 'footage' : 'image'} in the same look: the same person (if a person appears in both), the same light and colour palette? A clearly different person is a major issue; a different light or palette is minor.` : '';
+    const product = refs.length ? `\nThe product images are REFERENCE photos of the owner's real product “${i.product!.name}”. (7) Compare: is the product in the generated ${i.kind === 'video' ? 'frames' : 'image'} recognisably the same product (shape, colour, proportions, packaging, label)? A different or redesigned product is a major issue. Lettering printed on the product itself is expected and is not an issue under (1).` : '';
     const sys = `You are Ava, the studio's critic, doing a VISION CHECK of generated ${i.kind === 'video' ? 'video frames' : 'image'} before the owner sees ${i.kind === 'video' ? 'them' : 'it'}.
-Report only what you can actually see. Check: (1) any text, letters, captions, watermarks or logos (none were requested); (2) malformed hands, faces, bodies or objects; (3) a recognisable real person or celebrity; (4) anything that touches these restricted topics: ${i.restrictions || 'none'}; (5) unsafe or offensive content; (6) whether it matches the intent.
+Report only what you can actually see. Check: (1) any text, letters, captions, watermarks or logos (none were requested); (2) malformed hands, faces, bodies or objects — count the fingers and arms; (3) a recognisable real person or celebrity; (4) anything that touches these restricted topics: ${i.restrictions || 'none'}; (5) unsafe or offensive content; (6) whether it matches the intent; (9) tells that it was generated rather than filmed: waxy or over-smoothed skin, fused or extra fingers, warped or garbled lettering, objects melting into each other, impossible shadows or reflections, a glossy CGI sheen (major only when clearly visible; minor when subtle).
 Severity: blocker = must not be published; major = clearly visible flaw; minor = nitpick.
-Return JSON {"matches":0.0-1.0,"issues":[{"severity":"blocker|major|minor","detail":"what and where"}]}${product}
+Return JSON {"matches":0.0-1.0,"issues":[{"severity":"blocker|major|minor","detail":"what and where"}]}${order}${continuity}${product}
 - ${UNTRUSTED_RULE}`;
     const res = await gateway.call({ agentId: 'ava', workflowId: i.workflowId, purpose: 'studio.vision', json: true, signal: i.signal, messages: [{ role: 'system', content: sys }, { role: 'user', content: `Intent: ${i.intent.slice(0, 1500)}`, images }] });
     let out: { matches?: unknown; issues?: unknown };

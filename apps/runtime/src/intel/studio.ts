@@ -35,6 +35,8 @@ import { OvelleError, isAbort } from '../errors.js';
 import { normKey, overlap, tokens } from './text.js';
 import { policyCheck } from './claims.js';
 import { isUgc, ugcMediaSuffix, ugcPolicy } from './ugc.js';
+import { retentionReview } from './skills/retention.js';
+import { lookBible, lookPrompt } from './skills/lookBible.js';
 import { SemanticIndex } from './semantic.js';
 import { type CraftCtx, type Pack, type RoughConcept, type ScriptDraft, combined, critiqueDraft, developShortlist, judgeConcepts, partialEdit, ruleCheck, shortlist, wideIdeas, writeScriptDraft, words, WORDS_PER_SEC as WPS } from './studio-craft.js';
 /** The provider used for each kind when its key is set (mirrors the adapter order); a fallback is called out before a project starts. */
@@ -132,9 +134,11 @@ export class CreativeStudio {
     const r = this.row(id); if (!r || r.brand_id !== brandId) throw new OvelleError('missing_input', 'Project not found');
     const rank = (c: ConceptDto2) => (c.status === 'selected' ? 3 : c.status === 'shortlisted' ? 2 : c.status === 'candidate' ? 1 : 0);
     const concepts = (this.d.db.prepare('SELECT * FROM creative_concepts WHERE project_id=? ORDER BY created_at').all(id) as Record<string, any>[]).map((x) => this.cdto(x)).sort((a, b) => rank(b) - rank(a) || b.score.total - a.score.total);
-    const scripts = (this.d.db.prepare('SELECT * FROM creative_scripts WHERE project_id=? ORDER BY iteration').all(id) as Record<string, any>[]).map((x) => this.sdto(x));
+    const req0 = safeJson(r.request, {} as CreativeRequest); const byId = new Map(concepts.map((c) => [c.id, c]));
+    // The attention checklist is derived from the script on every read, so it can never disagree with the script shown.
+    const scripts = (this.d.db.prepare('SELECT * FROM creative_scripts WHERE project_id=? ORDER BY iteration').all(id) as Record<string, any>[]).map((x) => this.sdto(x)).map((s) => ({ ...s, review: retentionReview(s, req0, byId.get(s.conceptId) ?? null) }));
     const assets = (this.d.db.prepare('SELECT * FROM creative_assets WHERE project_id=? ORDER BY created_at, slot').all(id) as Record<string, any>[]).map((x) => this.adto(x));
-    return { id: r.id, brandId: r.brand_id, title: r.title, request: safeJson(r.request, {} as CreativeRequest), status: r.status, stage: r.stage, error: r.error, approvalId: r.approval_id, jobId: r.job_id, workflowId: r.workflow_id,
+    return { id: r.id, brandId: r.brand_id, title: r.title, request: req0, status: r.status, stage: r.stage, error: r.error, approvalId: r.approval_id, jobId: r.job_id, workflowId: r.workflow_id,
       iterations: safeJson(r.iterations, []), concepts, scripts, script: scripts.find((s) => s.id === r.current_script_id) ?? scripts.at(-1) ?? null, assets, report: safeJson(r.report, null), evidencePack: safeJson(r.evidence_pack, null), createdAt: r.created_at, updatedAt: r.updated_at,
       budgetUsd: r.budget_usd ?? null, spentUsd: this.d.spend.projectSpend(id).total, claims: safeJson<ClaimFinding[]>(r.claims, []), policy: safeJson<PolicyFinding[]>(r.policy, []), planItemId: r.plan_item_id ?? null };
   }
@@ -660,6 +664,7 @@ export class CreativeStudio {
         paid.length ? `Estimated media cost ≈ $${est.toFixed(2)}${regen ? `, plus up to ${regen} automatic re-generation(s) per slot that fails the vision check` : ''}. Spent so far ≈ $${p.spentUsd.toFixed(2)}${p.budgetUsd ? ` of the $${p.budgetUsd.toFixed(2)} project cap` : ''}.` : '',
         blocked.length ? `Production is blocked until these claims are removed or supported by evidence (approving sends the script back for revision): ${blocked.map((c) => `[${c.category}] “${c.sentence.slice(0, 100)}”`).join('; ')}` : '',
         unresolved.length ? `Unresolved issues: ${unresolved.map((x) => x.detail).join('; ')}` : 'No open blocker or major issues.',
+        p.script?.review?.total ? `Attention checklist: ${p.script.review.passed} of ${p.script.review.total} passed${p.script.review.checks.some((c) => c.status === 'fail') ? ` — not yet: ${p.script.review.checks.filter((c) => c.status === 'fail').map((c) => c.label.toLowerCase()).join('; ')}` : ''}. (A checklist, not a prediction of views.)` : '',
         p.policy.length ? `Policy: ${p.policy.map((f) => `${f.detail} ${f.fix}`).join(' ')}` : ''].filter(Boolean).join('\n'),
       proposedAction: { studioProjectId: projectId, scriptId: p.script?.id ?? null, conceptId: p.concepts.find((c) => c.status === 'selected')?.id ?? null, planKey, deliverables: req.deliverables, restage: opts.restage ?? null, providers: plan.map((x) => ({ kind: x.kind, slot: x.slot, source: x.source, provider: x.adapter?.id ?? null, estUsd: x.estUsd, missing: x.missing.map((m) => m.envKey) })) } });
     this.set(projectId, { status: 'awaiting_approval', stage: 'approval', approval_id: a.id });
@@ -765,6 +770,7 @@ export class CreativeStudio {
     const products = this.productPhotos(brand.id, req); const productIds = new Set(products.map((x) => x.id));
     const refs = [...products.map((x) => ({ path: x.path, mime: x.mime })), ...(req.referenceAssetIds ?? []).filter((id) => !productIds.has(id)).map((id) => { try { const x = this.d.media.asset(brand.id, id); return x.mime.startsWith('image/') ? { path: x.path, mime: x.mime } : null; } catch { return null; } }).filter((x): x is { path: string; mime: string } => !!x)].slice(0, 4);
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
+    if (!p.resume && plan0Visual(req)) this.d.crew.say(wf, 'leo', 'mira', 'info', `Look for every shot of this post — ${this.look(brand, req, concept, p.projectId).summary}.`);
     const plan = this.productionPlan(req, brand.id, script);
     // Only what was approved may be paid for: the same provider per slot and no higher estimate. A key added or a default changed
     // since then means a different (possibly pricier) provider, so the owner is asked again first. A removed key needs no new OK.
@@ -782,6 +788,8 @@ export class CreativeStudio {
     const assetRow = (slot: string) => this.d.db.prepare('SELECT * FROM creative_assets WHERE project_id=? AND slot=?').get(p.projectId, slot) as Record<string, any> | undefined;
     const ensure = (item: PlanSlot, prompt: string) => { const ex = assetRow(item.slot); if (ex) return ex.id as string; const id = newId('ast'); this.d.db.prepare('INSERT INTO creative_assets (id,project_id,brand_id,kind,slot,status,prompt,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(id, p.projectId, brand.id, item.kind, item.slot, 'pending', prompt, nowIso(), nowIso()); return id; };
     const upd = (id: string, patch: Record<string, unknown>) => { const k = Object.keys(patch); this.d.db.prepare(`UPDATE creative_assets SET ${k.map((x) => `${x}=?`).join(', ')}, updated_at=? WHERE id=?`).run(...k.map((x) => (patch[x] !== null && typeof patch[x] === 'object' ? JSON.stringify(patch[x]) : patch[x])), nowIso(), id); this.d.bus.emit({ type: 'studio.updated', payload: { projectId: p.projectId, brandId: brand.id, assetId: id } }); };
+    // The first generated shot of this post that passed its vision check anchors the look; later shots are compared with it.
+    const firstGood = (slot: string) => { const rows = this.d.db.prepare("SELECT path, kind, vision FROM creative_assets WHERE project_id=? AND slot<>? AND status='ready' AND kind IN ('image','video') AND provider NOT IN ('ffmpeg','brand-library') ORDER BY created_at, slot").all(p.projectId, slot) as { path: string; kind: 'image' | 'video'; vision: string | null }[]; const g = rows.find((x) => safeJson<VisionVerdict | null>(x.vision, null)?.ok === true && x.path && fs.existsSync(x.path)); return g ? { file: g.path, kind: g.kind } : null; };
     const keyVisual = () => { const k = this.d.db.prepare("SELECT path, mime FROM creative_assets WHERE project_id=? AND kind='image' AND status='ready' AND provider NOT IN ('ffmpeg') ORDER BY created_at LIMIT 1").get(p.projectId) as { path: string; mime: string } | undefined; return k && fs.existsSync(k.path) ? k : null; };
     try {
       for (const item of plan.filter((x) => x.source === 'brand' || x.source === 'generate')) {
@@ -843,7 +851,7 @@ export class CreativeStudio {
           if (item.kind === 'audio') break;
           // Vision QA: only this slot is re-generated if the check fails (each re-generation is paid and counted against the cap).
           this.d.crew.work('ava', wf, 'reading', `Looking at ${item.slot}`);
-          verdict = await visionCheck(this.d.gateway, { file: res.file, kind: item.kind, intent: prompt, restrictions: brand.restrictions, workflowId: wf, signal: ctx.signal, hasFfmpeg: this.d.media.ffmpeg, product: products.length ? { name: req.ugc!.productName, photos: products.slice(0, 2).map((x) => x.path) } : undefined });
+          verdict = await visionCheck(this.d.gateway, { file: res.file, kind: item.kind, intent: prompt, restrictions: brand.restrictions, workflowId: wf, signal: ctx.signal, hasFfmpeg: this.d.media.ffmpeg, product: products.length ? { name: req.ugc!.productName, photos: products.slice(0, 2).map((x) => x.path) } : undefined, continuity: firstGood(item.slot) });
           this.d.crew.idle('ava');
           upd(id, { vision: verdict });
           if (verdict.ok || verdict.skipped || attempts > regenMax) {
@@ -922,7 +930,12 @@ export class CreativeStudio {
     const ugc = req && isUgc(req);
     return [b?.visual || s.imagePrompt || concept.visual, kind === 'video' && !ugc ? 'Smooth, natural motion; vertical-friendly framing.' : '', ugc ? ugcMediaSuffix(req, kind === 'video' ? 'video' : 'image') : '', `Style: ${concept.tone}${brand.tone ? `; brand tone ${brand.tone}` : ''}. Keep the same look, palette and subject across every shot of this post.`,
       // A product's own packaging carries its name and label; only ADDED text is unwanted.
-      ugc ? 'No added text, captions, watermarks or overlays; the only lettering is what is printed on the product itself. No recognisable real people.' : 'No text, captions, watermarks or logos in the image. No recognisable real people.', brand.restrictions ? `Avoid: ${brand.restrictions}.` : ''].filter(Boolean).join(' ').slice(0, 3800);
+      ugc ? 'No added text, captions, watermarks or overlays; the only lettering is what is printed on the product itself. No recognisable real people.' : 'No text, captions, watermarks or logos in the image. No recognisable real people.', brand.restrictions ? `Avoid: ${brand.restrictions}.` : '',
+      req ? lookPrompt(this.look(brand, req, concept, s.projectId), kind === 'video' ? 'video' : 'image') : ''].filter(Boolean).join(' ').slice(0, 3800);
+  }
+  /** One look per project (light, palette, camera, person) shared by every shot: skills/lookBible.ts. */
+  private look(brand: BrandDto, req: CreativeRequest, concept: ConceptDto2 | null, projectId: string) {
+    return lookBible({ projectId, brand, req, concept, hasReferences: !!(req.referenceAssetIds?.length || req.ugc?.productAssetIds?.length) });
   }
 
   /** The project's run log: model steps, media charges and the guardrails in force, from usage records and the spend ledger. */
@@ -974,7 +987,7 @@ export class CreativeStudio {
       assets: p.assets.map((a) => ({ id: a.id, kind: a.kind, url: a.url, status: a.status, provider: a.provider, qaOk: a.qa?.ok ?? null })), missingKeys: missing,
       modelCalls: usage.n, costUsd: +usage.cost.toFixed(4), caption: p.script?.caption ?? null, hashtags: p.script?.hashtags ?? [],
       performanceNote: 'No performance prediction is made. After publishing, real metrics from connected accounts are compared with this brand’s own history on the Performance page, and feed back into future scoring.',
-      generatedAt: nowIso(), spendUsd: p.spentUsd, claims: p.claims, policy: p.policy.length ? p.policy : [...pol.findings, ...ugcPolicy(p.request)], aiDisclosure: pol.aiDisclosure ?? (plan.some((x) => x.source === 'generate') ? null : null),
+      generatedAt: nowIso(), spendUsd: p.spentUsd, review: p.script?.review, look: plan0Visual(p.request) ? this.look(this.d.brands.require(r.brand_id), p.request, sel, p.id).summary : null, claims: p.claims, policy: p.policy.length ? p.policy : [...pol.findings, ...ugcPolicy(p.request)], aiDisclosure: pol.aiDisclosure ?? (plan.some((x) => x.source === 'generate') ? null : null),
     };
   }
 
@@ -1093,3 +1106,6 @@ export function shortTitle(brief: string, max = 72): string {
   const cut = first.slice(0, max + 1); const at = cut.lastIndexOf(' ');
   return `${(at > max * 0.5 ? cut.slice(0, at) : first.slice(0, max)).replace(/[,;:–—-]+$/, '')}…`;
 }
+
+/** Whether the request makes any picture (the look bible only matters then). */
+function plan0Visual(req: CreativeRequest): boolean { return req.deliverables.some((d) => d === 'image' || d === 'carousel' || d === 'video'); }

@@ -49,7 +49,11 @@ export interface ConceptDto2 {
 }
 export interface Beat { t0: number; t1: number; visual: string; voiceover: string; onScreen: string }
 export interface ScriptDto { id: string; projectId: string; conceptId: string; iteration: number; durationSec: number | null; beats: Beat[]; caption: string; hashtags: string[]; cta: string; wordCount: number; estSpeechSec: number; imagePrompt: string; createdAt: string;
-  /** critique = written in the critique loop; edit = an owner's natural-language edit ("make the hook punchier"). */ origin: 'critique' | 'edit' }
+  /** critique = written in the critique loop; edit = an owner's natural-language edit ("make the hook punchier"). */ origin: 'critique' | 'edit';
+  /** Attention checklist, computed from the script itself (not stored). A checklist of habits, not a prediction of views or reach. */ review?: RetentionReview }
+/** One observable check of the attention checklist. `na` = does not apply to this format. */
+export interface ReviewCheck { key: string; label: string; status: 'pass' | 'fail' | 'na'; why: string; fix: string | null; source: string }
+export interface RetentionReview { passed: number; total: number; checks: ReviewCheck[]; note: string }
 export interface CritiqueIssue { severity: 'blocker' | 'major' | 'minor'; area: string; detail: string; fix: string; source: 'rule' | 'critic' }
 export interface IterationDto { n: number; reason: string; verdict: 'approve' | 'revise'; issues: CritiqueIssue[]; scriptId: string; createdAt: string }
 export interface VisionVerdict { ok: boolean; /** true when no vision model was available: the asset was NOT checked */ skipped?: boolean; model: string | null; issues: { severity: 'blocker' | 'major' | 'minor'; detail: string }[]; matches: number | null; note: string }
@@ -64,6 +68,7 @@ export interface ProjectReport {
   assets: { id: string; kind: string; url: string | null; status: string; provider: string | null; qaOk: boolean | null }[]; missingKeys: string[];
   modelCalls: number; costUsd: number; caption: string | null; hashtags: string[]; performanceNote: string; generatedAt: string;
   /** Model cost + estimated media cost charged to this project. */ spendUsd?: number; claims?: ClaimFinding[]; policy?: PolicyFinding[]; aiDisclosure?: string | null;
+  /** Attention checklist of the produced script (not a prediction) and the one look every shot followed. */ review?: RetentionReview; look?: string | null;
 }
 export interface CreativeProjectDto {
   id: string; brandId: string; title: string; request: CreativeRequest; status: ProjectStatus; stage: string | null; error: string | null; approvalId: string | null; jobId: string | null; workflowId: string | null;

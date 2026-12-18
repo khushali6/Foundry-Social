@@ -130,11 +130,13 @@ describe('UGC product videos', () => {
     expect(call.prompt).toMatch(/No people or body parts in frame/);
     expect(call.prompt).toMatch(/only lettering is what is printed on the product/);
     expect(call.prompt).not.toMatch(/No text, captions, watermarks or logos/);
+    // Look bible: one light, a phone camera character and the product lock in every shot; no person for a product-only video.
+    expect(call.prompt).toMatch(/Light: .*Keep across every shot of this post: the same room, light/); expect(call.prompt).toMatch(/phone|sensor noise/); expect(call.prompt).not.toMatch(/same ordinary-looking person/);
     const log = h.f.intel.studio.runLog(b.id, p.id);
     expect(log.media.some((m) => m.provider === "fake-video" && m.status === "charged")).toBe(true);
     expect(log.totals.mediaUsd).toBeGreaterThan(0);
     expect(log.steps.map((s) => s.label)).toContain("Vision check (Ava)");
-    expect(visionSys).not.toBe(''); { expect(visionSys).toMatch(/REFERENCE photos of the owner's real product “Trail Mug”/); expect(visionImages).toBeGreaterThanOrEqual(3); } // 2 frames + the product
+    expect(visionSys).not.toBe(''); { expect(visionSys).toMatch(/REFERENCE photos of the owner's real product “Trail Mug”/); expect(visionImages).toBeGreaterThanOrEqual(3); } expect(visionSys).toMatch(/generated rather than filmed/); // 2 frames + the product
   }, 60_000);
 
   it('flags first-person experience that is not from the owner’s real proof, and labels AI creators', () => {
