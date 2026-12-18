@@ -103,9 +103,17 @@ The choices are seeded by the project id, so every shot and every re-generation 
 - From the second shot on, Ava compares each new shot with the first accepted shot of the post. A different person is a major issue (that slot is re-made, within the approved budget). A different light or palette is a minor one.
 - As before, the first generated key visual is also sent as a reference image to providers that accept references.
 
+## 4. Idea refinement and script comparison
+
+Code: `refineIdea`, `compareScripts` and `keepsIdea` in `apps/runtime/src/intel/studio-craft.ts`; `tournament` and `useCandidate` in `studio.ts`.
+
+**Idea refinement ("I have an idea").** Mira first writes down the idea's core and the words that must stay, then writes 5 versions that each change one or two things (a sharper hook, a clearer payoff, a more filmable moment) and say what changed and why. The original idea is kept as a candidate. A version is dropped when Ava scores its faithfulness below 5 of 10, or, when no judge model is available, when it keeps less than a third of the must-stay words.
+
+**Script comparison.** Ideas are cheap to judge from one line, but the script is what people watch, so the top 3 ideas each get a full script before one is chosen. Each script is checked (craft checks and the attention checklist), fixed once if needed, and then ranked by Ava. Language-model judges are known to favour whichever answer they see first ([Zheng et al. 2023, "Judging LLM-as-a-Judge"](https://arxiv.org/abs/2306.05685)), so Ava ranks the scripts twice, in opposite orders, and a win counts only if it holds both times. Otherwise the checks break the tie. The result is labelled *best by our checks, not a prediction of views*.
+
 ## Limits (honest)
 
-- These are craft rules, not guarantees. A script can pass every check and still not land; only real results tell you.
+- These are craft rules, not guarantees. The script comparison picks the best of three by these checks; it cannot promise reach. A script can pass every check and still not land; only real results tell you.
 - The checks read text. "Product shown by 5 s" looks for the product's name in the opening beats' words, not in the pictures. The vision check is what looks at the pictures.
 - The look bible makes the prompts consistent. Whether a provider follows the prompt depends on the provider; the vision check catches the clear failures.
 - Similarity checks against earlier and outside posts reduce copying. They do not guarantee copyright compliance.

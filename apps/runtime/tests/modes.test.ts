@@ -66,6 +66,12 @@ describe('idea mode and the script tournament', () => {
     expect(q.iterations.at(-1)!.reason).toMatch(/swapped in/);
     expect(q.craft!.tournament!.entries.find((e) => e.conceptId === other.conceptId)!.usedAt).toBeTruthy();
     expect(() => h.f.intel.studio.useCandidate(b.id, p.id, 'cpt_nope')).toThrow(/not one of/);
+    // a script that failed a hard check cannot be swapped in
+    const third = t.entries.find((e) => e.verdict === 'runner_up' && e.conceptId !== other.conceptId)!;
+    const craft = JSON.parse((h.f.db.prepare('SELECT craft FROM creative_projects WHERE id=?').get(p.id) as { craft: string }).craft);
+    craft.tournament.entries.find((e: { conceptId: string }) => e.conceptId === third.conceptId).issues.blocker = 1;
+    h.f.db.prepare('UPDATE creative_projects SET craft=? WHERE id=?').run(JSON.stringify(craft), p.id);
+    expect(() => h.f.intel.studio.useCandidate(b.id, p.id, third.conceptId)).toThrow(/hard check/);
     // approving the swapped script still goes through the normal gate
     h.f.intel.studio.decide(b.id, p.id, 'approve');
     expect(h.f.intel.studio.get(b.id, p.id).status).toBe('producing');

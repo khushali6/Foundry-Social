@@ -1,6 +1,6 @@
 # What happens when you create a project (end to end)
 
-This walks through every step from pressing **Start project** in Studio to a post going out and its results coming back. It follows the code as it is now: `apps/runtime/src/intel/studio.ts`, `studio-craft.ts`, `media/generation.ts`, `media/assembly.ts`, `media/vision.ts`, `intel/publishing.ts` and `intel/performance.ts`.
+This walks through every step from pressing **Start video** in Studio to a post going out and its results coming back. It follows the code as it is now: `apps/runtime/src/intel/studio.ts`, `studio-craft.ts`, `media/generation.ts`, `media/assembly.ts`, `media/vision.ts`, `intel/publishing.ts` and `intel/performance.ts`.
 
 Throughout, a **Lumen & Leaf 20-second Instagram Reel** (video and voice-over) is used as the example.
 
@@ -18,9 +18,12 @@ Throughout, a **Lumen & Leaf 20-second Instagram Reel** (video and voice-over) i
  1. Project created (status: queued) ──► background job "studio.plan"
         │
         ▼
+ 1b. Research for the brief  Noah           search + reading  only in "Research it for me"
+        ▼
  2. Evidence pack            Noah           no AI call       status: gathering
         ▼
  3. Wide ideas (≈20)         Mira           1 AI call        status: ideating
+    ("I have an idea": 5 sharper versions of your idea instead, plus your idea as written)
         ▼
  4. Rule scoring + filters   (code)         no AI call
         ▼
@@ -29,6 +32,8 @@ Throughout, a **Lumen & Leaf 20-second Instagram Reel** (video and voice-over) i
  6. Top 3 → 10 hooks each    Mira           1 AI call
         ▼
  7. Pick the concept         Mira           no AI call
+        ▼
+ 7b. Script comparison       Mira, Ava      3 scripts written, checked, fixed once, compared in two orders
         ▼
  8. Script ⇄ critique        Mira ⇄ Ava     2 AI calls per round, max 3 rounds     status: scripting / critiquing
         ▼
@@ -55,6 +60,24 @@ There are **two human gates where money or publishing is involved**: the product
 
 ---
 
+## Two ways to start, and three scripts compared
+
+The **New video** screen is for short vertical videos only (TikTok, Instagram Reels, YouTube Shorts). Images, carousels and LinkedIn still work through the API; the screen just doesn't offer them. You pick one of three starts:
+
+| Start | What you give | What the team does first |
+|---|---|---|
+| **Research it for me** | A product or topic and who it is for | Noah runs fresh research on that brief (what people say, competitors, current trends), with a source for every fact. If research for this brand finished in the last 14 days and already has at least 6 facts on the brief, that research is reused and the project says so. If the search finds nothing, the project says so and carries on with the brand profile: nothing is made up to fill the gap. |
+| **I have an idea** | Your rough idea | Mira pulls out its core and the parts that must stay, then writes 5 sharper versions. Each says what changed and why. Your idea, as written, is judged alongside them. Ava judges all of them, including how faithful each is to your idea; a version that drops the core is dropped. The best 3 go on. |
+| **Product video** | Product photos, a style and who is on screen | The UGC flow in [UGC.md](UGC.md). |
+
+**Script comparison (both modes).** Instead of writing one script and polishing it, Mira writes full scripts for the top 3 ideas. Each runs through the automatic checks and the attention checklist, gets one fix round if a major issue remains (the fix is kept only if it is not worse), and scripts with a hard failure are taken out. Ava then ranks the rest twice, in one order and then reversed. A win counts only if she picks the same script both times; if the two orders disagree, the checks decide (fewest issues, then most checklist items passed). The winner goes into the normal critique loop (step 8).
+
+On the project page you see all three scripts, why the winner won, and a **Use this script instead** button on each runner-up while the project waits for your approval. Switching is free: no new writing, the checks run again, and you get a fresh approval card. The comparison is labelled *best by our checks, not a prediction of views*.
+
+**Video choices on the screen:** length (15, 30, 45 or 60 s), voice (ElevenLabs or OpenAI voices, whichever voice provider is set up), optional product photos (sent to the video provider as references, after you confirm they are yours), and under Advanced: goal, audience, budget cap, music, your own clips, extra 9:16 sizes, and **Fewer, longer shots** (cheaper, less variety).
+
+---
+
 ## Who does what (the team in the office)
 
 | Agent | Job in a project |
@@ -70,19 +93,25 @@ What you see in the 3D office follows the real job. An agent walks to their desk
 
 ## Step 0 — The brief form and the pre-start check
 
-**What you enter:**
-- **What do you want to make?** One or two sentences, at least 10 characters.
-- **Platform** and **Placement**. The placement fixes the exact size, for example Instagram Story/Reel at 1080×1920 or feed portrait at 1080×1350.
-- **Deliverables:** Single image, Carousel (3 slides), Short video, Voiceover. Ticking **Short video ticks Voiceover too**, because a Reel's script is spoken. You can untick it for a captions-only video.
-- **Duration** in seconds (5–180). This is needed for video or voice-over.
-- **Goal** (optional).
-- **Ideas, budget, your assets and extra sizes**, all optional:
-  - how many rough ideas to brainstorm (3–24, default 20);
+**What you enter** (New video screen):
+- **How to start:** Research it for me, I have an idea, or Product video (see above).
+- **What the video is about**, or **your idea**: at least 10 characters.
+- **Where it goes:** TikTok, Instagram Reels or YouTube Shorts. Each fixes the exact size, 1080×1920.
+- **Length:** 15, 30, 45 or 60 s.
+- **Voice:** voice-over on or off, and which voice.
+- **Product photos** (optional).
+- **Advanced**, all optional:
+  - goal and audience;
+  - how many rough ideas to brainstorm in research mode (3–24, default 20);
   - a budget cap for this project;
+  - fewer, longer shots instead of one shot per beat;
   - whether to use your own brand photos and videos first;
-  - reference images to keep the look consistent;
   - a music track (used only if its rights are confirmed);
-  - extra placements to resize to.
+  - extra 9:16 placements to resize to.
+
+The estimated media cost is shown next to **Start video**, before anything starts.
+
+The API still accepts images, carousels, LinkedIn and any duration from 5 to 180 s, as before.
 
 **The pre-start check** (`studio.preflight`) runs as you change the form and again when you press Start. It uses the same provider-selection code as production, so the check and the real run can't disagree.
 
@@ -298,7 +327,8 @@ Status **`producing`**. **Leo** works through the plan. The approval is checked 
 **How the plan is built** (`productionPlan`):
 - **Single image** → 1 image slot.
 - **Carousel** → 3 slide slots (one per beat).
-- **Short video** → clips. The number of clips is total ÷ the provider's maximum clip length, at most 4. For example:
+- **Short video, one shot per beat** (the default from the New video screen) → one clip per beat of the script, each as long as its beat (within the provider's 4–15 s on Higgsfield). The shortest neighbouring beats are merged until there are at most 8 clips. Before the script exists, the estimate assumes a shot every 4 seconds. From the second clip on, a frame from the first finished clip is sent as the last reference image, so the person and place carry over.
+- **Short video, fewer longer shots** (or requests made through the API without `shots`) → clips. The number of clips is total ÷ the provider's maximum clip length, at most 4. For example:
   - 20 s on Higgsfield (15 s max) → **2 clips of 10 s each**;
   - 20 s on Veo (8 s) → 3 clips.
 
@@ -332,6 +362,8 @@ FFmpeg joins everything into **one video at the exact size**:
 - the **ElevenLabs voice-over**;
 - your **music**, if its rights are confirmed. It's ducked automatically under the voice;
 - **burned-in captions**: each beat's on-screen text, or its voice-over in chunks of up to 6 words.
+- **Word timing (ElevenLabs):** the voice-over comes back with the time of every word. When the words match the script, cuts and captions follow the real word timings instead of an estimate. With one shot per beat, each clip covers its own beats; a clip a little too short is slowed by at most 25 %.
+- **Loudness:** the final mix is normalised to −14 LUFS, the level the platforms play at.
 
 ---
 
@@ -456,7 +488,9 @@ Media cost figures are **estimates**. The Higgsfield numbers in particular are r
 
 ## Known limits (honest list)
 
-- The Higgsfield and ElevenLabs integrations have been tested against fake servers only. They haven't been run against the live APIs yet. The same is true of the free key checks run before Start.
+- The Higgsfield and ElevenLabs integrations have been tested against fake servers only. They haven't been run against the live APIs yet. The same is true of the free key checks run before Start, the ElevenLabs word timings and the premade voice ids offered on the New video screen.
+- Seedance 2.5 is not offered: Higgsfield's public docs list no request format for it yet. Seedance 2.0 is used.
+- The script comparison ranks scripts by our checks and Ava's judgement. It does not predict views, and nothing here can promise a video will go viral.
 - See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for what has and hasn't been verified.
 - Media cost estimates are approximations.
 - The vision check needs a vision-capable model. Without one, media is marked "not checked".
