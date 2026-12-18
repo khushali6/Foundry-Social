@@ -98,7 +98,7 @@ function MemoryTab({ p }: { p: AgentProfile }) {
 function ToolsTab({ p }: { p: AgentProfile }) {
   return (
     <div className="stack">
-      <div className="muted" style={{ fontSize: 12.5 }}>What {p.agent.name} can do is set by Foundry and enforced on every tool call. Anything paid or public waits for your approval.</div>
+      <div className="muted" style={{ fontSize: 12.5 }}>What {p.agent.name} can do is set by Ovelle and enforced on every tool call. Anything paid or public waits for your approval.</div>
       <small className="lbl">Tools available now</small>
       <div className="hstack">{p.tools.map((t) => <Tag key={t.name} color={LEVEL_COLOR[t.level]}>{t.name} · {t.level}</Tag>)}</div>
       <small className="lbl">Recent tool calls</small>
@@ -114,7 +114,7 @@ function Config({ p, onSave }: { p: AgentProfile; onSave: (b: unknown) => void }
   const label = (id: string) => { const m = opts.find((x) => x.id === id); const pr = models.data?.providers.find((x) => x.id === m?.providerId); return m ? `${m.label} · ${pr?.name ?? ''}` : id; };
   return (
     <div className="stack">
-      <div className="muted" style={{ fontSize: 12.5 }}>Choose which AI model {a.name} uses. Add keys for new providers in Providers. {a.name}'s role and instructions are set by Foundry.</div>
+      <div className="muted" style={{ fontSize: 12.5 }}>Choose which AI model {a.name} uses. Add keys for new providers in Providers. {a.name}'s role and instructions are set by Ovelle.</div>
       <Field label="Model"><select value={model} onChange={(e) => setModel(e.target.value)}><option value="">Workspace default</option>{opts.map((m) => <option key={m.id} value={m.id}>{label(m.id)}</option>)}</select></Field>
       <Field label="Backup model (used if the first one fails)"><select value={fallback} onChange={(e) => setFallback(e.target.value)}><option value="">None</option>{opts.map((m) => <option key={m.id} value={m.id}>{label(m.id)}</option>)}</select></Field>
       <div><Btn kind="primary" onClick={() => onSave({ config: { modelConfigId: model || null, fallbackModelConfigIds: fallback ? [fallback] : [] } })}>Save model</Btn></div>

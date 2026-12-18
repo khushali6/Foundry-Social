@@ -1,12 +1,12 @@
-# Foundry — full project tour (with screenshots)
+# Ovelle — full project tour (with screenshots)
 
 All screenshots come from a fresh install opened with the demo brand (**Juniper Coffee**, a made-up shop), taken at 1440 × 900 px. No AI model was connected, so the top bar shows "No model" and the X-Ray used its built-in rules.
 
 ---
 
-## 1. What Foundry is
+## 1. What Ovelle is
 
-Foundry is a **free, local AI marketing team** that runs on your own computer.
+Ovelle is a **free, local AI marketing team** that runs on your own computer.
 
 1. You type your website.
 2. Four AI teammates read it, find what your brand is missing and suggest ideas worth posting. Every idea is tied to a real line from your site, or clearly labelled "Suggestion".
@@ -15,8 +15,8 @@ Foundry is a **free, local AI marketing team** that runs on your own computer.
 
 **Promises the product keeps**
 - **Free forever:** no subscription and no mandatory API key.
-- **Works with no AI at all:** built-in rules run the X-Ray. If Ollama (free local AI) is installed, Foundry finds it and connects automatically.
-- **Paid services are optional:** Claude, OpenAI, Firecrawl, Zernio and media generators. Foundry asks before every paid step, with an optional monthly limit.
+- **Works with no AI at all:** built-in rules run the X-Ray. If Ollama (free local AI) is installed, Ovelle finds it and connects automatically.
+- **Paid services are optional:** Claude, OpenAI, Firecrawl, Zernio and media generators. Ovelle asks before every paid step, with an optional monthly limit.
 - **No invented numbers:** no predicted views, sales or "virality".
 
 ### The team
@@ -99,7 +99,7 @@ A 3D startup office. Every animation comes from real work, so if nobody is worki
 
 ### 2.7 Settings
 Four sections:
-- **AI:** free local AI, or paste a key you already pay for. Foundry checks the key and picks a model.
+- **AI:** free local AI, or paste a key you already pay for. Ovelle checks the key and picks a model.
 - **Your brand:** edit the details or add another brand.
 - **Spending:** an optional monthly limit for paid services.
 - **Backup:** one-click backup.

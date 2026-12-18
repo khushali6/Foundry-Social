@@ -80,9 +80,9 @@ export function App() {
       {navOpen && <div className="scrim-nav" onClick={() => setNavOpen(false)} />}
       <div className="main">
         <TopBar onMenu={() => setNavOpen(true)} onSearch={() => setPalette(true)} />
-        {(!connected || error) && ready && <div className="banner bad" role="alert" style={{ margin: 0, borderRadius: 0, borderLeft: 0, borderRight: 0 }}>{error ?? 'Reconnecting to the Foundry runtime…'}</div>}
+        {(!connected || error) && ready && <div className="banner bad" role="alert" style={{ margin: 0, borderRadius: 0, borderLeft: 0, borderRight: 0 }}>{error ?? 'Reconnecting to the Ovelle runtime…'}</div>}
         <main id="canvas" className={cx('canvas', tab === 'office' && 'office-canvas')} tabIndex={-1} style={tab === 'office' ? { overflow: 'hidden' } : undefined}>
-          <Suspense fallback={<div className="page"><Loading /></div>}>{ready ? <Page key={tab} /> : <div className="page"><Loading label="Connecting to Foundry…" /></div>}</Suspense>
+          <Suspense fallback={<div className="page"><Loading /></div>}>{ready ? <Page key={tab} /> : <div className="page"><Loading label="Connecting to Ovelle…" /></div>}</Suspense>
         </main>
         <TabBar onMore={() => setNavOpen(true)} />
       </div>

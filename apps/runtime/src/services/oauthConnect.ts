@@ -37,7 +37,7 @@ export class OAuthConnect {
   /** Called when the provider redirects back. Returns the env name that was saved. Throws a FoundryError on any problem. */
   async finish(state: string, code: string): Promise<string> {
     const rec = this.pending.get(state); this.pending.delete(state); // single use, even on failure
-    if (!rec || rec.expires < this.now()) throw new FoundryError('bad_request', 'This sign-in link expired or was already used. Start again from Foundry.');
+    if (!rec || rec.expires < this.now()) throw new FoundryError('bad_request', 'This sign-in link expired or was already used. Start again from Ovelle.');
     if (!code || code.length > 2000) throw new FoundryError('bad_request', 'The provider did not return a sign-in code.');
     const p = CONNECT_PROVIDERS[rec.envName];
     let r: Response;

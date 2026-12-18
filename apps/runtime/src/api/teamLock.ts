@@ -35,7 +35,7 @@ function agentPatchAllowed(body: unknown): boolean {
   return Object.keys(c).every((k) => AGENT_MODEL_KEYS.has(k));
 }
 
-const refuse = (res: Response, what: string) => res.status(403).json({ error: { kind: 'permission', message: `${what} is fixed in Foundry. You can choose models, add keys in Providers, and pick the type of content for each project.` } });
+const refuse = (res: Response, what: string) => res.status(403).json({ error: { kind: 'permission', message: `${what} is fixed in Ovelle. You can choose models, add keys in Providers, and pick the type of content for each project.` } });
 
 export function teamLock(req: Request, res: Response, next: NextFunction) {
   if (!teamLocked() || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();

@@ -1,6 +1,6 @@
 # Lumen & Leaf — fictional demo brand
 
-Fake brand for testing Foundry end to end. Nothing here is real.
+Fake brand for testing Ovelle end to end. Nothing here is real.
 
 - `site/` static website (4 pages). Deploy to Vercel: `cd site && npx vercel --prod` (framework: Other, no build). Use the deployed URL as the brand website.
 - `media/` 1 image + 3 vertical reels (1080x1920, 9s) to upload in Content Library or post.

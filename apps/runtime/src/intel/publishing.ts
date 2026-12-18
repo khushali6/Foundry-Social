@@ -117,7 +117,7 @@ export class PublishingService {
           if (zernioKeyBad) this.bus.emit({ type: 'intel.updated', payload: { brandId: r.brand_id, area: 'publishing', zernioKey: 'refused' } });
           else { this.db.prepare("UPDATE social_accounts SET status='needs_reconnect', sync_error=? WHERE id=?").run(accountLive ? 'The platform refused this post: reconnect this account in Zernio, then retry.' : 'This account is no longer connected in Zernio: reconnect it, then retry.', acc.id); this.bus.emit({ type: 'intel.updated', payload: { brandId: r.brand_id, area: 'accounts', reconnect: acc.id } }); }
         } catch { /* best effort */ }
-        if (zernioKeyBad) { this.set(r.id, { status: 'failed', error: 'Zernio refused Foundry’s API key. Replace the Zernio key in Settings → Connections, then retry this post.' }); throw e; }
+        if (zernioKeyBad) { this.set(r.id, { status: 'failed', error: 'Zernio refused Ovelle’s API key. Replace the Zernio key in Settings → Connections, then retry this post.' }); throw e; }
       }
       this.set(r.id, { status: permanent ? 'failed' : uncertain ? 'unknown' : last >= 4 ? 'failed' : 'approved', error: msg });
       throw e;

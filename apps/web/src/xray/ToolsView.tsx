@@ -20,7 +20,7 @@ export function ToolsView() {
   return (
     <div className="view"><div className="view-inner tl">
       <header className="tl-head">
-        <div><h1>All tools</h1><p>Everything Foundry can do, grouped by what it is for. You never need these to make a post — they are here when you want more.</p></div>
+        <div><h1>All tools</h1><p>Everything Ovelle can do, grouped by what it is for. You never need these to make a post — they are here when you want more.</p></div>
         <input className="ig-search" type="search" placeholder="Search tools…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search tools" autoFocus />
       </header>
       {q.trim() ? (

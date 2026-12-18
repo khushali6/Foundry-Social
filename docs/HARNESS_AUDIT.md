@@ -2,7 +2,7 @@
 
 The model is only one part of an agent. The **harness** is everything around it: the loop that runs it, what it is allowed to see and touch, how its work is saved, checked and stopped, and how you see what it did.
 
-This audit compares Foundry against the eight usual harness components. For each one it lists where that component lives in the code. Most were already in place. The audit found two gaps, and both are now closed (section 9).
+This audit compares Ovelle against the eight usual harness components. For each one it lists where that component lives in the code. Most were already in place. The audit found two gaps, and both are now closed (section 9).
 
 Paths are relative to `apps/runtime/src/` unless stated otherwise.
 

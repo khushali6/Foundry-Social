@@ -1,6 +1,6 @@
-# Deploying Foundry
+# Deploying Ovelle
 
-Foundry is a **local-first, single-owner** application. It has no login screen: whoever can reach its port can use it, spend your API credits and approve posts. Every deployment option below keeps that in mind.
+Ovelle is a **local-first, single-owner** application. It has no login screen: whoever can reach its port can use it, spend your API credits and approve posts. Every deployment option below keeps that in mind.
 
 ## 1. Local (recommended)
 
@@ -51,14 +51,14 @@ docker run --rm -v foundry_foundry-data:/data -v "$PWD":/out busybox tar czf /ou
 
 ## 3. Hosted / remote access (advanced)
 
-Only do this if you need to reach Foundry from another device. **Never expose port 4777 directly to the internet.**
+Only do this if you need to reach Ovelle from another device. **Never expose port 4777 directly to the internet.**
 
 Required:
 
-1. **Authentication in front of Foundry.** Use a reverse proxy that enforces login before any request reaches Foundry — e.g. an identity-aware proxy (Cloudflare Access, Tailscale Serve/Funnel with ACLs, oauth2-proxy, Authelia) or at minimum HTTP basic auth over TLS. A private VPN (Tailscale/WireGuard) with no public exposure is the simplest safe option.
+1. **Authentication in front of Ovelle.** Use a reverse proxy that enforces login before any request reaches Ovelle — e.g. an identity-aware proxy (Cloudflare Access, Tailscale Serve/Funnel with ACLs, oauth2-proxy, Authelia) or at minimum HTTP basic auth over TLS. A private VPN (Tailscale/WireGuard) with no public exposure is the simplest safe option.
 2. **TLS** terminated at the proxy.
 3. **Allowed hosts.** Set `FOUNDRY_ALLOWED_HOSTS` to the exact public hostname(s), e.g. `foundry.example.com`. Requests for any other Host are refused.
-4. **Keep Foundry on a private interface.** Publish the container only to the proxy (same Docker network or `127.0.0.1`), not to `0.0.0.0` on the host.
+4. **Keep Ovelle on a private interface.** Publish the container only to the proxy (same Docker network or `127.0.0.1`), not to `0.0.0.0` on the host.
 5. **Persistent, backed-up volume** for `/data`, and a strong `FOUNDRY_MASTER_KEY` (or keep the generated `master.key` backed up separately — without it stored credentials cannot be decrypted).
 6. **Budgets.** Set the monthly limits under **Usage & Jobs** and per-provider budgets before connecting paid APIs.
 
@@ -75,7 +75,7 @@ foundry.example.com {
 }
 ```
 
-and in `docker-compose.yml`: remove the `ports:` mapping, put Caddy and Foundry on the same network, and set `FOUNDRY_ALLOWED_HOSTS: foundry.example.com`.
+and in `docker-compose.yml`: remove the `ports:` mapping, put Caddy and Ovelle on the same network, and set `FOUNDRY_ALLOWED_HOSTS: foundry.example.com`.
 
 What is still single-user when hosted: there are no per-user accounts or roles; every authenticated person acts as the owner (including approving publishing). Treat access to the proxy login as owner access.
 

@@ -1,6 +1,6 @@
-# Deploying Foundry for many users (Hetzner + Clerk)
+# Deploying Ovelle for many users (Hetzner + Clerk)
 
-Every user brings their own AI keys. Your server only runs Foundry: projects, workflows, scheduling, rendering and publishing.
+Every user brings their own AI keys. Your server only runs Ovelle: projects, workflows, scheduling, rendering and publishing.
 
 **Recommended server:** Hetzner Cloud **CAX21** (4 cores, 8 GB, ~€6.50/month) to start, **CAX31** (8 cores, 16 GB, ~€13/month) for around 1,000 weekly users. Turn on Hetzner **Backups** (+20%). You can resize later in a minute.
 
@@ -38,7 +38,7 @@ bash /srv/foundry/app/deploy/update.sh
 ```
 
 ## Staying up
-- **Auto-restart:** systemd restarts Foundry if it crashes and starts it after a reboot.
+- **Auto-restart:** systemd restarts Ovelle if it crashes and starts it after a reboot.
 - **Monitoring:** add a free monitor at UptimeRobot or Better Stack for `https://foundry.yourname.com/login`; you get an email within minutes if it goes down.
 - **Backups:** Hetzner snapshots the whole server daily. In addition, `scripts/backup-all.mjs` writes a consistent archive of every workspace to `/srv/foundry/backups` each night at 03:17 and keeps 14. To copy them off the server too, install `rclone`, configure a remote (e.g. Cloudflare R2, free up to 10 GB), and add a cron line: `rclone copy /srv/foundry/backups r2:foundry-backups`.
 - **Logs:** `journalctl -u foundry -f`.
@@ -49,4 +49,4 @@ bash /srv/foundry/app/deploy/update.sh
 - Each user gets 600 requests a minute (120 writes). Tune with `FOUNDRY_RATE_PER_MIN`.
 
 ## Restoring
-Stop Foundry, unpack an archive from `/srv/foundry/backups` over `/srv/foundry/data` (`tar -xzf foundry-….tar.gz` then move its contents), make sure `FOUNDRY_MASTER_KEY` is the same, and start Foundry again.
+Stop Ovelle, unpack an archive from `/srv/foundry/backups` over `/srv/foundry/data` (`tar -xzf foundry-….tar.gz` then move its contents), make sure `FOUNDRY_MASTER_KEY` is the same, and start Ovelle again.

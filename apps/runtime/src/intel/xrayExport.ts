@@ -54,7 +54,7 @@ ol.hooks li{margin:6px 0}table{width:100%;border-collapse:collapse}td,th{text-al
 <h2>A 7-day plan</h2><table><tr><th>Day</th><th>Format</th><th>Idea</th><th>Hook</th></tr>${r.plan.map((d) => `<tr><td>${esc(d.day)}</td><td>${esc(d.format)}</td><td>${esc(d.idea)}</td><td>${esc(d.hook)}</td></tr>`).join('')}</table>
 ${r.competitors.length ? `<h2>Compared with</h2>${r.competitors.map((c) => `<div class="card"><h3>${esc(c.domain)}</h3>${c.ok ? `<p>They have, you don't: ${esc(c.theyDo.join(', ') || 'nothing we check for')}</p><p>You have, they don't: ${esc(c.youDo.join(', ') || 'nothing we check for')}</p>` : `<p class="mut">Couldn't read this site.</p>`}</div>`).join('')}` : ''}
 <h2>How this was made</h2><ul class="mut">${r.caveats.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
-<footer>Made with Foundry — a free, local AI marketing team. Generated ${esc(r.generatedAt.slice(0, 10))}. No social accounts were accessed; nothing here predicts views or sales.</footer>
+<footer>Made with Ovelle — a free, local AI marketing team. Generated ${esc(r.generatedAt.slice(0, 10))}. No social accounts were accessed; nothing here predicts views or sales.</footer>
 </main></body></html>`;
 }
 
@@ -69,6 +69,6 @@ export function xraySvg(report: XrayReport, o: ShareOpts = {}): string {
 <text x="80" y="180" fill="#eef2f7" font-family="system-ui,sans-serif" font-size="56" font-weight="700">${esc(r.brand.name.length > 30 ? `${r.brand.name.slice(0, 29)}…` : r.brand.name)}</text>
 <text x="80" y="240" fill="#9aa6b6" font-family="system-ui,sans-serif" font-size="28">${r.opportunities.length} content opportunities · ${r.gaps.length} things missing · ${found}/${r.signals.length} basics in place</text>
 ${lines.map((l, k) => `<text x="80" y="${320 + k * 60}" fill="#eef2f7" font-family="system-ui,sans-serif" font-size="32">${k + 1}. ${esc(l)}</text>`).join('\n')}
-<text x="80" y="550" fill="#9aa6b6" font-family="system-ui,sans-serif" font-size="22">Made with Foundry · free, local AI marketing team</text>
+<text x="80" y="550" fill="#9aa6b6" font-family="system-ui,sans-serif" font-size="22">Made with Ovelle · free, local AI marketing team</text>
 </svg>`;
 }

@@ -8,7 +8,7 @@ export class OpenAICompatAdapter implements ProviderAdapter {
   private headers(conn: Connection): Record<string, string> {
     const h: Record<string, string> = { 'content-type': 'application/json' };
     if (conn.apiKey) h.authorization = `Bearer ${conn.apiKey}`;
-    if (conn.kind === 'openrouter') { h['x-title'] = 'Foundry'; }
+    if (conn.kind === 'openrouter') { h['x-title'] = 'Ovelle'; }
     return h;
   }
   async chat(req: ChatRequest, conn: Connection): Promise<ChatResponse> {

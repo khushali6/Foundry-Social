@@ -45,13 +45,13 @@ Last run: 27 test files passed and 1 skipped; 255 tests passed and 2 skipped. Th
 ### D. Publishing duplicates: fixed
 
 - Every post is sent with the idempotency key `foundry-<publish id>`.
-- A timeout or lost connection after sending marks the post **`unknown`** ("Checking if it went out"), not failed. The retry reuses the same key. If Zernio answers "duplicate" with the original post id, Foundry records it as scheduled and never posts again. Test: `intel` › P0-D block.
+- A timeout or lost connection after sending marks the post **`unknown`** ("Checking if it went out"), not failed. The retry reuses the same key. If Zernio answers "duplicate" with the original post id, Ovelle records it as scheduled and never posts again. Test: `intel` › P0-D block.
 - A disconnected account is never posted to. Test: `intel` › ST-015 block.
 - If the outcome still can't be confirmed after 4 tries, the post stays `unknown` and the owner is asked to check the account before posting again.
 
 ### E. Cross-tenant leakage: fixed for brands
 
-- Foundry is a **single-owner local app**. Its "tenants" are brands.
+- Ovelle is a **single-owner local app**. Its "tenants" are brands.
 - Every studio, asset and media lookup is scoped by brand id. Test: `production-safety` › isolation. It swaps brand B into each of these calls on brand A's project:
   - get, decide, cancel, retry, list, edit, toDraft, assetFile, media.asset.
 - **Not built:** multiple user accounts, roles or org-level isolation. These would need an authentication layer this app doesn't have.

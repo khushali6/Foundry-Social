@@ -24,7 +24,7 @@ function HostedAiCard({ compact }: { compact?: boolean }) {
     <Card title={compact ? undefined : 'Your AI'} right={<Status color={m ? 'var(--teal)' : 'var(--dim)'}>{m ? 'Connected' : 'Not set up'}</Status>}>
       <div className="stack sm">
         {m ? <p style={{ margin: 0 }}>Your team writes with <b className="mono">{m.model}</b>{m.provider ? <> via {m.provider}</> : null}, using your own key. Usage is billed by that provider to you.</p>
-          : <p style={{ margin: 0 }}>Foundry works right now with its built-in rules. For better-written ideas, scripts and critique, add a key from an AI provider you use. Only you can see or use it.</p>}
+          : <p style={{ margin: 0 }}>Ovelle works right now with its built-in rules. For better-written ideas, scripts and critique, add a key from an AI provider you use. Only you can see or use it.</p>}
         <div className="hstack"><Btn small kind={m ? 'ghost' : 'primary'} onClick={() => setTab('setup')}>{m ? 'Change AI' : 'Add an AI key'}</Btn></div>
       </div>
     </Card>
@@ -46,7 +46,7 @@ function LocalCard({ compact }: { compact?: boolean }) {
         {st.connected ? <p style={{ margin: 0 }}>Your team writes with <b className="mono">{st.connected}</b>, running on this computer. Free, private, no key, no per-use cost.</p>
           : !st.running ? <>
             {other ? <p style={{ margin: 0 }}>Your team writes with <b className="mono">{other.model}</b>{other.provider ? <> via {other.provider}</> : null}. Optional: install <b>Ollama</b> (free) to run a model on this computer instead, with no per-use cost.</p>
-              : <p style={{ margin: 0 }}>Foundry works right now with its built-in rules — no AI, no account. For better-written ideas, install <b>Ollama</b> (free) and Foundry will use it automatically.</p>}
+              : <p style={{ margin: 0 }}>Ovelle works right now with its built-in rules — no AI, no account. For better-written ideas, install <b>Ollama</b> (free) and Ovelle will use it automatically.</p>}
             <div className="hstack"><a className="btn primary small" href={st.installUrl} target="_blank" rel="noreferrer">Get Ollama (free)</a><Btn small kind="ghost" onClick={s.reload}>I’ve installed it — check again</Btn></div>
             <small className="dim">Looked for Ollama at {st.baseUrl}.</small>
           </> : <>

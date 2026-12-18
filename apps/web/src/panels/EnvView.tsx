@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import { ask, Banner, Btn, Card, Field, Loading, Modal, Tabs, Tag } from '../ui';
 import { Page } from '../intel/common';
 
-const SRC: Record<EnvEntry['source'], { text: string; color: string }> = { ui: { text: 'Saved in Foundry', color: '#0f7a24' }, env: { text: 'From .env', color: '#0a1623' }, none: { text: 'Not set', color: '#6b7280' } };
+const SRC: Record<EnvEntry['source'], { text: string; color: string }> = { ui: { text: 'Saved in Ovelle', color: '#0f7a24' }, env: { text: 'From .env', color: '#0a1623' }, none: { text: 'Not set', color: '#6b7280' } };
 
 /**
  * Env settings: every key the runtime can use, in one place. Values are sent once to the local backend, stored AES-256-GCM
@@ -52,7 +52,7 @@ export function EnvView() {
     catch (e) { toast({ kind: 'error', title: 'Could not save', body: (e as Error).message }); }
   };
   const doImport = async () => {
-    try { const r = await api.importEnv(paste); setOv(r); setPaste(''); await refreshApp(); await load(); toast({ kind: 'success', title: `Imported ${r.imported.length} value${r.imported.length === 1 ? '' : 's'}`, body: r.ignored.length ? `Ignored (not a Foundry setting): ${r.ignored.join(', ')}` : undefined }); }
+    try { const r = await api.importEnv(paste); setOv(r); setPaste(''); await refreshApp(); await load(); toast({ kind: 'success', title: `Imported ${r.imported.length} value${r.imported.length === 1 ? '' : 's'}`, body: r.ignored.length ? `Ignored (not a Ovelle setting): ${r.ignored.join(', ')}` : undefined }); }
     catch (e) { toast({ kind: 'error', title: 'Import failed', body: (e as Error).message }); }
   };
   const addEndpoint = async (kind: 'ollama' | 'openai_compatible') => {
@@ -91,7 +91,7 @@ export function EnvView() {
     await saveSettings();
     const o = await api.env(); setOv(o);
     if (!o.ready) { toast({ kind: 'warn', title: 'Not ready yet', body: o.checks.filter((c) => c.required && !c.ok).map((c) => c.label).join(' · ') }); return; }
-    toast({ kind: 'success', title: 'Foundry is ready', body: 'Opening the office — give the team their first mission.' });
+    toast({ kind: 'success', title: 'Ovelle is ready', body: 'Opening the office — give the team their first mission.' });
     setTab('office'); setTimeout(() => useStore.getState().requestCompose(), 150);
   };
 
@@ -111,7 +111,7 @@ export function EnvView() {
     window.addEventListener('focus', onFocus); return () => { window.removeEventListener('focus', onFocus); clearTimeout(stop); };
   }, [watching, ov]); // eslint-disable-line react-hooks/exhaustive-deps
   const connectSignIn = async (e: EnvEntry) => {
-    try { const r = await api.connectStart(e.name); window.open(r.url, '_blank', 'noopener'); toast({ kind: 'info', title: `Sign in to ${r.provider}`, body: 'Approve access in the new tab. Foundry receives the key itself — this page updates when you return.' });
+    try { const r = await api.connectStart(e.name); window.open(r.url, '_blank', 'noopener'); toast({ kind: 'info', title: `Sign in to ${r.provider}`, body: 'Approve access in the new tab. Ovelle receives the key itself — this page updates when you return.' });
       const t = setInterval(() => void load(), 3000); setTimeout(() => clearInterval(t), 120_000); } catch (er) { toast({ kind: 'error', title: 'Could not start sign-in', body: (er as Error).message }); }
   };
   const pasteClip = async (e: EnvEntry) => {
@@ -137,7 +137,7 @@ export function EnvView() {
   );
   const group = (id: string) => entries.filter((e) => e.group === id).map(field);
 
-  if (!ov) return <Page title="Providers" sub="Connect the services Foundry uses."><>{err ? <Banner kind="bad">{err}</Banner> : <Loading />}</></Page>;
+  if (!ov) return <Page title="Providers" sub="Connect the services Ovelle uses."><>{err ? <Banner kind="bad">{err}</Banner> : <Loading />}</></Page>;
   const status = (ids: string[]) => { const es = entries.filter((e) => ids.includes(e.group)); const set = es.filter((e) => e.source !== 'none').length; return { set, total: es.length }; };
   const rows: { id: typeof tab; name: string; what: string; ok: boolean; note: string }[] = [
     { id: 'ai', name: 'AI models', what: 'Claude, OpenAI, Gemini, Groq, Ollama or any compatible endpoint', ok: !!ov.defaultModel, note: ov.defaultModel ? `${ov.defaultModel.model}${ov.defaultModel.provider ? ` via ${ov.defaultModel.provider}` : ''}` : 'No default model' },
@@ -189,11 +189,11 @@ export function EnvView() {
         {zacc && <div style={{ marginTop: 16 }}><b>Social accounts connected to Zernio</b>
           {zacc.length === 0 ? <p className="muted" style={{ margin: '6px 0 0' }}>The key works, but no social accounts are connected yet. Connect them in your Zernio dashboard (Connections), then test again.</p>
             : <table className="t" style={{ marginTop: 8 }}><thead><tr><th>Platform</th><th>Account</th><th>Profile</th><th>Status</th></tr></thead><tbody>{zacc.map((a) => <tr key={a.id}><td style={{ textTransform: 'capitalize' }}>{a.platform}</td><td>{a.username ?? a.displayName ?? a.id}{a.username && a.displayName ? <small className="muted"> · {a.displayName}</small> : null}</td><td className="muted">{a.profile ?? '—'}</td><td><Tag color={a.connected ? '#0f7a24' : '#a35a00'}>{a.connected ? 'Connected' : 'Needs reconnect'}</Tag></td></tr>)}</tbody></table>}</div>}
-        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Tests are read-only (Firecrawl credit balance, Zernio connected-account list) and use no credits. Foundry never connects social accounts or publishes without your approval.</p></Card>}
+        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Tests are read-only (Firecrawl credit balance, Zernio connected-account list) and use no credits. Ovelle never connects social accounts or publishes without your approval.</p></Card>}
       {tab === 'import' && <Card title="Import a .env file">
-        <Field label="Paste .env contents" hint="Only Foundry's own settings are imported (API keys, SMTP). Everything else is ignored. The pasted text is not stored."><textarea rows={6} spellCheck={false} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'OPENAI_API_KEY=…\nBRAVE_API_KEY=…'} /></Field>
+        <Field label="Paste .env contents" hint="Only Ovelle's own settings are imported (API keys, SMTP). Everything else is ignored. The pasted text is not stored."><textarea rows={6} spellCheck={false} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'OPENAI_API_KEY=…\nBRAVE_API_KEY=…'} /></Field>
         <div style={{ marginTop: 16 }}><Btn small onClick={doImport} disabled={!paste.trim()}>Import</Btn></div></Card>}
-      {rm && <Modal label="Remove saved value" onClose={() => setRm(null)}><h3>Remove the saved {rm.label} {rm.secret ? 'key' : 'value'}?</h3><p className="muted">It is deleted from Foundry's encrypted store.{rm.source === 'env' ? ' A value in your .env file is not affected.' : ''}</p><div className="modal-f"><Btn onClick={() => setRm(null)}>Cancel</Btn><Btn kind="danger" onClick={() => void remove(rm)}>Remove</Btn></div></Modal>}
+      {rm && <Modal label="Remove saved value" onClose={() => setRm(null)}><h3>Remove the saved {rm.label} {rm.secret ? 'key' : 'value'}?</h3><p className="muted">It is deleted from Ovelle's encrypted store.{rm.source === 'env' ? ' A value in your .env file is not affected.' : ''}</p><div className="modal-f"><Btn onClick={() => setRm(null)}>Cancel</Btn><Btn kind="danger" onClick={() => void remove(rm)}>Remove</Btn></div></Modal>}
     </Page>
   );
 }

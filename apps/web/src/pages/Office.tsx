@@ -93,7 +93,7 @@ export function OfficePage() {
   const run = (runs ?? [])[0] && ['queued', 'running', 'needs_input', 'paused'].includes((runs ?? [])[0].status) ? (runs ?? [])[0] : null;
   const { data: projects } = useAsync(() => (brandId ? studio.projects(brandId).catch(() => []) : Promise.resolve([])), [brandId, rev]);
   const proj = (projects ?? []).find((p) => ACTIVE_PROJECT.includes(p.status)) ?? null;
-  const nm = (id: string | null) => (id ? agents[id]?.name ?? id : 'Foundry');
+  const nm = (id: string | null) => (id ? agents[id]?.name ?? id : 'Ovelle');
   const live = useMemo(() => { const out: { e: FoundryEvent; line: string }[] = []; for (let i = events.length - 1; i >= 0 && out.length < 20; i--) { const e = events[i]; if (!LIVE_TYPES.has(e.type)) continue; const line = liveLine(e, nm); if (line) out.push({ e, line }); } return out; }, [events, agents]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (a: 'pause' | 'resume' | 'stop') => { if (!wf) return; setBusy(true); try { await api.wfAction(wf.id, a); await useStore.getState().refreshWorkflows(); reload(); } catch (e) { toast({ kind: 'error', title: `Could not ${a} the mission`, body: (e as Error).message }); } finally { setBusy(false); } };
   const running = wf && ['planning', 'running', 'needs_attention'].includes(wf.status); const paused = wf?.status === 'paused';

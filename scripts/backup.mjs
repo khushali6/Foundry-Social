@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Consistent online backup of the SQLite database (safe while Foundry is running).
+// Consistent online backup of the SQLite database (safe while Ovelle is running).
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
