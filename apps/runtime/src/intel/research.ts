@@ -25,7 +25,10 @@ import { hashtags, normKey, hookOf } from './text.js';
 import { parseSocialProfile } from './social.js';
 import { host } from './extract.js';
 
-export interface ResearchOptions { objective?: string; stages?: string[]; geography?: string | null; dateFrom?: string | null; dateTo?: string | null; platforms?: string[]; competitors?: string[]; depth?: 'quick' | 'standard' | 'deep'; sources?: { web?: boolean; search?: boolean; social?: boolean } }
+export interface ResearchOptions { objective?: string; stages?: string[]; geography?: string | null; dateFrom?: string | null; dateTo?: string | null; platforms?: string[]; competitors?: string[]; depth?: 'quick' | 'standard' | 'deep'; sources?: { web?: boolean; search?: boolean; social?: boolean };
+  /** A video brief: market and trend searches look for this topic (not only the brand's category). */ focus?: string | null;
+  /** Run inside the caller's job (the studio's brief research) instead of queueing a separate job. */ inline?: boolean;
+  /** The caller's workflow (a studio project): the run's model calls are counted there, and the run never changes that workflow's status. */ workflowId?: string }
 const DEPTH_MULT = { quick: 0.4, standard: 1, deep: 2 } as const;
 export const STAGES: { key: string; title: string; agent: string }[] = [
   { key: 'brand_profile', title: 'Brand profile & discovery', agent: 'mira' },
@@ -82,8 +85,9 @@ export class ResearchEngine {
     const active = this.d.db.prepare("SELECT id FROM research_runs WHERE brand_id=? AND status IN ('queued','running')").get(brandId) as { id: string } | undefined;
     if (active) throw new OvelleError('bad_request', 'A research run is already in progress for this brand');
     const objective = o.objective?.trim() || `Research ${brand.name}: brand, products, market, competitors, social presence, audience and opportunities`;
-    const wf = this.d.workflows.create(objective, null, 'intel', 'running', brandId);
-    this.d.traces.start({ traceId: wf.id, kind: 'workflow', name: `Brand research · ${brand.name}`, workflowId: wf.id, agentId: 'mira', input: { brandId, objective } });
+    // Brief research for a video runs inside that project's workflow, so its model cost counts towards the project's budget cap.
+    const wf = o.workflowId ? { id: o.workflowId } : this.d.workflows.create(objective, null, 'intel', 'running', brandId);
+    if (!o.workflowId) this.d.traces.start({ traceId: wf.id, kind: 'workflow', name: `Brand research · ${brand.name}`, workflowId: wf.id, agentId: 'mira', input: { brandId, objective } });
     const id = newId('run'); const now = nowIso();
     const only = o.stages?.length ? new Set(o.stages) : null;
     const src = { web: true, search: true, social: true, ...(o.sources ?? {}) };
@@ -91,40 +95,44 @@ export class ResearchEngine {
       : !src.search && ['market', 'trends'].includes(key) ? 'Web search is turned off for this run'
       : !src.social && ['social_discovery', 'social_ingestion'].includes(key) ? 'Social sources are turned off for this run'
       : !src.web && ['official_website', 'products', 'competitor_analysis'].includes(key) ? 'Website fetching is turned off for this run' : null;
-    const stored: Record<string, unknown> = { stages: o.stages ?? null, geography: o.geography ?? null, dateFrom: o.dateFrom ?? null, dateTo: o.dateTo ?? null, platforms: o.platforms ?? [], competitors: o.competitors ?? [], depth: o.depth ?? 'standard', sources: src };
+    const stored: Record<string, unknown> = { stages: o.stages ?? null, geography: o.geography ?? null, dateFrom: o.dateFrom ?? null, dateTo: o.dateTo ?? null, platforms: o.platforms ?? [], competitors: o.competitors ?? [], depth: o.depth ?? 'standard', sources: src, ...(o.focus ? { focus: o.focus.slice(0, 300) } : {}), ...(o.workflowId ? { sharedWorkflow: true } : {}) };
     this.d.db.transaction(() => {
       this.d.db.prepare('INSERT INTO research_runs (id,brand_id,workflow_id,status,objective,options,created_at) VALUES (?,?,?,?,?,?,?)').run(id, brandId, wf.id, 'queued', objective, JSON.stringify(stored), now);
       STAGES.forEach((s, i) => { const why = off(s.key); this.d.db.prepare('INSERT INTO research_stages (id,run_id,key,idx,title,agent_id,status,reason) VALUES (?,?,?,?,?,?,?,?)').run(newId('stg'), id, s.key, i, s.title, s.agent, why ? 'skipped' : 'pending', why); });
     })();
     for (const raw of o.competitors ?? []) { const m = raw.match(/^\s*(.+?)\s*(?:[(,|]\s*((?:[\w-]+\.[\w.-]*[a-z]{2,}|localhost)(?::\d+)?)\s*\)?)?\s*$/i); const name = (m?.[1] ?? raw).trim(); if (name) this.d.competitors.upsert(brandId, { name, domain: m?.[2] ?? null, status: 'confirmed', source: 'user', rationale: 'Added for this research run' }); }
-    const job = this.d.jobs.enqueue({ kind: 'research.run', brandId, payload: { runId: id }, idempotencyKey: `research:${id}:start`, maxAttempts: 3, timeoutMs: 60 * 60_000 });
-    this.d.db.prepare('UPDATE research_runs SET job_id=? WHERE id=?').run(job.id, id);
+    if (!o.inline) {
+      const job = this.d.jobs.enqueue({ kind: 'research.run', brandId, payload: { runId: id }, idempotencyKey: `research:${id}:start`, maxAttempts: 3, timeoutMs: 60 * 60_000 });
+      this.d.db.prepare('UPDATE research_runs SET job_id=? WHERE id=?').run(job.id, id);
+    }
     this.d.crew.say(wf.id, 'mira', 'noah', 'task_assignment', `New brand research for ${brand.name}. Start with the brand profile and the official website${brand.domain ? ` (${brand.domain})` : ''}; every claim needs a quoted source.`);
     this.emit(id);
     return this.get(id);
   }
-  pause(id: string, brandId: string) { const r = this.get(id, brandId); if (!['queued', 'running'].includes(r.status)) throw new OvelleError('bad_request', `Run is ${r.status}`); this.setRun(id, { status: 'paused' }); this.d.workflows.setStatus(r.workflowId!, 'paused', { paused: true }); this.emit(id); return this.get(id); }
+  pause(id: string, brandId: string) { const r = this.get(id, brandId); if (!['queued', 'running'].includes(r.status)) throw new OvelleError('bad_request', `Run is ${r.status}`); this.setRun(id, { status: 'paused' }); this.wfSet(r, 'paused', { paused: true }); this.emit(id); return this.get(id); }
   resume(id: string, brandId: string) {
     const r = this.get(id, brandId); if (!['paused', 'needs_input', 'failed', 'cancelled'].includes(r.status)) throw new OvelleError('bad_request', `Run is ${r.status}`);
     for (const s of r.stages) if (s.status === 'running') this.setStage(id, s.key, { status: 'pending' });
     this.setRun(id, { status: 'queued', error: null, ended_at: null });
     const n = (this.d.db.prepare("SELECT COUNT(*) n FROM jobs WHERE kind='research.run' AND json_extract(payload,'$.runId')=?").get(id) as { n: number }).n;
     const job = this.d.jobs.enqueue({ kind: 'research.run', brandId, payload: { runId: id }, idempotencyKey: `research:${id}:resume:${n}`, maxAttempts: 3, timeoutMs: 60 * 60_000 });
-    this.setRun(id, { job_id: job.id }); this.d.workflows.setStatus(r.workflowId!, 'running'); this.emit(id); return this.get(id);
+    this.setRun(id, { job_id: job.id }); this.wfSet(r, 'running'); this.emit(id); return this.get(id);
   }
   cancel(id: string, brandId: string) {
     const r = this.get(id, brandId); if (['completed', 'cancelled'].includes(r.status)) return r;
     this.setRun(id, { status: 'cancelled', ended_at: nowIso() }); if (r.jobId) { try { this.d.jobs.cancel(r.jobId); } catch { /* finished */ } }
     for (const s of r.stages) if (s.status === 'running' || s.status === 'pending') this.setStage(id, s.key, { status: 'skipped', reason: 'Run cancelled' });
-    this.d.workflows.setStatus(r.workflowId!, 'cancelled', { completed: true }); this.emit(id); return this.get(id);
+    this.wfSet(r, 'cancelled', { completed: true }); this.emit(id); return this.get(id);
   }
   rerunStage(id: string, brandId: string, key: string) {
     const r = this.get(id, brandId); if (!STAGES.some((s) => s.key === key)) throw new OvelleError('bad_request', 'Unknown stage');
     if (['queued', 'running'].includes(r.status)) throw new OvelleError('bad_request', 'Wait for the run to finish or pause it first');
     this.setStage(id, key, { status: 'pending', reason: null }); this.setRun(id, { status: 'queued' });
     const job = this.d.jobs.enqueue({ kind: 'research.run', brandId, payload: { runId: id, only: [key, 'synthesis'] }, idempotencyKey: `research:${id}:rerun:${key}:${Date.now()}`, maxAttempts: 2 });
-    this.setRun(id, { job_id: job.id }); this.d.workflows.setStatus(r.workflowId!, 'running'); this.emit(id); return this.get(id);
+    this.setRun(id, { job_id: job.id }); this.wfSet(r, 'running'); this.emit(id); return this.get(id);
   }
+  /** A run inside a studio project's workflow never changes that workflow's status (the project owns it). */
+  private wfSet(r: { workflowId?: string | null; options?: unknown }, status: Parameters<WorkflowStore['setStatus']>[1], extra?: Parameters<WorkflowStore['setStatus']>[2]) { if ((r.options as { sharedWorkflow?: boolean } | null)?.sharedWorkflow || !r.workflowId) return; this.d.workflows.setStatus(r.workflowId, status, extra); }
   private setRun(id: string, p: Record<string, unknown>) { const k = Object.keys(p); this.d.db.prepare(`UPDATE research_runs SET ${k.map((x) => `${x}=?`).join(',')} WHERE id=?`).run(...k.map((x) => (p[x] !== null && typeof p[x] === 'object' ? JSON.stringify(p[x]) : p[x])), id); }
   private setStage(runId: string, key: string, p: { status?: StageStatus; reason?: string | null; detail?: Record<string, unknown>; started_at?: string | null; ended_at?: string | null }) {
     const sets: string[] = []; const a: unknown[] = [];
@@ -133,6 +141,23 @@ export class ResearchEngine {
   }
   private emit(id: string) { const r = this.d.db.prepare('SELECT brand_id, status FROM research_runs WHERE id=?').get(id) as { brand_id: string; status: string }; this.d.bus.emit({ type: 'research.updated', payload: { runId: id, brandId: r.brand_id, status: r.status } }); }
 
+  /**
+   * Research for one video brief, run inside the studio's own job: the market stage searches what people say about the topic, the
+   * trend stage what is being made about it now, and competitor identification who else talks to this audience. It is an ordinary
+   * research run (listed under Research, every fact with its quoted source); nothing is invented when search or pages fail.
+   */
+  async briefScan(brandId: string, focus: string, objective: string, ctx: Pick<JobCtx, 'signal' | 'heartbeat'> & { workflowId?: string }): Promise<{ runId: string; status: string; stages: { key: string; title: string; status: string; reason: string | null }[]; facts: number; sources: number }> {
+    const run = this.start(brandId, { objective, focus, workflowId: ctx.workflowId, depth: 'quick', stages: ['market', 'competitor_identification', 'trends'], sources: { web: true, search: true, social: false }, inline: true });
+    await this.execute({ runId: run.id }, { job: { id: `inline:${run.id}` } as JobCtx['job'], signal: ctx.signal, attempt: 1, checkpoint: () => null, saveCheckpoint: () => undefined, heartbeat: ctx.heartbeat });
+    const fin = this.get(run.id);
+    const facts = (this.d.db.prepare("SELECT COUNT(*) n FROM facts WHERE run_id=? AND status='grounded'").get(run.id) as { n: number }).n;
+    const sources = (this.d.db.prepare("SELECT COUNT(*) n FROM sources WHERE run_id=? AND status='ok'").get(run.id) as { n: number }).n;
+    return { runId: run.id, status: fin.status, stages: fin.stages.filter((x) => ['market', 'competitor_identification', 'trends'].includes(x.key)).map((x) => ({ key: x.key, title: x.title, status: x.status, reason: x.reason })), facts, sources };
+  }
+  /** When this brand last finished a research run (any kind), for deciding whether a brief needs fresh research. */
+  lastCompletedAt(brandId: string): string | null { return (this.d.db.prepare("SELECT ended_at FROM research_runs WHERE brand_id=? AND status IN ('completed','needs_input') ORDER BY ended_at DESC LIMIT 1").get(brandId) as { ended_at: string } | undefined)?.ended_at ?? null; }
+  activeRun(brandId: string): boolean { return !!this.d.db.prepare("SELECT id FROM research_runs WHERE brand_id=? AND status IN ('queued','running')").get(brandId); }
+
   /* ── execution (job handler) ── */
   async execute(p: { runId: string; only?: string[] }, ctx: JobCtx) {
     const run0 = this.get(p.runId);
@@ -140,9 +165,9 @@ export class ResearchEngine {
     if (run0.status === 'paused') return { paused: true };
     const brand = this.d.brands.require(run0.brandId);
     this.setRun(p.runId, { status: 'running', started_at: run0.startedAt ?? nowIso() });
-    this.d.workflows.setStatus(run0.workflowId!, 'running', { started: true });
+    this.wfSet(run0, 'running', { started: true });
     this.fetches.set(p.runId, (this.d.db.prepare("SELECT COUNT(*) n FROM sources WHERE run_id=? AND kind NOT IN ('user','social_comments','metrics','social_content','media')").get(p.runId) as { n: number }).n);
-    const root = this.d.traces.rootSpan(run0.workflowId!);
+    const root = (run0.options as { sharedWorkflow?: boolean } | null)?.sharedWorkflow ? null : this.d.traces.rootSpan(run0.workflowId!); // a studio project's root span is the project's to close
     const cp = ctx.checkpoint<{ done: string[] }>() ?? { done: [] };
     this.emit(p.runId);
     for (const st of STAGES) {
@@ -178,7 +203,7 @@ export class ResearchEngine {
     const coverage = this.coverage(fin);
     const status = fin.stages.some((s) => s.status === 'needs_input') ? 'needs_input' : fin.stages.every((s) => s.status === 'failed' || s.status === 'skipped') ? 'failed' : 'completed';
     this.setRun(p.runId, { status, coverage, ended_at: nowIso(), error: status === 'failed' ? 'No stage completed' : null });
-    this.d.workflows.setStatus(fin.workflowId!, status === 'failed' ? 'failed' : 'completed', { completed: true, summary: fin.summary ?? null });
+    this.wfSet(fin, status === 'failed' ? 'failed' : 'completed', { completed: true, summary: fin.summary ?? null });
     if (root) this.d.traces.end(root, { status: status === 'failed' ? 'error' : 'ok', output: { coverage: coverage.score } });
     for (const s of STAGES) this.d.crew.idle(s.agent);
     if (status !== 'failed') this.d.crew.celebrate('mira', `Research on ${brand.name} ${status === 'needs_input' ? 'needs your input' : 'complete'} · coverage ${Math.round(coverage.score * 100)}%`);
@@ -295,14 +320,16 @@ export class ResearchEngine {
   }
   /* 4 */ private async stMarket(sx: Sx): Promise<StageOut> {
     const { brand, run } = sx; const cat = brand.category || brand.industry; const geo = this.opts(sx).geography || brand.geography || '';
-    const queries = [`${brand.name} ${cat ?? ''} brand ${geo}`.trim(), ...(cat ? [`${cat} market ${geo} consumers`.trim()] : [])];
+    const focus = this.opts(sx).focus;
+    // A video brief: what people actually say about the topic (forums and reviews), then the category, so ideas rest on real language.
+    const queries = focus ? [`${focus} reddit what people say`.trim(), `${focus} ${cat ?? ''} customers problems ${geo}`.replace(/\s+/g, ' ').trim()] : [`${brand.name} ${cat ?? ''} brand ${geo}`.trim(), ...(cat ? [`${cat} market ${geo} consumers`.trim()] : [])];
     const used: string[] = []; let facts = 0; const errors: string[] = [];
     for (const q of queries) {
       let res: { title: string; url: string; snippet: string }[] = [];
       try { res = await this.searchWeb(sx, q, 6); } catch (e) { if (isAbort(e)) throw e; errors.push(`search "${q}": ${(e as Error).message}`); continue; }
       for (const r of res.filter((x) => !brand.domain || !host(x.url).endsWith(brand.domain.replace(/^www\./, ''))).filter((x) => !parseSocialProfile(x.url)).slice(0, 2)) {
         const got = await this.fetchPage(sx, r.url, 'web'); if (!got) continue; used.push(r.url);
-        const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'market', subject: cat ?? brand.name, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [brand.name, ...(cat ? [cat] : []), 'market', 'consumers', 'growth', 'share', geo].filter(Boolean), agentId: 'noah', workflowId: sx.wf, signal: sx.signal, max: 6 });
+        const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'market', subject: cat ?? brand.name, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [...(focus ? focus.split(/\s+/).slice(0, 6) : []), brand.name, ...(cat ? [cat] : []), 'market', 'consumers', 'growth', 'share', geo].filter(Boolean), agentId: 'noah', workflowId: sx.wf, signal: sx.signal, max: 6 });
         facts += ex.facts.length;
       }
     }
@@ -404,7 +431,8 @@ export class ResearchEngine {
   }
   /* 12 */ private async stTrends(sx: Sx): Promise<StageOut> {
     const { brand, run } = sx; const cat = brand.category || brand.industry || brand.name; const o = this.opts(sx); const year = new Date(o.dateTo || Date.now()).getFullYear(); const geo = o.geography || brand.geography || '';
-    const queries = [`${cat} trends ${year} ${geo}`.trim(), `${cat} meme social media ${geo}`.trim()];
+    const focus = o.focus;
+    const queries = focus ? [`${focus} trend ${year} tiktok reels`.trim(), `${focus} short video ${year} ${geo}`.trim()] : [`${cat} trends ${year} ${geo}`.trim(), `${cat} meme social media ${geo}`.trim()];
     const used: string[] = []; const errors: string[] = []; let facts = 0; let trends = 0;
     const catNode = this.d.graph.upsertNode(brand.id, 'theme', cat, { category: true }, 0.8); this.d.graph.link(brand.id, this.brandNode(brand).id, catNode.id, 'in_category', { ...this.prov(sx, 'trends'), confidence: 0.8, method: 'user_profile' });
     for (const q of queries) {
@@ -412,7 +440,7 @@ export class ResearchEngine {
       try { res = await this.searchWeb(sx, q, 6); } catch (e) { if (isAbort(e)) throw e; errors.push((e as Error).message); continue; }
       for (const r of res.filter((x) => !parseSocialProfile(x.url)).slice(0, 2)) {
         const got = await this.fetchPage(sx, r.url, 'trend'); if (!got) continue; used.push(r.url);
-        const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'trends', subject: cat, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [cat, 'trend', 'viral', 'meme', 'gen z', 'creator', String(year)], agentId: 'mira', workflowId: sx.wf, signal: sx.signal, max: 5 });
+        const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'trends', subject: cat, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [...(focus ? focus.split(/\s+/).slice(0, 6) : []), cat, 'trend', 'viral', 'meme', 'gen z', 'creator', String(year)], agentId: 'mira', workflowId: sx.wf, signal: sx.signal, max: 5 });
         facts += ex.facts.length;
         // A trend node exists only when a source explicitly names a trend (predicate "trend", short name, grounded quote) — never a page title.
         for (const f of ex.facts.filter((x) => x.predicate === 'trend' && x.status === 'grounded' && x.object.trim().length >= 3 && x.object.length <= 60 && x.object.split(/\s+/).length <= 8)) {

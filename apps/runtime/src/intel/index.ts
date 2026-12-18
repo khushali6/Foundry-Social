@@ -102,7 +102,7 @@ export class Intel {
     this.semantic = new SemanticIndex(d.db, d.settings, d.providers ?? null);
     this.studio = new CreativeStudio({ security: d.security, db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, settings: d.settings, workflows: d.workflows, evidence: this.evidence, graph: this.graph,
       comments: this.comments, competitors: this.competitors, media: this.media, crew: this.crew, generator: this.generator, dataDir: d.dataDir, hasModel,
-      feedback: this.feedback, history: this.history, references: this.references, prompts: this.prompts, spend: d.spend });
+      feedback: this.feedback, history: this.history, references: this.references, prompts: this.prompts, spend: d.spend, research: this.research });
     this.watches = new WatchService(d.db, d.bus, this.research);
     this.xray = new BrandXray({ db: d.db, bus: d.bus, jobs: this.jobs, web: this.web, brands: d.brands, evidence: this.evidence, gateway: d.gateway, crew: this.crew, hasModel });
     this.planner = new PlannerService({ db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, workflows: d.workflows, studio: this.studio, feedback: this.feedback, history: this.history, crew: this.crew, hasModel });

@@ -515,4 +515,11 @@ CREATE TABLE provider_bills (
 );
 `,
   },
+  {
+    id: 15, name: 'studio_craft',
+    sql: `
+-- How a video was made in the research or idea mode: brief research run, the owner's idea and its versions, the script tournament.
+ALTER TABLE creative_projects ADD COLUMN craft TEXT;
+`,
+  },
 ];
