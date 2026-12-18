@@ -9,7 +9,7 @@ import { OvelleError } from '../errors.js';
 
 export type EnvGroup = 'ai' | 'search' | 'email' | 'integrations' | 'media';
 /** Name to give every key created for Ovelle, so it is recognisable (and revocable) in each provider's dashboard. */
-export const KEY_NAME = 'Cofoundary Social';
+export const KEY_NAME = 'Ovelle';
 export interface ZernioAccountInfo { id: string; platform: string; username: string | null; displayName: string | null; profile: string | null; connected: boolean }
 export interface EnvSpec { name: string; label: string; group: EnvGroup; secret: boolean; help: string; placeholder?: string; /** where the user creates this key (opened in a new tab) */ keyUrl?: string; /** true when Ovelle can obtain the key through a browser sign-in (see oauthConnect.ts) */ connect?: boolean }
 export interface EnvEntry extends EnvSpec { source: 'ui' | 'env' | 'none'; hint: string | null; /** only for non-secret entries */ value: string | null }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AssetDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CritiqueIssue, EvidenceRef, PolicyFinding, ProjectStatus, RetentionReview } from '@ovelle/shared';
+import type { AssetDto, ClaimFinding, ConceptDto2, CraftResearch, CreativeProjectDto, CritiqueIssue, EvidenceRef, IdeaRefinement, PolicyFinding, ProjectStatus, RetentionReview } from '@ovelle/shared';
 import { ugcStyle } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, KeyFigures, Loading, Status, Tag, ago, askText, ask, cx, money } from '../ui';
@@ -26,7 +26,7 @@ const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#c23526', maj
 const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history' };
 const POL: Record<PolicyFinding['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280', info: '#0a1623' };
 
-export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" sub="Each project goes from brief to evidence, concepts and a script. Nothing is produced until you approve."><NeedBrand what="creative projects" /></Page>; }
+export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" sub="Short videos from research or your own idea. Nothing paid is made until you approve the plan and cost."><NeedBrand what="creative projects" /></Page>; }
 
 function Inner({ b }: { b: string }) {
   const sel = useStore((s) => s.selectedProject); const open = useStore((s) => s.openProject); const setTab = useStore((s) => s.setTab);
@@ -46,10 +46,10 @@ function Inner({ b }: { b: string }) {
     <div className="view"><div className="view-inner cs">
       <header className="cs-head">
         <div><h1>Create</h1>
-          <p>Each project goes from brief to evidence, concepts, a timed script and up to three critique rounds. Nothing is produced or charged until you approve the script.</p></div>
+          <p>Short videos from research or from your own idea: three scripts written and compared, the best one checked and timed. Nothing paid is made until you approve the plan and cost.</p></div>
         <div className="cs-head-r">
           {rows.length > 0 && <div className="cs-counts"><span><b>{rows.length}</b> project{rows.length === 1 ? '' : 's'}</span><span><b>{running}</b> in progress</span><span className={waiting ? 'warn' : ''}><b>{waiting}</b> need you</span></div>}
-          <Btn kind="primary" onClick={() => { setCreating(true); open(null); }}>New project</Btn>
+          <Btn kind="primary" onClick={() => { setCreating(true); open(null); }}>New video</Btn>
         </div>
       </header>
       {list.error && !list.data && <Banner kind="bad">{list.error}</Banner>}
@@ -66,7 +66,7 @@ function Inner({ b }: { b: string }) {
         </nav>
         <div className="cs-main">
           {showForm ? <section className="cs-new">
-              <div className="cs-new-h"><span className="mono">New project</span><h2>What should the team make?</h2><p className="muted">One sentence is enough. Noah gathers evidence from the brand first; you approve the script before anything is produced.</p></div>
+              <div className="cs-new-h"><span className="mono">New video</span><h2>What should the team make?</h2><p className="muted">Start from research or from your own idea. You approve the script, plan and cost before anything paid is made.</p></div>
               <BriefForm brandId={b} onCreated={(p) => { setCreating(false); list.reload(); open(p.id); }} onCancel={rows.length ? () => setCreating(false) : undefined} />
             </section>
             : current ? <Detail b={b} p={current} reload={list.reload} />
@@ -145,6 +145,9 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
       {broken.length > 0 && <RetryParts b={b} p={p} broken={broken} reload={reload} />}
       {p.status === 'paused_budget' && <Banner kind="warn">Paused at the budget cap. Answer the budget request in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> to raise the cap and continue, or reject it to stop here — everything made so far is kept.</Banner>}
       {(p.claims.length > 0 || p.policy.length > 0) && <Checks claims={p.claims} policy={p.policy} />}
+      {p.craft?.research && <ResearchCard r={p.craft.research} />}
+      {p.craft?.idea && <IdeaCard idea={p.craft.idea} p={p} />}
+      {p.craft?.tournament && p.craft.tournament.entries.length > 1 && <Tournament b={b} p={p} reload={reload} />}
       {p.status === 'awaiting_approval' && p.script && <Script p={p} />}
       {p.status === 'awaiting_approval' && <div id="cs-approval" className="cs-anchor"><Approval b={b} p={p} reload={reload} /></div>}
       {(p.status === 'awaiting_approval' || p.status === 'completed') && p.script && <EditBox b={b} p={p} reload={reload} />}
@@ -163,6 +166,81 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
       </details>}
       <EvidenceCard p={p} />
     </>
+  );
+}
+
+const RESEARCH_WORD: Record<CraftResearch['status'], [string, string]> = { fresh: ['Fresh research', '#0f7a24'], reused: ['Recent research reused', '#1d6f91'], skipped: ['Research skipped', '#6b7280'], failed: ['Research found nothing usable', '#a35a00'] };
+/** Research mode: what was looked up for this brief, what each step found, and honest gaps. */
+function ResearchCard({ r }: { r: CraftResearch }) {
+  const [label, color] = RESEARCH_WORD[r.status];
+  return (
+    <Card title="Research for this video" right={<Tag color={color}>{label}</Tag>}>
+      <p style={{ margin: 0 }}>{r.detail}</p>
+      <div className="hstack" style={{ gap: 6, flexWrap: 'wrap', marginTop: 10 }}><Tag>{r.facts} fact{r.facts === 1 ? '' : 's'} with a source</Tag><Tag>{r.sources} source{r.sources === 1 ? '' : 's'} read</Tag></div>
+      {r.stages.length > 0 && <ul className="craft-stages">{r.stages.map((x) => <li key={x.key} className={x.status}><b>{x.title}</b> <small className="muted">{x.status === 'completed' ? 'done' : x.status.replace(/_/g, ' ')}{x.reason ? `: ${x.reason}` : ''}</small></li>)}</ul>}
+      {r.facts > 0 && <small className="muted">The facts the ideas used are listed under Evidence used, each with its source.</small>}
+    </Card>
+  );
+}
+
+/** Idea mode: the owner's idea, what had to stay, and what each sharper version changed and why. */
+function IdeaCard({ idea, p }: { idea: IdeaRefinement; p: CreativeProjectDto }) {
+  const statusOf = (id: string | null) => p.concepts.find((c) => c.id === id)?.status;
+  const order = (s?: string) => (s === 'selected' ? 0 : s === 'shortlisted' ? 1 : s === 'candidate' ? 2 : 3);
+  const versions = [...idea.versions].sort((a, b) => order(statusOf(a.conceptId)) - order(statusOf(b.conceptId)));
+  return (
+    <Card title="Your idea, sharpened">
+      <div className="craft-idea">
+        <div><span className="mono cs-meta">Your idea</span><blockquote className="cs-brief" style={{ margin: '4px 0 0' }}>{idea.raw}</blockquote></div>
+        {idea.core && <div><span className="mono cs-meta">The core we kept</span><p style={{ margin: '4px 0 0' }}>{idea.core}</p></div>}
+        {idea.mustKeep.length > 0 && <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}><small className="muted">Must stay:</small>{idea.mustKeep.map((k) => <Tag key={k}>{k}</Tag>)}</div>}
+      </div>
+      <div className="craft-versions">{versions.map((v, i) => { const st = statusOf(v.conceptId); const c = p.concepts.find((x) => x.id === v.conceptId); return (
+        <div key={v.conceptId ?? i} className={cx('craft-version', st === 'selected' && 'sel', st === 'rejected' && 'rej')}>
+          <div className="hstack" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+            <h4>{v.original ? 'Your idea, as written' : v.title}</h4>
+            <span className="hstack" style={{ gap: 6 }}>{st === 'selected' ? <Tag color="#0f7a24">chosen</Tag> : st === 'shortlisted' ? <Tag color="#1d6f91">top 3</Tag> : st === 'rejected' ? <Tag color="#6b7280">dropped</Tag> : <Tag color="#6b7280">not in top 3</Tag>}</span>
+          </div>
+          <p className="hook">“{v.hook}”</p>
+          {!v.original && v.changed && <p className="craft-changed"><b>What changed and why:</b> {v.changed}</p>}
+          {!v.original && <small className="muted">Keeps {Math.round(v.keeps * 100)}% of the words that must stay</small>}
+          {st === 'rejected' && c?.rejectReason && <small style={{ color: 'var(--amber)' }}>{c.rejectReason}</small>}
+        </div>); })}</div>
+      {idea.note && <small className="muted">{idea.note}</small>}
+    </Card>
+  );
+}
+
+/** The script comparison: three finished scripts, checked and compared by Ava in both orders. Runner-ups can be swapped in for free. */
+function Tournament({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: () => void }) {
+  const t = p.craft!.tournament!; const { busy, run } = useAct();
+  const current = p.concepts.find((c) => c.status === 'selected')?.id;
+  const sorted = [...t.entries].sort((a, c) => (a.conceptId === current ? -1 : c.conceptId === current ? 1 : 0) || ['winner', 'runner_up', 'out'].indexOf(a.verdict) - ['winner', 'runner_up', 'out'].indexOf(c.verdict));
+  const canSwap = p.status === 'awaiting_approval';
+  const use = (id: string, title: string) => run(`use-${id}`, () => studio.useScript(b, p.id, id), `Now using the script for “${title}”`).then(reload);
+  return (
+    <Card title={`${t.entries.length} scripts compared`} right={<small className="muted">{t.judged ? (t.consistent ? `${AGENT_NAME.ava} picked the same winner in both orders` : 'The two orders disagreed, so the checks decided') : 'Compared by the checks only'}</small>}>
+      <div className="craft-tour">{sorted.map((e) => { const now = e.conceptId === current; return (
+        <div key={e.conceptId} className={cx('craft-entry', now && 'sel', e.verdict === 'out' && 'rej')}>
+          <div className="hstack" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+            <h4>{e.title}</h4>
+            {now ? <Tag color="#0f7a24">in use</Tag> : e.verdict === 'winner' ? <Tag color="#0f7a24">best by our checks</Tag> : e.verdict === 'runner_up' ? <Tag color="#1d6f91">runner-up</Tag> : <Tag color="#6b7280">out</Tag>}
+          </div>
+          <p className="hook">“{e.hook}”</p>
+          <p className="craft-why">{e.why}</p>
+          <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <Tag>{e.checklist.passed}/{e.checklist.total} attention checks</Tag>
+            <Tag color={e.issues.blocker ? '#a35a00' : e.issues.major ? '#a35a00' : '#0f7a24'}>{e.issues.blocker ? `${e.issues.blocker} hard fail` : e.issues.major ? `${e.issues.major} to fix` : 'no major issues'}</Tag>
+            {e.fixed && <Tag>fixed once</Tag>}
+            {e.ranks.length === 2 && <Tag title={`${AGENT_NAME.ava}'s rank when the scripts were shown in one order, then reversed`}>ranked {e.ranks.join(' and ')}</Tag>}
+          </div>
+          {e.issues.top.length > 0 && <small className="muted">{e.issues.top.slice(0, 2).join(' · ')}</small>}
+          <details><summary className="muted" style={{ fontSize: 12.5, cursor: 'pointer' }}>Read the script ({e.draft.beats.length} beats)</summary>
+            <ol className="craft-beats">{e.draft.beats.map((x, i) => <li key={i}><small className="muted">{x.t0}–{x.t1}s</small> {x.voiceover ? `“${x.voiceover}”` : <span className="dim">no voice</span>}<br /><small className="muted">{x.visual}</small></li>)}</ol></details>
+          {canSwap && !now && e.verdict !== 'out' && <Btn small onClick={() => void use(e.conceptId, e.title)} disabled={!!busy}>{busy === `use-${e.conceptId}` ? 'Switching…' : 'Use this script instead'}</Btn>}
+        </div>); })}</div>
+      <small className="muted">{t.note} Switching is free: no new writing, and the checks run again.</small>
+    </Card>
   );
 }
 
