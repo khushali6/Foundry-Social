@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Video craft skills
+- Added three fixed craft skills, built from vargHQ's MIT-licensed video skills and the TikTok, Google and Instagram guidance they cite. Details and sources are in [docs/SKILLS.md](docs/SKILLS.md).
+- **Script craft.** Mira's hooks and scripts follow written rules: the topic in the first line, a hook that works muted, one structure, a re-hook in longer videos, lines written for the ear, visuals as real filmable footage, and an ending on the payoff.
+  - A new automatic checker runs in every critique round. It looks at words per beat, hook timing, warm-up openers, on-screen read time, beats longer than one clip, missing visuals, machine phrasing, long sentences, "and then" chains, a clear action for product videos, and outros.
+  - Ava now quotes the beat behind each problem: inventions, hook misses, beats that could be cut, unsayable lines, unproducible shots.
+- **Attention checklist.** Every script shows a yes / not yet checklist with a source for each check, under the script, on the approval card and in the report. It is labelled as a checklist, not a prediction of views.
+- **Look bible.** Each project gets one light, palette, camera character and person (or pair of hands), plus realism notes. These are added to every image and video prompt, so all shots share one theme and look filmed rather than generated.
+  - The vision check also looks for signs a shot was generated, and compares each new shot with the first accepted shot of the post.
+- Nothing about approvals, budgets, claim blocking, policy or the UGC honesty rules changed.
+
 ### Name and logo
 - Renamed the product from Foundry to Ovelle everywhere people see it: the app, sign-in page, landing page, share image, 3D office wall sign, exported reports, error messages and docs.
 - New logo: an O made of four arcs, one for each teammate, with the gold one stepping forward. Files are in `apps/web/public/brand/` (SVG icon, SVG mark, 180 and 512 px PNGs). It replaces the asterisk and sparkle marks and is now the favicon.

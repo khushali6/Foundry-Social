@@ -242,8 +242,9 @@ Status **`scripting`** → **`critiquing`**.
 For a 20 s Reel:
 - the beats must run exactly 0 → 20 s;
 - the voice-over must be at most **50 words** (2.5 words per second);
-- the hook must land in the first 2–3 seconds;
+- the hook must land in the first 3 seconds (5 s for demos and YouTube videos over a minute);
 - only facts from the evidence may be used;
+- she follows the **script craft rules** in [SKILLS.md](SKILLS.md): one viewer and one promise, one structure, the topic named in the first line, a hook that works muted, a re-hook in the middle of longer videos, beats linked by "but" and "so", visuals written as real filmable footage, and an ending on the payoff.
 - the caption and hashtags must fit the platform's limits.
 
 Still images and carousels get one beat per frame and no voice-over.
@@ -252,14 +253,16 @@ Still images and carousels get one beat per frame and no voice-over.
 1. **Automatic rule checks.** These are always applied, even if the AI reply is unreadable:
    - beats line up with the duration and don't overlap;
    - the voice-over isn't too long;
-   - the first beat is 3 s or shorter;
+   - the **script craft checker** ([SKILLS.md](SKILLS.md)): words per beat, hook timing and warm-up openers, on-screen read time, beats longer than one clip, missing visuals, machine phrasing ("game-changer", "it's not X, it's Y"), long sentences, "and then" chains, a clear action for product videos, no outro;
    - caption length and hashtag count are within limits;
    - no **restricted topics**;
    - no absolute or promissory claims;
    - **every number appears in the evidence**;
    - every health, money or comparison claim is supported (otherwise it's a **blocker**);
    - platform policy is respected: engagement bait, giveaways without rules, undisclosed partnerships, personal-attribute targeting, before/after in health or beauty.
-2. **Ava's written review**: off-brief, off-brand, weak hook, unclear CTA, generic.
+2. **Ava's written review**: off-brief, off-brand, weak hook, unclear CTA, generic. She also works through a fixed checklist and quotes the beat for each problem: inventions, a hook that does not work muted, beats that could be cut, lines nobody would say out loud, and shots an AI video model can't make in one clip.
+
+Every script also gets an **attention checklist** (hook by 3 s, works muted, topic in the first line, product by 5 s for ads, natural pace, a new picture every few seconds, a re-hook, ends on the payoff, one action, sounds human, a reason to save or send). It is shown under the script, on the approval card and in the report. It is a checklist, not a prediction of views.
 
 If any **blocker** or **major** issue is found, Mira revises with the full list, and that counts as the next round. After **3 rounds** the latest version goes to you anyway, with the open issues listed. It never loops forever. An example is the *"Voice-over is 64 words ≈ 25.6s — longer than 20s"* line you saw.
 
@@ -308,13 +311,13 @@ Status **`producing`**. **Leo** works through the plan. The approval is checked 
 2. **Money is reserved before every paid call.** The estimated cost is written to the spend ledger as a *reservation* in the same database step that checks the project and monthly caps, so two projects running at once can't both slip under the cap. If a cap would be crossed, Leo **pauses** (status `paused_budget`) and asks: approve to raise the cap and continue where it stopped, or reject to stop and keep what's made.
 3. **Generate** with the chosen provider.
    - **Reference images:** your reference photos plus the first generated key visual, so later shots keep the same look. These are sent to providers that support them.
-   - The prompt is the beat's visual plus style, tone, "same look across every shot", **no text, logos or real people**, and your restrictions.
+   - The prompt is the beat's visual plus style, tone, "same look across every shot", **no text, logos or real people**, your restrictions, and the project's **look bible** ([SKILLS.md](SKILLS.md)): one light, one palette, one camera character, the same person or hands in every shot, and realism notes so it looks filmed rather than generated. Leo posts the look in the activity feed when production starts.
    - Every paid request carries an **idempotency key** (project + slot + attempt), and the provider's job id is saved the moment it's accepted.
    - **Higgsfield / Veo:** the request is submitted, then polled until done. If Ovelle stops mid-generation (closed, crashed, restarted), the next run **picks up the same provider job** instead of paying for a new one. A shutdown no longer cancels a paid job. Filtered or failed generations are reported and aren't charged.
    - **Providers that give no job id** (OpenAI, Imagen, ElevenLabs): if Ovelle stopped mid-call, we can't know whether it was billed. The project pauses (status `paused_confirm`) and asks *"Make this part again? It may already have been charged"*. Approve to pay again, reject to skip that part.
    - The returned file is checked: an empty file, an error page or the wrong kind of file (an image where a video was promised) is a **failure**, not an asset. Audio and video must have a readable length. Downloads only come from public https addresses.
    - The result is **cropped to the exact placement size** with FFmpeg.
-4. **Vision check (Ava).** A vision model looks at the image, or 2 frames of a clip. It checks for unwanted text or logos, malformed hands or faces, recognisable real people, restricted topics, and whether the result matches the intent. If it fails, **only that slot is re-made**, with the problems added to the prompt (1 retry by default). If there's no vision model, the slot is marked **"not checked"**, never "passed".
+4. **Vision check (Ava).** A vision model looks at the image, or 2 frames of a clip. It checks for unwanted text or logos, malformed hands or faces, recognisable real people, restricted topics, signs it looks generated (waxy skin, fused fingers, warped lettering, a CGI sheen), and whether the result matches the intent. From the second shot on, it also compares the shot with the first accepted shot of the post: a different person is a major issue. If it fails, **only that slot is re-made**, with the problems added to the prompt (1 retry by default). If there's no vision model, the slot is marked **"not checked"**, never "passed".
 5. **The reservation is settled**: *charged* when the file is stored; *released* when the provider clearly refused (bad key, quota, rejected prompt, filtered); *unknown* when it's unclear (timeout, lost connection). Unknown still counts toward your caps, to be safe. On retry or resume, finished slots are **never paid for twice**.
 
 If a slot fails, Leo says why in the activity feed and moves on. The report shows it.

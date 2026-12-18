@@ -71,6 +71,10 @@ UGC persuades because it looks like a real customer. A generated "customer" desc
 - **Product fidelity depends on the provider.** Reference images and the vision check reduce drift but cannot guarantee a pixel-exact label. Review the clips before you post.
 - **Real generation is untested here.** The automated tests use fake providers. Paid generation needs your own keys and has not been run in this environment.
 
+## Craft skills
+
+UGC projects also use the shared video craft skills: script craft, the attention checklist and the look bible (a phone camera, the same hands or person in every shot, and the product spelled exactly). See [SKILLS.md](SKILLS.md).
+
 ## Code map
 
 | File | What it holds |

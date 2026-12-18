@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AssetDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CritiqueIssue, EvidenceRef, PolicyFinding, ProjectStatus } from '@ovelle/shared';
+import type { AssetDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CritiqueIssue, EvidenceRef, PolicyFinding, ProjectStatus, RetentionReview } from '@ovelle/shared';
 import { ugcStyle } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, KeyFigures, Loading, Status, Tag, ago, askText, ask, cx, money } from '../ui';
@@ -252,6 +252,7 @@ function Script({ p }: { p: CreativeProjectDto }) {
         {s.cta && <small className="muted">CTA: {s.cta}</small>}
         <small className="muted">{s.wordCount} spoken words · image prompt: {s.imagePrompt || '—'}</small>
       </div>
+      {s.review && s.review.total > 0 && <Review review={s.review} />}
     </Card>
   );
 }
@@ -357,6 +358,8 @@ function Report({ p }: { p: CreativeProjectDto }) {
         {r.aiDisclosure && <Banner kind="warn">{r.aiDisclosure}</Banner>}
         {r.missingKeys.length > 0 && <Banner kind="warn">Not produced for lack of keys: {r.missingKeys.join(', ')}</Banner>}
         {r.assets.some((a) => a.url) && <div className="hstack" style={{ flexWrap: 'wrap', gap: 8 }}>{r.assets.filter((a) => a.url).map((a) => <a key={a.id} className="btn" href={a.url!} target="_blank" rel="noreferrer noopener">{a.kind} file</a>)}</div>}
+        {r.look && <small className="muted">Look every shot followed: {r.look}</small>}
+        {r.review && r.review.total > 0 && <Review review={r.review} />}
         <small className="muted">{r.performanceNote}</small>
         <small className="dim">Generated {ago(r.generatedAt)}</small>
       </div>
@@ -373,6 +376,20 @@ function EvidenceCard({ p }: { p: CreativeProjectDto }) {
         : <Banner kind="warn">No grounded evidence for this brand yet — concepts are marked with low evidence scores. Run research first for stronger, cited ideas.</Banner>}
       {pack.gaps.length > 0 && <div style={{ marginTop: 12 }}><b style={{ fontWeight: 600 }}>Gaps</b><ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{pack.gaps.map((g) => <li key={g.key}><span>{g.label}</span>{g.detail && <small className="muted"> — {g.detail}</small>}</li>)}</ul></div>}
     </Card>
+  );
+}
+
+/** The attention checklist: observable checks on the script, each with its source. Never shown as a score or a forecast. */
+function Review({ review }: { review: RetentionReview }) {
+  const open = review.checks.filter((c) => c.status === 'fail');
+  return (
+    <details className="cs-review" style={{ marginTop: 12 }} open={open.length > 0}>
+      <summary><b style={{ fontWeight: 600 }}>Attention checklist</b> <small className="muted">{review.passed} of {review.total} passed</small></summary>
+      <div className="stack" style={{ gap: 6, marginTop: 8 }}>
+        {review.checks.map((c) => <div key={c.key} className="issue"><Tag color={c.status === 'pass' ? '#0f7a24' : c.status === 'fail' ? '#a35a00' : '#6b7280'}>{c.status === 'pass' ? 'yes' : c.status === 'fail' ? 'not yet' : 'n/a'}</Tag><span><b>{c.label}</b> — {c.why}{c.fix && <span className="muted"> {c.fix}</span>} <small className="dim">({c.source})</small></span></div>)}
+        <small className="muted">{review.note}</small>
+      </div>
+    </details>
   );
 }
 

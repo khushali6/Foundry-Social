@@ -2,6 +2,7 @@ import type { Beat, BrandDto, ClaimFinding, CreativeRequest, CritiqueIssue, Evid
 import { closest } from '../services/care.js';
 import { ARCHETYPES, ugcStyle } from '@ovelle/shared';
 import { ugcCritiqueRules, ugcIdeationRules, ugcRuleCheck, ugcScriptRules } from './ugc.js';
+import { CRITIC_CHECKLIST, checkScript, hookCraftRules, scriptCraftRules } from './skills/scriptCraft.js';
 import type { ModelGateway } from '../providers/gateway.js';
 import { presetOf } from '../media/generation.js';
 import { OvelleError } from '../errors.js';
@@ -274,6 +275,7 @@ export async function developShortlist(ctx: CraftCtx, list: { localId: string; t
   const sys = withAddendum(`You are Mira, the creative lead, now working as HOOK WRITER on the three shortlisted concepts. For EACH concept: tighten the angle and the visual direction, and write 10 different opening lines (the first 2–3 seconds or the first line of the caption).
 - Vary the style across the 10: a question, a number, a bold statement, a POV, a myth to bust, a tiny story, direct address.
 - Each hook under 14 words, in the brand's voice, true to the evidence. No promises of reach, virality or results; no unsupported health, money or comparison claims.
+${hookCraftRules(ctx.req)}
 Return JSON {"concepts":[{"id":"S1","angle":"","visual":"","hooks":["opening 1","opening 2"]}]} with exactly 10 openings per concept, each written in full.`, ctx.addendum('hooks'));
   const ids = list.map((c, i) => ({ c, id: `S${i + 1}` }));
   const user = [`${brandBlock(ctx.brand, ctx.req)}\n\nBRIEF: ${ctx.req.brief}\nPlatform: ${ctx.req.platform}`, extras(ctx, ['voice', 'feedback', 'history']), `SHORTLIST:\n${ids.map(({ c, id }) => `[${id}] ${c.title} — ${c.angle} | ${c.archetype.replace(/_/g, ' ')} | current hook: “${c.hook}” | visual: ${c.visual}`).join('\n')}`, evidenceSection(ctx.pack)].filter(Boolean).join('\n\n');
@@ -293,13 +295,14 @@ Return JSON {"concepts":[{"id":"S1","angle":"","visual":"","hooks":["opening 1",
 }
 
 /* ───────── 4. script ───────── */
-export async function writeScriptDraft(ctx: CraftCtx, concept: { title: string; angle: string; hook: string; visual: string; tone: string }, iteration: number, revise: { previous: ScriptDraft; issues: CritiqueIssue[]; ownerNote: string | null } | null): Promise<ScriptDraft> {
+export async function writeScriptDraft(ctx: CraftCtx, concept: { title: string; angle: string; hook: string; visual: string; tone: string; archetype?: string }, iteration: number, revise: { previous: ScriptDraft; issues: CritiqueIssue[]; ownerNote: string | null } | null): Promise<ScriptDraft> {
   const { req } = ctx; const d = req.durationSec ?? null;
   const sys = withAddendum(`You are Mira, Creative Director. Write the production script for ONE approved concept.
 - ${d ? `Total length EXACTLY ${d} seconds. Beats are consecutive with t0/t1 in seconds, first beat starts at 0, last ends at ${d}. Voice-over must fit: at most ${Math.floor(d * WORDS_PER_SEC)} words in total.` : 'This is a still/carousel post: use 1 beat per slide/frame (t0/t1 may be 0) and keep voiceover empty.'}
 - Open with the chosen hook in the first 2–3 seconds. Use only facts from the evidence list; no invented numbers, quotes, customers or results. No promises of reach or virality. Health, money and comparison claims only when the evidence states them.
 - Respect the brand restrictions absolutely. Caption ≤ ${CAPTION_LIMIT[req.platform] ?? 2200} characters; at most ${HASHTAG_LIMIT[req.platform] ?? 15} hashtags. Write in the brand's measured voice when one is given.
-- "image_prompt": a detailed prompt for an image/video model for the key visual (no logos or text rendering requested, no real people's likeness).${req.ugc ? `\n${ugcScriptRules(req)}` : ''}
+- "image_prompt": a detailed prompt for an image/video model for the key visual (no logos or text rendering requested, no real people's likeness).
+${scriptCraftRules(req, concept.archetype)}${req.ugc ? `\n${ugcScriptRules(req)}` : ''}
 Return JSON {"beats":[{"t0":0,"t1":0,"visual":"","voiceover":"","on_screen":""}],"caption":"","hashtags":["#tag"],"cta":"","image_prompt":""}`, ctx.addendum('scripting'));
   const user = [`${brandBlock(ctx.brand, req)}\n\nBRIEF: ${req.brief}\nPlatform: ${req.platform} · ${presetOf(req.preset)?.label}\nCONCEPT: ${concept.title} — ${concept.angle}\nHook: ${concept.hook}\nVisual direction: ${concept.visual}\nTone: ${concept.tone}`, extras(ctx, ['voice', 'feedback']), evidenceSection(ctx.pack),
     revise ? `REVISION ${iteration}. Previous script:\n${JSON.stringify({ beats: revise.previous.beats, caption: revise.previous.caption, hashtags: revise.previous.hashtags })}\nFix ALL of these:\n${revise.issues.map((x) => `- [${x.severity}] ${x.area}: ${x.detail} → ${x.fix}`).join('\n')}${revise.ownerNote ? `\nOwner's note: ${revise.ownerNote}` : ''}` : ''].filter(Boolean).join('\n\n');
@@ -329,7 +332,6 @@ export function ruleCheck(s: { durationSec: number | null; beats: Beat[]; captio
       if (Math.abs(end - s.durationSec) > Math.max(1, s.durationSec * 0.1)) out.push({ severity: 'major', area: 'timing', detail: `Beats end at ${end}s but the brief asks for ${s.durationSec}s`, fix: `Re-time the beats to finish at ${s.durationSec}s`, source: 'rule' });
       if (speech > s.durationSec * 1.05) out.push({ severity: 'major', area: 'timing', detail: `Voice-over is ${words(vo)} words ≈ ${speech.toFixed(1)}s at ${WORDS_PER_SEC} words/s — longer than ${s.durationSec}s`, fix: `Cut to about ${Math.floor(s.durationSec * WORDS_PER_SEC)} words`, source: 'rule' });
       s.beats.forEach((b, i) => { if (b.t1 <= b.t0 || (i > 0 && b.t0 < s.beats[i - 1].t1 - 0.01)) out.push({ severity: 'major', area: 'timing', detail: `Beat ${i + 1} (${b.t0}–${b.t1}s) overlaps or runs backwards`, fix: 'Make beats consecutive', source: 'rule' }); });
-      if (s.beats[0] && s.beats[0].t1 > 3) out.push({ severity: 'minor', area: 'hook', detail: `The first beat lasts ${s.beats[0].t1}s; the hook should land within ~2–3s`, fix: 'Open with a shorter, sharper first beat', source: 'rule' });
     }
   }
   const lim = CAPTION_LIMIT[req.platform] ?? 2200; if (s.caption.length > lim) out.push({ severity: 'major', area: 'caption', detail: `Caption is ${s.caption.length} characters; ${req.platform} allows ${lim}`, fix: 'Shorten the caption', source: 'rule' });
@@ -346,6 +348,8 @@ export function ruleCheck(s: { durationSec: number | null; beats: Beat[]; captio
   const pol = policyCheck({ platform: req.platform, caption: s.caption, beats: s.beats, hashtags: s.hashtags, brief: req.brief, archetype: opts.archetype ?? null, category: brand.category, generated: [], music: null, brandAssets: [] });
   for (const f of pol.findings.filter((x) => x.severity === 'major' || x.severity === 'blocker')) out.push({ severity: f.severity === 'blocker' ? 'blocker' : 'major', area: 'policy', detail: f.detail, fix: f.fix, source: 'rule' });
   out.push(...ugcRuleCheck(s.beats, s.caption, req));
+  // Script craft (pace per beat, hook wording, on-screen read time, shot length, machine phrasing, ending): docs/SKILLS.md.
+  out.push(...checkScript(s, req, opts.archetype));
   // Originality: the same wording as an earlier video of this brand reads as a repeat; the same wording as someone else's post is copying.
   const mine = `${vo} ${s.caption}`;
   const rep = closest(mine, opts.pastScripts ?? []); if (rep && rep.similarity >= 0.45) out.push({ severity: 'major', area: 'originality', detail: `${Math.round(rep.similarity * 100)}% of the wording repeats an earlier video (“${rep.label.slice(0, 80)}”)`, fix: 'Rewrite with a new hook, example and line of argument', source: 'rule' });
@@ -354,7 +358,8 @@ export function ruleCheck(s: { durationSec: number | null; beats: Beat[]; captio
 }
 export async function critiqueDraft(ctx: CraftCtx, concept: { title: string; angle: string; archetype?: string }, s: ScriptDraft): Promise<{ verdict: 'approve' | 'revise'; issues: CritiqueIssue[]; claims: ClaimFinding[] }> {
   const rules = ruleCheck({ durationSec: ctx.req.durationSec ?? null, ...s }, ctx.req, ctx.brand, ctx.pack.evidence.map((e) => e.label), { competitors: ctx.competitors, archetype: concept.archetype, pastScripts: ctx.pastScripts, outsideCopy: ctx.outsideCopy });
-  const sys = withAddendum(`You are Ava, the studio's critic. Review the script against the brief, the brand and the evidence. Be specific and fair. Flag: off-brief, off-brand tone, weak hook, unclear CTA, claims not supported by the evidence, anything that sounds like every other brand. Do not nitpick style when it works.${ctx.req.ugc ? `\n${ugcCritiqueRules(ctx.req)}` : ''}
+  const sys = withAddendum(`You are Ava, the studio's critic. Review the script against the brief, the brand and the evidence. Be specific and fair. Flag: off-brief, off-brand tone, weak hook, unclear CTA, claims not supported by the evidence, anything that sounds like every other brand. Do not nitpick style when it works.
+${CRITIC_CHECKLIST}${ctx.req.ugc ? `\n${ugcCritiqueRules(ctx.req)}` : ''}
 Return JSON {"verdict":"approve|revise","issues":[{"severity":"blocker|major|minor","area":"","detail":"","fix":""}]}. Use "revise" only if there is at least one blocker or major issue.`, ctx.addendum('critique'));
   const user = [`${brandBlock(ctx.brand, ctx.req)}\n\nBRIEF: ${ctx.req.brief}\nCONCEPT: ${concept.title} — ${concept.angle}\nSCRIPT:\n${JSON.stringify({ durationSec: ctx.req.durationSec ?? null, beats: s.beats, caption: s.caption, hashtags: s.hashtags, cta: s.cta })}`, extras(ctx, ['voice', 'feedback']), evidenceSection(ctx.pack), `Automatic checks already found:\n${rules.issues.map((x) => `- ${x.detail}`).join('\n') || '(none)'}`].filter(Boolean).join('\n\n');
   let out: { verdict?: string; issues?: Record<string, unknown>[] };
