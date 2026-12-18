@@ -1,4 +1,4 @@
-import type { FeedbackDto, FeedbackLesson } from '@foundry/shared';
+import type { FeedbackDto, FeedbackLesson } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';

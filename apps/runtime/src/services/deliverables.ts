@@ -1,4 +1,4 @@
-import type { DeliverableDto } from '@foundry/shared';
+import type { DeliverableDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import { newId, nowIso } from '../util/ids.js';

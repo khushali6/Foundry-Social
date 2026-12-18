@@ -2,12 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { loadConfig } from '../config.js';
+import { adoptLegacyDb } from '../legacyNames.js';
 
 const ID = /^[A-Za-z0-9_-]{3,80}$/;
 
 /** True when a space has anything a person made in it (a brand, a project, a saved key or an uploaded file). */
 export function spaceHasData(dir: string): boolean {
-  const dbPath = path.join(dir, 'foundry.db');
+  const dbPath = path.join(dir, 'ovelle.db'); adoptLegacyDb(dbPath);
   if (!fs.existsSync(dbPath)) return false;
   const db = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
@@ -27,7 +28,8 @@ export function moveSpace(dataDir: string, from: string, to: string): { moved: t
   if (!ID.test(from) || !ID.test(to) || from === to) throw new Error('Give two different, valid user ids.');
   const root = path.join(dataDir, 'users');
   const src = path.join(root, from); const dst = path.join(root, to);
-  if (!fs.existsSync(path.join(src, 'foundry.db'))) throw new Error(`No space found for ${from}.`);
+  adoptLegacyDb(path.join(src, 'ovelle.db'));
+  if (!fs.existsSync(path.join(src, 'ovelle.db'))) throw new Error(`No space found for ${from}.`);
   let replacedEmpty = false;
   if (fs.existsSync(dst)) {
     if (spaceHasData(dst)) throw new Error(`${to} already has its own data. Nothing was moved; merge by hand if both belong to the same person.`);

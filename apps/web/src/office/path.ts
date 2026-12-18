@@ -1,4 +1,4 @@
-import { DESK_SIZE, DESK_SLOTS, deskLocal, FLOOR, LOUNGE_SOFA, MEETING_RUG, TV_UNIT } from '@foundry/shared';
+import { DESK_SIZE, DESK_SLOTS, deskLocal, FLOOR, LOUNGE_SOFA, MEETING_RUG, TV_UNIT } from '@ovelle/shared';
 
 interface Pt { x: number; z: number }
 const CELL = 0.5;

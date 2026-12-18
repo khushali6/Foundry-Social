@@ -1,4 +1,4 @@
-import { PING_PONG } from '@foundry/shared';
+import { PING_PONG } from '@ovelle/shared';
 
 /**
  * Shared timing for the games, so the ball, the table props and the players' swings all agree. Everything is driven by the

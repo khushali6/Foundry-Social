@@ -1,8 +1,8 @@
 import type {
   ConfigVersionDto, ContextRecordDto, EvalComparisonDto, EvalRunDto, EvalSuiteDto, FailureClusterDto, HarnessConfig, PolicyDecisionDto, ProfileDto, ProposalDto, SecurityEventDto, SessionDto, SkillDto, TraceSpanDto, TraceSummaryDto,
-  AgentDto, AgentPresence, BrandDto, AnalyticsDto, ApprovalDto, DeliverableDto, FoundryEvent, MemoryDto, MessageDto, ModelConfigDto, ProviderDto, ProviderPreset, RecoveryDto, SettingsDto, Snapshot,
+  AgentDto, AgentPresence, BrandDto, AnalyticsDto, ApprovalDto, DeliverableDto, OvelleEvent, MemoryDto, MessageDto, ModelConfigDto, ProviderDto, ProviderPreset, RecoveryDto, SettingsDto, Snapshot,
   TaskDto, ToolDto, ToolExecutionDto, UsageSummary, WorkflowDto, WorkflowExecutionDto,
-} from '@foundry/shared';
+} from '@ovelle/shared';
 
 export class ApiError extends Error { constructor(public kind: string, message: string, public status: number) { super(message); } }
 
@@ -50,7 +50,7 @@ export const api = {
   deliverable: (id: string) => req<DeliverableDto>(`/deliverables/${id}`),
   approvals: (status = 'all') => req<ApprovalDto[]>(`/approvals${q({ status })}`),
   decide: (id: string, decision: 'approve' | 'reject' | 'request_changes', comment?: string) => req<ApprovalDto>(`/approvals/${id}/decision`, 'POST', { decision, comment }),
-  events: (o: { limit?: number; workflowId?: string; agentId?: string } = {}) => req<FoundryEvent[]>(`/events/recent${q(o)}`),
+  events: (o: { limit?: number; workflowId?: string; agentId?: string } = {}) => req<OvelleEvent[]>(`/events/recent${q(o)}`),
   messages: (o: { workflowId?: string; agentId?: string; limit?: number } = {}) => req<MessageDto[]>(`/messages${q(o)}`),
   memory: (o: { scope?: string; agentId?: string; q?: string } = {}) => req<MemoryDto[]>(`/memory${q(o)}`),
   addMemory: (b: unknown) => req<MemoryDto>('/memory', 'POST', b), patchMemory: (id: string, b: unknown) => req<MemoryDto>(`/memory/${id}`, 'PATCH', b), deleteMemory: (id: string) => req(`/memory/${id}`, 'DELETE'), pruneMemory: () => req<{ removed: number }>('/memory/prune', 'POST'),

@@ -1,4 +1,4 @@
-import type { HistoryStat, PerformanceHistory, VoiceProfile } from '@foundry/shared';
+import type { HistoryStat, PerformanceHistory, VoiceProfile } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import { safeJson } from '../util/ids.js';
 import { hookOf, median, normKey, tokens } from './text.js';

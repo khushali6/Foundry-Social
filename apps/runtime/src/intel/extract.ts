@@ -1,5 +1,5 @@
 import { parseJson } from './studio-craft.js';
-import type { ClaimType, FactDto, SourceDto } from '@foundry/shared';
+import type { ClaimType, FactDto, SourceDto } from '@ovelle/shared';
 import type { ModelGateway } from '../providers/gateway.js';
 import type { EvidenceService } from './evidence.js';
 import { scanInjection } from '../security/guard.js';

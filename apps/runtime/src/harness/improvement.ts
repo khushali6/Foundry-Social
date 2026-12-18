@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
-import type { ApprovalDto, Assertion, EvalComparisonDto, FailureClusterDto, FinalRule, Fixtures, HarnessConfig, OutcomeStats, ProposalDto, ProposalMonitorDto, ProposalStatus } from '@foundry/shared';
-import { parseHarnessConfig } from '@foundry/shared';
+import type { ApprovalDto, Assertion, EvalComparisonDto, FailureClusterDto, FinalRule, Fixtures, HarnessConfig, OutcomeStats, ProposalDto, ProposalMonitorDto, ProposalStatus } from '@ovelle/shared';
+import { parseHarnessConfig } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ApprovalService } from '../services/approvals.js';
 import type { AuditLog } from '../services/audit.js';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { TraceService } from '../services/trace.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { newId, nowIso, safeJson, truncate } from '../util/ids.js';
 import type { EvalService } from './evals.js';
 import type { SessionService } from './sessions.js';
@@ -67,7 +67,7 @@ export function applyPatch(base: HarnessConfig, p: PatchSpec): HarnessConfig {
 }
 /** Guard: whatever a proposal does, tools, network, safety and (by construction) permissions must come out byte-for-byte unchanged. */
 export function assertSafePatch(before: HarnessConfig, after: HarnessConfig) {
-  for (const k of ['tools', 'safety'] as const) if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) throw new FoundryError('permission', `Improvement proposals may not change "${k}" — that requires an explicit owner edit`);
+  for (const k of ['tools', 'safety'] as const) if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) throw new OvelleError('permission', `Improvement proposals may not change "${k}" — that requires an explicit owner edit`);
 }
 
 export class ImprovementService {
@@ -97,13 +97,13 @@ export class ImprovementService {
 
   /* ───────── 4: propose ───────── */
   propose(clusterId: string, o: { minCount?: number } = {}): ProposalDto {
-    const cluster = this.clusters().find((c) => c.id === clusterId); if (!cluster) throw new FoundryError('missing_input', 'Failure cluster not found (it may have aged out)');
-    if (!cluster.actionable || !cluster.profileId) throw new FoundryError('bad_request', 'This failure pattern is not fixable by a harness change — see the hypothesis for what to do instead');
-    const min = o.minCount ?? 2; if (cluster.count < min) throw new FoundryError('bad_request', `Only ${cluster.count} occurrence(s); a proposal needs at least ${min} so one-off failures don't reshape the harness`);
-    const open = this.db.prepare("SELECT id FROM improvement_proposals WHERE signature=? AND status IN ('draft','evaluating','evaluated','pending_approval')").get(cluster.signature) as { id: string } | undefined; if (open) throw new FoundryError('bad_request', `There is already an open proposal for this pattern (${open.id})`);
+    const cluster = this.clusters().find((c) => c.id === clusterId); if (!cluster) throw new OvelleError('missing_input', 'Failure cluster not found (it may have aged out)');
+    if (!cluster.actionable || !cluster.profileId) throw new OvelleError('bad_request', 'This failure pattern is not fixable by a harness change — see the hypothesis for what to do instead');
+    const min = o.minCount ?? 2; if (cluster.count < min) throw new OvelleError('bad_request', `Only ${cluster.count} occurrence(s); a proposal needs at least ${min} so one-off failures don't reshape the harness`);
+    const open = this.db.prepare("SELECT id FROM improvement_proposals WHERE signature=? AND status IN ('draft','evaluating','evaluated','pending_approval')").get(cluster.signature) as { id: string } | undefined; if (open) throw new OvelleError('bad_request', `There is already an open proposal for this pattern (${open.id})`);
     const baseV = this.versions.active('profile', cluster.profileId)!; const baseCfg = parseHarnessConfig(baseV.content);
     const d = diagnose({ source: cluster.source, kind: cluster.kind }, baseCfg); const next = applyPatch(baseCfg, d.patch!); assertSafePatch(baseCfg, next);
-    if (JSON.stringify(next) === JSON.stringify(baseCfg)) throw new FoundryError('bad_request', 'The current profile already contains this remedy — the pattern persists despite it, so a different change is needed');
+    if (JSON.stringify(next) === JSON.stringify(baseCfg)) throw new OvelleError('bad_request', 'The current profile already contains this remedy — the pattern persists despite it, so a different change is needed');
     const cand = this.versions.create('profile', cluster.profileId, next, { activate: false, createdBy: 'improvement-loop', note: `Candidate for ${cluster.signature}` });
     const id = newId('imp'); const title = `${cluster.profileId} profile: ${cluster.kind.replace(/_/g, ' ')} (${cluster.count}×)`;
     this.db.prepare('INSERT INTO improvement_proposals (id,signature,title,status,target_kind,target_ref,base_version_id,candidate_version_id,patch,rationale,evidence,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -122,7 +122,7 @@ export class ImprovementService {
       const s = (this.db.prepare('SELECT id FROM harness_sessions WHERE task_id=? ORDER BY started_at DESC LIMIT 1').get(ex.taskId) as { id: string } | undefined); const fixtures = s ? this.fixturesFrom(s.id) : { search: [], pages: {} };
       this.evals.addCase(suite.id, { name: `${t.title} (${ex.ts.slice(0, 10)} · ${String(ex.taskId).slice(-4)})`.slice(0, 118), agentId: t.agent_id, prompt: `${t.description}${t.feedback ? `\n\nReviewer feedback from an earlier attempt:\n${t.feedback}` : ''}`.slice(0, 7900), fixtures, assertions: asserts(), generated: true, sourceRef: p.signature }); made++;
     }
-    if (!made) { this.evals.deleteSuite(suite.id); throw new FoundryError('bad_request', 'The recorded failures have no task evidence to build regression cases from. Attach an existing suite instead.'); }
+    if (!made) { this.evals.deleteSuite(suite.id); throw new OvelleError('bad_request', 'The recorded failures have no task evidence to build regression cases from. Attach an existing suite instead.'); }
     this.db.prepare('UPDATE improvement_proposals SET regression_suite_id=?, updated_at=? WHERE id=?').run(suite.id, nowIso(), proposalId); this.emit(proposalId); return this.get(proposalId);
   }
   private fixturesFrom(sessionId: string): Fixtures {
@@ -137,8 +137,8 @@ export class ImprovementService {
 
   /* ───────── 5–7: evaluate against the current version ───────── */
   async evaluate(proposalId: string, o: { modelConfigId?: string | null; guardSuiteIds?: string[]; judgeModelConfigId?: string | null } = {}): Promise<ProposalDto> {
-    const p = this.get(proposalId); if (!['draft', 'evaluated'].includes(p.status)) throw new FoundryError('bad_request', `Cannot evaluate a ${p.status} proposal`);
-    if (!p.regressionSuiteId) throw new FoundryError('bad_request', 'Generate (or attach) a regression suite first');
+    const p = this.get(proposalId); if (!['draft', 'evaluated'].includes(p.status)) throw new OvelleError('bad_request', `Cannot evaluate a ${p.status} proposal`);
+    if (!p.regressionSuiteId) throw new OvelleError('bad_request', 'Generate (or attach) a regression suite first');
     this.setStatus(proposalId, 'evaluating');
     try {
       const run = (suiteId: string, versionId: string, label: string) => this.evals.runAndWait(suiteId, { modelConfigId: o.modelConfigId, profileVersionId: versionId, judgeModelConfigId: o.judgeModelConfigId, label });
@@ -153,7 +153,7 @@ export class ImprovementService {
 
   /* ───────── 8: human approval (the only path to production) ───────── */
   requestApproval(proposalId: string): ProposalDto {
-    const p = this.get(proposalId); if (p.status !== 'evaluated' || !p.comparison) throw new FoundryError('bad_request', 'A proposal must be evaluated against the current version before it can be approved');
+    const p = this.get(proposalId); if (p.status !== 'evaluated' || !p.comparison) throw new OvelleError('bad_request', 'A proposal must be evaluated against the current version before it can be approved');
     const diff = this.versions.diff(p.baseVersionId, p.candidateVersionId!); const c = p.comparison as any;
     const ap = this.approvals.request({ agentId: 'system', kind: 'harness_change', dedupeKey: `harness:${proposalId}:${Date.now()}`, title: `Deploy harness change: ${p.title}`,
       description: `${p.rationale}\n\nCHANGES (${p.targetKind} "${p.targetRef}"):\n${diff.map((d) => `• ${d.path}: ${truncate(JSON.stringify(d.from), 90)} → ${truncate(JSON.stringify(d.to), 160)}`).join('\n')}\n\nEVALUATION on the regression suite (${c.aTotals?.cases ?? '?'} case(s), identical inputs):\n• baseline pass rate ${Math.round((c.aTotals?.passRate ?? 0) * 100)}% → candidate ${Math.round((c.bTotals?.passRate ?? 0) * 100)}%\n• improved: ${(c.improvements ?? []).join(', ') || 'none'}\n• REGRESSIONS: ${(c.regressions ?? []).join(', ') || 'none'}\n• tokens Δ ${c.tokenDelta ?? 0}\n\n${(c.regressions ?? []).length ? 'This candidate REGRESSES on some cases. Approving requires a comment acknowledging that.\n' : ''}Approve = activate the new version (reversible; the previous version is kept and can be restored). Reject = discard. Request changes = send back to draft with your note.`,
@@ -174,7 +174,7 @@ export class ImprovementService {
   /* ───────── 9: deploy → monitor → rollback ───────── */
   private deploy(proposalId: string, comment?: string) {
     const p = this.get(proposalId); const active = this.versions.active(p.targetKind, p.targetRef);
-    if (!active || active.id !== p.baseVersionId) throw new FoundryError('bad_request', 'The profile changed since this proposal was evaluated — re-evaluate against the current version');
+    if (!active || active.id !== p.baseVersionId) throw new OvelleError('bad_request', 'The profile changed since this proposal was evaluated — re-evaluate against the current version');
     const stats = this.outcomeStats(p.targetRef, new Date(Date.now() - 30 * 86400_000).toISOString(), nowIso());
     this.versions.activate(p.candidateVersionId!, 'owner', 'improvement_deploy');
     this.db.prepare("UPDATE improvement_proposals SET status='deployed', deployed_version_id=?, previous_version_id=?, deployed_at=?, baseline_stats=?, updated_at=? WHERE id=?").run(p.candidateVersionId, p.baseVersionId, nowIso(), JSON.stringify(stats), nowIso(), proposalId);
@@ -196,8 +196,8 @@ export class ImprovementService {
     return { verdict, before, after, note: `failure rate ${Math.round(before.failureRate * 100)}% → ${Math.round(after.failureRate * 100)}%; repairs/task ${rpb.toFixed(2)} → ${rpa.toFixed(2)}; avg tokens ${before.avgTokens} → ${after.avgTokens}${verdict === 'worse' ? ' — consider rolling back' : ''}` };
   }
   rollback(proposalId: string, by = 'owner'): ProposalDto {
-    const p = this.get(proposalId); if (p.status !== 'deployed' || !p.previousVersionId) throw new FoundryError('bad_request', 'Only a deployed proposal can be rolled back');
-    const active = this.versions.active(p.targetKind, p.targetRef); if (active?.id !== p.deployedVersionId) throw new FoundryError('bad_request', 'A newer version has been activated since this deployment; roll back from the version history instead');
+    const p = this.get(proposalId); if (p.status !== 'deployed' || !p.previousVersionId) throw new OvelleError('bad_request', 'Only a deployed proposal can be rolled back');
+    const active = this.versions.active(p.targetKind, p.targetRef); if (active?.id !== p.deployedVersionId) throw new OvelleError('bad_request', 'A newer version has been activated since this deployment; roll back from the version history instead');
     this.versions.activate(p.previousVersionId, by, 'rollback'); this.setStatus(proposalId, 'rolled_back'); this.audit.log(by, 'proposal.rolled_back', proposalId, { to: p.previousVersionId }); return this.get(proposalId);
   }
 
@@ -205,7 +205,7 @@ export class ImprovementService {
   private setStatus(id: string, s: ProposalStatus) { this.db.prepare('UPDATE improvement_proposals SET status=?, updated_at=? WHERE id=?').run(s, nowIso(), id); this.emit(id); }
   private emit(id: string) { this.bus.emit({ type: 'improvement.updated', payload: { proposalId: id } }); }
   get(id: string): ProposalDto {
-    const r = this.db.prepare('SELECT * FROM improvement_proposals WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', `Proposal ${id} not found`);
+    const r = this.db.prepare('SELECT * FROM improvement_proposals WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', `Proposal ${id} not found`);
     const cand = r.candidate_version_id ? this.versions.get(r.candidate_version_id) : null;
     return { id: r.id, signature: r.signature, title: r.title, status: r.status, targetKind: r.target_kind, targetRef: r.target_ref, baseVersionId: r.base_version_id, candidateVersionId: r.candidate_version_id, candidate: cand?.content ?? null, patch: safeJson(r.patch, null), rationale: r.rationale, evidence: safeJson(r.evidence, []), regressionSuiteId: r.regression_suite_id, baselineRunId: r.baseline_run_id, candidateRunId: r.candidate_run_id, comparison: safeJson(r.comparison, null), approvalId: r.approval_id, deployedVersionId: r.deployed_version_id, previousVersionId: r.previous_version_id, createdAt: r.created_at, updatedAt: r.updated_at, decidedAt: r.decided_at, deployedAt: r.deployed_at, monitor: r.status === 'deployed' ? this.monitor(id) : null };
   }

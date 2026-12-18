@@ -1,7 +1,7 @@
-import type { ClaimType, EvidenceDto, FactDto, SourceDto } from '@foundry/shared';
+import type { ClaimType, EvidenceDto, FactDto, SourceDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import { newId, nowIso } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { groundExcerpt, normKey, sha256 } from './text.js';
 
 export interface FactInput {
@@ -34,7 +34,7 @@ export class EvidenceService {
   private sdto(r: Record<string, any>): SourceDto { return { id: r.id, brandId: r.brand_id, runId: r.run_id, url: r.url, title: r.title, kind: r.kind, fetchedVia: r.fetched_via, status: r.status, httpStatus: r.http_status, chars: r.chars, error: r.error, fetchedAt: r.fetched_at, facts: r.facts ?? undefined }; }
   source(id: string): SourceDto | null { const r = this.db.prepare('SELECT * FROM sources WHERE id=?').get(id) as Record<string, any> | undefined; return r ? this.sdto(r) : null; }
   sourceText(brandId: string, id: string): { source: SourceDto; text: string } {
-    const r = this.db.prepare('SELECT * FROM sources WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Source not found');
+    const r = this.db.prepare('SELECT * FROM sources WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Source not found');
     return { source: this.sdto(r), text: r.text ?? '' };
   }
   sources(brandId: string, f: { runId?: string; kind?: string } = {}): SourceDto[] {
@@ -47,7 +47,7 @@ export class EvidenceService {
 
   addFact(i: FactInput): FactDto {
     const key = normKey(i.statement);
-    if (!key) throw new FoundryError('bad_request', 'Empty fact');
+    if (!key) throw new OvelleError('bad_request', 'Empty fact');
     const ev = i.evidence.map((e) => {
       const src = this.db.prepare('SELECT text, brand_id FROM sources WHERE id=?').get(e.sourceId) as { text: string | null; brand_id: string } | undefined;
       if (!src || src.brand_id !== i.brandId) return { ...e, grounded: false, location: null }; // a source from another brand can never ground a fact
@@ -96,7 +96,7 @@ export class EvidenceService {
   }
   /** A human correction: the fact is excluded from everything downstream, and graph edges citing it are marked corrected. */
   reject(brandId: string, id: string, reason: string, onReject?: (factId: string, reason: string) => void): FactDto {
-    const f = this.fact(id); if (!f || f.brandId !== brandId) throw new FoundryError('missing_input', 'Fact not found');
+    const f = this.fact(id); if (!f || f.brandId !== brandId) throw new OvelleError('missing_input', 'Fact not found');
     this.db.prepare("UPDATE facts SET status='rejected' WHERE id=?").run(id);
     this.db.prepare('DELETE FROM facts_fts WHERE fact_id=?').run(id);
     onReject?.(id, reason);

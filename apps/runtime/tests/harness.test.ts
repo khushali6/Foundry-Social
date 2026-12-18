@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseHarnessConfig, type HarnessConfig } from '@foundry/shared';
+import { parseHarnessConfig, type HarnessConfig } from '@ovelle/shared';
 import { J, LONG, final, hang, makeHarness, plan, reopen, tool, waitFor, waitWorkflow, type Harness } from './helpers.js';
 import { ContextBuilder } from '../src/harness/context.js';
 import { evaluateRules, extractUrls } from '../src/harness/rules.js';
 import { scanInjection } from '../src/security/guard.js';
 import { startServer } from './fakeProvider.js';
-import { FoundryError } from '../src/errors.js';
+import { OvelleError } from '../src/errors.js';
 
 let h: Harness;
 beforeEach(async () => { h = await makeHarness(); });
@@ -38,7 +38,7 @@ describe('traces', () => {
   });
   it('captures errors, retries and recovery as spans; secrets never appear in persisted spans', async () => {
     h.f.providers.update(h.providerId, { apiKey: 'sk-SPAN-SECRET-0123456789abcdef' });
-    let n = 0; h.script.on('plan', onePlan()).persist('noah', () => { if (++n === 1) throw new FoundryError('server', 'HTTP 503 with key sk-SPAN-SECRET-0123456789abcdef'); return final(LONG('Recovered findings'), 'ok'); }); leo();
+    let n = 0; h.script.on('plan', onePlan()).persist('noah', () => { if (++n === 1) throw new OvelleError('server', 'HTTP 503 with key sk-SPAN-SECRET-0123456789abcdef'); return final(LONG('Recovered findings'), 'ok'); }); leo();
     const wf = h.f.engine.createWorkflow('Research something that hits one outage please');
     await waitWorkflow(h, wf.id, ['completed', 'failed']);
     const spans = h.f.traces.spans(wf.id);

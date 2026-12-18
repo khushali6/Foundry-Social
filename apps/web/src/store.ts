@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { BrandDto, AgentDto, AgentPresence, ApprovalDto, FoundryEvent, HealthDto, MessageDto, Snapshot, TaskDto, WorkflowDto } from '@foundry/shared';
+import type { BrandDto, AgentDto, AgentPresence, ApprovalDto, OvelleEvent, HealthDto, MessageDto, Snapshot, TaskDto, WorkflowDto } from '@ovelle/shared';
 import { api } from './api';
 import { sfx } from './sound';
 
@@ -13,10 +13,10 @@ interface State {
   brands: BrandDto[]; brandsLoaded: boolean; activeBrandId: string | null; briefPending: boolean; startBrief(draft: string): void; refreshBrands(): Promise<void>; setActiveBrand(id: string | null): Promise<void>;
   killed: boolean; focusTrace: string | null; ready: boolean; connected: boolean; error: string | null; setupRequired: boolean; mode: 'live' | 'test'; health: HealthDto | null;
   agents: Record<string, AgentDto>; order: string[]; presence: Record<string, AgentPresence>; workflows: Record<string, WorkflowDto>; approvals: ApprovalDto[];
-  events: FoundryEvent[]; lastSeq: number; bubbles: Record<string, Bubble>; toasts: Toast[]; messages: MessageDto[];
+  events: OvelleEvent[]; lastSeq: number; bubbles: Record<string, Bubble>; toasts: Toast[]; messages: MessageDto[];
   tab: Tab; selectedAgent: string | null; focusRequest: { agentId: string; n: number } | null; resetRequest: number; composeRequest: number; composeDraft: string | null; selectedWorkflow: string | null; selectedProject: string | null; openProject(id: string | null): void;
   quality: 'high' | 'low'; muted: boolean; showLabels: boolean; simple: boolean; setSimple(v: boolean): void;
-  init(): Promise<void>; applyEvent(e: FoundryEvent): void; refreshWorkflows(): Promise<void>; refreshAgents(): Promise<void>; refreshSnapshot(): Promise<void>;
+  init(): Promise<void>; applyEvent(e: OvelleEvent): void; refreshWorkflows(): Promise<void>; refreshAgents(): Promise<void>; refreshSnapshot(): Promise<void>;
   setTab(t: Tab): void; selectAgent(id: string | null, focus?: boolean): void; focus(id: string): void; resetCamera(): void; requestCompose(draft?: string): void; setQuality(q: 'high' | 'low'): void; zoomBy(f: number): void; zoomRequest: { f: number; n: number } | null; setMuted(m: boolean): void; selectWorkflow(id: string | null): void; openTrace(id: string): void;
   toast(t: Omit<Toast, 'id' | 'ts'>): void; dismissToast(id: number): void;
 }
@@ -33,8 +33,8 @@ export const useStore = create<State>((set, get) => ({
   killed: false, focusTrace: null, ready: false, connected: false, error: null, setupRequired: false, mode: 'live', health: null, agents: {}, order: [], presence: {}, workflows: {}, approvals: [], events: [], lastSeq: 0, bubbles: {}, toasts: [], messages: [],
   tab: 'home', selectedAgent: null, focusRequest: null, resetRequest: 0, composeRequest: 0, composeDraft: null, selectedWorkflow: null, selectedProject: null,
   openProject: (id) => set({ selectedProject: id, ...(id ? { tab: 'create' as Tab } : {}) }),
-  quality: (ls.get('foundry.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), muted: ls.get('foundry.muted') !== '0', showLabels: true,
-  simple: ls.get('foundry.simple') !== '0', setSimple: (simple) => { ls.set('foundry.simple', simple ? '1' : '0'); set({ simple }); },
+  quality: (ls.get('ovelle.quality') as 'high' | 'low') ?? (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high'), muted: ls.get('ovelle.muted') !== '0', showLabels: true,
+  simple: ls.get('ovelle.simple') !== '0', setSimple: (simple) => { ls.set('ovelle.simple', simple ? '1' : '0'); set({ simple }); },
 
   async init() {
     try {
@@ -102,8 +102,8 @@ export const useStore = create<State>((set, get) => ({
   zoomRequest: null, zoomBy: (f) => set({ zoomRequest: { f, n: (get().zoomRequest?.n ?? 0) + 1 } }),
   requestCompose: (draft) => set({ composeRequest: get().composeRequest + 1, composeDraft: draft ?? null }),
   resetCamera: () => set({ resetRequest: get().resetRequest + 1, focusRequest: null }),
-  setQuality: (quality) => { ls.set('foundry.quality', quality); set({ quality }); },
-  setMuted: (muted) => { ls.set('foundry.muted', muted ? '1' : '0'); set({ muted }); },
+  setQuality: (quality) => { ls.set('ovelle.quality', quality); set({ quality }); },
+  setMuted: (muted) => { ls.set('ovelle.muted', muted ? '1' : '0'); set({ muted }); },
   selectWorkflow: (id) => set({ selectedWorkflow: id }),
   openTrace: (id) => set({ focusTrace: id, tab: 'traces', selectedAgent: null }),
   toast: (t) => { const id = toastId++; set({ toasts: [...get().toasts.slice(-4), { ...t, id, ts: Date.now() }] }); setTimeout(() => get().dismissToast(id), t.kind === 'error' || t.kind === 'warn' ? 9000 : 5000); },
@@ -120,7 +120,7 @@ function connect(after: number) {
   es?.close();
   es = new EventSource(`/api/events/stream?after=${after}`);
   es.onopen = () => { useStore.setState({ connected: true }); };
-  es.addEventListener('foundry', (m) => { try { useStore.getState().applyEvent(JSON.parse((m as MessageEvent).data)); } catch { /* ignore malformed */ } });
+  es.addEventListener('ovelle', (m) => { try { useStore.getState().applyEvent(JSON.parse((m as MessageEvent).data)); } catch { /* ignore malformed */ } });
   es.onerror = () => { useStore.setState({ connected: false }); /* EventSource reconnects and resumes via Last-Event-ID */ };
 }
 // Keep health fresh and resync after the tab becomes visible again.

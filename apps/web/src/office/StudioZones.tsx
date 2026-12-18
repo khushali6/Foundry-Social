@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BEAN_BAGS, FOOSBALL, PING_PONG, ZONES } from '@foundry/shared';
+import { BEAN_BAGS, FOOSBALL, PING_PONG, ZONES } from '@ovelle/shared';
 import { canvasTexture } from './materials';
 import { pingPongBall, rally, tableLive } from './play';
 

@@ -128,7 +128,7 @@ export const EVENT_TYPES = [
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
-export interface FoundryEvent<P = Record<string, unknown>> {
+export interface OvelleEvent<P = Record<string, unknown>> {
   seq: number; id: string; ts: string; type: EventType;
   workflowId: string | null; taskId: string | null; agentId: string | null; payload: P;
 }

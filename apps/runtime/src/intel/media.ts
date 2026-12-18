@@ -2,13 +2,13 @@ import { FFMPEG, withRender } from '../media/renderGate.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
-import type { MediaAssetDto, VideoAnalysisDto, ClaimType } from '@foundry/shared';
+import type { MediaAssetDto, VideoAnalysisDto, ClaimType } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { JobCtx, JobQueue } from './jobs.js';
 import type { BudgetService } from './budget.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { sha256 } from './text.js';
 import { sniff } from '../media/generation.js';
 
@@ -51,17 +51,17 @@ export class MediaService {
     if (p.tags) this.db.prepare('UPDATE media_assets SET tags=? WHERE id=? AND brand_id=?').run(JSON.stringify(p.tags.map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 12)), id, brandId);
     return this.asset(brandId, id);
   }
-  asset(brandId: string, id: string): MediaAssetDto & { path: string } { const r = this.db.prepare('SELECT * FROM media_assets WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Media not found'); return { ...this.adto(r), path: r.path }; }
+  asset(brandId: string, id: string): MediaAssetDto & { path: string } { const r = this.db.prepare('SELECT * FROM media_assets WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Media not found'); return { ...this.adto(r), path: r.path }; }
   assets(brandId: string): MediaAssetDto[] { return (this.db.prepare('SELECT * FROM media_assets WHERE brand_id=? ORDER BY created_at DESC').all(brandId) as Record<string, any>[]).map((r) => this.adto(r)); }
 
   upload(brandId: string, i: { filename: string; mime: string; data: Buffer; contentItemId?: string | null; consentCloud?: boolean; rightsConfirmed?: boolean; tags?: string[] }): { asset: MediaAssetDto; analysisId: string | null } {
     const mime = i.mime.split(';')[0].trim().toLowerCase();
-    if (!ALLOWED.test(mime)) throw new FoundryError('bad_request', `Unsupported media type ${mime}`);
-    if (!i.data.length) throw new FoundryError('bad_request', 'Empty file');
+    if (!ALLOWED.test(mime)) throw new OvelleError('bad_request', `Unsupported media type ${mime}`);
+    if (!i.data.length) throw new OvelleError('bad_request', 'Empty file');
     // The browser's content type is only a claim: check the file's own bytes so a renamed or corrupt file is refused here, not mid-campaign.
     const want: Record<string, string> = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mp4', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'mp4' };
-    if (want[mime] && sniff(i.data) !== want[mime]) throw new FoundryError('bad_request', `This file isn't a readable ${EXT[mime]?.toUpperCase() ?? mime} file. It may be damaged or renamed — export it again and re-upload.`);
-    if (i.contentItemId && !this.db.prepare('SELECT 1 FROM content_items WHERE id=? AND brand_id=?').get(i.contentItemId, brandId)) throw new FoundryError('bad_request', 'Content item not found for this brand');
+    if (want[mime] && sniff(i.data) !== want[mime]) throw new OvelleError('bad_request', `This file isn't a readable ${EXT[mime]?.toUpperCase() ?? mime} file. It may be damaged or renamed — export it again and re-upload.`);
+    if (i.contentItemId && !this.db.prepare('SELECT 1 FROM content_items WHERE id=? AND brand_id=?').get(i.contentItemId, brandId)) throw new OvelleError('bad_request', 'Content item not found for this brand');
     const hash = sha256(i.data);
     const dup = this.db.prepare('SELECT * FROM media_assets WHERE brand_id=? AND sha256=?').get(brandId, hash) as Record<string, any> | undefined;
     if (dup) { const a = this.db.prepare('SELECT id FROM video_analyses WHERE media_asset_id=? ORDER BY created_at DESC LIMIT 1').get(dup.id) as { id: string } | undefined; return { asset: this.adto(dup), analysisId: a?.id ?? null }; }
@@ -83,11 +83,11 @@ export class MediaService {
   remove(brandId: string, id: string) { const a = this.asset(brandId, id); try { fs.rmSync(a.path, { force: true }); fs.rmSync(path.join(this.dir, brandId, `${id}_frames`), { recursive: true, force: true }); } catch { /* ignore */ } this.db.prepare('DELETE FROM media_assets WHERE id=?').run(id); this.db.prepare('UPDATE content_items SET media_asset_id=NULL WHERE media_asset_id=?').run(id); }
 
   private vdto(r: Record<string, any>): VideoAnalysisDto { return { id: r.id, brandId: r.brand_id, mediaAssetId: r.media_asset_id, status: r.status, metadata: safeJson(r.metadata, null), scenes: safeJson(r.scenes, []), keyframes: safeJson(r.keyframes, []), audio: safeJson(r.audio, null), transcript: r.transcript, segments: safeJson(r.segments, []), transcriptStatus: r.transcript_status, transcriptReason: r.transcript_reason, observations: safeJson(r.observations, []), error: r.error, createdAt: r.created_at, endedAt: r.ended_at }; }
-  analysis(brandId: string, id: string): VideoAnalysisDto { const r = this.db.prepare('SELECT * FROM video_analyses WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Analysis not found'); return this.vdto(r); }
+  analysis(brandId: string, id: string): VideoAnalysisDto { const r = this.db.prepare('SELECT * FROM video_analyses WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Analysis not found'); return this.vdto(r); }
   analyses(brandId: string): (VideoAnalysisDto & { filename: string; consentCloud: boolean })[] { return (this.db.prepare('SELECT v.*, m.filename, m.consent_cloud FROM video_analyses v JOIN media_assets m ON m.id=v.media_asset_id WHERE v.brand_id=? ORDER BY v.created_at DESC').all(brandId) as Record<string, any>[]).map((r) => ({ ...this.vdto(r), filename: r.filename, consentCloud: !!r.consent_cloud })); }
   keyframePath(brandId: string, analysisId: string, n: number): string {
-    const a = this.analysis(brandId, analysisId); const k = a.keyframes[n]; if (!k) throw new FoundryError('missing_input', 'Keyframe not found');
-    const root = path.resolve(this.dir, brandId); const p = path.resolve(root, k.file); if (!p.startsWith(root + path.sep)) throw new FoundryError('permission', 'Invalid path'); return p;
+    const a = this.analysis(brandId, analysisId); const k = a.keyframes[n]; if (!k) throw new OvelleError('missing_input', 'Keyframe not found');
+    const root = path.resolve(this.dir, brandId); const p = path.resolve(root, k.file); if (!p.startsWith(root + path.sep)) throw new OvelleError('permission', 'Invalid path'); return p;
   }
 
   /** Job handler. */

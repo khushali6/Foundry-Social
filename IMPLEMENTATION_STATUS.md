@@ -1,4 +1,4 @@
-# Foundry — implementation status
+# Ovelle — implementation status
 
 Legend: ✅ implemented and covered by automated tests · 🟢 implemented, verified by hand / screenshots only · 🟡 partial · ⛔ blocked here (needs credentials or network this sandbox does not have) · ⬜ not done.
 
@@ -88,7 +88,7 @@ packages/shared — DTOs (incl. intel.ts), zod schemas, office layout, harness c
 | Usage & budgets | ✅ | hard monthly caps for Firecrawl credits and Zernio requests checked before each call; per-run caps for pages and searches; usage counters; “Usage & Jobs” page |
 | Security review | ✅ | see §4 |
 | Docker Compose + deployment guide | 🟢 | `Dockerfile`, `docker-compose.yml`, `docs/DEPLOYMENT.md`. Image built and run here (serves UI/API, host guard enforced, data persists across restart, `master.key` 0600) — but with `SYSTEM_PACKAGES=0` because Debian mirrors are blocked in this sandbox, so the default (ffmpeg-included) build is untested |
-| Multi-user accounts / roles | ⬜ | out of scope: Foundry is single-owner; hosted use requires an authenticating reverse proxy (documented) |
+| Multi-user accounts / roles | ⬜ | out of scope: Ovelle is single-owner; hosted use requires an authenticating reverse proxy (documented) |
 
 ## 3. Integrations
 
@@ -144,13 +144,13 @@ Not done / honest limits: the Office scene still has some character-label overla
 
 ## 8. One-click key connection
 
-- **Connect with OpenRouter** (Integrations → AI providers): OAuth PKCE. Foundry starts the sign-in, the user approves on openrouter.ai, Foundry exchanges the code for a key and stores it encrypted. The key is never shown, logged or audited (only the setting name). State is random, single-use, 10 min TTL. Code: `services/oauthConnect.ts`, routes in `api/envRoutes.ts`, 3 tests.
-- **Every other key** (OpenAI, Anthropic, Gemini, Groq, Brave, Tavily, Firecrawl, Zernio) gets **Get key ↗** (opens the provider's key page) and **Paste from clipboard** (one click saves the copied key). Those providers publish no sign-in-to-key flow, so Foundry does not pretend otherwise.
+- **Connect with OpenRouter** (Integrations → AI providers): OAuth PKCE. Ovelle starts the sign-in, the user approves on openrouter.ai, Ovelle exchanges the code for a key and stores it encrypted. The key is never shown, logged or audited (only the setting name). State is random, single-use, 10 min TTL. Code: `services/oauthConnect.ts`, routes in `api/envRoutes.ts`, 3 tests.
+- **Every other key** (OpenAI, Anthropic, Gemini, Groq, Brave, Tavily, Firecrawl, Zernio) gets **Get key ↗** (opens the provider's key page) and **Paste from clipboard** (one click saves the copied key). Those providers publish no sign-in-to-key flow, so Ovelle does not pretend otherwise.
 - **Not verified live:** the OpenRouter exchange was tested against a mocked endpoint only (sandbox has no internet). Check it once with a real account; if OpenRouter rejects the loopback callback URL, paste the key instead.
 
 ### 8.1 Key sources verified against provider docs (via TinyFish)
 
-| Provider | Sign-in returns a key? | What Foundry does |
+| Provider | Sign-in returns a key? | What Ovelle does |
 |---|---|---|
 | OpenRouter | **Yes** (OAuth PKCE, localhost callback on any port, `key_label`, `state`) | **Connect with OpenRouter**; key labelled "Cofoundary Social" |
 | Zernio | No documented HTTP flow. The CLI's `auth:login` saves a key locally but the protocol is not published | **Get key** → zernio.com/dashboard/api-keys, paste; key format `sk_` + 64 hex |
@@ -160,7 +160,7 @@ Every key should be named **Cofoundary Social** so it is recognisable and revoca
 
 **Zernio check** (Integrations → Research and social): *Save, test and list accounts* calls `GET /v1/accounts` (read-only) and shows each connected account's platform, @username, profile and connected / needs-reconnect status. It loads automatically when the tab opens with a saved key.
 
-**Copy-and-return detection:** after *Get key ↗*, when the user comes back to the Foundry tab, a copied key that matches the provider's known format (OpenAI, Anthropic, OpenRouter, Groq, Zernio, Firecrawl, Tavily, Gemini) triggers a "Save the … key you just copied?" prompt. Brave has no documented format, so it uses the *Paste from clipboard* button. Needs the browser's clipboard permission; if blocked, the button still works.
+**Copy-and-return detection:** after *Get key ↗*, when the user comes back to the Ovelle tab, a copied key that matches the provider's known format (OpenAI, Anthropic, OpenRouter, Groq, Zernio, Firecrawl, Tavily, Gemini) triggers a "Save the … key you just copied?" prompt. Brave has no documented format, so it uses the *Paste from clipboard* button. Needs the browser's clipboard permission; if blocked, the button still works.
 
 ## AI roadmap (studio intelligence)
 

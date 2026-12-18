@@ -1,10 +1,10 @@
-import type { ApprovalDto, PromptStage, PromptVariantDto } from '@foundry/shared';
-import { PROMPT_STAGES } from '@foundry/shared';
+import type { ApprovalDto, PromptStage, PromptVariantDto } from '@ovelle/shared';
+import { PROMPT_STAGES } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ApprovalService } from '../services/approvals.js';
 import { newId, nowIso } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { screen } from '../security/untrusted.js';
 
 /**
@@ -18,13 +18,13 @@ export class PromptVariantService {
   }
   private dto(r: Record<string, any>): PromptVariantDto { return { id: r.id, stage: r.stage, name: r.name, addendum: r.addendum, status: r.status, approvalId: r.approval_id, createdAt: r.created_at, promotedAt: r.promoted_at }; }
   list(): PromptVariantDto[] { return (this.db.prepare('SELECT * FROM prompt_variants ORDER BY created_at DESC, rowid DESC').all() as Record<string, any>[]).map((r) => this.dto(r)); }
-  get(id: string): PromptVariantDto { const r = this.db.prepare('SELECT * FROM prompt_variants WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Prompt variant not found'); return this.dto(r); }
+  get(id: string): PromptVariantDto { const r = this.db.prepare('SELECT * FROM prompt_variants WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Prompt variant not found'); return this.dto(r); }
   /** Active addendum for a stage ('' when the built-in prompt is used). */
   addendum(stage: PromptStage): string { return (this.db.prepare("SELECT addendum FROM prompt_variants WHERE stage=? AND status='active' ORDER BY promoted_at DESC LIMIT 1").get(stage) as { addendum: string } | undefined)?.addendum ?? ''; }
   create(i: { stage: string; name: string; addendum: string }): PromptVariantDto {
-    if (!(PROMPT_STAGES as readonly string[]).includes(i.stage)) throw new FoundryError('bad_request', `Stage must be one of ${PROMPT_STAGES.join(', ')}`);
-    const addendum = i.addendum.trim().slice(0, 3000); if (addendum.length < 10) throw new FoundryError('bad_request', 'Write the extra instructions (at least a sentence)');
-    const hits = screen(addendum); if (hits.length) throw new FoundryError('bad_request', `The instructions look like a prompt-injection pattern (${hits.join(', ')}). Rephrase them as plain creative guidance.`);
+    if (!(PROMPT_STAGES as readonly string[]).includes(i.stage)) throw new OvelleError('bad_request', `Stage must be one of ${PROMPT_STAGES.join(', ')}`);
+    const addendum = i.addendum.trim().slice(0, 3000); if (addendum.length < 10) throw new OvelleError('bad_request', 'Write the extra instructions (at least a sentence)');
+    const hits = screen(addendum); if (hits.length) throw new OvelleError('bad_request', `The instructions look like a prompt-injection pattern (${hits.join(', ')}). Rephrase them as plain creative guidance.`);
     const id = newId('pv'); this.db.prepare('INSERT INTO prompt_variants (id,stage,name,addendum,status,created_at) VALUES (?,?,?,?,?,?)').run(id, i.stage, i.name.trim().slice(0, 80) || `${i.stage} variant`, addendum, 'draft', nowIso());
     return this.get(id);
   }

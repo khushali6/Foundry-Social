@@ -1,11 +1,11 @@
-import type { ApprovalDto, LearningDto } from '@foundry/shared';
+import type { ApprovalDto, LearningDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ApprovalService } from '../services/approvals.js';
 import type { EvidenceService } from './evidence.js';
 import type { KnowledgeGraph } from './graph.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { median } from './text.js';
 
 type Metrics = Record<string, number>;
@@ -125,8 +125,8 @@ export class PerformanceService {
   }
   /** Ask the owner to turn a learning into a brand guideline. Nothing changes until the approval is granted. */
   proposeGuideline(brandId: string, learningId: string): LearningDto {
-    const l = this.learnings(brandId).find((x) => x.id === learningId); if (!l) throw new FoundryError('missing_input', 'Learning not found');
-    if (!l.proposedGuideline) throw new FoundryError('bad_request', 'This learning has no guideline proposal');
+    const l = this.learnings(brandId).find((x) => x.id === learningId); if (!l) throw new OvelleError('missing_input', 'Learning not found');
+    if (!l.proposedGuideline) throw new OvelleError('bad_request', 'This learning has no guideline proposal');
     if (l.status !== 'proposed') return l;
     const a = this.approvals.request({ agentId: 'leo', kind: 'escalation', dedupeKey: `guideline:${learningId}`, title: 'Update brand guideline from performance data', description: `${l.statement}\n\nProposed guideline: ${l.proposedGuideline}`, proposedAction: { type: 'intel.guideline', brandId, learningId, guideline: l.proposedGuideline } });
     this.db.prepare("UPDATE learnings SET status='pending_approval', approval_id=? WHERE id=?").run(a.id, learningId);

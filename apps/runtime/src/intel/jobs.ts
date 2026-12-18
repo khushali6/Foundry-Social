@@ -1,7 +1,7 @@
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError, isAbort } from '../errors.js';
+import { OvelleError, isAbort } from '../errors.js';
 import { redact } from '../security/redact.js';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'dead' | 'cancelled';
@@ -58,15 +58,15 @@ export class JobQueue {
   }
 
   cancel(id: string): JobDto {
-    const j = this.get(id); if (!j) throw new FoundryError('missing_input', 'Job not found');
+    const j = this.get(id); if (!j) throw new OvelleError('missing_input', 'Job not found');
     if (j.status === 'queued') this.finish(id, 'cancelled', { error: 'Cancelled by user' });
     else if (j.status === 'running') { this.db.prepare('UPDATE jobs SET cancel_requested=1, updated_at=? WHERE id=?').run(nowIso(), id); this.running.get(id)?.abort(); }
     return this.get(id)!;
   }
   /** Re-queue a dead, failed or cancelled job (manual dead-letter replay). The checkpoint is kept so work resumes. */
   retry(id: string): JobDto {
-    const j = this.get(id); if (!j) throw new FoundryError('missing_input', 'Job not found');
-    if (!['dead', 'failed', 'cancelled'].includes(j.status)) throw new FoundryError('bad_request', `Job is ${j.status}; only dead, failed or cancelled jobs can be retried`);
+    const j = this.get(id); if (!j) throw new OvelleError('missing_input', 'Job not found');
+    if (!['dead', 'failed', 'cancelled'].includes(j.status)) throw new OvelleError('bad_request', `Job is ${j.status}; only dead, failed or cancelled jobs can be retried`);
     this.db.prepare("UPDATE jobs SET status='queued', attempts=0, cancel_requested=0, error=NULL, run_after=?, ended_at=NULL, updated_at=? WHERE id=?").run(nowIso(), nowIso(), id);
     const out = this.get(id)!; this.emit(out); this.kick(); return out;
   }
@@ -77,7 +77,7 @@ export class JobQueue {
     if (!this.timer) { this.timer = setInterval(() => void this.tick(), this.pollMs); this.timer.unref(); }
     this.kick();
   }
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; for (const c of this.running.values()) c.abort(new FoundryError('cancelled', 'Shutting down')); }
+  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; for (const c of this.running.values()) c.abort(new OvelleError('cancelled', 'Shutting down')); }
   private kick() { if (this.timer) setImmediate(() => void this.tick()); }
 
   /** Claim one ready job (queued and due, or running with an expired lease) for this worker. */
@@ -109,7 +109,7 @@ export class JobQueue {
     const ctrl = new AbortController(); this.running.set(j.id, ctrl);
     this.emit(j);
     const hb = setInterval(() => this.beat(j.id, ctrl), Math.max(50, Math.floor(this.leaseMs / 3))); hb.unref();
-    const to = setTimeout(() => ctrl.abort(new FoundryError('timeout', `Job timed out after ${Math.round(j.timeoutMs / 1000)}s`)), j.timeoutMs); to.unref();
+    const to = setTimeout(() => ctrl.abort(new OvelleError('timeout', `Job timed out after ${Math.round(j.timeoutMs / 1000)}s`)), j.timeoutMs); to.unref();
     const ctx: JobCtx = {
       job: j, signal: ctrl.signal, attempt: j.attempts,
       checkpoint: <T>() => this.get(j.id)?.checkpoint as T | null,
@@ -122,13 +122,13 @@ export class JobQueue {
     } catch (e) {
       const cur = this.get(j.id);
       const reason = ctrl.signal.reason;
-      if (cur?.cancelRequested || (isAbort(e) && !(reason instanceof FoundryError && reason.kind === 'timeout') && !(reason instanceof FoundryError && (reason.message === 'Shutting down' || reason.message === 'Lease lost')))) {
+      if (cur?.cancelRequested || (isAbort(e) && !(reason instanceof OvelleError && reason.kind === 'timeout') && !(reason instanceof OvelleError && (reason.message === 'Shutting down' || reason.message === 'Lease lost')))) {
         this.finish(j.id, 'cancelled', { error: 'Cancelled' }, true);
-      } else if (reason instanceof FoundryError && (reason.message === 'Shutting down' || reason.message === 'Lease lost')) {
+      } else if (reason instanceof OvelleError && (reason.message === 'Shutting down' || reason.message === 'Lease lost')) {
         // leave it running; the lease expires and the next process resumes it
       } else {
-        const msg = redact(reason instanceof FoundryError && reason.kind === 'timeout' ? reason.message : (e as Error)?.message ?? String(e)).slice(0, 2000);
-        const permanent = e instanceof FoundryError && ['bad_request', 'permission', 'auth', 'budget', 'missing_input'].includes(e.kind);
+        const msg = redact(reason instanceof OvelleError && reason.kind === 'timeout' ? reason.message : (e as Error)?.message ?? String(e)).slice(0, 2000);
+        const permanent = e instanceof OvelleError && ['bad_request', 'permission', 'auth', 'budget', 'missing_input'].includes(e.kind);
         if (cur?.leaseOwner !== undefined && cur.leaseOwner !== this.owner) { /* lost the lease: another worker owns it now */ }
         else if (permanent || (cur?.attempts ?? 0) >= j.maxAttempts) this.finish(j.id, permanent ? 'failed' : 'dead', { error: msg }, true);
         else {
@@ -145,7 +145,7 @@ export class JobQueue {
     const r = this.db.prepare('SELECT cancel_requested FROM jobs WHERE id=?').get(id) as { cancel_requested: number } | undefined;
     if (!r || r.cancel_requested) { ctrl.abort(); return; }
     const res = this.db.prepare('UPDATE jobs SET lease_until=?, heartbeat_at=? WHERE id=? AND lease_owner=?').run(new Date(Date.now() + this.leaseMs).toISOString(), nowIso(), id, this.owner);
-    if (!res.changes) ctrl.abort(new FoundryError('cancelled', 'Lease lost')); // someone else owns this job now: stop before doing more paid work
+    if (!res.changes) ctrl.abort(new OvelleError('cancelled', 'Lease lost')); // someone else owns this job now: stop before doing more paid work
   }
   /** `fenced`: only the worker that still holds the lease may record the outcome (a worker that lost its lease is stale). */
   private finish(id: string, status: JobStatus, o: { result?: unknown; error?: string }, fenced = false) {

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkAssertion, runAssertions } from '../src/harness/assertions.js';
 import { J, LONG, final, makeHarness, plan, tool, waitFor, waitWorkflow, type Harness } from './helpers.js';
-import type { HarnessConfig } from '@foundry/shared';
+import type { HarnessConfig } from '@ovelle/shared';
 
 let h: Harness;
 beforeEach(async () => { h = await makeHarness(); });

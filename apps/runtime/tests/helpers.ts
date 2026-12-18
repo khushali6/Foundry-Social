@@ -1,15 +1,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Foundry } from '../src/core.js';
+import { Ovelle } from '../src/core.js';
 import { loadConfig } from '../src/config.js';
 import type { Mailer } from '../src/tools/mailer.js';
 import type { MockAdapter } from '../src/providers/mock.js';
 import type { ChatRequest } from '../src/providers/types.js';
-import type { FoundryEvent } from '@foundry/shared';
+import type { OvelleEvent } from '@ovelle/shared';
 
 export type Responder = string | ((req: ChatRequest, n: number) => string | Promise<string>);
-export interface Harness { f: Foundry; mock: MockAdapter; dir: string; modelId: string; providerId: string; events: FoundryEvent[]; script: Script; sentMail: { from: string; to: string; subject: string; text: string }[]; cleanup(): Promise<void> }
+export interface Harness { f: Ovelle; mock: MockAdapter; dir: string; modelId: string; providerId: string; events: OvelleEvent[]; script: Script; sentMail: { from: string; to: string; subject: string; text: string }[]; cleanup(): Promise<void> }
 
 /** Routes mock-model requests to per-agent response queues, by inspecting the system prompt. */
 export class Script {
@@ -46,11 +46,11 @@ export class Script {
 }
 
 export async function makeHarness(opts: { mailer?: Mailer; cfg?: Record<string, unknown> } = {}): Promise<Harness> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foundry-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-test-'));
   const sentMail: Harness['sentMail'] = [];
-  const mailer: Mailer = opts.mailer ?? { configured: () => true, async send(m) { sentMail.push(m); return { messageId: `<test-${sentMail.length}@foundry>` }; } };
-  const cfg = loadConfig({ dataDir: dir, dbPath: path.join(dir, 'foundry.db'), workspaceDir: path.join(dir, 'workspace'), masterKey: 'test-master-key', enableMockProvider: true, allowPrivateNetworks: true, ...opts.cfg });
-  const f = new Foundry(cfg, { mailer });
+  const mailer: Mailer = opts.mailer ?? { configured: () => true, async send(m) { sentMail.push(m); return { messageId: `<test-${sentMail.length}@ovelle>` }; } };
+  const cfg = loadConfig({ dataDir: dir, dbPath: path.join(dir, 'ovelle.db'), workspaceDir: path.join(dir, 'workspace'), masterKey: 'test-master-key', enableMockProvider: true, allowPrivateNetworks: true, ...opts.cfg });
+  const f = new Ovelle(cfg, { mailer });
   f.presence.dwellMs = 1; f.presence.celebrateMs = 1;
   const fast = { baseDelayMs: 1, maxDelayMs: 4, jitter: false };
   f.engine.retryPolicy = fast; f.gateway.retry = fast;
@@ -59,7 +59,7 @@ export async function makeHarness(opts: { mailer?: Mailer; cfg?: Record<string, 
   f.settings.patch({ defaultModelConfigId: m.id });
   const mock = f.providers.mock()!;
   const script = new Script(); studioDefaults(script); mock.handler = script.handler;
-  const events: FoundryEvent[] = [];
+  const events: OvelleEvent[] = [];
   f.bus.subscribe((e) => events.push(e));
   return { f, mock, dir, modelId: m.id, providerId: p.id, events, script, sentMail, cleanup: async () => { await f.stop(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
@@ -92,18 +92,18 @@ export async function waitWorkflow(h: Harness, id: string, status: string | stri
   }
 }
 
-import { Foundry as FoundryCls } from '../src/core.js';
+import { Ovelle as OvelleCls } from '../src/core.js';
 import { Script as ScriptCls } from './helpers.js';
 /** Re-open the same data dir with a fresh process-like instance (simulates a restart). */
 export function reopen(h: Harness, opts: { recover?: boolean } = {}): Harness {
-  const mailer = { configured: () => true, async send(m: { from: string; to: string; subject: string; text: string }) { h.sentMail.push(m); return { messageId: `<re-${h.sentMail.length}@foundry>` }; } };
-  const f = new FoundryCls(h.f.cfg, { mailer });
+  const mailer = { configured: () => true, async send(m: { from: string; to: string; subject: string; text: string }) { h.sentMail.push(m); return { messageId: `<re-${h.sentMail.length}@ovelle>` }; } };
+  const f = new OvelleCls(h.f.cfg, { mailer });
   f.presence.dwellMs = 1; f.presence.celebrateMs = 1;
   const fast = { baseDelayMs: 1, maxDelayMs: 4, jitter: false };
   f.engine.retryPolicy = fast; f.gateway.retry = fast;
   const mock = f.providers.mock()!;
   const script = new ScriptCls(); studioDefaults(script); mock.handler = script.handler;
-  const events: FoundryEvent[] = []; f.bus.subscribe((e) => events.push(e));
+  const events: OvelleEvent[] = []; f.bus.subscribe((e) => events.push(e));
   const nh: Harness = { ...h, f, mock, script, events };
   if (opts.recover !== false) f.start({ presenceTimer: false });
   return nh;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { PromptVariantDto } from '@foundry/shared';
+import type { PromptVariantDto } from '@ovelle/shared';
 import { Banner, Btn, Card, Empty, Field, Loading, Status, Tag, ago } from '../ui';
 import { Page, useAct, useLoad } from '../intel/common';
 import { studio } from './api';

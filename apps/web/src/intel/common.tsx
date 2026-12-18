@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { ClaimType, EvidenceDto, FactDto, StageStatus } from '@foundry/shared';
+import type { ClaimType, EvidenceDto, FactDto, StageStatus } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Btn, Card, Empty, PageHeader, Tag } from '../ui';
 

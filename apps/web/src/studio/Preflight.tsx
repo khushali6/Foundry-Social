@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { PreflightDto, PreflightKey } from '@foundry/shared';
+import type { PreflightDto, PreflightKey } from '@ovelle/shared';
 import { api } from '../api';
 import { Btn } from '../ui';
 

@@ -2,7 +2,7 @@ import type { DB } from '../db/database.js';
 import type { SettingsService } from '../services/settings.js';
 import type { ProviderService } from '../services/providerService.js';
 import { httpJson } from '../providers/http.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { nowIso } from '../util/ids.js';
 import { sha256, tokens } from './text.js';
 
@@ -52,13 +52,13 @@ export class SemanticIndex {
       if (conn.kind === 'gemini') {
         const r = await httpJson(`${conn.baseUrl.replace(/\/+$/, '')}/models/${encodeURIComponent(model)}:batchEmbedContents`, { method: 'POST', headers: { 'content-type': 'application/json', ...(conn.apiKey ? { 'x-goog-api-key': conn.apiKey } : {}) }, body: JSON.stringify({ requests: batch.map((t) => ({ model: `models/${model}`, content: { parts: [{ text: t }] } })) }), signal, timeoutMs: 60_000, secrets });
         for (const e of r.json?.embeddings ?? []) out.push(Float32Array.from(e.values ?? []));
-      } else if (conn.kind === 'anthropic') throw new FoundryError('bad_request', 'Anthropic has no embeddings API — choose an OpenAI-compatible, Ollama or Gemini model for search, or use the built-in vectors.');
+      } else if (conn.kind === 'anthropic') throw new OvelleError('bad_request', 'Anthropic has no embeddings API — choose an OpenAI-compatible, Ollama or Gemini model for search, or use the built-in vectors.');
       else {
         const r = await httpJson(`${conn.baseUrl.replace(/\/+$/, '')}/embeddings`, { method: 'POST', headers: { 'content-type': 'application/json', ...(conn.apiKey ? { authorization: `Bearer ${conn.apiKey}` } : {}) }, body: JSON.stringify({ model, input: batch }), signal, timeoutMs: 60_000, secrets });
         for (const d of (r.json?.data ?? []).sort((a: { index: number }, b: { index: number }) => a.index - b.index)) out.push(Float32Array.from(d.embedding ?? []));
       }
     }
-    if (out.length !== texts.length) throw new FoundryError('invalid_response', `The embedding model returned ${out.length} vectors for ${texts.length} texts`);
+    if (out.length !== texts.length) throw new OvelleError('invalid_response', `The embedding model returned ${out.length} vectors for ${texts.length} texts`);
     return out;
   }
   private items(brandId: string): { kind: RefKind; id: string; label: string; text: string }[] {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { TaskDto, WorkflowDto } from '@foundry/shared';
+import type { TaskDto, WorkflowDto } from '@ovelle/shared';
 import { api, type WorkflowDetail } from '../api';
 import { useStore } from '../store';
 import { Btn, Card, Empty, Field, Modal, Progress, Tag, ago, dur, money, useAsync, ask } from '../ui';

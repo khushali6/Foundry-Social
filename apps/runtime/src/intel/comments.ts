@@ -1,4 +1,4 @@
-import type { CommentThemeDto } from '@foundry/shared';
+import type { CommentThemeDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { EvidenceService } from './evidence.js';

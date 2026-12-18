@@ -1,4 +1,4 @@
-import type { ModelConfigDto } from '@foundry/shared';
+import type { ModelConfigDto } from '@ovelle/shared';
 
 /**
  * "Auto" model routing. Each job is given a tier: cheap work (the wide idea pass, hook drafts, research extraction, vision checks)

@@ -1,7 +1,7 @@
-import { PERSONAS } from '@foundry/shared';
+import { PERSONAS } from '@ovelle/shared';
 import { Avatar, TEAM_COLOR, hasFace } from '../xray/brand';
 import { useEffect, useRef, useState } from 'react';
-import { PERMISSION_CATEGORIES, PERMISSION_LABELS, DEFAULT_PERMISSIONS, type PermissionCategory, type PermissionLevel } from '@foundry/shared';
+import { PERMISSION_CATEGORIES, PERMISSION_LABELS, DEFAULT_PERMISSIONS, type PermissionCategory, type PermissionLevel } from '@ovelle/shared';
 import { api, type AgentProfile } from '../api';
 import { useStore } from '../store';
 import { STATUS_META } from '../office/status';

@@ -1,4 +1,4 @@
-import type { ContentItemDto, SocialAccountDto } from '@foundry/shared';
+import type { ContentItemDto, SocialAccountDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { JobCtx, JobQueue } from './jobs.js';
@@ -7,7 +7,7 @@ import type { BudgetService } from './budget.js';
 import type { CommentService } from './comments.js';
 import type { PerformanceService } from './performance.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { toCsv } from './text.js';
 
 const PLATFORM_HOSTS: [RegExp, string][] = [[/(^|\.)instagram\.com$/, 'instagram'], [/(^|\.)tiktok\.com$/, 'tiktok'], [/(^|\.)youtube\.com$|(^|\.)youtu\.be$/, 'youtube'], [/(^|\.)(twitter|x)\.com$/, 'twitter'],
@@ -49,7 +49,7 @@ export class SocialService {
 
   private adto(r: Record<string, any>): SocialAccountDto { return { id: r.id, brandId: r.brand_id, platform: r.platform, handle: r.handle, url: r.url, source: r.source, zernioAccountId: r.zernio_account_id, authorized: !!r.authorized, displayName: r.display_name, followers: r.followers, status: r.status, lastSyncedAt: r.last_synced_at, syncError: r.sync_error, contentItems: r.items ?? 0 }; }
   accounts(brandId: string): SocialAccountDto[] { return (this.db.prepare('SELECT a.*, (SELECT COUNT(*) FROM content_items c WHERE c.account_id=a.id) items FROM social_accounts a WHERE a.brand_id=? ORDER BY a.authorized DESC, a.platform').all(brandId) as Record<string, any>[]).map((r) => this.adto(r)); }
-  account(brandId: string, id: string): SocialAccountDto { const r = this.db.prepare('SELECT * FROM social_accounts WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Account not found'); return this.adto(r); }
+  account(brandId: string, id: string): SocialAccountDto { const r = this.db.prepare('SELECT * FROM social_accounts WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Account not found'); return this.adto(r); }
 
   addDiscovered(brandId: string, p: { platform: string; handle: string; url: string }, source: 'website' | 'manual' = 'website'): SocialAccountDto {
     const ex = this.db.prepare('SELECT * FROM social_accounts WHERE brand_id=? AND platform=? AND handle=?').get(brandId, p.platform, p.handle.toLowerCase()) as Record<string, any> | undefined;
@@ -67,8 +67,8 @@ export class SocialService {
   }
   async link(brandId: string, zernioAccountId: string): Promise<SocialAccountDto> {
     const other = this.db.prepare('SELECT brand_id FROM social_accounts WHERE zernio_account_id=? AND brand_id!=?').get(zernioAccountId, brandId) as { brand_id: string } | undefined;
-    if (other) throw new FoundryError('bad_request', 'That account is already linked to another brand. Unlink it there first — accounts are never shared between brands.');
-    const a = (await this.zernio.listAccounts()).find((x) => x.id === zernioAccountId); if (!a) throw new FoundryError('missing_input', 'Account not found in your Zernio workspace');
+    if (other) throw new OvelleError('bad_request', 'That account is already linked to another brand. Unlink it there first — accounts are never shared between brands.');
+    const a = (await this.zernio.listAccounts()).find((x) => x.id === zernioAccountId); if (!a) throw new OvelleError('missing_input', 'Account not found in your Zernio workspace');
     const handle = (a.username ?? a.displayName ?? a.id).replace(/^@/, '').toLowerCase();
     const ex = this.db.prepare('SELECT id FROM social_accounts WHERE brand_id=? AND platform=? AND handle=?').get(brandId, a.platform, handle) as { id: string } | undefined;
     if (ex) this.db.prepare("UPDATE social_accounts SET source='zernio', zernio_account_id=?, authorized=1, display_name=?, followers=?, url=COALESCE(?,url), status='connected' WHERE id=?").run(a.id, a.displayName, a.followers, a.profileUrl, ex.id);
@@ -79,7 +79,7 @@ export class SocialService {
   unlink(brandId: string, id: string) { this.account(brandId, id); this.db.prepare("UPDATE social_accounts SET authorized=0, zernio_account_id=NULL, status='unlinked' WHERE id=?").run(id); return this.account(brandId, id); }
 
   enqueueSync(brandId: string, accountId?: string) {
-    if (!this.zernio.configured()) throw new FoundryError('missing_input', 'Zernio is not connected — add ZERNIO_API_KEY in Env & Keys, or import a CSV export instead.');
+    if (!this.zernio.configured()) throw new OvelleError('missing_input', 'Zernio is not connected — add ZERNIO_API_KEY in Env & Keys, or import a CSV export instead.');
     return this.jobs.enqueue({ kind: 'social.sync', brandId, payload: { brandId, accountId: accountId ?? null }, idempotencyKey: `sync:${brandId}:${accountId ?? 'all'}:${Math.floor(Date.now() / 60_000)}`, maxAttempts: 4 });
   }
 
@@ -105,13 +105,13 @@ export class SocialService {
         for (const it of items) {
           ctx.signal.throwIfAborted();
           try { const c = await this.zernio.postComments(it.external_id, a.zernioAccountId!, s.maxCommentsPerPost, p.brandId, ctx.signal); commentsAdded += this.comments.ingest(p.brandId, it.id, c.map((x) => ({ externalId: x.id, text: x.message, authorId: x.authorId, likeCount: x.likeCount, createdTime: x.createdTime, isOwner: x.isOwner }))).added; }
-          catch (e) { if (e instanceof FoundryError && (e.kind === 'budget' || e.kind === 'auth')) throw e; errors.push(`comments for ${it.external_id}: ${(e as Error).message}`); }
+          catch (e) { if (e instanceof OvelleError && (e.kind === 'budget' || e.kind === 'auth')) throw e; errors.push(`comments for ${it.external_id}: ${(e as Error).message}`); }
         }
         this.db.prepare("UPDATE social_accounts SET last_synced_at=?, sync_error=NULL, status=CASE WHEN status='needs_reconnect' THEN 'connected' ELSE status END WHERE id=?").run(nowIso(), a.id);
       } catch (e) {
         if (ctx.signal.aborted) throw e;
         this.db.prepare('UPDATE social_accounts SET sync_error=? WHERE id=?').run((e as Error).message.slice(0, 500), a.id); errors.push(`${a.platform}/${a.handle}: ${(e as Error).message}`);
-        if (e instanceof FoundryError && (e.kind === 'budget' || e.kind === 'auth')) { cp.done.push(a.id); ctx.saveCheckpoint(cp); continue; }
+        if (e instanceof OvelleError && (e.kind === 'budget' || e.kind === 'auth')) { cp.done.push(a.id); ctx.saveCheckpoint(cp); continue; }
         throw e;
       }
       cp.done.push(a.id); ctx.saveCheckpoint(cp);
@@ -170,7 +170,7 @@ export class SocialService {
     const rows = this.db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM comment_records r WHERE r.content_item_id=c.id) ncomments, (SELECT v.id FROM video_analyses v WHERE v.media_asset_id=c.media_asset_id ORDER BY v.created_at DESC LIMIT 1) analysis_id FROM content_items c WHERE ${w.join(' AND ')} ORDER BY ${sortCol} ${order} NULLS LAST LIMIT ? OFFSET ?`).all(...a, size, (page - 1) * size) as Record<string, any>[];
     return { items: rows.map((r) => this.idto(r)), total, page, pageSize: size };
   }
-  item(brandId: string, id: string): ContentItemDto { const r = this.db.prepare('SELECT c.*, (SELECT COUNT(*) FROM comment_records r WHERE r.content_item_id=c.id) ncomments, (SELECT v.id FROM video_analyses v WHERE v.media_asset_id=c.media_asset_id ORDER BY v.created_at DESC LIMIT 1) analysis_id FROM content_items c WHERE c.id=? AND c.brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Content item not found'); return this.idto(r); }
+  item(brandId: string, id: string): ContentItemDto { const r = this.db.prepare('SELECT c.*, (SELECT COUNT(*) FROM comment_records r WHERE r.content_item_id=c.id) ncomments, (SELECT v.id FROM video_analyses v WHERE v.media_asset_id=c.media_asset_id ORDER BY v.created_at DESC LIMIT 1) analysis_id FROM content_items c WHERE c.id=? AND c.brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Content item not found'); return this.idto(r); }
   exportCsv(brandId: string, f: Parameters<SocialService['library']>[1] = {}) {
     const { items } = this.library(brandId, { ...f, page: 1, pageSize: 200 });
     const all: ContentItemDto[] = [...items]; for (let p = 2; all.length < 10_000; p++) { const more = this.library(brandId, { ...f, page: p, pageSize: 200 }).items; if (!more.length) break; all.push(...more); }

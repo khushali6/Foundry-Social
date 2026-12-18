@@ -1,4 +1,4 @@
-import { LOUNGE_SPOT_COUNT, LOUNGE_SPOT_KIND, PLAY_SPOT_COUNT, personaOf, type AgentPresence, type AgentStatus } from '@foundry/shared';
+import { LOUNGE_SPOT_COUNT, LOUNGE_SPOT_KIND, PLAY_SPOT_COUNT, personaOf, type AgentPresence, type AgentStatus } from '@ovelle/shared';
 import type { EventBus } from '../events/eventBus.js';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { SettingsService } from './settings.js';

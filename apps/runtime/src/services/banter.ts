@@ -1,4 +1,4 @@
-import { SMALL_TALK_TOPICS, personaOf, type SmallTalkTopic } from '@foundry/shared';
+import { SMALL_TALK_TOPICS, personaOf, type SmallTalkTopic } from '@ovelle/shared';
 import type { EventBus } from '../events/eventBus.js';
 import type { PresenceService } from './presence.js';
 import type { AgentStore } from '../agents/agentStore.js';

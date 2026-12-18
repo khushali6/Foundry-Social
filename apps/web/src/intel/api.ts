@@ -1,7 +1,7 @@
 import type {
   AudienceInsightDto, CampaignDto, CommentThemeDto, CompetitorDto, ConceptDto, ContentItemDto, DraftDto, FactDto, KgEdgeDto, KgNodeDto, LearningDto, MediaAssetDto, PublishJobDto, ReportDto,
   ResearchRunDto, SocialAccountDto, SourceDto, VideoAnalysisDto,
-} from '@foundry/shared';
+} from '@ovelle/shared';
 import { ApiError } from '../api';
 
 async function req<T>(path: string, method = 'GET', body?: unknown, raw?: { body: BodyInit; headers: Record<string, string> }): Promise<T> {

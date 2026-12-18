@@ -1,4 +1,4 @@
-import type { AgentStatus } from '@foundry/shared';
+import type { AgentStatus } from '@ovelle/shared';
 /** Status dots use the four Relate status colours: blue = in motion, amber = waiting, mint = done/healthy, coral = problem; slate for idle/paused. */
 const BLUE = '#1d6f91', AMBER = '#ffa64d', MINT = '#16ca2e', CORAL = '#f26052', SLATE = '#6b7280';
 export const STATUS_META: Record<AgentStatus, { label: string; color: string }> = {

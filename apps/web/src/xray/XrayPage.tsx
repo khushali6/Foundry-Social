@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { XrayConcept, XrayDto, XrayOpportunity, XrayReport } from '@foundry/shared';
+import type { XrayConcept, XrayDto, XrayOpportunity, XrayReport } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, Loading, Progress, Tag, ago, cx } from '../ui';
 import { Page, useBrand, useLoad } from '../intel/common';

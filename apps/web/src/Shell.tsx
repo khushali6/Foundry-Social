@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { WorkflowDto } from '@foundry/shared';
+import type { WorkflowDto } from '@ovelle/shared';
 import { api } from './api';
 import { currentAccount, signOut } from './auth';
 import { intel as intelApi } from './intel/api';
@@ -40,8 +40,8 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
   const tab = useStore((s) => s.tab); const setTab = useStore((s) => s.setTab); const pending = useStore((s) => s.approvals.length);
   const simple = useStore((s) => s.simple); const setSimple = useStore((s) => s.setSimple);
   const initial = Object.fromEntries(DEFAULT_SHUT.map((g) => [g, true]));
-  const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return { ...initial, ...JSON.parse(localStorage.getItem('foundry.navGroups3') ?? '{}') }; } catch { return initial; } });
-  const flip = (g: string) => setShut((o) => { const n = { ...o, [g]: !o[g] }; try { localStorage.setItem('foundry.navGroups3', JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return { ...initial, ...JSON.parse(localStorage.getItem('ovelle.navGroups3') ?? '{}') }; } catch { return initial; } });
+  const flip = (g: string) => setShut((o) => { const n = { ...o, [g]: !o[g] }; try { localStorage.setItem('ovelle.navGroups3', JSON.stringify(n)); } catch { /* ignore */ } return n; });
   const item = (n: (typeof NAV)[number]['items'][number]) => (
     <button key={n.id} className={cx('sb-item', tab === n.id && 'on')} data-tip={n.label} aria-current={tab === n.id ? 'page' : undefined} onClick={() => { setTab(n.id as Tab); onNavigate(); }}>
       <I n={n.icon} /><span className="t">{n.label}</span>{n.id === 'approvals' && pending > 0 && <span className="count" aria-label={`${pending} pending`}>{pending}</span>}

@@ -1,13 +1,13 @@
 import type { Express, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { brandBody, brandPatch } from '@foundry/shared';
-import type { Foundry } from '../core.js';
+import { brandBody, brandPatch } from '@ovelle/shared';
+import type { Ovelle } from '../core.js';
 
 const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => { try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out); } catch (e) { next(e); } };
 const p = (req: Request) => String(req.params.id);
 
 /** Brand workspaces: CRUD, archive/restore, the active brand, and brand-scoped views of workflows and memory. */
-export function registerBrandRoutes(app: Express, f: Foundry) {
+export function registerBrandRoutes(app: Express, f: Ovelle) {
   app.get('/api/brands', wrap(() => ({ brands: f.brands.list(), activeBrandId: f.brands.active() })));
   app.post('/api/brands', wrap((req, res) => { const b = f.brands.create(brandBody.parse(req.body) as never); if (!f.brands.active()) f.brands.setActive(b.id); res.status(201); return b; }));
   app.put('/api/brands/active', wrap((req) => f.brands.setActive(z.object({ brandId: z.string().max(64).nullable() }).parse(req.body).brandId)));

@@ -8,7 +8,7 @@ Ovelle is a **local-first AI marketing studio**. You write a short creative brie
 * **Bring your own key.** OpenAI, Gemini, Groq, OpenRouter, Anthropic, local Ollama, or any OpenAI-compatible endpoint. No Ovelle account, no paid infrastructure; keys stay on your machine, encrypted.
 * **An agent harness you can inspect and improve.** Every run has a trace (prompt, context sources, tool I/O), a pinned versioned configuration, deterministic output checks, replay without side effects, an evaluation lab and a human-gated improvement loop — see [`docs/HARNESS.md`](docs/HARNESS.md). See [docs/HARNESS_AUDIT.md](docs/HARNESS_AUDIT.md) for how each of the eight harness components maps to the code, including the repeated-action guard and the per-project run log.
 * **A four-person studio team.** Mira (Creative Lead: strategy, ideas, writing), Noah (Research Lead: evidence and references), Ava (Critic & QA) and Leo (Production & Publishing).
-* **A fixed team you don't have to tune.** You choose the AI models (per teammate or a workspace default), add keys in Providers, and pick the type of content for each project. Roles, instructions, permissions, tools, harness profiles, skills and prompt variants are set by Ovelle and the API refuses changes to them (developers can set `FOUNDRY_UNLOCK_TEAM=1`).
+* **A fixed team you don't have to tune.** You choose the AI models (per teammate or a workspace default), add keys in Providers, and pick the type of content for each project. Roles, instructions, permissions, tools, harness profiles, skills and prompt variants are set by Ovelle and the API refuses changes to them (developers can set `OVELLE_UNLOCK_TEAM=1`).
 * **Product videos (UGC style).** Add 1–4 photos of your product, pick a style (showcase, how it works, unboxing, problem → solution, 3 reasons, customer review, before/after) and who is on screen. The photos are sent to the video model as references, Ava compares each clip with them, and scripts may not invent customer experiences. Without a video key the video is made from your photos for free. See [docs/UGC.md](docs/UGC.md).
 * **Optional multi-user mode.** Sign-in by Clerk (free plan), and a private workspace per user. See [docs/MULTI_USER.md](docs/MULTI_USER.md).
 * **Honest by construction.** Concept scores are a transparent weighted rubric, not a prediction of reach or virality. Evidence is cited or the gap is shown. A missing key is reported by name, never faked.
@@ -18,7 +18,7 @@ Ovelle is a **local-first AI marketing studio**. You write a short creative brie
 Requirements: **Node.js ≥ 20** (developed on 22), npm.
 
 ```bash
-git clone <this repo> foundry && cd foundry
+git clone <this repo> ovelle && cd ovelle
 npm install
 npm run build
 npm start            # → http://127.0.0.1:4777
@@ -166,7 +166,7 @@ SQLite (WAL, foreign keys, indexes) with append-only migrations (`apps/runtime/s
 ## Security model
 
 * Binds to `127.0.0.1` only; **Host-header allow-list** (DNS-rebinding defence) and a strict CORS allow-list. There is no login — it is a single-owner local app; don't expose it to a network without a trusted proxy/VPN.
-* API keys: encrypted at rest (AES-256-GCM; key in `data/master.key` mode 0600 or `FOUNDRY_MASTER_KEY`), **never returned by any API** (only `••••last4`), never sent to the browser, redacted from logs/errors/events. Keys can come from env vars instead. You can delete a stored key at any time.
+* API keys: encrypted at rest (AES-256-GCM; key in `data/master.key` mode 0600 or `OVELLE_MASTER_KEY`), **never returned by any API** (only `••••last4`), never sent to the browser, redacted from logs/errors/events. Keys can come from env vars instead. You can delete a stored key at any time.
 * `fetch_url` is SSRF-hardened: http(s) only; private/loopback/link-local targets are blocked at **connect time** (so DNS rebinding can't bypass it) and on every redirect; size/time limits.
 * Workspace file tools are jailed to `data/workspace` (no `..`, absolute paths or symlink escapes). **No arbitrary shell execution exists.**
 * Tool arguments are schema-validated; every tool call is recorded (`tool_executions`) and audited.
@@ -177,7 +177,7 @@ SQLite (WAL, foreign keys, indexes) with append-only migrations (`apps/runtime/s
 npm test                 # 218 tests, mock model and local fake servers: no API credits used
 npm run typecheck        # shared + runtime + web
 npm run test:integration # real-provider tests (skipped unless you opt in, spends YOUR credits):
-FOUNDRY_IT_PROVIDER=groq FOUNDRY_IT_MODEL=<model-id> FOUNDRY_IT_API_KEY=<your key> npm run test:integration
+OVELLE_IT_PROVIDER=groq OVELLE_IT_MODEL=<model-id> OVELLE_IT_API_KEY=<your key> npm run test:integration
 ```
 
 The mock-model suite covers: the full end-to-end scenario (plan → parallel research → review finds an issue → revision → re-review → approval-gated email → delivery), dependencies, parallel vs sequential execution, communication & loop limits, **harness: traces, pinned sessions, context budgeting & compaction, grounding rules, policy/grants/credential proxy, kill switch, replay without side effects, evaluation reproducibility, regression detection, improvement approval & rollback**, agent creation/assignment, per-agent models, API failures, rate limiting, retry/backoff, model fallback, context overflow, malformed output, reassignment, escalation, budgets, pause/resume/stop, **restart recovery** (resume from checkpoint, pending approvals survive), approval enforcement, tool permissions, SSRF/path sandboxing, secrets handling, memory retrieval, provider adapters against a fake HTTP server, HTTP API and SSE replay.
@@ -187,10 +187,10 @@ The mock-model suite covers: the full end-to-end scenario (plan → parallel res
 ## Backup & restore
 
 ```bash
-npm run backup                              # consistent snapshot → data/backups/foundry-<time>.db (safe while running)
-npm run restore -- data/backups/foundry-….db  # stop Ovelle first; current DB is kept as *.before-restore-*
+npm run backup                              # consistent snapshot → data/backups/ovelle-<time>.db (safe while running)
+npm run restore -- data/backups/ovelle-….db  # stop Ovelle first; current DB is kept as *.before-restore-*
 ```
-Also back up `data/master.key` (or remember `FOUNDRY_MASTER_KEY`), otherwise stored API keys can't be decrypted (just re-enter them). Workspace files/deliverable exports are in `data/workspace/`.
+Also back up `data/master.key` (or remember `OVELLE_MASTER_KEY`), otherwise stored API keys can't be decrypted (just re-enter them). Workspace files/deliverable exports are in `data/workspace/`.
 
 ## Troubleshooting
 
@@ -202,7 +202,7 @@ Also back up `data/master.key` (or remember `FOUNDRY_MASTER_KEY`), otherwise sto
 | Web search returns rate-limit errors | DuckDuckGo throttles automated clients. Add a Brave/Tavily key in the **Env** tab, or choose SearXNG (Settings → Tools). |
 | Approved email fails "SMTP is not configured" | Set `SMTP_*` in `.env` and restart. Drafts work without SMTP; nothing is ever sent without approval. |
 | Blank/slow 3D view | Switch to low-performance mode (✦/◇ button), enable hardware acceleration, or close other GPU-heavy tabs. Rendering pauses automatically when the tab is hidden. |
-| Port in use | Set `FOUNDRY_PORT`. |
+| Port in use | Set `OVELLE_PORT`. |
 | `better-sqlite3` fails to install | Needs a prebuilt binary or a C++ toolchain; use a supported Node LTS. |
 
 ## Known limitations

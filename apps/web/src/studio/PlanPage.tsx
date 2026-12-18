@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ContentPlanDto } from '@foundry/shared';
+import type { ContentPlanDto } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Card, Empty, Field, Loading, Status, Tag, ago } from '../ui';
 import { NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';

@@ -2,11 +2,11 @@ import os from 'node:os';
 import type { ProviderService } from './providerService.js';
 import type { SettingsService } from './settings.js';
 import type { EventBus } from '../events/eventBus.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 
 /**
  * Free, local AI by default. Detects Ollama on this computer, recommends a model that fits its memory, downloads it on request and
- * connects it as the default model — no account, no key, no cost per use. Nothing here is required: without Ollama, Foundry still
+ * connects it as the default model — no account, no key, no cost per use. Nothing here is required: without Ollama, Ovelle still
  * runs on its built-in rules and says so.
  */
 export interface LocalModel { name: string; sizeGb: number }
@@ -46,8 +46,8 @@ export class LocalAiService {
   /** Use an installed local model. It becomes the default when no other default is set (or when `makeDefault`). */
   async connect(model: string, makeDefault = false): Promise<LocalAiStatus> {
     const models = await this.tags();
-    if (models === null) throw new FoundryError('missing_input', 'Ollama is not running on this computer. Open the Ollama app (or run "ollama serve"), then try again.');
-    if (!models.some((m) => m.name === model || m.name === `${model}:latest`)) throw new FoundryError('missing_input', `The model “${model}” is not downloaded yet.`);
+    if (models === null) throw new OvelleError('missing_input', 'Ollama is not running on this computer. Open the Ollama app (or run "ollama serve"), then try again.');
+    if (!models.some((m) => m.name === model || m.name === `${model}:latest`)) throw new OvelleError('missing_input', `The model “${model}” is not downloaded yet.`);
     let prov = this.ollamaProvider();
     if (!prov) prov = this.providers.create({ kind: 'ollama', name: 'Ollama (local, free)', baseUrl: `${this.baseUrl}/v1` });
     const mc = this.providers.listModelConfigs().find((m) => m.providerId === prov!.id && m.model === model) ?? this.providers.createModelConfig({ providerId: prov.id, model, label: `${model} (local)` });
@@ -68,8 +68,8 @@ export class LocalAiService {
 
   /** Download a model through Ollama, with progress; connects it when done. */
   startPull(model: string) {
-    if (this.pull && !this.pull.error && this.pull.percent !== 100) throw new FoundryError('bad_request', `Already downloading ${this.pull.model}`);
-    if (!/^[a-z0-9][a-z0-9._-]*(:[a-z0-9._-]+)?$/i.test(model)) throw new FoundryError('bad_request', 'That is not a valid model name');
+    if (this.pull && !this.pull.error && this.pull.percent !== 100) throw new OvelleError('bad_request', `Already downloading ${this.pull.model}`);
+    if (!/^[a-z0-9][a-z0-9._-]*(:[a-z0-9._-]+)?$/i.test(model)) throw new OvelleError('bad_request', 'That is not a valid model name');
     this.pull = { model, percent: 0, status: 'starting', error: null };
     void (async () => {
       try {

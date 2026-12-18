@@ -1,5 +1,5 @@
-import type { AgentDto, HarnessConfig, SessionDto } from '@foundry/shared';
-import { parseHarnessConfig, skillContentSchema, type SkillContent } from '@foundry/shared';
+import type { AgentDto, HarnessConfig, SessionDto } from '@ovelle/shared';
+import { parseHarnessConfig, skillContentSchema, type SkillContent } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { ToolRegistry } from '../tools/registry.js';

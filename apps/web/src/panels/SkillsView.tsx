@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { SkillDto } from '@foundry/shared';
+import type { SkillDto } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Portrait } from '../art';

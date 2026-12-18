@@ -8,9 +8,9 @@ import { ZodError } from 'zod';
 import {
   approvalDecisionBody, chatBody, createAgentBody, createModelConfigBody, createProviderBody, createWorkflowBody, memoryBody, memoryPatch, settingsPatch, updateAgentBody, updateModelConfigBody, updateProviderBody,
   DESK_SLOTS, type AgentStatus,
-} from '@foundry/shared';
-import { VERSION, type Foundry } from '../core.js';
-import { FoundryError, classifyUnknown } from '../errors.js';
+} from '@ovelle/shared';
+import { VERSION, type Ovelle } from '../core.js';
+import { OvelleError, classifyUnknown } from '../errors.js';
 import { redact } from '../security/redact.js';
 import { int } from '../util/int.js';
 import { registerHarnessRoutes } from './harnessRoutes.js';
@@ -40,7 +40,7 @@ export function securityHeaders(_req: Request, res: Response, next: NextFunction
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
 }
-export function createApp(f: Foundry) {
+export function createApp(f: Ovelle) {
   const app = express();
   app.disable('x-powered-by');
   // Only the exact path reaches a route: "/API/agents" or "/api/agents/" must not slip past checks that compare paths
@@ -48,7 +48,7 @@ export function createApp(f: Foundry) {
   app.set('case sensitive routing', true); app.set('strict routing', true);
   app.use(securityHeaders);
   const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'];
-  const extra = (process.env.FOUNDRY_ALLOWED_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const extra = (process.env.OVELLE_ALLOWED_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   // DNS-rebinding defence: a local service that can spend API credits must only answer requests addressed to loopback.
   app.use((req, res, next) => {
     if (!loopback.includes(f.cfg.host) && !extra.length) return next();
@@ -68,7 +68,7 @@ export function createApp(f: Foundry) {
   app.get('/api/events/stream', (req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     const after = int(req.headers['last-event-id'] ?? q(req, 'after'), f.bus.lastSeq(), 0, Number.MAX_SAFE_INTEGER);
-    const send = (e: { seq: number }) => res.write(`id: ${e.seq}\nevent: foundry\ndata: ${JSON.stringify(e)}\n\n`);
+    const send = (e: { seq: number }) => res.write(`id: ${e.seq}\nevent: ovelle\ndata: ${JSON.stringify(e)}\n\n`);
     res.write('retry: 2000\n\n');
     let cursor = after;
     for (const e of f.bus.since(after, 5000)) { send(e); cursor = e.seq; }
@@ -104,7 +104,7 @@ export function createApp(f: Foundry) {
   app.post('/api/agents/:id/resume', wrap((req) => { f.engine.resumeAgent(param(req, 'id')); return { ok: true }; }));
   app.post('/api/agents/:id/retry', wrap((req) => {
     const failed = f.db.prepare("SELECT id FROM tasks WHERE agent_id=? AND status='failed' ORDER BY ended_at DESC").all(param(req, 'id')) as { id: string }[];
-    if (!failed.length) throw new FoundryError('bad_request', 'This agent has no failed tasks');
+    if (!failed.length) throw new OvelleError('bad_request', 'This agent has no failed tasks');
     f.engine.retryTask(failed[0].id, undefined, 'owner'); return { retried: failed[0].id };
   }));
 
@@ -115,15 +115,15 @@ export function createApp(f: Foundry) {
   app.post('/api/workflows/:id/pause', wrap((req) => { f.engine.pause(param(req, 'id')); return f.workflows.dto(param(req, 'id')); }));
   app.post('/api/workflows/:id/resume', wrap((req) => { f.engine.resume(param(req, 'id')); return f.workflows.dto(param(req, 'id')); }));
   app.post('/api/workflows/:id/stop', wrap((req) => { f.engine.stop(param(req, 'id')); return f.workflows.dto(param(req, 'id')); }));
-  app.delete('/api/workflows/:id', wrap((req) => { const w = f.workflows.require(param(req, 'id')); if (['planning', 'running', 'paused', 'needs_attention'].includes(w.status)) throw new FoundryError('bad_request', 'Stop the workflow before deleting it'); f.db.prepare('DELETE FROM workflows WHERE id=?').run(w.id); f.audit.log('user', 'workflow.delete', w.id); return { ok: true }; }));
+  app.delete('/api/workflows/:id', wrap((req) => { const w = f.workflows.require(param(req, 'id')); if (['planning', 'running', 'paused', 'needs_attention'].includes(w.status)) throw new OvelleError('bad_request', 'Stop the workflow before deleting it'); f.db.prepare('DELETE FROM workflows WHERE id=?').run(w.id); f.audit.log('user', 'workflow.delete', w.id); return { ok: true }; }));
   app.get('/api/workflows/:id/messages', wrap((req) => f.messages.list({ workflowId: param(req, 'id'), limit: 500 })));
   app.get('/api/workflows/:id/events', wrap((req) => f.bus.recent(500, { workflowId: param(req, 'id') })));
   app.post('/api/tasks/:id/retry', wrap((req) => { const t = f.engine.retryTask(param(req, 'id'), typeof req.body?.guidance === 'string' ? req.body.guidance : undefined, 'owner'); return f.tasks.dto(t); }));
   app.get('/api/tasks/:id', wrap((req) => { const t = f.tasks.require(param(req, 'id')); return { task: f.tasks.dto(t), checkpoints: f.tasks.checkpoints(t.id).map((c) => ({ seq: c.seq, kind: c.kind, text: String(c.data.text ?? '').slice(0, 3000) })), tools: f.executor.list({ taskId: t.id }), messages: f.messages.list({ taskId: t.id }), recovery: f.recovery.list({ taskId: t.id }) }; }));
   app.get('/api/messages', wrap((req) => f.messages.list({ workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId'), limit: int(q(req, 'limit'), 200, 1, 1000) })));
   app.get('/api/deliverables', wrap((req) => f.deliverables.list(q(req, 'workflowId'))));
-  app.get('/api/deliverables/:id', wrap((req) => { const d = f.deliverables.get(param(req, 'id')); if (!d) throw new FoundryError('missing_input', 'Deliverable not found'); return d; }));
-  app.get('/api/deliverables/:id/download', (req, res, next) => { const d = f.deliverables.get(param(req, 'id')); if (!d) return next(new FoundryError('missing_input', 'Deliverable not found')); res.setHeader('content-disposition', `attachment; filename="${d.title.replace(/[^\w.-]+/g, '_').slice(0, 60)}.md"`); res.type(d.mime).send(d.content); });
+  app.get('/api/deliverables/:id', wrap((req) => { const d = f.deliverables.get(param(req, 'id')); if (!d) throw new OvelleError('missing_input', 'Deliverable not found'); return d; }));
+  app.get('/api/deliverables/:id/download', (req, res, next) => { const d = f.deliverables.get(param(req, 'id')); if (!d) return next(new OvelleError('missing_input', 'Deliverable not found')); res.setHeader('content-disposition', `attachment; filename="${d.title.replace(/[^\w.-]+/g, '_').slice(0, 60)}.md"`); res.type(d.mime).send(d.content); });
 
   /* ── approvals ── */
   app.get('/api/approvals', wrap((req) => f.approvals.list((q(req, 'status') as never) ?? 'all')));
@@ -192,13 +192,13 @@ export function createApp(f: Foundry) {
   app.get('/api/data/export', async (_req, res) => {
     // One export at a time per space, and a size ceiling, so a very large library can't tie up the server.
     if (exporting.has(f.cfg.dataDir)) return res.status(429).json({ error: { kind: 'rate_limited', message: 'An export is already being prepared. Wait for it to finish, then try again.' } });
-    const maxMb = Math.max(50, Number(process.env.FOUNDRY_EXPORT_MAX_MB) || 4096); const size = dirBytes(f.cfg.dataDir);
+    const maxMb = Math.max(50, Number(process.env.OVELLE_EXPORT_MAX_MB) || 4096); const size = dirBytes(f.cfg.dataDir);
     if (size > maxMb * 1048576) return res.status(413).json({ error: { kind: 'limit', message: `Your data is ${Math.round(size / 1048576)} MB, over the ${maxMb} MB export limit. Delete old media or backups first, or ask the server owner for a full copy.` } });
     exporting.add(f.cfg.dataDir);
     try {
       const file = await f.backup();
       res.setHeader('content-type', 'application/gzip');
-      res.setHeader('content-disposition', `attachment; filename="foundry-export-${new Date().toISOString().slice(0, 10)}.tar.gz"`);
+      res.setHeader('content-disposition', `attachment; filename="ovelle-export-${new Date().toISOString().slice(0, 10)}.tar.gz"`);
       const tar = spawn('tar', ['-czf', '-', '-C', f.cfg.dataDir, ...exportEntries(f.cfg.dataDir, file)], { stdio: ['ignore', 'pipe', 'ignore'] });
       tar.stdout.pipe(res);
       tar.on('error', () => { if (!res.headersSent) res.status(500).json({ error: { kind: 'server', message: 'Export needs the tar program on the server' } }); else res.end(); });
@@ -212,7 +212,7 @@ export function createApp(f: Foundry) {
   app.post('/api/spend/bills', wrap((req) => addBill(f.db, req.body ?? {})));
   app.post('/api/spend/bills/import', wrap(async (req) => {
     const month = String(req.body?.month ?? new Date().toISOString().slice(0, 7)); const key = f.env.value('OPENAI_ADMIN_KEY');
-    if (!key) throw new FoundryError('missing_input', 'Add an OpenAI admin key (OPENAI_ADMIN_KEY) under Connections to import the real bill.');
+    if (!key) throw new OvelleError('missing_input', 'Add an OpenAI admin key (OPENAI_ADMIN_KEY) under Connections to import the real bill.');
     const usd = await openAiMonthCost(key, month); addBill(f.db, { month, provider: 'openai', actualUsd: usd, note: 'Imported from OpenAI Costs API' }); return { month, provider: 'openai', actualUsd: usd };
   }));
   app.delete('/api/spend/bills/:id', wrap((req) => { removeBill(f.db, param(req, 'id')); return { ok: true }; }));

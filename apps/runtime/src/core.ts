@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { HealthDto, Snapshot } from '@foundry/shared';
+import type { HealthDto, Snapshot } from '@ovelle/shared';
 import { loadConfig, type RuntimeConfig } from './config.js';
 import { openDatabase, type DB } from './db/database.js';
 import { EventBus } from './events/eventBus.js';
@@ -54,7 +54,7 @@ const WORKSPACE_ID = 'ws_default';
 const OWNER_ID = 'owner';
 
 /** Composition root. Every service is constructed once here and shared. */
-export class Foundry {
+export class Ovelle {
   readonly startedAt = Date.now();
   db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; localAi!: LocalAiService; agents!: AgentStore; usage!: UsageService; spend!: SpendService; recovery!: RecoveryService;
   improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
@@ -100,7 +100,7 @@ export class Foundry {
     this.sessions = new SessionService(db, this.versions, this.profiles, this.skills, this.traces, this.registry, this.agents);
     this.policy = new PolicyEngine(this.registry, this.settings, this.security, this.grants);
     this.proxy = new CredentialProxy(db, cfg, this.mailer, this.search, this.grants, this.security);
-    this.proxy.fromAddress = () => this.settings.get().emailFrom ?? this.env.smtp()?.user ?? 'foundry@localhost';
+    this.proxy.fromAddress = () => this.settings.get().emailFrom ?? this.env.smtp()?.user ?? 'ovelle@localhost';
     this.executor = new ToolExecutor(db, this.bus, this.registry, this.settings, this.approvals, this.audit, this.presence, this.traces, this.policy, this.security, this.proxy, cfg.allowPrivateNetworks);
     this.tasks = new TaskStore(db, this.bus);
     this.workflows = new WorkflowStore(db, this.tasks, this.bus, this.usage, WORKSPACE_ID);
@@ -159,7 +159,7 @@ export class Foundry {
   }
   backup(): Promise<string> {
     const dir = path.join(this.cfg.dataDir, 'backups'); fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `foundry-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
+    const file = path.join(dir, `ovelle-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
     // A backup is only kept if it opens and passes SQLite's integrity check; a damaged copy is deleted and reported.
     return this.db.backup(file).then(() => { const v = verifyBackup(file); if (!v.ok) { try { fs.rmSync(file, { force: true }); } catch { /* ignore */ } throw new Error(`Backup failed verification: ${v.detail}`); } return file; });
   }

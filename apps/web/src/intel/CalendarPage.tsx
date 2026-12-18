@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { DraftDto, PublishJobDto } from '@foundry/shared';
+import type { DraftDto, PublishJobDto } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Banner, Btn, DataTable, Drawer, Loading, Status, Tag, fmtDate } from '../ui';
 import { intel } from './api';

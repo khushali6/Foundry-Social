@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import path from 'node:path';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { truncate } from '../util/ids.js';
 import { htmlToText } from './safeFetch.js';
 import type { ToolDef as FullToolDef } from './types.js';
@@ -31,10 +31,10 @@ export const fetchUrl: ToolDef = {
   describe: (a) => ({ status: 'reading', caption: `Reading ${host(a.url)}` }),
   async execute(a, ctx) {
     const r = await ctx.net.fetch(a.url, { signal: ctx.signal });
-    if (r.status >= 400) throw new FoundryError(r.status === 429 ? 'rate_limit' : 'tool_failure', `HTTP ${r.status} fetching ${a.url}`);
+    if (r.status >= 400) throw new OvelleError(r.status === 429 ? 'rate_limit' : 'tool_failure', `HTTP ${r.status} fetching ${a.url}`);
     const max = a.maxChars ?? 8000;
     if (/json|text\/plain|xml/.test(r.contentType) && !/html/.test(r.contentType)) return { output: `URL: ${r.url}\nContent-Type: ${r.contentType}\n\n${truncate(r.body, max)}`, data: { url: r.url, status: r.status } };
-    if (r.contentType && !/html|text/.test(r.contentType)) throw new FoundryError('tool_failure', `Unsupported content type: ${r.contentType}`);
+    if (r.contentType && !/html|text/.test(r.contentType)) throw new OvelleError('tool_failure', `Unsupported content type: ${r.contentType}`);
     const t = htmlToText(r.body);
     const links = t.links.slice(0, 15).map((l) => `- ${l.text}: ${l.href}`).join('\n');
     return { output: `URL: ${r.url}\nTitle: ${t.title}\n${t.description ? `Description: ${t.description}\n` : ''}\n${truncate(t.text, max)}${links ? `\n\nLinks:\n${links}` : ''}`, data: { url: r.url, title: t.title, status: r.status } };
@@ -89,30 +89,30 @@ export const extractData: ToolDef = {
   describe: (a) => ({ status: 'working', caption: `Extracting data (${a.operation})` }),
   async execute(a, ctx) {
     const text = a.text ?? (a.path ? ctx.workspace.read(a.path, 500_000).content : null);
-    if (text == null) throw new FoundryError('missing_input', 'Provide either text or path');
+    if (text == null) throw new OvelleError('missing_input', 'Provide either text or path');
     switch (a.operation) {
       case 'extract_urls': { const u = [...new Set(text.match(/https?:\/\/[^\s"'<>)\]]+/g) ?? [])] as string[]; return { output: u.join('\n') || '(none)', data: u }; }
       case 'extract_emails': { const e = [...new Set(text.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? [])]; return { output: e.join('\n') || '(none)', data: e }; }
       case 'unique_lines': { const l = [...new Set(text.split(/\r?\n/).map((x: string) => x.trim()).filter(Boolean))]; return { output: l.join('\n'), data: l }; }
       case 'word_count': { const n = text.trim().split(/\s+/).filter(Boolean).length; return { output: `${n} words`, data: { words: n } }; }
       case 'regex': {
-        if (!a.pattern) throw new FoundryError('missing_input', 'pattern is required');
-        if (a.pattern.length > 200) throw new FoundryError('bad_request', 'pattern too long');
-        let re: RegExp; try { re = new RegExp(a.pattern, (a.flags ?? 'g').replace(/[^gimsu]/g, '')); } catch (e) { throw new FoundryError('bad_request', `Invalid regex: ${(e as Error).message}`); }
+        if (!a.pattern) throw new OvelleError('missing_input', 'pattern is required');
+        if (a.pattern.length > 200) throw new OvelleError('bad_request', 'pattern too long');
+        let re: RegExp; try { re = new RegExp(a.pattern, (a.flags ?? 'g').replace(/[^gimsu]/g, '')); } catch (e) { throw new OvelleError('bad_request', `Invalid regex: ${(e as Error).message}`); }
         const hits = [...text.slice(0, 500_000).matchAll(re.global ? re : new RegExp(re, `${re.flags}g`))].slice(0, 200).map((m) => (m.length > 1 ? m.slice(1).join(' | ') : m[0]));
         return { output: hits.join('\n') || '(no matches)', data: hits };
       }
       case 'csv_to_json': {
-        const rows = parseCsv(text); if (rows.length < 1) throw new FoundryError('bad_request', 'CSV is empty');
+        const rows = parseCsv(text); if (rows.length < 1) throw new OvelleError('bad_request', 'CSV is empty');
         const [head, ...body] = rows; const objs = body.slice(0, 500).map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? '').trim()])));
         return { output: truncate(JSON.stringify(objs, null, 1), 12000), data: objs };
       }
       case 'json_pick': {
-        let v: unknown; try { v = JSON.parse(text); } catch { throw new FoundryError('bad_request', 'Input is not valid JSON'); }
+        let v: unknown; try { v = JSON.parse(text); } catch { throw new OvelleError('bad_request', 'Input is not valid JSON'); }
         for (const k of (a.jsonPath ?? '').split('.').filter(Boolean)) v = (v as Record<string, unknown> | undefined)?.[k];
         return { output: truncate(JSON.stringify(v, null, 1) ?? 'undefined', 12000), data: v };
       }
-      default: throw new FoundryError('bad_request', `Unknown operation ${String(a.operation)}`);
+      default: throw new OvelleError('bad_request', `Unknown operation ${String(a.operation)}`);
     }
   },
 };
@@ -136,7 +136,7 @@ export const generateReport: ToolDef = {
   outputDescription: 'Path of the saved report and deliverable id.',
   describe: (a) => ({ status: 'working', caption: `Compiling report: ${truncate(a.title, 50)}` }),
   async execute(a, ctx) {
-    const md = `# ${a.title}\n\n${a.summary ? `> ${a.summary}\n\n` : ''}${a.sections.map((s: { heading: string; body: string }) => `## ${s.heading}\n\n${s.body.trim()}\n`).join('\n')}\n---\n_Prepared by ${ctx.agent.name} · Foundry_\n`;
+    const md = `# ${a.title}\n\n${a.summary ? `> ${a.summary}\n\n` : ''}${a.sections.map((s: { heading: string; body: string }) => `## ${s.heading}\n\n${s.body.trim()}\n`).join('\n')}\n---\n_Prepared by ${ctx.agent.name} · Ovelle_\n`;
     const rel = ctx.workspace.write(path.posix.join('reports', `${ctx.workflowId.slice(-6)}-${slug(a.filename ?? a.title)}.md`), md, true);
     const d = ctx.deliverables.create({ workflowId: ctx.workflowId, taskId: ctx.taskId, agentId: ctx.agent.id, title: a.title, kind: 'report', content: md, mime: 'text/markdown', path: rel });
     return { output: `Report saved to ${rel} (deliverable ${d.id}, ${md.length} chars)`, data: { path: rel, deliverableId: d.id } };
@@ -164,7 +164,7 @@ export const sendEmail: ToolDef = {
   outputDescription: 'Delivery confirmation.',
   describe: (a) => ({ status: 'working', caption: `Sending email to ${truncate(a.to, 40)}`, approvalTitle: `Send email to ${a.to}: "${truncate(a.subject, 60)}"`, approvalBody: `To: ${a.to}\nSubject: ${a.subject}\n\n${a.body}` }),
   async execute(a, ctx) {
-    if (!EMAIL.test(a.to.trim())) throw new FoundryError('bad_request', `"${a.to}" is not a valid single email address`);
+    if (!EMAIL.test(a.to.trim())) throw new OvelleError('bad_request', `"${a.to}" is not a valid single email address`);
     const subject = a.subject.replace(/[\r\n]+/g, ' ');
     const r = await ctx.proxy.sendMail(ctx.auth, { to: a.to.trim(), subject, text: a.body });
     return { output: `Email sent to ${a.to} (id ${r.messageId})`, data: r };
@@ -179,8 +179,8 @@ export const sendMessage: ToolDef = {
   describe: (a) => ({ status: 'collaborating', caption: `Messaging ${a.to}` }),
   async execute(a, ctx) {
     const to = ctx.agents.findByNameOrId(a.to);
-    if (!to || !to.enabled) throw new FoundryError('missing_input', `No colleague named "${a.to}"`);
-    if (to.id === ctx.agent.id) throw new FoundryError('bad_request', 'You cannot message yourself');
+    if (!to || !to.enabled) throw new OvelleError('missing_input', `No colleague named "${a.to}"`);
+    if (to.id === ctx.agent.id) throw new OvelleError('bad_request', 'You cannot message yourself');
     ctx.messages.send({ workflowId: ctx.workflowId, taskId: ctx.taskId, from: ctx.agent.id, to: to.id, type: 'info', content: a.message });
     return { output: `Message delivered to ${to.name}.` };
   },

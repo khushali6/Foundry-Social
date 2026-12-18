@@ -147,7 +147,7 @@ describe('secrets', () => {
     const p = h.f.providers.create({ kind: 'openai', name: 'OpenAI', apiKey: KEY });
     expect(JSON.stringify(p)).not.toContain('SUPERSECRET'); expect(p.keyHint).toBe('••••cdef'); expect(p.keySource).toBe('stored');
     expect(JSON.stringify(h.f.providers.list())).not.toContain('SUPERSECRET');
-    const dbBytes = fs.readFileSync(path.join(h.dir, 'foundry.db')).toString('latin1') + (fs.existsSync(path.join(h.dir, 'foundry.db-wal')) ? fs.readFileSync(path.join(h.dir, 'foundry.db-wal')).toString('latin1') : '');
+    const dbBytes = fs.readFileSync(path.join(h.dir, 'ovelle.db')).toString('latin1') + (fs.existsSync(path.join(h.dir, 'ovelle.db-wal')) ? fs.readFileSync(path.join(h.dir, 'ovelle.db-wal')).toString('latin1') : '');
     expect(dbBytes).not.toContain('SUPERSECRET');
     expect(h.f.providers.connection(p.id).apiKey).toBe(KEY); // decrypts server-side only
     expect(redact(`failed with ${KEY} and Bearer abcdefghijklmnop1234 and ?key=AIzaSyAAAAAAAAAAAAAAAAAAAAAA`, [KEY])).not.toMatch(/SUPERSECRET|abcdefghijklmnop|AIzaSy/);

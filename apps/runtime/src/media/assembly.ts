@@ -4,8 +4,8 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Beat } from '@foundry/shared';
-import { FoundryError } from '../errors.js';
+import type { Beat } from '@ovelle/shared';
+import { OvelleError } from '../errors.js';
 import { probe } from './generation.js';
 
 /**
@@ -13,7 +13,7 @@ import { probe } from './generation.js';
  * to the real voice-over; captions burned in; an optional music bed ducked under the voice; the result fitted to the exact placement
  * and, on request, resized to extra placements. Stills get a slow push-in so a slideshow does not look frozen.
  */
-const run = (args: string[], cwd: string, signal?: AbortSignal) => withRender(() => new Promise<void>((resolve, reject) => execFile(FFMPEG[0], [...FFMPEG.slice(1), '-hide_banner', '-loglevel', 'error', '-y', ...args], { cwd, signal, timeout: 600_000, maxBuffer: 8 << 20 }, (e, _o, err) => (e ? reject(new FoundryError('server', `FFmpeg failed: ${String(err || e.message).slice(0, 400)}`)) : resolve()))));
+const run = (args: string[], cwd: string, signal?: AbortSignal) => withRender(() => new Promise<void>((resolve, reject) => execFile(FFMPEG[0], [...FFMPEG.slice(1), '-hide_banner', '-loglevel', 'error', '-y', ...args], { cwd, signal, timeout: 600_000, maxBuffer: 8 << 20 }, (e, _o, err) => (e ? reject(new OvelleError('server', `FFmpeg failed: ${String(err || e.message).slice(0, 400)}`)) : resolve()))));
 let filters: Set<string> | null = null;
 export function ffmpegFilters(): Promise<Set<string>> {
   if (filters) return Promise.resolve(filters);
@@ -58,8 +58,8 @@ const srtTime = (t: number) => { const ms = Math.round(t * 1000); const h = Math
 export const toSrt = (caps: Caption[]) => caps.map((c, i) => `${i + 1}\n${srtTime(c.t0)} --> ${srtTime(c.t1)}\n${c.text.replace(/[{}\\]/g, '')}\n`).join('\n');
 
 export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
-  if (!i.scenes.length) throw new FoundryError('missing_input', 'No clips or stills to assemble');
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'foundry-asm-')); const notes: string[] = [];
+  if (!i.scenes.length) throw new OvelleError('missing_input', 'No clips or stills to assemble');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-asm-')); const notes: string[] = [];
   const W = i.width, H = i.height; const cover = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
   try {
     const voDur = i.voiceover ? (await probe(i.voiceover)).durationSec ?? null : null;

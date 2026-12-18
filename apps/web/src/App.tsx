@@ -57,7 +57,7 @@ const PAGES: Partial<Record<Tab, React.ComponentType<any>>> = {
 export function App() {
   const init = useStore((s) => s.init); const ready = useStore((s) => s.ready); const error = useStore((s) => s.error); const connected = useStore((s) => s.connected); const tab = useStore((s) => s.tab);
   const composeRequest = useStore((s) => s.composeRequest);
-  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('foundry.nav') === 'c'; } catch { return false; } });
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('ovelle.nav') === 'c'; } catch { return false; } });
   const [navOpen, setNavOpen] = useState(false); const [palette, setPalette] = useState(false); const [composer, setComposer] = useState(false);
   useEffect(() => { void init(); }, [init]);
   useEffect(() => { if (composeRequest > 0) setComposer(true); }, [composeRequest]);
@@ -71,7 +71,7 @@ export function App() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
   useEffect(() => { setNavOpen(false); document.getElementById('canvas')?.scrollTo({ top: 0 }); }, [tab]);
-  const toggle = () => setCollapsed((v) => { try { localStorage.setItem('foundry.nav', v ? 'o' : 'c'); } catch { /* ignore */ } return !v; });
+  const toggle = () => setCollapsed((v) => { try { localStorage.setItem('ovelle.nav', v ? 'o' : 'c'); } catch { /* ignore */ } return !v; });
   const Page = PAGES[tab] ?? HomeView;
   return (
     <div className={cx('app', collapsed && 'collapsed', navOpen && 'nav-open')}>

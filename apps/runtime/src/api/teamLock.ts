@@ -7,12 +7,12 @@ import type { NextFunction, Request, Response } from 'express';
  * permissions, tools, harness profiles, skills, prompt variants, improvement
  * proposals, eval suites) is refused here.
  *
- * FOUNDRY_UNLOCK_TEAM=1 turns this off for developers and the test suite only.
+ * OVELLE_UNLOCK_TEAM=1 turns this off for developers and the test suite only.
  */
 /** Lower case, single slashes, no trailing slash: the one spelling every path check compares against. */
 export const canonicalPath = (p: string) => (p.toLowerCase().replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1'));
 
-export const teamLocked = () => process.env.FOUNDRY_UNLOCK_TEAM !== '1';
+export const teamLocked = () => process.env.OVELLE_UNLOCK_TEAM !== '1';
 
 const AGENT_MODEL_KEYS = new Set(['modelConfigId', 'fallbackModelConfigIds']);
 const LOCKED_SETTINGS = ['permissions', 'maxHelpRequestsPerTask', 'maxMessagesPerWorkflow', 'maxTasksPerPlan', 'maxRevisions'];

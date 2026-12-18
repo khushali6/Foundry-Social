@@ -1,4 +1,4 @@
-import type { Assertion, AssertionResult } from '@foundry/shared';
+import type { Assertion, AssertionResult } from '@ovelle/shared';
 import { extractUrls } from './rules.js';
 
 export interface EvalObservation {

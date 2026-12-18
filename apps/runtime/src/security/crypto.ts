@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Credentials are encrypted at rest with AES-256-GCM. The master key comes from FOUNDRY_MASTER_KEY if set,
+ * Credentials are encrypted at rest with AES-256-GCM. The master key comes from OVELLE_MASTER_KEY if set,
  * otherwise a random key is generated once and stored in <dataDir>/master.key (mode 0600) — kept out of the database
- * so a leaked foundry.db alone does not reveal API keys.
+ * so a leaked ovelle.db alone does not reveal API keys.
  */
 export class SecretBox {
   private key: Buffer;

@@ -17,17 +17,17 @@ Sign-in and sign-up are handled by **[Clerk](https://clerk.com)** (free plan). O
 ## 2. Environment
 
 ```
-FOUNDRY_MULTI_USER=1
-FOUNDRY_PUBLIC_URL=https://foundry.example.com
-FOUNDRY_HOST=0.0.0.0
-FOUNDRY_MASTER_KEY=<long random string; encrypts saved keys>
+OVELLE_MULTI_USER=1
+OVELLE_PUBLIC_URL=https://ovelle.example.com
+OVELLE_HOST=0.0.0.0
+OVELLE_MASTER_KEY=<long random string; encrypts saved keys>
 CLERK_PUBLISHABLE_KEY=pk_live_...
 CLERK_SECRET_KEY=sk_live_...
 # optional: verify sign-ins without calling Clerk on startup (Clerk dashboard → API keys → JWT public key)
 CLERK_JWT_KEY="-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"
 ```
 
-Then `npm run build && npm start` and serve it over HTTPS. `FOUNDRY_PUBLIC_URL` must be exactly the address people open, because sign-in tokens are only accepted for that origin.
+Then `npm run build && npm start` and serve it over HTTPS. `OVELLE_PUBLIC_URL` must be exactly the address people open, because sign-in tokens are only accepted for that origin.
 
 ## How it works
 

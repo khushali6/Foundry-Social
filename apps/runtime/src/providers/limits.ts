@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { FoundryError, type FailureKind } from '../errors.js';
+import { OvelleError, type FailureKind } from '../errors.js';
 import { sleep } from '../util/ids.js';
 
 /**
@@ -13,11 +13,11 @@ export class Limiter {
   get queued() { return this.waiters.length; }
   setMax(n: number) { this.max = Math.max(1, n); while (this.active < this.max && this.waiters.length) { this.active++; this.waiters.shift()!.grant(); } }
   async acquire(signal?: AbortSignal): Promise<void> {
-    if (signal?.aborted) throw new FoundryError('cancelled', 'Cancelled before a model slot was free');
+    if (signal?.aborted) throw new OvelleError('cancelled', 'Cancelled before a model slot was free');
     if (this.active < this.max) this.active++;
     else {
       await new Promise<void>((resolve, reject) => {
-        const onAbort = () => { const i = this.waiters.indexOf(w); if (i >= 0) this.waiters.splice(i, 1); reject(new FoundryError('cancelled', 'Cancelled while waiting for a model slot')); };
+        const onAbort = () => { const i = this.waiters.indexOf(w); if (i >= 0) this.waiters.splice(i, 1); reject(new OvelleError('cancelled', 'Cancelled while waiting for a model slot')); };
         const w = { grant: () => { signal?.removeEventListener('abort', onAbort); resolve(); } };
         signal?.addEventListener('abort', onAbort, { once: true });
         this.waiters.push(w);
@@ -49,7 +49,7 @@ export class CircuitBreaker {
     if ((this.kind === 'auth' || this.kind === 'quota') && this.keyFp !== keyFp) { this.reset(); return; }
     if (this.state === 'open' && this.now() >= this.openUntil) { this.state = 'half_open'; this.probing = false; }
     if (this.state === 'half_open' && !this.probing) { this.probing = true; return; } // exactly one probe goes through
-    throw new FoundryError('circuit_open', `Provider paused after repeated ${this.kind ?? 'failures'}: ${this.reason ?? ''}`.trim(), { retryAfterMs: Math.max(0, this.openUntil - this.now()) });
+    throw new OvelleError('circuit_open', `Provider paused after repeated ${this.kind ?? 'failures'}: ${this.reason ?? ''}`.trim(), { retryAfterMs: Math.max(0, this.openUntil - this.now()) });
   }
   success() { if (this.state !== 'closed' || this.failures.length) this.reset(); }
   failure(kind: FailureKind, message: string, keyFp: string | null) {

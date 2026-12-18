@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
-import type { FoundryEvent } from '@foundry/shared';
+import type { OvelleEvent } from '@ovelle/shared';
 import { api } from '../api';
 import { intel as intelApi } from '../intel/api';
 import { studio } from '../studio/api';
@@ -19,7 +19,7 @@ const LIVE_TYPES = new Set(['agent.task_started', 'agent.task_completed', 'agent
 const COLOR: Record<string, string> = { 'agent.task_failed': 'var(--red)', 'workflow.failed': 'var(--red)', 'approval.requested': 'var(--amber)', 'workflow.needs_attention': 'var(--amber)', 'agent.task_completed': 'var(--teal)', 'workflow.completed': 'var(--teal)' };
 
 /** One short, factual line per real event. */
-function liveLine(e: FoundryEvent, nm: (id: string | null) => string): string | null {
+function liveLine(e: OvelleEvent, nm: (id: string | null) => string): string | null {
   const p = e.payload as Record<string, any>; const who = nm(e.agentId);
   const t = (x: unknown, n = 44) => { const v = String(x ?? ''); return v.length > n ? `${v.slice(0, n - 1)}…` : v; };
   switch (e.type) {
@@ -94,7 +94,7 @@ export function OfficePage() {
   const { data: projects } = useAsync(() => (brandId ? studio.projects(brandId).catch(() => []) : Promise.resolve([])), [brandId, rev]);
   const proj = (projects ?? []).find((p) => ACTIVE_PROJECT.includes(p.status)) ?? null;
   const nm = (id: string | null) => (id ? agents[id]?.name ?? id : 'Ovelle');
-  const live = useMemo(() => { const out: { e: FoundryEvent; line: string }[] = []; for (let i = events.length - 1; i >= 0 && out.length < 20; i--) { const e = events[i]; if (!LIVE_TYPES.has(e.type)) continue; const line = liveLine(e, nm); if (line) out.push({ e, line }); } return out; }, [events, agents]); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = useMemo(() => { const out: { e: OvelleEvent; line: string }[] = []; for (let i = events.length - 1; i >= 0 && out.length < 20; i--) { const e = events[i]; if (!LIVE_TYPES.has(e.type)) continue; const line = liveLine(e, nm); if (line) out.push({ e, line }); } return out; }, [events, agents]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (a: 'pause' | 'resume' | 'stop') => { if (!wf) return; setBusy(true); try { await api.wfAction(wf.id, a); await useStore.getState().refreshWorkflows(); reload(); } catch (e) { toast({ kind: 'error', title: `Could not ${a} the mission`, body: (e as Error).message }); } finally { setBusy(false); } };
   const running = wf && ['planning', 'running', 'needs_attention'].includes(wf.status); const paused = wf?.status === 'paused';
   const runDone = run ? run.stages.filter((s) => !['pending', 'running'].includes(s.status)).length : 0;

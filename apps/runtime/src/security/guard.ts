@@ -1,4 +1,4 @@
-import type { SecurityEventDto } from '@foundry/shared';
+import type { SecurityEventDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { TraceService } from '../services/trace.js';

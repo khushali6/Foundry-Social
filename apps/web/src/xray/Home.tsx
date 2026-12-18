@@ -1,4 +1,4 @@
-import type { CreativeProjectDto, LearningDto } from '@foundry/shared';
+import type { CreativeProjectDto, LearningDto } from '@ovelle/shared';
 import { useMultiUser } from '../panels/YourData';
 import { useStore } from '../store';
 import { Btn, Card, Loading, PageHeader, Status, ago } from '../ui';

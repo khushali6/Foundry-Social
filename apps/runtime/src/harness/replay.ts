@@ -4,7 +4,7 @@ import type { AgentStore } from '../agents/agentStore.js';
 import type { AgentRunner } from '../agents/runner.js';
 import type { TaskStore, WorkflowStore } from '../orchestration/stores.js';
 import type { TraceService } from '../services/trace.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import type { SessionService } from './sessions.js';
 import { RecordedModelPort, RecordedToolPort, argsHash, type RecordedTool } from './ports.js';
@@ -24,12 +24,12 @@ export class ReplayService {
   constructor(private db: DB, private bus: EventBus, private traces: TraceService, private sessions: SessionService, private runner: AgentRunner, private tasks: TaskStore, private workflows: WorkflowStore, private agents: AgentStore) {}
 
   async replay(sessionId: string, o: { mode: 'recorded' | 'live_model'; profileVersionId?: string | null; modelConfigId?: string | null }): Promise<ReplayResult> {
-    const src = this.sessions.get(sessionId); if (!src) throw new FoundryError('missing_input', `Session ${sessionId} not found`);
-    const base = this.sessions.basePrompt(sessionId); if (!base) throw new FoundryError('bad_request', 'This session has no recorded base prompt (it predates the harness layer) and cannot be replayed');
+    const src = this.sessions.get(sessionId); if (!src) throw new OvelleError('missing_input', `Session ${sessionId} not found`);
+    const base = this.sessions.basePrompt(sessionId); if (!base) throw new OvelleError('bad_request', 'This session has no recorded base prompt (it predates the harness layer) and cannot be replayed');
     const spans = this.traces.spansForSession(sessionId);
     const tools: RecordedTool[] = spans.filter((s) => s.kind === 'tool_call' && s.status !== 'running').map((s) => ({ tool: s.name, hash: argsHash(s.input), text: typeof s.output === 'string' ? s.output : JSON.stringify(s.output ?? ''), ok: s.status === 'ok', denied: s.status === 'denied' }));
     const modelTexts = spans.filter((s) => s.kind === 'model_call' && (s.meta as any).purpose === 'task_step' && s.status === 'ok').map((s) => String(s.output ?? ''));
-    if (o.mode === 'recorded' && modelTexts.length === 0) throw new FoundryError('bad_request', 'The recording contains no model responses');
+    if (o.mode === 'recorded' && modelTexts.length === 0) throw new OvelleError('bad_request', 'The recording contains no model responses');
     const srcTask = this.tasks.require(src.taskId); const agent = this.agents.require(src.agentId);
     const taskSpan = spans.find((s) => s.kind === 'session') ? this.db.prepare("SELECT output FROM trace_spans WHERE task_id=? AND kind='task' AND status='ok' ORDER BY seq DESC LIMIT 1").get(src.taskId) as { output: string | null } | undefined : undefined;
     const originalResult: string | null = safeJson<{ result?: string } | null>(taskSpan?.output ?? null, null)?.result ?? srcTask.result ?? null;

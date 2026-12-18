@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import type { VisionVerdict } from '@foundry/shared';
+import type { VisionVerdict } from '@ovelle/shared';
 import type { ModelGateway } from '../providers/gateway.js';
-import { FoundryError, isAbort } from '../errors.js';
+import { OvelleError, isAbort } from '../errors.js';
 import { UNTRUSTED_RULE } from '../security/untrusted.js';
 import { probe } from './generation.js';
 
@@ -19,7 +19,7 @@ const jpeg = (input: string, out: string, at?: number) => withRender(() => new P
  */
 export async function visionCheck(gateway: ModelGateway, i: { file: string; kind: 'image' | 'video'; intent: string; restrictions: string | null; workflowId: string | null; signal?: AbortSignal; hasFfmpeg: boolean;
   /** UGC: photos of the owner's real product; the check also compares the product shown with them. */ product?: { name: string; photos: string[] } }): Promise<VisionVerdict> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foundry-vqa-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-vqa-'));
   try {
     const frames: string[] = [];
     if (i.hasFfmpeg) {
@@ -45,7 +45,7 @@ Return JSON {"matches":0.0-1.0,"issues":[{"severity":"blocker|major|minor","deta
     return { ok, model: res.model, issues, matches, note: res.cached ? 'Checked (cached answer for an identical file)' : `Checked by ${res.model}` };
   } catch (e) {
     if (isAbort(e) || i.signal?.aborted) throw e;
-    const fe = e instanceof FoundryError ? e : null;
+    const fe = e instanceof OvelleError ? e : null;
     if (fe?.kind === 'budget') throw e;
     return { ok: false, skipped: true, model: null, issues: [], matches: null, note: fe?.kind === 'no_model' ? 'Not checked: no vision model chosen (Settings → Providers → Vision QA, or “Auto”)' : `Not checked: ${(e as Error).message.slice(0, 200)}` };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

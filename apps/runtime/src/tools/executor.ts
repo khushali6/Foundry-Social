@@ -1,12 +1,12 @@
-import type { AgentDto, PermissionCategory, PermissionLevel, ToolExecutionDto } from '@foundry/shared';
-import { DEFAULT_PERMISSIONS } from '@foundry/shared';
+import type { AgentDto, PermissionCategory, PermissionLevel, ToolExecutionDto } from '@ovelle/shared';
+import { DEFAULT_PERMISSIONS } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { SettingsService } from '../services/settings.js';
 import type { ApprovalService } from '../services/approvals.js';
 import type { AuditLog } from '../services/audit.js';
 import type { PresenceService } from '../services/presence.js';
-import { FoundryError, classifyUnknown } from '../errors.js';
+import { OvelleError, classifyUnknown } from '../errors.js';
 import { newId, nowIso, safeJson, truncate } from '../util/ids.js';
 import { redact } from '../security/redact.js';
 import type { ToolRegistry } from './registry.js';
@@ -15,11 +15,11 @@ import type { PolicyEngine } from '../security/policy.js';
 import type { SecurityService } from '../security/guard.js';
 import type { CredentialProxy } from '../security/credentialProxy.js';
 import { safeFetch } from './safeFetch.js';
-import type { HarnessConfig } from '@foundry/shared';
+import type { HarnessConfig } from '@ovelle/shared';
 import type { TraceService } from '../services/trace.js';
 
 export interface ToolRunInput { mode?: 'live' | 'eval' | 'replay'; env?: ToolEnv; config?: HarnessConfig; sessionId?: string | null; agent: AgentDto; taskId: string; workflowId: string; step: number; tool: string; rawArgs: unknown; signal: AbortSignal; ctx: Omit<ToolContext, 'agent' | 'taskId' | 'workflowId' | 'signal' | 'auth' | 'net' | 'proxy'> }
-export interface ToolObservation { ok: boolean; text: string; denied?: boolean; fatal?: FoundryError }
+export interface ToolObservation { ok: boolean; text: string; denied?: boolean; fatal?: OvelleError }
 
 export function effectiveLevel(agent: AgentDto, category: PermissionCategory, workspacePerms: Partial<Record<PermissionCategory, PermissionLevel>>): PermissionLevel {
   return agent.config.permissionOverrides[category] ?? workspacePerms[category] ?? DEFAULT_PERMISSIONS[category];
@@ -70,13 +70,13 @@ export class ToolExecutor {
   /** Network as a capability: allow-listed domains, private ranges blocked, or served from fixtures in an evaluation (no real egress). */
   private netFor(i: ToolRunInput, ev: { workflowId: string; taskId: string; agentId: string }): NetPort {
     const fx = i.env?.fixtures;
-    if (fx) return { async fetch(url) { const body = fx.pages[url] ?? fx.pages[url.replace(/\/+$/, '')]; if (body === undefined) throw new FoundryError('tool_failure', `HTTP 404 fetching ${url} (not in this evaluation's fixtures)`); return { url, status: 200, contentType: 'text/html', body, truncated: false }; } };
+    if (fx) return { async fetch(url) { const body = fx.pages[url] ?? fx.pages[url.replace(/\/+$/, '')]; if (body === undefined) throw new OvelleError('tool_failure', `HTTP 404 fetching ${url} (not in this evaluation's fixtures)`); return { url, status: 200, contentType: 'text/html', body, truncated: false }; } };
     const domains = i.env?.allowedDomains ?? i.config?.tools.network.allowedDomains ?? null; const security = this.security; const allowPrivate = this.allowPrivateNetworks;
     return {
       async fetch(url, o) {
         if (domains) {
           let host = ''; try { host = new URL(url).hostname.toLowerCase(); } catch { /* validated below by safeFetch */ }
-          if (!domains.some((d) => host === d.toLowerCase() || host.endsWith(`.${d.toLowerCase()}`))) { security.record('network_blocked', 'warn', { url, allowedDomains: domains }, ev); throw new FoundryError('permission', `Network policy: ${host || url} is not on this task's allowed-domain list (${domains.join(', ')})`); }
+          if (!domains.some((d) => host === d.toLowerCase() || host.endsWith(`.${d.toLowerCase()}`))) { security.record('network_blocked', 'warn', { url, allowedDomains: domains }, ev); throw new OvelleError('permission', `Network policy: ${host || url} is not on this task's allowed-domain list (${domains.join(', ')})`); }
         }
         return safeFetch(url, { allowPrivate, signal: o?.signal });
       },
@@ -86,7 +86,7 @@ export class ToolExecutor {
     const fx = i.env?.fixtures;
     if (fx) return {
       async web(_a, query) { const hit = fx.search.find((s) => s.query && query.toLowerCase().includes(s.query.toLowerCase())) ?? fx.search.find((s) => !s.query); return hit?.results ?? []; },
-      async sendMail() { throw new FoundryError('permission', 'Email is disabled in evaluation mode'); },
+      async sendMail() { throw new OvelleError('permission', 'Email is disabled in evaluation mode'); },
     };
     return { web: (a, q, m, s) => this.proxy.web(a, q, m, s), sendMail: (a, m) => this.proxy.sendMail(a, m) };
   }
@@ -153,7 +153,7 @@ export class ToolExecutor {
     const ctx: ToolContext = { ...i.ctx, workspace: i.env?.workspace ?? i.ctx.workspace, agent: i.agent, taskId: i.taskId, workflowId: i.workflowId, signal, auth, net: this.netFor(i, ev), proxy: this.proxyFor(i) } as ToolContext;
     try {
       const run = tool.execute(args, ctx);
-      const guarded = new Promise<never>((_, rej) => signal.addEventListener('abort', () => rej(i.signal.aborted ? new FoundryError('cancelled', 'Cancelled') : new FoundryError('timeout', `Tool ${tool.name} timed out after ${tool.timeoutMs}ms`)), { once: true }));
+      const guarded = new Promise<never>((_, rej) => signal.addEventListener('abort', () => rej(i.signal.aborted ? new OvelleError('cancelled', 'Cancelled') : new OvelleError('timeout', `Tool ${tool.name} timed out after ${tool.timeoutMs}ms`)), { once: true }));
       const res = await Promise.race([run, guarded]);
       const out = truncate(res.output, tool.maxOutputChars);
       this.record(execId, { status: 'ok', result: out, ended: true });

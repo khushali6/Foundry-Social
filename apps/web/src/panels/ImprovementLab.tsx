@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { FailureClusterDto, ProposalDto } from '@foundry/shared';
+import type { FailureClusterDto, ProposalDto } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Banner, Btn, Card, DataTable, Drawer, Empty, Loading, Modal, Section, Tag, ago, fmtDate, useAsync } from '../ui';

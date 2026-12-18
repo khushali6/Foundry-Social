@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ConfigVersionDto, FinalRule, HarnessConfig, PolicyDecisionDto, SkillContent, SkillDto } from '@foundry/shared';
-import { FINAL_RULE_TYPES } from '@foundry/shared';
+import type { ConfigVersionDto, FinalRule, HarnessConfig, PolicyDecisionDto, SkillContent, SkillDto } from '@ovelle/shared';
+import { FINAL_RULE_TYPES } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Btn, Card, Empty, Field, Loading, Modal, Tabs, Tag, ago, useAsync, ask, askText } from '../ui';

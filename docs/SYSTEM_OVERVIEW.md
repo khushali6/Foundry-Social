@@ -204,7 +204,7 @@ Mira drafts a week of post ideas. **One approval** starts one project per item. 
    - the approval is still valid;
    - the draft is unchanged (by fingerprint);
    - the account is still authorised.
-5. Zernio is called with the idempotency key `foundry-<id>`. If the outcome is unclear, the post shows as **"Checking if it went out"**, is retried with the same key, and is reconciled if Zernio already has it.
+5. Zernio is called with the idempotency key `ovelle-<id>`. If the outcome is unclear, the post shows as **"Checking if it went out"**, is retried with the same key, and is reconciled if Zernio already has it.
 6. Results are collected automatically afterwards.
 
 ### 4.8 Performance and learnings

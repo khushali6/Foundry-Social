@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { FoundryError } from '../src/errors.js';
+import { OvelleError } from '../src/errors.js';
 import { J, LONG, final, hang, makeHarness, plan, reopen, tool, waitFor, waitWorkflow, type Harness } from './helpers.js';
 import { startServer } from './fakeProvider.js';
-import { parseHarnessConfig, type HarnessConfig } from '@foundry/shared';
+import { parseHarnessConfig, type HarnessConfig } from '@ovelle/shared';
 import { WorkspaceFs } from '../src/services/workspaceFs.js';
 
 let h: Harness;

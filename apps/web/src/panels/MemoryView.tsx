@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { MemoryDto, MemoryKind } from '@foundry/shared';
+import type { MemoryDto, MemoryKind } from '@ovelle/shared';
 import { api } from '../api';
 import { useStore } from '../store';
 import { Btn, Card, DataTable, Drawer, Empty, Field, Loading, Modal, SearchInput, Tag, ago, fmtDate, useAsync } from '../ui';

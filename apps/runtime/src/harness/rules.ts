@@ -1,4 +1,4 @@
-import type { FinalRule } from '@foundry/shared';
+import type { FinalRule } from '@ovelle/shared';
 
 const URL_RE = /https?:\/\/[^\s"'<>)\]]+/g;
 const norm = (u: string) => u.replace(/[.,;:!?]+$/, '').replace(/\/+$/, '').toLowerCase();

@@ -1,7 +1,7 @@
 import type { EnvService } from '../services/envService.js';
 import type { BudgetService } from './budget.js';
 import { htmlToText, safeFetch, decodeEntities } from '../tools/safeFetch.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { redact } from '../security/redact.js';
 
 export interface FetchedPage { url: string; title: string; description: string; text: string; links: string[]; via: 'firecrawl' | 'direct'; status: number }
@@ -32,11 +32,11 @@ export class WebConnector {
     this.budget.reserve('firecrawl_credits', 1, brandId);
     let r: Response;
     try { r = await this.fetchImpl(`${this.firecrawlBase}${path}`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: signal ?? AbortSignal.timeout(60_000) }); }
-    catch (e) { this.budget.refund('firecrawl_credits', 1, brandId); throw new FoundryError('network', `Firecrawl unreachable: ${redact((e as Error).message, [key])}`); }
+    catch (e) { this.budget.refund('firecrawl_credits', 1, brandId); throw new OvelleError('network', `Firecrawl unreachable: ${redact((e as Error).message, [key])}`); }
     const j = await r.json().catch(() => null) as any;
     if (!r.ok || j?.success === false) {
       const msg = `Firecrawl HTTP ${r.status}${j?.error ? `: ${redact(String(j.error), [key])}` : ''}`;
-      throw new FoundryError(r.status === 401 || r.status === 403 ? 'auth' : r.status === 402 ? 'budget' : r.status === 429 ? 'rate_limit' : r.status >= 500 ? 'server' : 'bad_request', msg);
+      throw new OvelleError(r.status === 401 || r.status === 403 ? 'auth' : r.status === 402 ? 'budget' : r.status === 429 ? 'rate_limit' : r.status >= 500 ? 'server' : 'bad_request', msg);
     }
     return j;
   }
@@ -50,7 +50,7 @@ export class WebConnector {
         if (r.status === 200) {
           let applies = false;
           for (const raw of r.body.split(/\r?\n/)) { const line = raw.replace(/#.*/, '').trim(); const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/); if (!m) continue; const k = m[1].toLowerCase(); const v = m[2].trim();
-            if (k === 'user-agent') applies = v === '*' || /foundry/i.test(v); else if (k === 'disallow' && applies && v) rules.push(v); }
+            if (k === 'user-agent') applies = v === '*' || /ovelle/i.test(v); else if (k === 'disallow' && applies && v) rules.push(v); }
         }
       } catch { rules = []; }
       this.robots.set(origin, rules);
@@ -65,12 +65,12 @@ export class WebConnector {
         const d = j?.data ?? {};
         return { url: d.metadata?.sourceURL ?? d.metadata?.url ?? url, title: String(d.metadata?.title ?? ''), description: String(d.metadata?.description ?? ''), text: String(d.markdown ?? '').slice(0, 300_000),
           links: (Array.isArray(d.links) ? d.links : []).map((l: unknown) => (typeof l === 'string' ? l : (l as { url?: string })?.url)).filter(Boolean), via: 'firecrawl', status: Number(d.metadata?.statusCode ?? 200) };
-      } catch (e) { if (e instanceof FoundryError && (e.kind === 'budget' || e.kind === 'auth')) throw e; /* fall through to a direct fetch on transient errors */ }
+      } catch (e) { if (e instanceof OvelleError && (e.kind === 'budget' || e.kind === 'auth')) throw e; /* fall through to a direct fetch on transient errors */ }
     }
-    if (!(await this.robotsAllowed(url, signal))) throw new FoundryError('permission', `robots.txt disallows fetching ${url}`);
+    if (!(await this.robotsAllowed(url, signal))) throw new OvelleError('permission', `robots.txt disallows fetching ${url}`);
     this.budget.reserve('web_fetches', 1, brandId);
-    const r = await safeFetch(url, { allowPrivate: this.allowPrivate, timeoutMs: 20_000, maxBytes: 3_000_000, signal, headers: { 'user-agent': 'FoundryResearch/1.0 (+local; respects robots.txt)', accept: 'text/html,application/xhtml+xml,text/plain;q=0.8' } });
-    if (r.status >= 400) throw new FoundryError(r.status === 404 ? 'missing_input' : r.status >= 500 ? 'server' : 'bad_request', `HTTP ${r.status} for ${url}`);
+    const r = await safeFetch(url, { allowPrivate: this.allowPrivate, timeoutMs: 20_000, maxBytes: 3_000_000, signal, headers: { 'user-agent': 'OvelleResearch/1.0 (+local; respects robots.txt)', accept: 'text/html,application/xhtml+xml,text/plain;q=0.8' } });
+    if (r.status >= 400) throw new OvelleError(r.status === 404 ? 'missing_input' : r.status >= 500 ? 'server' : 'bad_request', `HTTP ${r.status} for ${url}`);
     if (/html|xml/i.test(r.contentType) || /^\s*</.test(r.body)) { const t = htmlToText(r.body); return { url: r.url, title: t.title, description: t.description, text: t.text.slice(0, 300_000), links: extractLinks(r.body, r.url), via: 'direct', status: r.status }; }
     return { url: r.url, title: '', description: '', text: r.body.slice(0, 300_000), links: [], via: 'direct', status: r.status };
   }
@@ -79,7 +79,7 @@ export class WebConnector {
   async map(url: string, brandId: string | null, signal?: AbortSignal, homepageLinks: string[] = []): Promise<{ urls: string[]; via: 'firecrawl' | 'sitemap' | 'links' }> {
     if (this.firecrawlConfigured()) {
       try { const j = await this.firecrawl('/v2/map', { url, limit: 200 }, brandId, signal); const urls = (j?.links ?? j?.data?.links ?? []).map((l: unknown) => (typeof l === 'string' ? l : (l as { url?: string })?.url)).filter(Boolean); if (urls.length) return { urls, via: 'firecrawl' }; }
-      catch (e) { if (e instanceof FoundryError && (e.kind === 'budget' || e.kind === 'auth')) throw e; }
+      catch (e) { if (e instanceof OvelleError && (e.kind === 'budget' || e.kind === 'auth')) throw e; }
     }
     const origin = new URL(url).origin;
     try {
@@ -98,7 +98,7 @@ export interface ZernioComment { id: string; message: string; createdTime: strin
 
 /**
  * Zernio REST client (paths and shapes from the official @zernio/node SDK). Only the account owner's *authorized* accounts are
- * visible through it; Foundry never scrapes logged-in sessions. Every request is metered against the monthly request cap.
+ * visible through it; Ovelle never scrapes logged-in sessions. Every request is metered against the monthly request cap.
  * createPost is only ever called by the publishing job after a human approval (see PublishingService).
  */
 export class ZernioConnector {
@@ -106,17 +106,17 @@ export class ZernioConnector {
   configured() { return !!this.env.value('ZERNIO_API_KEY'); }
 
   private async req(method: 'GET' | 'POST', path: string, o: { query?: Record<string, string | number | undefined>; body?: unknown; brandId?: string | null; signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<{ status: number; body: any }> {
-    const key = this.env.value('ZERNIO_API_KEY'); if (!key) throw new FoundryError('missing_input', 'Zernio is not connected — add ZERNIO_API_KEY in Env & Keys');
+    const key = this.env.value('ZERNIO_API_KEY'); if (!key) throw new OvelleError('missing_input', 'Zernio is not connected — add ZERNIO_API_KEY in Env & Keys');
     this.budget.reserve('zernio_requests', 1, o.brandId ?? null);
     const qs = o.query ? Object.entries(o.query).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&') : '';
     let r: Response;
     try { r = await this.fetchImpl(`${this.base}${path}${qs ? `?${qs}` : ''}`, { method, headers: { authorization: `Bearer ${key}`, accept: 'application/json', ...(o.body ? { 'content-type': 'application/json' } : {}), ...(o.headers ?? {}) }, body: o.body ? JSON.stringify(o.body) : undefined, signal: o.signal ?? AbortSignal.timeout(30_000) }); }
-    catch (e) { this.budget.refund('zernio_requests', 1, o.brandId ?? null); throw new FoundryError('network', `Zernio unreachable: ${redact((e as Error).message, [key])}`); }
+    catch (e) { this.budget.refund('zernio_requests', 1, o.brandId ?? null); throw new OvelleError('network', `Zernio unreachable: ${redact((e as Error).message, [key])}`); }
     const body = await r.json().catch(() => null) as any;
     if (r.status >= 400 && r.status !== 409) {
       const msg = `Zernio HTTP ${r.status}${body?.error || body?.message ? `: ${redact(String(body.error ?? body.message), [key])}` : ''}`;
       const ra = Number(r.headers.get('retry-after')); 
-      throw new FoundryError(r.status === 401 || r.status === 403 ? 'auth' : r.status === 402 ? 'budget' : r.status === 429 ? 'rate_limit' : r.status >= 500 ? 'server' : 'bad_request', msg, { status: r.status, retryAfterMs: Number.isFinite(ra) && ra > 0 ? ra * 1000 : undefined });
+      throw new OvelleError(r.status === 401 || r.status === 403 ? 'auth' : r.status === 402 ? 'budget' : r.status === 429 ? 'rate_limit' : r.status >= 500 ? 'server' : 'bad_request', msg, { status: r.status, retryAfterMs: Number.isFinite(ra) && ra > 0 ? ra * 1000 : undefined });
     }
     return { status: r.status, body };
   }

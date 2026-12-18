@@ -1,5 +1,5 @@
 {
-  "name": "@foundry/runtime",
+  "name": "@ovelle/runtime",
   "version": "1.1.0",
   "type": "module",
   "scripts": {
@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@clerk/backend": "^3.39.0",
-    "@foundry/shared": "*",
+    "@ovelle/shared": "*",
     "better-sqlite3": "^12.2.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",

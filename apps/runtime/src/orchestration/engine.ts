@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { ApprovalDto, TaskKind, WorkflowDto, WorkflowStatus } from '@foundry/shared';
+import type { ApprovalDto, TaskKind, WorkflowDto, WorkflowStatus } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { AgentStore } from '../agents/agentStore.js';
@@ -14,7 +14,7 @@ import type { MessageService } from '../services/messages.js';
 import type { PresenceService } from '../services/presence.js';
 import type { RecoveryService } from '../services/recovery.js';
 import type { SettingsService } from '../services/settings.js';
-import { FoundryError, classifyUnknown, type FailureKind } from '../errors.js';
+import { OvelleError, classifyUnknown, type FailureKind } from '../errors.js';
 import { extractJsonObject } from '../agents/json.js';
 import { agentSystemPrompt } from '../agents/prompts.js';
 import { truncate } from '../util/ids.js';
@@ -50,7 +50,7 @@ export class Engine {
     this.runner.gate = (task, signal) => this.gate(task, signal);
     this.approvals.onResolved((a) => this.onApprovalResolved(a));
   }
-  shutdown() { this.closed = true; for (const t of this.timers) clearTimeout(t); for (const r of this.running.values()) r.abort.abort(new FoundryError('cancelled', 'shutdown')); }
+  shutdown() { this.closed = true; for (const t of this.timers) clearTimeout(t); for (const r of this.running.values()) r.abort.abort(new OvelleError('cancelled', 'shutdown')); }
   isBusy(agentId: string) { return [...this.running.values()].some((r) => r.agentId === agentId); }
   runningCount() { return this.running.size; }
   /** Resolves when no tasks are running and nothing can be dispatched (test helper / graceful drain). */
@@ -61,10 +61,10 @@ export class Engine {
 
   /* ───────────── workflow lifecycle ───────────── */
   createWorkflow(objective: string, budgetTokens: number | null = null, kind: 'live' | 'eval' | 'replay' = 'live', brandId: string | null = null): WorkflowDto {
-    if (this.security.isKilled()) throw new FoundryError('permission', 'The global kill switch is engaged. Release it (Harness Lab → Security) before starting work.');
+    if (this.security.isKilled()) throw new OvelleError('permission', 'The global kill switch is engaged. Release it (Harness Lab → Security) before starting work.');
     const planner = this.agents.planner();
-    if (!planner) throw new FoundryError('missing_input', 'No enabled coordinator agent is available');
-    if (!this.gateway.chainFor(planner.id).length) throw new FoundryError('no_model', 'No AI model is configured. Add a provider and model in Settings → Models before starting work.');
+    if (!planner) throw new OvelleError('missing_input', 'No enabled coordinator agent is available');
+    if (!this.gateway.chainFor(planner.id).length) throw new OvelleError('no_model', 'No AI model is configured. Add a provider and model in Settings → Models before starting work.');
     const { id } = this.workflows.create(objective, budgetTokens, kind, 'planning', brandId);
     this.traces.start({ traceId: id, kind: 'workflow', name: objective.length > 80 ? `${objective.slice(0, 77)}…` : objective, workflowId: id, input: { objective, budgetTokens } });
     this.workflows.beginExecution(id, 'initial run');
@@ -160,7 +160,7 @@ export class Engine {
     if (outcome.ok) { if (tspan) this.traces.end(tspan, { output: { summary: outcome.summary, verdict: outcome.verdict ?? null, result: outcome.result } }); return this.completeTask(t, outcome); }
     let err = outcome.error;
     if (err.kind === 'cancelled') {
-      if (info?.timeoutSignal.aborted && !info.abort.signal.aborted) err = new FoundryError('timeout', `Task exceeded its time limit (${Math.round((t.timeout_ms ?? this.settings.get().taskTimeoutMs) / 1000)}s)`);
+      if (info?.timeoutSignal.aborted && !info.abort.signal.aborted) err = new OvelleError('timeout', `Task exceeded its time limit (${Math.round((t.timeout_ms ?? this.settings.get().taskTimeoutMs) / 1000)}s)`);
       else { if (tspan) this.traces.end(tspan, { status: 'cancelled' }); this.tasks.update(t.id, { status: 'cancelled', ended_at: new Date().toISOString() }); return; }
     }
     if (tspan) this.traces.end(tspan, { status: 'error', output: { kind: err.kind, error: err.message } });
@@ -257,7 +257,7 @@ export class Engine {
   }
 
   /* ───────────── failure handling & recovery ───────────── */
-  private async handleFailure(task: TaskRow, fe: FoundryError) {
+  private async handleFailure(task: TaskRow, fe: OvelleError) {
     const agent = this.agents.require(task.agent_id); const wf = this.workflows.require(task.workflow_id);
     if (['completed', 'failed', 'cancelled'].includes(wf.status)) return;
     const maxRetries = agent.config.maxRetries;
@@ -288,7 +288,7 @@ export class Engine {
   }
 
   /** Another agent diagnoses the failure and may reassign the task. Every step is recorded; never raises. */
-  private async diagnoseAndReassign(task: TaskRow, fe: FoundryError): Promise<boolean> {
+  private async diagnoseAndReassign(task: TaskRow, fe: OvelleError): Promise<boolean> {
     const failing = this.agents.require(task.agent_id);
     const enabled = this.agents.list().filter((a) => a.enabled);
     const diagnoser = enabled.find((a) => a.canPlan && a.id !== failing.id) ?? enabled.find((a) => a.id !== failing.id);
@@ -316,7 +316,7 @@ export class Engine {
     }
   }
 
-  private escalateFailure(task: TaskRow, fe: FoundryError) {
+  private escalateFailure(task: TaskRow, fe: OvelleError) {
     const agent = this.agents.require(task.agent_id); const wf = this.workflows.require(task.workflow_id);
     this.recovery.closeOpenForTask(task.id, 'failed');
     const rid = this.recovery.begin({ workflowId: wf.id, taskId: task.id, agentId: agent.id, failureKind: fe.kind, error: fe.message, strategy: 'escalate_to_owner', detail: 'Automatic recovery exhausted — owner decision needed' });
@@ -362,8 +362,8 @@ export class Engine {
   /** Manual or approved retry of a failed task (also revives blocked/cancelled dependants after a stop-on-failure). */
   retryTask(taskId: string, guidance?: string, by = 'owner'): TaskRow {
     const t = this.tasks.require(taskId); const wf = this.workflows.require(t.workflow_id);
-    if (wf.status === 'cancelled' || wf.status === 'completed') throw new FoundryError('bad_request', `Workflow is ${wf.status}; start a new one instead`);
-    if (!['failed', 'blocked', 'cancelled'].includes(t.status)) throw new FoundryError('bad_request', `Task is ${t.status}; only failed tasks can be retried`);
+    if (wf.status === 'cancelled' || wf.status === 'completed') throw new OvelleError('bad_request', `Workflow is ${wf.status}; start a new one instead`);
+    if (!['failed', 'blocked', 'cancelled'].includes(t.status)) throw new OvelleError('bad_request', `Task is ${t.status}; only failed tasks can be retried`);
     if (wf.status === 'failed') {
       for (const r of this.tasks.rows(wf.id)) if (['blocked', 'cancelled'].includes(r.status) && r.id !== t.id) this.tasks.update(r.id, { status: 'pending', error: null, attempt: 0 });
       this.workflows.beginExecution(wf.id, `retry by ${by}`);
@@ -380,7 +380,7 @@ export class Engine {
   }
 
   private failWorkflow(workflowId: string, reason: string) {
-    for (const [id, r] of this.running) if (r.workflowId === workflowId) r.abort.abort(new FoundryError('cancelled', reason));
+    for (const [id, r] of this.running) if (r.workflowId === workflowId) r.abort.abort(new OvelleError('cancelled', reason));
     const failedIds = new Set(this.tasks.rows(workflowId).filter((r) => r.status === 'failed').map((r) => r.id));
     for (const r of this.tasks.rows(workflowId)) {
       if (r.status === 'running' || r.status === 'queued' || r.status === 'waiting_approval') this.tasks.update(r.id, { status: 'cancelled', ended_at: new Date().toISOString() });
@@ -404,7 +404,7 @@ export class Engine {
   /* ───────────── pause / resume / stop ───────────── */
   pause(workflowId: string) {
     const w = this.workflows.require(workflowId);
-    if (!['planning', 'running', 'needs_attention'].includes(w.status)) throw new FoundryError('bad_request', `Cannot pause a ${w.status} workflow`);
+    if (!['planning', 'running', 'needs_attention'].includes(w.status)) throw new OvelleError('bad_request', `Cannot pause a ${w.status} workflow`);
     this.workflows.setStatus(workflowId, 'paused', { paused: true });
     this.audit.log('user', 'workflow.pause', workflowId);
     this.bus.emit({ type: 'workflow.paused', workflowId, payload: {} });
@@ -412,7 +412,7 @@ export class Engine {
   }
   resume(workflowId: string) {
     const w = this.workflows.require(workflowId);
-    if (w.status !== 'paused') throw new FoundryError('bad_request', `Workflow is ${w.status}, not paused`);
+    if (w.status !== 'paused') throw new OvelleError('bad_request', `Workflow is ${w.status}, not paused`);
     const rows = this.tasks.rows(workflowId);
     const hasEsc = this.approvals.list('pending').some((a) => a.workflowId === workflowId && a.kind === 'escalation');
     this.workflows.setStatus(workflowId, hasEsc ? 'needs_attention' : rows.some((r) => r.kind !== 'plan') ? 'running' : 'planning', { paused: false });
@@ -422,10 +422,10 @@ export class Engine {
   }
   stop(workflowId: string) {
     const w = this.workflows.require(workflowId);
-    if (['completed', 'failed', 'cancelled'].includes(w.status)) throw new FoundryError('bad_request', `Workflow already ${w.status}`);
+    if (['completed', 'failed', 'cancelled'].includes(w.status)) throw new OvelleError('bad_request', `Workflow already ${w.status}`);
     this.workflows.setStatus(workflowId, 'cancelled', { completed: true, paused: false, error: 'Stopped by owner' });
     for (const r of this.tasks.rows(workflowId)) if (ACTIVE.has(r.status)) this.tasks.update(r.id, { status: 'cancelled', ended_at: new Date().toISOString() });
-    for (const r of this.running.values()) if (r.workflowId === workflowId) r.abort.abort(new FoundryError('cancelled', 'Stopped by owner'));
+    for (const r of this.running.values()) if (r.workflowId === workflowId) r.abort.abort(new OvelleError('cancelled', 'Stopped by owner'));
     this.approvals.cancelForWorkflow(workflowId);
     this.workflows.endExecutions(workflowId, 'cancelled');
     const rsc = this.traces.rootSpan(workflowId); if (rsc) this.traces.end(rsc, { status: 'cancelled' });
@@ -439,7 +439,7 @@ export class Engine {
     this.security.setKilled(true, reason);
     const grantsRevoked = this.grants.revokeAll(); let n = 0;
     for (const w of this.db.prepare("SELECT id FROM workflows WHERE status IN ('planning','running','paused','needs_attention')").all() as { id: string }[]) { try { this.stop(w.id); n++; } catch { /* already finished */ } }
-    for (const r of this.running.values()) r.abort.abort(new FoundryError('cancelled', 'kill switch'));
+    for (const r of this.running.values()) r.abort.abort(new OvelleError('cancelled', 'kill switch'));
     this.audit.log('user', 'security.kill_switch', null, { reason, workflows: n, grantsRevoked });
     return { workflows: n, grantsRevoked };
   }
@@ -449,13 +449,13 @@ export class Engine {
   /** Called by the runner before each step. */
   private async gate(task: TaskRow, signal: AbortSignal): Promise<void> {
     for (;;) {
-      if (signal.aborted) throw new FoundryError('cancelled', 'Cancelled');
+      if (signal.aborted) throw new OvelleError('cancelled', 'Cancelled');
       const w = this.workflows.row(task.workflow_id);
       if (!w?.paused && !this.presence.get(task.agent_id).paused) return;
       this.presence.set(task.agent_id, { status: 'paused', caption: w?.paused ? 'Paused by owner' : 'Paused (agent)' });
       await new Promise<void>((resolve, reject) => {
         const onWake = () => { signal.removeEventListener('abort', onAbort); resolve(); };
-        const onAbort = () => { this.wake.off('resume', onWake); reject(new FoundryError('cancelled', 'Cancelled')); };
+        const onAbort = () => { this.wake.off('resume', onWake); reject(new OvelleError('cancelled', 'Cancelled')); };
         this.wake.once('resume', onWake); signal.addEventListener('abort', onAbort, { once: true });
       });
     }
@@ -464,12 +464,12 @@ export class Engine {
   /* ───────────── dynamic graph edits ───────────── */
   addTask(workflowId: string, spec: { title: string; description: string; agent: string; dependsOn?: string[]; kind?: TaskKind }, by: string): { key: string; id: string } {
     const w = this.workflows.require(workflowId);
-    if (!['running', 'paused', 'needs_attention'].includes(w.status)) throw new FoundryError('bad_request', `Cannot add tasks to a ${w.status} workflow`);
+    if (!['running', 'paused', 'needs_attention'].includes(w.status)) throw new OvelleError('bad_request', `Cannot add tasks to a ${w.status} workflow`);
     const agent = this.agents.findByNameOrId(spec.agent);
-    if (!agent || !agent.enabled) throw new FoundryError('missing_input', `Unknown agent "${spec.agent}"`);
+    if (!agent || !agent.enabled) throw new OvelleError('missing_input', `Unknown agent "${spec.agent}"`);
     const rows = this.tasks.rows(workflowId);
-    if (rows.length >= this.settings.get().maxTasksPerPlan * 2) throw new FoundryError('budget', 'Workflow already has the maximum number of tasks');
-    const deps = (spec.dependsOn ?? []).map((k) => { const d = this.tasks.byKey(workflowId, k); if (!d) throw new FoundryError('missing_input', `Unknown dependency key "${k}"`); return d.id; });
+    if (rows.length >= this.settings.get().maxTasksPerPlan * 2) throw new OvelleError('budget', 'Workflow already has the maximum number of tasks');
+    const deps = (spec.dependsOn ?? []).map((k) => { const d = this.tasks.byKey(workflowId, k); if (!d) throw new OvelleError('missing_input', `Unknown dependency key "${k}"`); return d.id; });
     let n = rows.length; let key = `t${n}`; while (this.tasks.byKey(workflowId, key)) key = `t${++n}`;
     const row = this.tasks.create({ workflowId, key, title: spec.title, description: spec.description, kind: spec.kind ?? 'work', agentId: agent.id, dependsOn: deps.length ? deps : [rows.find((r) => r.kind === 'plan')?.id].filter((x): x is string => !!x) });
     this.audit.log(by, 'task.added', row.id, { title: spec.title, agent: agent.id });

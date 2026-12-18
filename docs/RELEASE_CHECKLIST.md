@@ -37,14 +37,14 @@ The checklist mentions agents named Nia, Bobo and Pip. The team was deliberately
 
 ### 2. Workspace and tenant isolation — VERIFIED (automated); manual check with two real accounts still recommended
 
-**How isolation works.** Isolation is physical, not done by per-query filters. Each user's requests go to a `Foundry` instance opened on that user's own database and folder (`Workspaces.get()`).
+**How isolation works.** Isolation is physical, not done by per-query filters. Each user's requests go to a `Ovelle` instance opened on that user's own database and folder (`Workspaces.get()`).
 - No query anywhere can see another user's rows, because those rows live in a different database file.
 - Background jobs, the agent memory, research, brand data, campaigns and analytics all run inside that instance.
 - The checklist asks for a central `requireWorkspaceAccess()`. In this design, the router plays that role: every `/api/*` request goes through the one authentication middleware in `createMultiUserApp`, and then into the caller's own space.
 
 **Changed this phase (`apps/runtime/src/auth/multiUser.ts`):**
 - A user id that isn't a plain Clerk-style id (letters, digits, `_` and `-` only, 3–80 characters) gets a clean 403 before any folder is touched. Before, a bad id caused a 500.
-- `/api/local-ai/connect` is refused on a shared server unless the operator sets `FOUNDRY_SHARED_LOCAL_AI=1`. Root cause: before this, any user could attach the server's own Ollama, which runs on the operator's machine and uses the operator's resources. Model downloads (`/pull`) were already blocked.
+- `/api/local-ai/connect` is refused on a shared server unless the operator sets `OVELLE_SHARED_LOCAL_AI=1`. Root cause: before this, any user could attach the server's own Ollama, which runs on the operator's machine and uses the operator's resources. Model downloads (`/pull`) were already blocked.
 - Re-checked: per-user config clears the operator's `BRAVE_API_KEY`/`TAVILY_API_KEY`, private-network access, the mock provider and SMTP, and passes an empty environment. Users never use the operator's keys.
 
 **Automated tests** (`tests/multiUser.test.ts`), all passing:
@@ -91,7 +91,7 @@ Earlier commits added work for most of these items, listed in `docs/READINESS_70
 | 7 | Duplicate and copyright similarity | IN PROGRESS | Similarity checks can't guarantee copyright compliance |
 | 8 | Workspace budgets and spend controls | IN PROGRESS | — |
 | 9 | Provider API keys and credentials | IN PROGRESS | — |
-| 10 | Live provider contract tests | BLOCKED | Needs real provider keys (`FOUNDRY_LIVE_TESTS=1`) |
+| 10 | Live provider contract tests | BLOCKED | Needs real provider keys (`OVELLE_LIVE_TESTS=1`) |
 | 11 | Agent execution and tool safety | IN PROGRESS | — |
 | 12 | Workflow state and resumability | IN PROGRESS | — |
 | 13 | Image and video generation | IN PROGRESS | Live render providers need keys |
@@ -112,7 +112,7 @@ Earlier commits added work for most of these items, listed in `docs/READINESS_70
 ### Item 21: deletion change made during Phase 1
 The checklist says background jobs must not be able to recreate deleted data, so this was fixed alongside isolation.
 
-**Root cause.** `Foundry.stop()` does not wait for a render that is already running. An FFmpeg process could write its output file after the folder was deleted. A request or the background sweeper could also reopen the space while the deletion was still in progress.
+**Root cause.** `Ovelle.stop()` does not wait for a render that is already running. An FFmpeg process could write its output file after the folder was deleted. A request or the background sweeper could also reopen the space while the deletion was still in progress.
 
 **Fix** (`Workspaces.remove()` / `get()` / `sweep()`):
 1. The space is locked while it is deleted: `get()` refuses it, the sweeper skips it, and requests get 409 with a plain message.

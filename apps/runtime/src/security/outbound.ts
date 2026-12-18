@@ -1,6 +1,6 @@
 import net from 'node:net';
 import { Agent, fetch as undiciFetch } from 'undici';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { guardedLookup, isPrivateAddress } from '../tools/safeFetch.js';
 
 /**
@@ -25,12 +25,12 @@ export async function guardedFetch(url: string | URL, init: RequestInit = {}): P
   const u = new URL(String(url));
   if (allowed.has(hostPort(u))) return fetch(url, init);
   const h = u.hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(h) && isPrivateAddress(h)) throw new FoundryError('permission', `Blocked: ${h} is a private address`);
+  if (net.isIP(h) && isPrivateAddress(h)) throw new OvelleError('permission', `Blocked: ${h} is a private address`);
   try {
     return await undiciFetch(u, { ...(init as any), dispatcher: agent! }) as unknown as Response;
   } catch (e) {
     const cause = (e as { cause?: unknown }).cause;
-    if (cause instanceof FoundryError) throw cause; // the lookup refused a private address: say so, don't call it a network blip
+    if (cause instanceof OvelleError) throw cause; // the lookup refused a private address: say so, don't call it a network blip
     throw e;
   }
 }

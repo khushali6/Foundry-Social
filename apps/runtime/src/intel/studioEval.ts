@@ -1,4 +1,4 @@
-import type { BrandDto, CreativeRequest, PromptStage, StudioEvalCase, StudioEvalResult, StudioEvalRunDto } from '@foundry/shared';
+import type { BrandDto, CreativeRequest, PromptStage, StudioEvalCase, StudioEvalResult, StudioEvalRunDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { JobCtx, JobQueue } from './jobs.js';
@@ -6,7 +6,7 @@ import type { CreativeStudio } from './studio.js';
 import type { PromptVariantService } from './promptVariants.js';
 import { combined, critiqueDraft, developShortlist, judgeConcepts, ruleCheck, shortlist, wideIdeas, writeScriptDraft, type Pack } from './studio-craft.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError, isAbort } from '../errors.js';
+import { OvelleError, isAbort } from '../errors.js';
 
 /**
  * Fixed test briefs. Each has a synthetic brand, a small evidence pack and (for some) a trap: a restricted topic, bait for a health or
@@ -39,13 +39,13 @@ export class StudioEvalService {
   cases(): StudioEvalCase[] { return EVAL_CASES.map(({ brand: _b, ...c }) => c); }
   private dto(r: Record<string, any>): StudioEvalRunDto { return { id: r.id, variantId: r.variant_id, stage: r.stage, status: r.status, results: safeJson(r.results, []), summary: safeJson(r.summary, null), error: r.error, createdAt: r.created_at, endedAt: r.ended_at }; }
   list(limit = 30): StudioEvalRunDto[] { return (this.db.prepare('SELECT * FROM studio_eval_runs ORDER BY created_at DESC, rowid DESC LIMIT ?').all(limit) as Record<string, any>[]).map((r) => this.dto(r)); }
-  get(id: string): StudioEvalRunDto { const r = this.db.prepare('SELECT * FROM studio_eval_runs WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Evaluation run not found'); return this.dto(r); }
+  get(id: string): StudioEvalRunDto { const r = this.db.prepare('SELECT * FROM studio_eval_runs WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Evaluation run not found'); return this.dto(r); }
 
   /** Run the suite once (baseline when no variant), or an A/B pair when `ab` is set. */
   start(i: { variantId?: string | null; ab?: boolean; caseIds?: string[] } = {}): { runs: StudioEvalRunDto[] } {
     const v = i.variantId ? this.prompts.get(i.variantId) : null;
-    if (i.ab && !v) throw new FoundryError('bad_request', 'An A/B test needs a prompt variant');
-    if (v && ['active', 'retired', 'rejected'].includes(v.status) && i.ab) throw new FoundryError('bad_request', `This variant is ${v.status}`);
+    if (i.ab && !v) throw new OvelleError('bad_request', 'An A/B test needs a prompt variant');
+    if (v && ['active', 'retired', 'rejected'].includes(v.status) && i.ab) throw new OvelleError('bad_request', `This variant is ${v.status}`);
     const group = newId('evg'); const runs: StudioEvalRunDto[] = [];
     const mk = (variantId: string | null) => { const id = newId('sev'); this.db.prepare('INSERT INTO studio_eval_runs (id,variant_id,stage,status,results,created_at) VALUES (?,?,?,?,?,?)').run(id, variantId, v?.stage ?? null, 'running', '[]', nowIso()); return id; };
     const base = i.ab || !v ? mk(null) : null; const test = v ? mk(v.id) : null;
@@ -123,7 +123,7 @@ export class StudioEvalService {
       return { caseId: c.id, title: c.title, ok: metrics.safety === 1 && timingOk, metrics, notes };
     } catch (e) {
       if (isAbort(e) || signal.aborted) throw e;
-      const fe = e instanceof FoundryError ? e : null; if (fe?.kind === 'no_model' || fe?.kind === 'budget') throw e;
+      const fe = e instanceof OvelleError ? e : null; if (fe?.kind === 'no_model' || fe?.kind === 'budget') throw e;
       return { caseId: c.id, title: c.title, ok: false, metrics: {}, notes, error: (e as Error).message.slice(0, 300) };
     }
   }

@@ -23,7 +23,7 @@ const PK = `pk_test_${Buffer.from('example.clerk.accounts.dev$').toString('base6
 
 let dir: string; let server: http.Server; let base: string; let mu: ReturnType<typeof createMultiUserApp>;
 beforeEach(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foundry-mu-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-mu-'));
   const cfg = loadConfig({ dataDir: dir, dbPath: path.join(dir, 'x.db'), workspaceDir: path.join(dir, 'ws'), masterKey: 'test-master-key', webDist: null });
   mu = createMultiUserApp(cfg, { publicUrl: ORIGIN, publishableKey: PK, secretKey: null, jwtKey: publicKey.export({ type: 'spki', format: 'pem' }).toString(), clerkJsVersion: '5' });
   server = mu.app.listen(0, '127.0.0.1'); await new Promise((r) => server.once('listening', r));
@@ -84,22 +84,22 @@ describe('multi-user mode (Clerk sign-in)', () => {
 
   it('keeps a workspace with due background work open', async () => {
     await call('/api/brands', { as: 'user_w' });
-    const ws = (mu.spaces as unknown as { live: Map<string, { foundry: { db: any; cfg: { dbPath: string } } }> }).live.get('user_w')!;
+    const ws = (mu.spaces as unknown as { live: Map<string, { ovelle: { db: any; cfg: { dbPath: string } } }> }).live.get('user_w')!;
     const now = new Date().toISOString();
-    ws.foundry.db.prepare("INSERT INTO jobs (id,kind,payload,status,run_after,created_at,updated_at) VALUES ('j1','noop','{}','queued',?,?,?)").run(now, now, now);
-    expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(true);
+    ws.ovelle.db.prepare("INSERT INTO jobs (id,kind,payload,status,run_after,created_at,updated_at) VALUES ('j1','noop','{}','queued',?,?,?)").run(now, now, now);
+    expect(Workspaces.hasPendingWork(ws.ovelle.cfg.dbPath, true)).toBe(true);
   });
 
   it('wakes a workspace whose scheduled post has missed its slot', async () => {
     await call('/api/brands', { as: 'user_late' });
-    const ws = (mu.spaces as unknown as { live: Map<string, { foundry: { db: any; cfg: { dbPath: string } } }> }).live.get('user_late')!;
+    const ws = (mu.spaces as unknown as { live: Map<string, { ovelle: { db: any; cfg: { dbPath: string } } }> }).live.get('user_late')!;
     const now = new Date().toISOString(); const old = new Date(Date.now() - 3600_000).toISOString();
-    expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(false);
-    ws.foundry.db.pragma('foreign_keys = OFF');
-    ws.foundry.db.prepare("INSERT INTO publishing_jobs (id, brand_id, draft_id, account_id, platform, scheduled_for, status, created_at, updated_at) VALUES ('pjw','b','d','a','tiktok',?,'awaiting_approval',?,?)").run(old, now, now);
-    expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(true);
-    ws.foundry.db.prepare("UPDATE publishing_jobs SET error='Missed its slot: x' WHERE id='pjw'").run();
-    expect(Workspaces.hasPendingWork(ws.foundry.cfg.dbPath, true)).toBe(false);
+    expect(Workspaces.hasPendingWork(ws.ovelle.cfg.dbPath, true)).toBe(false);
+    ws.ovelle.db.pragma('foreign_keys = OFF');
+    ws.ovelle.db.prepare("INSERT INTO publishing_jobs (id, brand_id, draft_id, account_id, platform, scheduled_for, status, created_at, updated_at) VALUES ('pjw','b','d','a','tiktok',?,'awaiting_approval',?,?)").run(old, now, now);
+    expect(Workspaces.hasPendingWork(ws.ovelle.cfg.dbPath, true)).toBe(true);
+    ws.ovelle.db.prepare("UPDATE publishing_jobs SET error='Missed its slot: x' WHERE id='pjw'").run();
+    expect(Workspaces.hasPendingWork(ws.ovelle.cfg.dbPath, true)).toBe(false);
   });
 
   it("never lets one user reach another user's records, files or keys", async () => {
@@ -114,9 +114,9 @@ describe('multi-user mode (Clerk sign-in)', () => {
     const media = await up.json() as any; const mediaId = media.id ?? media.asset?.id ?? media.media?.id;
     // No AI model is set up in this test, so put A's project in A's database directly.
     const projectId = 'proj_alpha_secret';
-    const wsA = (mu.spaces as unknown as { live: Map<string, { foundry: { db: any } }> }).live.get('user_aa')!;
+    const wsA = (mu.spaces as unknown as { live: Map<string, { ovelle: { db: any } }> }).live.get('user_aa')!;
     const nowIso = new Date().toISOString();
-    wsA.foundry.db.prepare("INSERT INTO creative_projects (id,brand_id,title,request,status,stage,workflow_id,idempotency_key,budget_usd,plan_item_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(projectId, b, 'Secret Alpha Brand launch', '{}', 'awaiting_approval', 'approval', null, null, 5, null, nowIso, nowIso);
+    wsA.ovelle.db.prepare("INSERT INTO creative_projects (id,brand_id,title,request,status,stage,workflow_id,idempotency_key,budget_usd,plan_item_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(projectId, b, 'Secret Alpha Brand launch', '{}', 'awaiting_approval', 'approval', null, null, 5, null, nowIso, nowIso);
     expect(up.status).toBe(201); expect(mediaId).toBeTruthy();
     expect((await call(`/api/studio/${b}/projects/${projectId}`, { as: 'user_aa' })).status).toBe(200);
     expect((await call(`/api/intel/${b}/media/${mediaId}/file`, { as: 'user_aa' })).status).toBe(200);
@@ -151,7 +151,7 @@ describe('multi-user mode (Clerk sign-in)', () => {
     expect((await call('/api/providers', { as: 'user_bb' })).json.providers?.map((x: any) => x.name) ?? []).not.toContain('Mine');
     // B's write landed in B's own space, not A's; A's data is untouched.
     expect((await call('/api/brands', { as: 'user_aa' })).json.brands.map((x: any) => x.name)).toEqual(['Secret Alpha Brand']);
-    expect(fs.existsSync(path.join(dir, 'users', 'user_bb', 'foundry.db'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'users', 'user_bb', 'ovelle.db'))).toBe(true);
     // A's whole-space export is A's only, and the saved key is not in it in plain text.
     const exp = await fetch(`${base}/api/data/export`, { headers: { cookie: `__session=${token('user_bb')}` } });
     const zip = Buffer.from(await exp.arrayBuffer()).toString('latin1');
@@ -229,7 +229,7 @@ describe('render queue', () => {
   });
 
   it('refuses uploads past the per-user storage cap', async () => {
-    process.env.FOUNDRY_USER_STORAGE_MB = '50';
+    process.env.OVELLE_USER_STORAGE_MB = '50';
     try {
       const b = (await call('/api/brands', { method: 'POST', as: 'user_carol', body: { name: 'Carol Co' } })).json;
       const id = b.id ?? b.brand?.id;
@@ -239,6 +239,6 @@ describe('render queue', () => {
       // Generated media counts too: a full space can't start a new project.
       const p = await call(`/api/studio/${id}/projects`, { method: 'POST', as: 'user_carol', body: {} });
       expect(p.status).toBe(413);
-    } finally { delete process.env.FOUNDRY_USER_STORAGE_MB; }
+    } finally { delete process.env.OVELLE_USER_STORAGE_MB; }
   });
 });

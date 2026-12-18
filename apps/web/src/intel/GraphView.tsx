@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import cytoscape, { type Core } from 'cytoscape';
-import type { KgEdgeDto, KgNodeDto } from '@foundry/shared';
+import type { KgEdgeDto, KgNodeDto } from '@ovelle/shared';
 import { useStore } from '../store';
 import { Banner, Btn, Empty, Field, Loading, SearchInput, Tag, ago } from '../ui';
 import { I } from '../icons';

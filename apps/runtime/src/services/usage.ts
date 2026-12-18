@@ -1,8 +1,8 @@
-import type { AnalyticsDto, UsageSummary } from '@foundry/shared';
+import type { AnalyticsDto, UsageSummary } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import { newId, nowIso } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import type { AgentStore } from '../agents/agentStore.js';
 import type { SettingsService } from './settings.js';
 import type { SpendService } from './spend.js';
@@ -27,12 +27,12 @@ export class UsageService {
   }
   workflowUsage(workflowId: string) { return this.sum('workflow_id=?', [workflowId]); }
 
-  /** Throws FoundryError('budget') if a configured limit has been reached. Called before every model call. */
+  /** Throws OvelleError('budget') if a configured limit has been reached. Called before every model call. */
   assertWithinBudget(o: { agentId: string | null; taskId?: string | null; workflowId?: string | null }) {
     const s = this.settings.get();
     const fail = (scope: string, msg: string) => {
       this.bus.emit({ type: 'budget.exceeded', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { scope, message: msg } });
-      throw new FoundryError('budget', msg);
+      throw new OvelleError('budget', msg);
     };
     if (o.taskId && s.taskBudgetTokens) { const u = this.sum('task_id=?', [o.taskId]); if (u.tokens >= s.taskBudgetTokens) fail('task', `Task token budget reached (${u.tokens}/${s.taskBudgetTokens})`); }
     if (o.workflowId) {
@@ -41,7 +41,7 @@ export class UsageService {
       if (limit) { const u = this.workflowUsage(o.workflowId); if (u.tokens >= limit) fail('workflow', `Workflow token budget reached (${u.tokens}/${limit})`); }
     }
     const cap = this.spend?.check({ workflowId: o.workflowId ?? null });
-    if (cap) { this.bus.emit({ type: 'budget.exceeded', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { scope: cap.scope, message: cap.message, projectId: cap.projectId, spent: cap.spent, cap: cap.cap } }); throw new FoundryError('budget', cap.message, { detail: `cap:${cap.scope}` }); }
+    if (cap) { this.bus.emit({ type: 'budget.exceeded', workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, payload: { scope: cap.scope, message: cap.message, projectId: cap.projectId, spent: cap.spent, cap: cap.cap } }); throw new OvelleError('budget', cap.message, { detail: `cap:${cap.scope}` }); }
     if (o.agentId && o.workflowId) {
       const cfg = this.agents.get(o.agentId)?.config;
       if (cfg?.budgetTokens || cfg?.budgetCostUsd) {

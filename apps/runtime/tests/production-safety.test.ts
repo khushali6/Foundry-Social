@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, J, type Harness } from './helpers.js';
 import { assertMedia, isPublicHttps, safeDownload, sniff, type GenerateOpts, type MediaAdapter, type MediaRequest } from '../src/media/generation.js';
-import { FoundryError } from '../src/errors.js';
+import { OvelleError } from '../src/errors.js';
 
 let h: Harness;
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -127,10 +127,10 @@ describe('money: no blind double payment, atomic caps', () => {
 
   it('a refusal before acceptance is not counted; a lost connection after sending is counted as "may have been charged"', async () => {
     const b = mkBrand();
-    use(provider('quota-img', async () => { throw new FoundryError('quota', 'out of credits'); }));
+    use(provider('quota-img', async () => { throw new OvelleError('quota', 'out of credits'); }));
     const p = await toApproval(b); h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
     expect(ledger(p.id)).toEqual([expect.objectContaining({ status: 'released' })]); expect(h.f.spend.projectSpend(p.id).media).toBe(0);
-    use(provider('flaky-img', async () => { throw new FoundryError('network', 'socket hang up'); }));
+    use(provider('flaky-img', async () => { throw new OvelleError('network', 'socket hang up'); }));
     const q = await toApproval(b); h.f.intel.studio.decide(b.id, q.id, 'approve'); await run();
     const got = h.f.intel.studio.get(b.id, q.id);
     expect(ledger(q.id)).toEqual([expect.objectContaining({ status: 'unknown' })]); expect(h.f.spend.projectSpend(q.id).media).toBeCloseTo(0.1);
@@ -139,11 +139,11 @@ describe('money: no blind double payment, atomic caps', () => {
 
   it('a 503 that turns the request away is not counted; a 503 after the job was accepted still is', async () => {
     const b = mkBrand();
-    use(provider('busy-img', async () => { throw new FoundryError('server', 'HTTP 503: overloaded', { status: 503 }); }));
+    use(provider('busy-img', async () => { throw new OvelleError('server', 'HTTP 503: overloaded', { status: 503 }); }));
     const p = await toApproval(b); h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
     expect(ledger(p.id)).toEqual([expect.objectContaining({ status: 'released' })]); expect(h.f.spend.projectSpend(p.id).media).toBe(0);
     expect(h.f.intel.studio.get(b.id, p.id).assets[0].error).not.toMatch(/may have been charged/);
-    use(provider('accepted-then-503', async (_n: number, o?: GenerateOpts) => { o?.onSubmitted?.('job_1'); throw new FoundryError('server', 'HTTP 503 while polling', { status: 503 }); }));
+    use(provider('accepted-then-503', async (_n: number, o?: GenerateOpts) => { o?.onSubmitted?.('job_1'); throw new OvelleError('server', 'HTTP 503 while polling', { status: 503 }); }));
     const q = await toApproval(b); h.f.intel.studio.decide(b.id, q.id, 'approve'); await run();
     expect(ledger(q.id)).toEqual([expect.objectContaining({ status: 'unknown' })]); expect(h.f.spend.projectSpend(q.id).media).toBeCloseTo(0.1);
   });
@@ -278,7 +278,7 @@ describe('recovery: a finished project can re-make only what failed', () => {
   });
   it('retries a failed part with another provider after approval, keeping everything else; declining keeps the project as it was', async () => {
     const b = mkBrand();
-    const broken = provider('broken-img', async () => { throw new FoundryError('bad_request', 'Prompt rejected by the provider'); });
+    const broken = provider('broken-img', async () => { throw new OvelleError('bad_request', 'Prompt rejected by the provider'); });
     const good = provider('good-img', ok, { estUsd: 0.2 }); use(broken, good);
     (h.f.intel.studio as unknown as { d: { settings: { get: () => Record<string, unknown> } } }).d.settings.get = ((orig) => () => ({ ...orig(), jobModelDefaults: { image: 'broken-img' } }))(h.f.settings.get.bind(h.f.settings));
     const p = await toApproval(b); h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();

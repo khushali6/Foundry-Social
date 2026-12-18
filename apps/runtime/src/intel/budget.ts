@@ -1,14 +1,14 @@
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import { nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 
 /** Weights of the 100-point opportunity score (spec §9). Must sum to 100. */
 export const DEFAULT_WEIGHTS = { brandFit: 20, audienceResonance: 20, evidenceStrength: 20, culturalRelevance: 15, distinctiveness: 10, feasibility: 10, brandSafety: 5 } as const;
 export type ScoreWeights = Record<keyof typeof DEFAULT_WEIGHTS, number>;
 
 export interface IntelSettings {
-  /** Hard monthly cap on Firecrawl credits Foundry may spend (Firecrawl's free plan includes a monthly allowance; we stay under it by default). */
+  /** Hard monthly cap on Firecrawl credits Ovelle may spend (Firecrawl's free plan includes a monthly allowance; we stay under it by default). */
   firecrawlMonthlyCredits: number;
   zernioMonthlyRequests: number;
   webFetchesPerRun: number;
@@ -41,21 +41,21 @@ export class BudgetService {
   }
   patch(p: Partial<IntelSettings>): IntelSettings {
     const next = { ...this.settings(), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) } as IntelSettings;
-    if (p.weights) { next.weights = { ...DEFAULT_WEIGHTS, ...p.weights }; const sum = Object.values(next.weights).reduce((a, b) => a + b, 0); if (Math.round(sum) !== 100) throw new FoundryError('bad_request', `Score weights must sum to 100 (got ${sum})`); }
+    if (p.weights) { next.weights = { ...DEFAULT_WEIGHTS, ...p.weights }; const sum = Object.values(next.weights).reduce((a, b) => a + b, 0); if (Math.round(sum) !== 100) throw new OvelleError('bad_request', `Score weights must sum to 100 (got ${sum})`); }
     this.db.prepare("INSERT INTO settings (key,value,updated_at) VALUES ('intel',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at").run(JSON.stringify(next), nowIso());
     return this.settings();
   }
   used(resource: Resource, brandId = ''): number {
     return (this.db.prepare('SELECT COALESCE(SUM(amount),0) n FROM usage_counters WHERE resource=? AND period=? AND (?=\'\' OR brand_id=?)').get(resource, period(), brandId, brandId) as { n: number }).n;
   }
-  /** Atomically check the monthly limit and record usage. Throws FoundryError('budget') when it would be exceeded. */
+  /** Atomically check the monthly limit and record usage. Throws OvelleError('budget') when it would be exceeded. */
   reserve(resource: Resource, amount: number, brandId: string | null) {
     const limit = LIMIT_OF[resource](this.settings());
     this.db.transaction(() => {
       const used = this.used(resource);
       if (limit !== null && used + amount > limit) {
         this.bus.emit({ type: 'budget.exceeded', payload: { resource, used, limit, brandId, message: `Monthly ${resource.replace('_', ' ')} limit reached (${used}/${limit})` } });
-        throw new FoundryError('budget', `Monthly limit for ${resource.replace('_', ' ')} reached (${used}/${limit}). Raise it in Settings → Usage & limits.`);
+        throw new OvelleError('budget', `Monthly limit for ${resource.replace('_', ' ')} reached (${used}/${limit}). Raise it in Settings → Usage & limits.`);
       }
       this.db.prepare('INSERT INTO usage_counters (resource,period,brand_id,amount,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(resource,period,brand_id) DO UPDATE SET amount=amount+excluded.amount, updated_at=excluded.updated_at')
         .run(resource, period(), brandId ?? '', amount, nowIso());

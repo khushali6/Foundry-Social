@@ -1,8 +1,8 @@
-import type { AgentConfigDto, AgentDto, Appearance } from '@foundry/shared';
-import { DESK_SLOTS, DEFAULT_PERMISSIONS } from '@foundry/shared';
+import type { AgentConfigDto, AgentDto, Appearance } from '@ovelle/shared';
+import { DESK_SLOTS, DEFAULT_PERMISSIONS } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { DEFAULT_AGENTS, LEGACY_ROLES, PREVIOUS_DEFAULT_ROLES, RETIRED_AGENTS } from './defaults.js';
 
 const PALETTE_SKIN = ['#f2c9a5', '#e8b88f', '#d9a37a', '#c68d6a', '#a9744f'];
@@ -68,7 +68,7 @@ export class AgentStore {
     return (this.db.prepare(`SELECT id FROM agents WHERE NOT (builtin=1 AND id IN (${retired})) ORDER BY desk_slot, created_at`).all(...RETIRED_AGENTS) as { id: string }[]).map((r) => this.toDto(this.row(r.id)!));
   }
   get(id: string): AgentDto | null { const r = this.row(id); return r ? this.toDto(r) : null; }
-  require(id: string): AgentDto { const a = this.get(id); if (!a) throw new FoundryError('missing_input', `Unknown agent "${id}"`); return a; }
+  require(id: string): AgentDto { const a = this.get(id); if (!a) throw new OvelleError('missing_input', `Unknown agent "${id}"`); return a; }
   findByNameOrId(x: string): AgentDto | null {
     const k = x.trim().toLowerCase();
     return this.list().find((a) => a.id === k || a.name.toLowerCase() === k) ?? null;
@@ -76,10 +76,10 @@ export class AgentStore {
   planner(): AgentDto | null { return this.list().find((a) => a.canPlan && a.enabled) ?? null; }
 
   create(i: { name: string; role: string; title?: string; personality?: string; instructions?: string; appearance?: Appearance; canPlan?: boolean; config?: Partial<AgentConfigDto> }): AgentDto {
-    if (this.findByNameOrId(i.name)) throw new FoundryError('bad_request', `An agent named "${i.name}" already exists`);
+    if (this.findByNameOrId(i.name)) throw new OvelleError('bad_request', `An agent named "${i.name}" already exists`);
     const used = new Set(this.list().map((a) => a.deskSlot));
     const slot = DESK_SLOTS.map((d) => d.slot).find((s) => !used.has(s));
-    if (slot === undefined) throw new FoundryError('bad_request', `The office has ${DESK_SLOTS.length} workstations and all are occupied`);
+    if (slot === undefined) throw new OvelleError('bad_request', `The office has ${DESK_SLOTS.length} workstations and all are occupied`);
     const id = i.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || newId('agent');
     const idFinal = this.get(id) ? newId('agent') : id;
     const n = this.list().length;
@@ -96,7 +96,7 @@ export class AgentStore {
   update(id: string, p: Partial<{ name: string; role: string; title: string; personality: string; instructions: string; appearance: Appearance; canPlan: boolean; enabled: boolean; config: Partial<AgentConfigDto> }>): AgentDto {
     this.require(id);
     const sets: [string, unknown][] = [];
-    if (p.name !== undefined) { const other = this.findByNameOrId(p.name); if (other && other.id !== id) throw new FoundryError('bad_request', `An agent named "${p.name}" already exists`); sets.push(['name', p.name.trim()]); }
+    if (p.name !== undefined) { const other = this.findByNameOrId(p.name); if (other && other.id !== id) throw new OvelleError('bad_request', `An agent named "${p.name}" already exists`); sets.push(['name', p.name.trim()]); }
     if (p.role !== undefined) sets.push(['role', p.role]);
     if (p.title !== undefined) sets.push(['title', p.title]);
     if (p.personality !== undefined) sets.push(['personality', p.personality]);
@@ -118,11 +118,11 @@ export class AgentStore {
   }
   remove(id: string) {
     const a = this.require(id);
-    if (a.builtin) throw new FoundryError('bad_request', 'Built-in agents cannot be deleted — disable them instead');
+    if (a.builtin) throw new OvelleError('bad_request', 'Built-in agents cannot be deleted — disable them instead');
     const active = this.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE agent_id=? AND status IN ('pending','queued','running','waiting_approval')").get(id) as { n: number };
-    if (active.n) throw new FoundryError('bad_request', 'Agent has active tasks; stop or reassign them first');
+    if (active.n) throw new OvelleError('bad_request', 'Agent has active tasks; stop or reassign them first');
     const history = this.db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE agent_id=? OR original_agent_id=?').get(id, id) as { n: number };
-    if (history.n) throw new FoundryError('bad_request', `${a.name} has work history (${history.n} task(s)) — disable the agent instead of deleting it`);
+    if (history.n) throw new OvelleError('bad_request', `${a.name} has work history (${history.n} task(s)) — disable the agent instead of deleting it`);
     this.db.prepare('DELETE FROM agents WHERE id=?').run(id);
   }
 }

@@ -1,4 +1,4 @@
-import type { SpanKind, TraceSpanDto, TraceSummaryDto } from '@foundry/shared';
+import type { SpanKind, TraceSpanDto, TraceSummaryDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { redact } from '../security/redact.js';

@@ -1,13 +1,13 @@
 /**
  * Live contract tests: call the real provider and Zernio APIs (free, read-only endpoints) and check that the response
- * shapes Foundry depends on are still there. Off by default because they need real keys and network access:
- *   FOUNDRY_LIVE_TESTS=1 OPENAI_API_KEY=… ZERNIO_API_KEY=… npx vitest run tests/contracts.live.test.ts
+ * shapes Ovelle depends on are still there. Off by default because they need real keys and network access:
+ *   OVELLE_LIVE_TESTS=1 OPENAI_API_KEY=… ZERNIO_API_KEY=… npx vitest run tests/contracts.live.test.ts
  * Each test is skipped when its key is missing. Nothing here posts, generates or spends.
  */
 import { describe, expect, it } from 'vitest';
 import { KEY_CHECKS } from '../src/media/generation.js';
 
-const live = process.env.FOUNDRY_LIVE_TESTS === '1';
+const live = process.env.OVELLE_LIVE_TESTS === '1';
 const get = async (envKey: string) => { const c = KEY_CHECKS[envKey](process.env[envKey]!); const r = await fetch(c.url, { headers: c.headers }); return { status: r.status, body: await r.json().catch(() => null) as any }; };
 
 describe.skipIf(!live)('live provider contracts', () => {

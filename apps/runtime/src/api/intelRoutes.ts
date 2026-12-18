@@ -2,15 +2,15 @@ import express, { type Express, type Request, type Response, type NextFunction }
 import { int } from '../util/int.js';
 import fs from 'node:fs';
 import { z } from 'zod';
-import type { Foundry } from '../core.js';
-import { FoundryError } from '../errors.js';
+import type { Ovelle } from '../core.js';
+import { OvelleError } from '../errors.js';
 import { toCsv } from '../intel/text.js';
 import { STAGES } from '../intel/research.js';
 
 const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => { try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out); } catch (e) { next(e); } };
 const P = (req: Request, k: string) => String(req.params[k]);
 const Q = (req: Request, k: string) => { const v = req.query[k]; return typeof v === 'string' && v !== '' ? v : undefined; };
-const parse = <T extends z.ZodTypeAny>(s: T, v: unknown): z.infer<T> => { const r = s.safeParse(v); if (!r.success) throw new FoundryError('bad_request', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')); return r.data; };
+const parse = <T extends z.ZodTypeAny>(s: T, v: unknown): z.infer<T> => { const r = s.safeParse(v); if (!r.success) throw new OvelleError('bad_request', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')); return r.data; };
 const sendCsv = (res: Response, name: string, csv: string) => { res.setHeader('content-type', 'text/csv; charset=utf-8'); res.setHeader('content-disposition', `attachment; filename="${name.replace(/[^\w.-]/g, '_')}"`); res.send(csv); };
 
 /** Simple fixed-window limiter for expensive endpoints (per client IP). The app is local-first; this protects against runaway loops/scripts. */
@@ -30,7 +30,7 @@ const settingsBody = z.object({ firecrawlMonthlyCredits: z.number().int().min(0)
 const platform = z.enum(['instagram', 'tiktok', 'youtube', 'twitter', 'facebook', 'linkedin', 'threads', 'pinterest']);
 const format = z.enum(['image', 'carousel', 'short_video', 'video', 'meme', 'ugc', 'story', 'text', 'live']);
 
-export function registerIntelRoutes(app: Express, f: Foundry) {
+export function registerIntelRoutes(app: Express, f: Ovelle) {
   const I = f.intel;
   const brand = (req: Request) => { const id = P(req, 'b'); f.brands.require(id); return id; };
   const heavy = limiter(30, 60_000);
@@ -73,8 +73,8 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   app.get('/api/intel/:b/graph/gaps', wrap((req) => I.graph.gaps(brand(req))));
   app.get('/api/intel/:b/graph/search', wrap((req) => I.graph.search(brand(req), Q(req, 'q') ?? '')));
   app.get('/api/intel/:b/graph/path', wrap((req) => I.graph.path(brand(req), Q(req, 'from') ?? '', Q(req, 'to') ?? '') ?? { nodes: [], edges: [] }));
-  app.get('/api/intel/:b/graph/nodes/:id', wrap((req) => { const b = brand(req); const n = I.graph.nodeOf(b, P(req, 'id')); if (!n) throw new FoundryError('missing_input', 'Node not found'); return { node: n, ...I.graph.neighbors(b, n.id, Number(Q(req, 'depth') ?? 1)), history: I.graph.history(n.id) }; }));
-  app.get('/api/intel/:b/graph/edges/:id', wrap((req) => { const b = brand(req); const e = I.graph.edgeOf(b, P(req, 'id')); if (!e) throw new FoundryError('missing_input', 'Edge not found'); return { edge: e, facts: e.evidence.map((id) => I.evidence.fact(id)).filter((x) => x && x.brandId === b), history: I.graph.history(e.id) }; }));
+  app.get('/api/intel/:b/graph/nodes/:id', wrap((req) => { const b = brand(req); const n = I.graph.nodeOf(b, P(req, 'id')); if (!n) throw new OvelleError('missing_input', 'Node not found'); return { node: n, ...I.graph.neighbors(b, n.id, Number(Q(req, 'depth') ?? 1)), history: I.graph.history(n.id) }; }));
+  app.get('/api/intel/:b/graph/edges/:id', wrap((req) => { const b = brand(req); const e = I.graph.edgeOf(b, P(req, 'id')); if (!e) throw new OvelleError('missing_input', 'Edge not found'); return { edge: e, facts: e.evidence.map((id) => I.evidence.fact(id)).filter((x) => x && x.brandId === b), history: I.graph.history(e.id) }; }));
   app.patch('/api/intel/:b/graph/edges/:id', wrap((req) => { const b = parse(z.object({ status: z.enum(['active', 'rejected', 'corrected']).optional(), confidence: z.number().min(0).max(1).optional(), relation: z.string().min(1).max(60).optional(), note: z.string().max(500).optional(), reason: z.string().min(1).max(500) }), req.body); const { reason, ...patch } = b; return I.graph.correct(brand(req), P(req, 'id'), patch, reason); }));
   app.get('/api/intel/:b/graph/export', wrap((req, res) => {
     const b = brand(req); const g = I.graph.graph(b, { includeInactive: true });
@@ -108,19 +108,19 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
   // media
   app.get('/api/intel/:b/media', wrap((req) => I.media.assets(brand(req))));
   app.post('/api/intel/:b/media', heavy, express.raw({ type: () => true, limit: '500mb' }), wrap((req, res) => {
-    const b = brand(req); if (!Buffer.isBuffer(req.body) || !req.body.length) throw new FoundryError('bad_request', 'Send the file as the request body');
+    const b = brand(req); if (!Buffer.isBuffer(req.body) || !req.body.length) throw new OvelleError('bad_request', 'Send the file as the request body');
     const r = I.media.upload(b, { filename: decodeURIComponent(String(req.headers['x-filename'] ?? 'upload')), mime: String(req.headers['content-type'] ?? ''), data: req.body, contentItemId: (req.headers['x-content-item'] as string) || null, consentCloud: req.headers['x-consent-cloud'] === '1', rightsConfirmed: req.headers['x-rights-confirmed'] === '1', tags: String(req.headers['x-tags'] ?? '').split(',').map((t) => decodeURIComponent(t).trim()).filter(Boolean).slice(0, 12) });
     res.status(201); return r;
   }));
   app.delete('/api/intel/:b/media/:id', wrap((req) => { I.media.remove(brand(req), P(req, 'id')); return { ok: true }; }));
   // The owner confirms they hold the rights (needed before an upload is used in production or as music) and tags it for matching.
-  app.patch('/api/intel/:b/media/:id', wrap((req) => { const b = z.object({ rightsConfirmed: z.boolean().optional(), tags: z.array(z.string().max(40)).max(12).optional() }).safeParse(req.body ?? {}); if (!b.success) throw new FoundryError('bad_request', 'Invalid media update'); return I.media.setRights(brand(req), P(req, 'id'), b.data); }));
+  app.patch('/api/intel/:b/media/:id', wrap((req) => { const b = z.object({ rightsConfirmed: z.boolean().optional(), tags: z.array(z.string().max(40)).max(12).optional() }).safeParse(req.body ?? {}); if (!b.success) throw new OvelleError('bad_request', 'Invalid media update'); return I.media.setRights(brand(req), P(req, 'id'), b.data); }));
   // Comment mining, semantic search and scheduled watches.
   app.get('/api/intel/:b/comments/mined', wrap((req) => I.comments.mine(brand(req))));
   app.get('/api/intel/:b/search', wrap((req) => I.semantic.search(brand(req), String(req.query.q ?? '').slice(0, 400), { k: int(req.query.k, 12, 1, 50), kinds: req.query.kinds ? String(req.query.kinds).split(',') as never : undefined })));
   app.post('/api/intel/:b/search/reindex', wrap((req) => I.semantic.reindex(brand(req))));
   app.get('/api/intel/:b/watches', wrap((req) => I.watches.list(brand(req))));
-  app.put('/api/intel/:b/watches/:kind', wrap((req) => { const b = z.object({ everyHours: z.number().int().optional(), enabled: z.boolean().optional() }).safeParse(req.body ?? {}); if (!b.success) throw new FoundryError('bad_request', 'Invalid watch'); return I.watches.set(brand(req), P(req, 'kind'), b.data); }));
+  app.put('/api/intel/:b/watches/:kind', wrap((req) => { const b = z.object({ everyHours: z.number().int().optional(), enabled: z.boolean().optional() }).safeParse(req.body ?? {}); if (!b.success) throw new OvelleError('bad_request', 'Invalid watch'); return I.watches.set(brand(req), P(req, 'kind'), b.data); }));
   app.delete('/api/intel/:b/watches/:id', wrap((req) => { I.watches.remove(brand(req), P(req, 'id')); return { ok: true }; }));
   app.post('/api/intel/:b/media/:id/analyze', wrap((req) => { const b = brand(req); I.media.asset(b, P(req, 'id')); return { analysisId: I.media.enqueue(b, P(req, 'id')) }; }));
   app.get('/api/intel/:b/media/analyses', wrap((req) => I.media.analyses(brand(req))));
@@ -131,7 +131,7 @@ export function registerIntelRoutes(app: Express, f: Foundry) {
     const row = f.db.prepare('SELECT id FROM content_items WHERE brand_id=? AND media_asset_id=?').get(b, asset.id) as { id: string } | undefined; const item = row ? I.social.item(b, row.id) : null;
     return { analysis: an, asset: pub, item, comments: item ? I.comments.forItem(b, item.id) : [], timeline: item ? I.perf.timeline(b, item.id) : [] };
   }));
-  app.get('/api/intel/:b/media/analyses/:id/keyframes/:n', (req, res, next) => { try { const p = I.media.keyframePath(brand(req), P(req, 'id'), Number(P(req, 'n'))); if (!fs.existsSync(p)) throw new FoundryError('missing_input', 'Keyframe missing'); res.setHeader('content-type', 'image/jpeg'); res.setHeader('cache-control', 'private, max-age=3600'); fs.createReadStream(p).pipe(res); } catch (e) { next(e); } });
+  app.get('/api/intel/:b/media/analyses/:id/keyframes/:n', (req, res, next) => { try { const p = I.media.keyframePath(brand(req), P(req, 'id'), Number(P(req, 'n'))); if (!fs.existsSync(p)) throw new OvelleError('missing_input', 'Keyframe missing'); res.setHeader('content-type', 'image/jpeg'); res.setHeader('cache-control', 'private, max-age=3600'); fs.createReadStream(p).pipe(res); } catch (e) { next(e); } });
 
   // campaigns
   app.get('/api/intel/:b/campaigns', wrap((req) => I.campaigns.list(brand(req))));

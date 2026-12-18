@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { createApp } from '../src/api/server.js';
 import type { MediaAdapter } from '../src/media/generation.js';
 import { makeHarness, J } from './helpers.js';
-import { FoundryError } from '../src/errors.js';
+import { OvelleError } from '../src/errors.js';
 
 const port = Number(process.env.PORT ?? 4790); const sitePort = Number(process.env.SITE_PORT ?? 4791);
 const SITE = `http://127.0.0.1:${sitePort}`;
@@ -31,7 +31,7 @@ http.createServer((q, r) => { const p = pages[(q.url ?? '/').split('?')[0]]; if 
 
 // E2E_DIR keeps data between runs (to test restart recovery); SLOW_MS makes each image take that long;
 // while the file named by FAIL_FILE exists, the image provider fails like an outage (HTTP 503).
-const keep = process.env.E2E_DIR ? { dataDir: process.env.E2E_DIR, dbPath: path.join(process.env.E2E_DIR, 'foundry.db'), workspaceDir: path.join(process.env.E2E_DIR, 'workspace') } : {};
+const keep = process.env.E2E_DIR ? { dataDir: process.env.E2E_DIR, dbPath: path.join(process.env.E2E_DIR, 'ovelle.db'), workspaceDir: path.join(process.env.E2E_DIR, 'workspace') } : {};
 if (process.env.E2E_DIR) fs.mkdirSync(process.env.E2E_DIR, { recursive: true });
 const h = await makeHarness({ cfg: { port, webDist: path.resolve(import.meta.dirname, '../../web/dist'), ...keep } });
 const f = h.f;
@@ -42,7 +42,7 @@ const png = path.join(os.tmpdir(), `e2e-img-${Date.now()}.png`);
 execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0xE8B4A0:s=1024x1536', '-frames:v', '1', png]);
 const fakeImage: MediaAdapter = { id: 'fake-image', label: 'Test image provider', kind: 'image', envKey: 'FAKE_IMAGE_KEY', enabled: true, note: 'E2E check only', estCostUsd: '$0.04', capabilities: { kind: 'image', aspectRatios: ['2:3', '1:1', '9:16'] },
   estUsd: () => 0.04,
-  async generate() { if (process.env.FAIL_FILE && fs.existsSync(process.env.FAIL_FILE)) throw new FoundryError('server', 'HTTP 503: Service unavailable (simulated outage)', { status: 503 }); if (process.env.SLOW_MS) await new Promise((r) => setTimeout(r, Number(process.env.SLOW_MS))); return { bytes: fs.readFileSync(png), mime: 'image/png', ext: 'png', model: 'fake-1', width: 1024, height: 1536 }; } };
+  async generate() { if (process.env.FAIL_FILE && fs.existsSync(process.env.FAIL_FILE)) throw new OvelleError('server', 'HTTP 503: Service unavailable (simulated outage)', { status: 503 }); if (process.env.SLOW_MS) await new Promise((r) => setTimeout(r, Number(process.env.SLOW_MS))); return { bytes: fs.readFileSync(png), mime: 'image/png', ext: 'png', model: 'fake-1', width: 1024, height: 1536 }; } };
 f.intel.generator.adapters = [fakeImage, ...f.intel.generator.adapters.filter((a) => a.kind !== 'image')];
 const gen = f.intel.generator as unknown as { keyOf: (k: string) => string | null }; const prevKey = gen.keyOf.bind(gen);
 gen.keyOf = (k) => (k === 'FAKE_IMAGE_KEY' ? 'test-key' : prevKey(k));

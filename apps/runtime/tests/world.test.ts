@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DESK_SIZE, DESK_SLOTS, FLOOR, deskLocal, resolveLocation } from '@foundry/shared';
+import { DESK_SIZE, DESK_SLOTS, FLOOR, deskLocal, resolveLocation } from '@ovelle/shared';
 
 const inside = (p: { x: number; z: number }) => p.x > FLOOR.minX && p.x < FLOOR.maxX && p.z > FLOOR.minZ && p.z < FLOOR.maxZ;
 

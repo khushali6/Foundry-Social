@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { UGC_PRESENTER_INFO, UGC_PRESENTERS, UGC_STYLES, ugcStyle, type MediaAssetDto, type UgcPresenter, type UgcStyleId } from '@foundry/shared';
+import { UGC_PRESENTER_INFO, UGC_PRESENTERS, UGC_STYLES, ugcStyle, type MediaAssetDto, type UgcPresenter, type UgcStyleId } from '@ovelle/shared';
 import { I } from '../icons';
 import { Field, cx } from '../ui';
 import { intel } from '../intel/api';

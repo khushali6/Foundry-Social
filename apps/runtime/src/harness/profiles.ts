@@ -1,8 +1,8 @@
-import type { AgentDto, HarnessConfig, ProfileDto, SkillContent, SkillDto } from '@foundry/shared';
-import { DEFAULT_HARNESS_CONFIG, parseHarnessConfig, skillContentSchema } from '@foundry/shared';
+import type { AgentDto, HarnessConfig, ProfileDto, SkillContent, SkillDto } from '@ovelle/shared';
+import { DEFAULT_HARNESS_CONFIG, parseHarnessConfig, skillContentSchema } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { AgentStore } from '../agents/agentStore.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { newId, nowIso } from '../util/ids.js';
 import type { VersionService } from './versions.js';
 
@@ -58,13 +58,13 @@ export class ProfileService {
     }
   }
   dto(id: string): ProfileDto {
-    const r = this.db.prepare('SELECT * FROM harness_profiles WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', `Profile ${id} not found`);
+    const r = this.db.prepare('SELECT * FROM harness_profiles WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', `Profile ${id} not found`);
     return { id: r.id, name: r.name, description: r.description, builtin: !!r.builtin, activeVersion: this.versions.active('profile', id)!, agents: this.agents.list().filter((a) => (a.config.profileId ?? 'default') === id).map((a) => a.id) };
   }
   list(): ProfileDto[] { return (this.db.prepare('SELECT id FROM harness_profiles ORDER BY builtin DESC, created_at').all() as { id: string }[]).map((r) => this.dto(r.id)); }
   create(name: string, description: string, config: unknown): ProfileDto {
     const parsed = parseHarnessConfig(config); const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || newId('prof');
-    if (this.db.prepare('SELECT 1 FROM harness_profiles WHERE id=?').get(id)) throw new FoundryError('bad_request', `A profile called "${name}" already exists`);
+    if (this.db.prepare('SELECT 1 FROM harness_profiles WHERE id=?').get(id)) throw new OvelleError('bad_request', `A profile called "${name}" already exists`);
     this.db.prepare('INSERT INTO harness_profiles (id,name,description,builtin,created_at) VALUES (?,?,?,0,?)').run(id, name, description, nowIso());
     this.versions.create('profile', id, parsed, { note: 'Created' });
     return this.dto(id);
@@ -74,7 +74,7 @@ export class ProfileService {
     this.dto(id); const v = this.versions.create('profile', id, parseHarnessConfig(config), { note, createdBy: by });
     this.versions.activate(v.id, by, 'edit'); return v;
   }
-  remove(id: string) { const p = this.dto(id); if (p.builtin) throw new FoundryError('bad_request', 'Built-in profiles cannot be deleted'); if (p.agents.length) throw new FoundryError('bad_request', 'Profile is assigned to agents'); this.db.prepare('DELETE FROM harness_profiles WHERE id=?').run(id); }
+  remove(id: string) { const p = this.dto(id); if (p.builtin) throw new OvelleError('bad_request', 'Built-in profiles cannot be deleted'); if (p.agents.length) throw new OvelleError('bad_request', 'Profile is assigned to agents'); this.db.prepare('DELETE FROM harness_profiles WHERE id=?').run(id); }
   resolveFor(agent: AgentDto): { profileId: string; version: ReturnType<VersionService['require']>; config: HarnessConfig } {
     const id = agent.config.profileId && this.db.prepare('SELECT 1 FROM harness_profiles WHERE id=?').get(agent.config.profileId) ? agent.config.profileId : 'default';
     const version = this.versions.active('profile', id)!; return { profileId: id, version, config: parseHarnessConfig(version.content) };
@@ -96,17 +96,17 @@ export class SkillService {
     }
   }
   dto(id: string): SkillDto {
-    const r = this.db.prepare('SELECT * FROM skills WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', `Skill ${id} not found`);
+    const r = this.db.prepare('SELECT * FROM skills WHERE id=?').get(id) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', `Skill ${id} not found`);
     return { id: r.id, name: r.name, description: r.description, builtin: !!r.builtin, activeVersion: this.versions.active('skill', id)!, agents: (this.db.prepare('SELECT agent_id a FROM agent_skills WHERE skill_id=?').all(id) as { a: string }[]).map((x) => x.a) };
   }
   list(): SkillDto[] { return (this.db.prepare('SELECT id FROM skills ORDER BY builtin DESC, created_at').all() as { id: string }[]).map((r) => this.dto(r.id)); }
   create(name: string, description: string, content: unknown): SkillDto {
     const c = skillContentSchema.parse(content); const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || newId('skill');
-    if (this.db.prepare('SELECT 1 FROM skills WHERE id=?').get(id)) throw new FoundryError('bad_request', `A skill called "${name}" already exists`);
+    if (this.db.prepare('SELECT 1 FROM skills WHERE id=?').get(id)) throw new OvelleError('bad_request', `A skill called "${name}" already exists`);
     this.db.prepare('INSERT INTO skills (id,name,description,builtin,created_at) VALUES (?,?,?,0,?)').run(id, name, description, nowIso()); this.versions.create('skill', id, c, { note: 'Created' }); return this.dto(id);
   }
   saveVersion(id: string, content: unknown, note?: string) { this.dto(id); const v = this.versions.create('skill', id, skillContentSchema.parse(content), { note }); this.versions.activate(v.id, 'owner', 'edit'); return v; }
-  remove(id: string) { if (this.dto(id).builtin) throw new FoundryError('bad_request', 'Built-in skills cannot be deleted'); this.db.prepare('DELETE FROM skills WHERE id=?').run(id); }
+  remove(id: string) { if (this.dto(id).builtin) throw new OvelleError('bad_request', 'Built-in skills cannot be deleted'); this.db.prepare('DELETE FROM skills WHERE id=?').run(id); }
   setAgents(skillId: string, agentIds: string[]) { this.dto(skillId); this.db.transaction(() => { this.db.prepare('DELETE FROM agent_skills WHERE skill_id=?').run(skillId); for (const a of agentIds) this.db.prepare('INSERT OR IGNORE INTO agent_skills (agent_id,skill_id) VALUES (?,?)').run(a, skillId); })(); }
   forAgent(agentId: string): { skill: SkillDto; content: SkillContent }[] {
     return (this.db.prepare('SELECT skill_id s FROM agent_skills WHERE agent_id=?').all(agentId) as { s: string }[]).map((r) => { const skill = this.dto(r.s); return { skill, content: skillContentSchema.parse(skill.activeVersion.content) }; });

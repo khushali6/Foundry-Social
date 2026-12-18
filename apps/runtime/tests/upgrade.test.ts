@@ -4,12 +4,12 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS } from '../src/db/migrations.js';
-import { Foundry } from '../src/core.js';
+import { Ovelle } from '../src/core.js';
 import { loadConfig } from '../src/config.js';
 
 describe('upgrading an existing (schema v1) database', () => {
   it('applies the harness migration in place, keeps existing data, and backfills sane defaults', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foundry-upgrade-')); const dbPath = path.join(dir, 'foundry.db');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-upgrade-')); const dbPath = path.join(dir, 'ovelle.db');
     const raw = new Database(dbPath); raw.pragma('foreign_keys = ON');
     raw.exec('CREATE TABLE schema_migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)'); raw.exec(MIGRATIONS[0].sql);
     raw.prepare('INSERT INTO schema_migrations VALUES (1, ?, ?)').run(MIGRATIONS[0].name, new Date().toISOString());
@@ -20,7 +20,7 @@ describe('upgrading an existing (schema v1) database', () => {
     raw.prepare("INSERT INTO settings (key,value,updated_at) VALUES ('app', ?, ?)").run(JSON.stringify({ maxParallelTasks: 2 }), t);
     raw.close();
 
-    const f = new Foundry(loadConfig({ dataDir: dir, dbPath, workspaceDir: path.join(dir, 'ws'), masterKey: 'k', enableMockProvider: true }));
+    const f = new Ovelle(loadConfig({ dataDir: dir, dbPath, workspaceDir: path.join(dir, 'ws'), masterKey: 'k', enableMockProvider: true }));
     try {
       expect((f.db.prepare('SELECT id FROM schema_migrations ORDER BY id').all() as { id: number }[]).map((r) => r.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
       expect(f.workflows.list().map((w) => [w.id, w.status, w.summary])).toEqual([['wf_old', 'completed', 'It worked']]); // pre-existing workflow is "live" and untouched

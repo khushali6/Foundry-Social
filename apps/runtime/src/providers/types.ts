@@ -1,4 +1,4 @@
-import type { ProviderPreset } from '@foundry/shared';
+import type { ProviderPreset } from '@ovelle/shared';
 
 /** `images` (user turns only) are sent to vision-capable models as inline base64; adapters that cannot send them ignore them. */
 export interface ChatImage { mime: string; data: string }

@@ -1,4 +1,4 @@
-import type { AgentDto } from '@foundry/shared';
+import type { AgentDto } from '@ovelle/shared';
 
 /** Custom vector assets: agent portraits and state illustrations. */
 type Look = AgentDto['appearance'];

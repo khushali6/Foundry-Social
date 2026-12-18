@@ -1,4 +1,4 @@
-import type { AgentDto, HarnessConfig } from '@foundry/shared';
+import type { AgentDto, HarnessConfig } from '@ovelle/shared';
 import type { EventBus } from '../events/eventBus.js';
 import type { AgentStore } from './agentStore.js';
 import type { ModelGateway } from '../providers/gateway.js';
@@ -13,7 +13,7 @@ import type { SettingsService } from '../services/settings.js';
 import type { TraceService } from '../services/trace.js';
 import type { TaskStore, TaskRow } from '../orchestration/stores.js';
 import type { WorkflowStore } from '../orchestration/stores.js';
-import { FoundryError, classifyUnknown } from '../errors.js';
+import { OvelleError, classifyUnknown } from '../errors.js';
 import { truncate } from '../util/ids.js';
 import { extractJsonObject } from './json.js';
 import { agentSystemPrompt } from './prompts.js';
@@ -27,7 +27,7 @@ import type { GrantService } from '../security/grants.js';
 export interface ReviewIssue { target: string; problem: string; fix: string }
 export type TaskOutcome =
   | { ok: true; result: string; summary: string; verdict?: 'pass' | 'revise'; issues: ReviewIssue[]; warnings?: string[] }
-  | { ok: false; error: FoundryError };
+  | { ok: false; error: OvelleError };
 
 export type ToolCtxBase = Omit<ToolContext, 'agent' | 'taskId' | 'workflowId' | 'signal' | 'hooks' | 'auth' | 'net' | 'proxy'>;
 /** JSON with sorted keys, so {a,b} and {b,a} count as the same tool arguments. */
@@ -129,7 +129,7 @@ export class AgentRunner {
     const finalize = (obj: any): TaskOutcome | { invalid: string } => this.validateFinal(task, obj, config, cps, base);
 
     for (;;) {
-      if (signal.aborted) throw new FoundryError('cancelled', 'Cancelled');
+      if (signal.aborted) throw new OvelleError('cancelled', 'Cancelled');
       await this.gate(task, signal);
 
       if (replayedFinal) {
@@ -138,11 +138,11 @@ export class AgentRunner {
       }
       if (pending) {
         const p = pending; pending = null;
-        let obs: { ok: boolean; text: string; denied?: boolean; fatal?: FoundryError };
+        let obs: { ok: boolean; text: string; denied?: boolean; fatal?: OvelleError };
         if (p.action.tool === 'describe_tool' && config.tools.lazy) obs = this.describeTool(String(p.action.args?.name ?? ''), agent, config);
         else if (p.action.tool !== 'describe_tool' && cps.filter((c) => c.kind === 'assistant' && c.seq < p.seq && c.data.action?.action === 'tool' && sigOf(c.data.action) === sigOf(p.action)).length >= (config.loop.maxRepeatCalls ?? 2)) {
           repeatBlocks++;
-          if (repeatBlocks > 2) return { ok: false, error: new FoundryError('loop_exhausted', `Agent kept repeating the same action (${p.action.tool} with identical arguments) instead of changing approach`) };
+          if (repeatBlocks > 2) return { ok: false, error: new OvelleError('loop_exhausted', `Agent kept repeating the same action (${p.action.tool} with identical arguments) instead of changing approach`) };
           obs = { ok: false, denied: true, text: `REPEATED ACTION: "${p.action.tool}" was already called with exactly these arguments ${config.loop.maxRepeatCalls ?? 2} time(s) in this task, so it was not run again (the result would not change). Use what you already have, try a different tool or arguments, or finish and state the limitation.` };
         }
         else if (config.loop.maxToolCalls != null && toolCalls >= config.loop.maxToolCalls) obs = { ok: false, text: `TOOL BUDGET EXHAUSTED: this profile allows ${config.loop.maxToolCalls} tool call(s) per task and they are used up. Not executed. Finish with what you have and state the limitation.` };
@@ -165,10 +165,10 @@ export class AgentRunner {
         const cp = { text, tool: p.action.tool, ok: obs.ok, untrusted };
         this.tasks.addCheckpoint(task.id, 'observation', cp); cps.push({ seq: cps.length ? cps[cps.length - 1].seq + 1 : 1, kind: 'observation', data: cp });
         const n = obs.ok || obs.denied ? 0 : (failStreak.get(p.action.tool) ?? 0) + 1; failStreak.set(p.action.tool, n);
-        if (n >= config.loop.maxToolFailStreak) return { ok: false, error: new FoundryError('tool_failure', `Tool "${p.action.tool}" failed ${n} times in a row: ${truncate(obs.text, 300)}`) };
+        if (n >= config.loop.maxToolFailStreak) return { ok: false, error: new OvelleError('tool_failure', `Tool "${p.action.tool}" failed ${n} times in a row: ${truncate(obs.text, 300)}`) };
         continue;
       }
-      if (steps >= limit) return { ok: false, error: new FoundryError('loop_exhausted', `Agent used all ${limit} steps without finishing`) };
+      if (steps >= limit) return { ok: false, error: new OvelleError('loop_exhausted', `Agent used all ${limit} steps without finishing`) };
 
       for (const m of this.messages.inboxFor(agent.id, wf.id, 6)) {
         if (seen.has(m.id)) continue; seen.add(m.id);
@@ -198,10 +198,10 @@ export class AgentRunner {
       this.tasks.update(task.id, { progress: Math.min(0.9, steps / limit) });
       this.traces.point({ ...traceCtx, parentId: session.spanId, kind: 'decision', name: obj?.action === 'tool' ? `use ${obj.tool}` : obj?.action === 'final' ? 'final answer' : 'invalid reply', status: obj?.action === 'tool' || obj?.action === 'final' ? 'ok' : 'error', input: { thought: obj?.thought ?? null }, output: obj?.action === 'tool' ? { tool: obj.tool, args: obj.args } : obj?.action === 'final' ? { summary: obj.summary, verdict: obj.verdict ?? null } : { raw: truncate(res.text, 400) }, meta: { step: steps, model: res.model } });
 
-      const reject = (kind: 'invalid_json' | 'invalid_deliverable', why: string): FoundryError | null => {
+      const reject = (kind: 'invalid_json' | 'invalid_deliverable', why: string): OvelleError | null => {
         repairs++;
         if (openRepair) { this.recovery.finish(openRepair.id, 'failed', 'Reply still invalid'); openRepair = null; }
-        if (repairs > config.loop.maxRepairs) return new FoundryError(kind, `${why} (gave up after ${config.loop.maxRepairs} repair attempts)`);
+        if (repairs > config.loop.maxRepairs) return new OvelleError(kind, `${why} (gave up after ${config.loop.maxRepairs} repair attempts)`);
         const rid = this.recovery.begin({ workflowId: wf.id, taskId: task.id, agentId: agent.id, failureKind: kind, error: why, strategy: kind === 'invalid_json' ? 'repair_prompt' : 'repair_deliverable', detail: `Asked ${agent.name} to correct the reply (${repairs}/${config.loop.maxRepairs})` });
         openRepair = { id: rid, kind };
         const text = kind === 'invalid_json'
@@ -276,12 +276,12 @@ export class AgentRunner {
   async consult(fromId: string, toName: string, question: string, ctx: { taskId: string; workflowId: string }): Promise<string> {
     const from = this.agents.require(fromId);
     const to = this.agents.findByNameOrId(toName);
-    if (!to || !to.enabled) throw new FoundryError('missing_input', `No colleague named "${toName}". Colleagues: ${this.agents.list().filter((a) => a.id !== fromId && a.enabled).map((a) => a.name).join(', ')}`);
-    if (to.id === from.id) throw new FoundryError('bad_request', 'You cannot ask yourself');
+    if (!to || !to.enabled) throw new OvelleError('missing_input', `No colleague named "${toName}". Colleagues: ${this.agents.list().filter((a) => a.id !== fromId && a.enabled).map((a) => a.name).join(', ')}`);
+    if (to.id === from.id) throw new OvelleError('bad_request', 'You cannot ask yourself');
     const maxHelp = this.settings.get().maxHelpRequestsPerTask;
     const used = this.messages.chatterCount(ctx.workflowId, ctx.taskId, from.id) ;
     if (used >= maxHelp * 2 || (this.messages.list({ taskId: ctx.taskId }).filter((m) => m.type === 'help_request' && m.from === from.id).length >= maxHelp)) {
-      throw new FoundryError('tool_failure', `Help-request limit reached for this task (${maxHelp}). Continue with what you have.`);
+      throw new OvelleError('tool_failure', `Help-request limit reached for this task (${maxHelp}). Continue with what you have.`);
     }
     const task = this.tasks.require(ctx.taskId); const wf = this.workflows.require(ctx.workflowId);
     const req = this.messages.send({ workflowId: ctx.workflowId, taskId: ctx.taskId, from: from.id, to: to.id, type: 'help_request', content: question, animate: false, contextRefs: [{ kind: 'task', id: task.id, label: task.title }] });

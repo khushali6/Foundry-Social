@@ -1,4 +1,4 @@
-import type { ApprovalDto, PublishJobDto } from '@foundry/shared';
+import type { ApprovalDto, PublishJobDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { ApprovalService } from '../services/approvals.js';
@@ -8,7 +8,7 @@ import type { ZernioConnector } from './connectors.js';
 import type { ProductionService } from './production.js';
 import type { Crew } from './crew.js';
 import { newId, nowIso } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { sha256 } from './text.js';
 
 /**
@@ -23,7 +23,7 @@ export class PublishingService {
     approvals.onResolved((a) => this.onApproval(a));
   }
   private dto(r: Record<string, any>): PublishJobDto { return { id: r.id, brandId: r.brand_id, draftId: r.draft_id, accountId: r.account_id, platform: r.platform, scheduledFor: r.scheduled_for, status: r.status, approvalId: r.approval_id, jobId: r.job_id, zernioPostId: r.zernio_post_id, platformPostUrl: r.platform_post_url, error: r.error, attempts: r.attempts, createdAt: r.created_at, updatedAt: r.updated_at, caption: r.caption ?? undefined }; }
-  get(brandId: string, id: string): PublishJobDto { const r = this.db.prepare('SELECT p.*, d.caption FROM publishing_jobs p JOIN content_drafts d ON d.id=p.draft_id WHERE p.id=? AND p.brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Scheduled post not found'); return this.dto(r); }
+  get(brandId: string, id: string): PublishJobDto { const r = this.db.prepare('SELECT p.*, d.caption FROM publishing_jobs p JOIN content_drafts d ON d.id=p.draft_id WHERE p.id=? AND p.brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Scheduled post not found'); return this.dto(r); }
   list(brandId: string, f: { from?: string; to?: string } = {}): PublishJobDto[] {
     return (this.db.prepare(`SELECT p.*, d.caption FROM publishing_jobs p JOIN content_drafts d ON d.id=p.draft_id WHERE p.brand_id=? ${f.from ? 'AND p.scheduled_for>=?' : ''} ${f.to ? 'AND p.scheduled_for<=?' : ''} ORDER BY p.scheduled_for`).all(...[brandId, ...(f.from ? [f.from] : []), ...(f.to ? [f.to] : [])]) as Record<string, any>[]).map((r) => this.dto(r));
   }
@@ -33,13 +33,13 @@ export class PublishingService {
   /** Ask the owner to approve one post. Returns the pending request; nothing is sent to Zernio yet. */
   request(brandId: string, i: { draftId: string; accountId: string; scheduledFor: string }): PublishJobDto {
     const d = this.production.review(brandId, i.draftId);
-    if (!d.qa?.passed) throw new FoundryError('bad_request', `Draft failed QA: ${d.qa?.checks.filter((c) => !c.passed && c.severity === 'block').map((c) => c.label).join(', ')}`);
+    if (!d.qa?.passed) throw new OvelleError('bad_request', `Draft failed QA: ${d.qa?.checks.filter((c) => !c.passed && c.severity === 'block').map((c) => c.label).join(', ')}`);
     const acc = this.db.prepare('SELECT * FROM social_accounts WHERE id=? AND brand_id=?').get(i.accountId, brandId) as Record<string, any> | undefined;
-    if (!acc || !acc.authorized || !acc.zernio_account_id) throw new FoundryError('bad_request', 'Choose an account of this brand that is authorized through Zernio');
-    if (acc.platform !== d.platform) throw new FoundryError('bad_request', `This draft is for ${d.platform}, the account is on ${acc.platform}`);
-    const when = Date.parse(i.scheduledFor); if (!Number.isFinite(when)) throw new FoundryError('bad_request', 'Invalid date'); if (when < Date.now() - 60_000) throw new FoundryError('bad_request', 'Scheduled time is in the past');
+    if (!acc || !acc.authorized || !acc.zernio_account_id) throw new OvelleError('bad_request', 'Choose an account of this brand that is authorized through Zernio');
+    if (acc.platform !== d.platform) throw new OvelleError('bad_request', `This draft is for ${d.platform}, the account is on ${acc.platform}`);
+    const when = Date.parse(i.scheduledFor); if (!Number.isFinite(when)) throw new OvelleError('bad_request', 'Invalid date'); if (when < Date.now() - 60_000) throw new OvelleError('bad_request', 'Scheduled time is in the past');
     const open = this.db.prepare("SELECT id FROM publishing_jobs WHERE draft_id=? AND status IN ('awaiting_approval','approved','publishing','scheduled')").get(i.draftId) as { id: string } | undefined;
-    if (open) throw new FoundryError('bad_request', 'This draft already has a pending or scheduled post');
+    if (open) throw new OvelleError('bad_request', 'This draft already has a pending or scheduled post');
     const id = newId('pub'); const iso = new Date(when).toISOString();
     this.db.prepare('INSERT INTO publishing_jobs (id,brand_id,draft_id,account_id,platform,scheduled_for,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(id, brandId, d.id, acc.id, d.platform, iso, 'awaiting_approval', nowIso(), nowIso());
     const a = this.approvals.request({ agentId: 'leo', kind: 'tool_action', dedupeKey: `publish:${id}`, title: `Publish to ${acc.platform} @${acc.handle} on ${iso.slice(0, 16).replace('T', ' ')} UTC`,
@@ -62,7 +62,7 @@ export class PublishingService {
     const p = this.get(brandId, id);
     if (p.status === 'awaiting_approval' && p.approvalId) { this.approvals.resolve(p.approvalId, 'reject', 'Cancelled by owner'); this.set(id, { status: 'cancelled' }); }
     else if (p.status === 'approved') { if (p.jobId) try { this.jobs.cancel(p.jobId); } catch { /* done */ } this.set(id, { status: 'cancelled' }); }
-    else throw new FoundryError('bad_request', p.status === 'unknown' || p.status === 'publishing' ? "We're still confirming whether this post reached Zernio — check the account in Zernio before cancelling" : p.status === 'scheduled' ? 'Already handed to Zernio — cancel it in Zernio' : `Cannot cancel a ${p.status} post`);
+    else throw new OvelleError('bad_request', p.status === 'unknown' || p.status === 'publishing' ? "We're still confirming whether this post reached Zernio — check the account in Zernio before cancelling" : p.status === 'scheduled' ? 'Already handed to Zernio — cancel it in Zernio' : `Cannot cancel a ${p.status} post`);
     return this.get(brandId, id);
   }
 
@@ -99,7 +99,7 @@ export class PublishingService {
       return res;
     } catch (e) {
       this.crew.idle('leo');
-      const fe = e instanceof FoundryError ? e : null;
+      const fe = e instanceof OvelleError ? e : null;
       const permanent = !!fe && ['auth', 'bad_request', 'budget', 'permission', 'missing_input'].includes(fe.kind);
       const last = (this.db.prepare('SELECT attempts FROM jobs WHERE id=?').get(ctx.job?.id ?? '') as { attempts: number } | undefined)?.attempts ?? 1;
       // A lost connection or timeout after sending is not proof the post failed: mark it "unknown" and retry with the same
@@ -112,7 +112,7 @@ export class PublishingService {
       if (fe?.kind === 'auth') {
         let zernioKeyBad = false; let accountLive = false;
         try { const list = await this.zernio.listAccounts(); accountLive = list.some((a) => a.id === acc.zernio_account_id && a.active); }
-        catch (e2) { zernioKeyBad = e2 instanceof FoundryError && e2.kind === 'auth'; }
+        catch (e2) { zernioKeyBad = e2 instanceof OvelleError && e2.kind === 'auth'; }
         try {
           if (zernioKeyBad) this.bus.emit({ type: 'intel.updated', payload: { brandId: r.brand_id, area: 'publishing', zernioKey: 'refused' } });
           else { this.db.prepare("UPDATE social_accounts SET status='needs_reconnect', sync_error=? WHERE id=?").run(accountLive ? 'The platform refused this post: reconnect this account in Zernio, then retry.' : 'This account is no longer connected in Zernio: reconnect it, then retry.', acc.id); this.bus.emit({ type: 'intel.updated', payload: { brandId: r.brand_id, area: 'accounts', reconnect: acc.id } }); }

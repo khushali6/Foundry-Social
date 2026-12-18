@@ -1,9 +1,9 @@
 import type { Express, NextFunction, Request, Response } from 'express';
 import { int } from '../util/int.js';
 import { z } from 'zod';
-import { evalCaseBody, evalRunBody, evalSuiteBody, harnessConfigSchema, skillContentSchema, parseHarnessConfig } from '@foundry/shared';
-import type { Foundry } from '../core.js';
-import { FoundryError } from '../errors.js';
+import { evalCaseBody, evalRunBody, evalSuiteBody, harnessConfigSchema, skillContentSchema, parseHarnessConfig } from '@ovelle/shared';
+import type { Ovelle } from '../core.js';
+import { OvelleError } from '../errors.js';
 
 const wrap = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => { try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out); } catch (e) { next(e); } };
 const p = (req: Request, k: string) => String(req.params[k]); const q = (req: Request, k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string) : undefined);
@@ -14,13 +14,13 @@ const skillBody = z.object({ name: z.string().min(2).max(60), description: z.str
 const caseUpdate = evalCaseBody.partial();
 const killBody = z.object({ reason: z.string().max(300).optional() });
 
-export function registerHarnessRoutes(app: Express, f: Foundry) {
+export function registerHarnessRoutes(app: Express, f: Ovelle) {
   /* ── profiles, skills, versions ── */
   app.get('/api/harness/profiles', wrap(() => f.profiles.list()));
   app.post('/api/harness/profiles', wrap((req, res) => { const b = profileBody.parse(req.body); res.status(201); const d = f.profiles.create(b.name, b.description, b.config ?? {}); f.audit.log('owner', 'harness.profile_created', d.id); return d; }));
   app.put('/api/harness/profiles/:id', wrap((req) => { const b = versionBody.parse(req.body); return f.profiles.saveVersion(p(req, 'id'), b.config, b.note ?? 'Edited in Harness Lab'); }));
   app.delete('/api/harness/profiles/:id', wrap((req) => { f.profiles.remove(p(req, 'id')); return { ok: true }; }));
-  app.get('/api/harness/versions', wrap((req) => { const kind = q(req, 'kind'); const ref = q(req, 'ref'); if (!kind || !ref || !['profile', 'skill', 'agent_instructions'].includes(kind)) throw new FoundryError('bad_request', 'kind and ref are required'); return f.versions.list(kind as never, ref); }));
+  app.get('/api/harness/versions', wrap((req) => { const kind = q(req, 'kind'); const ref = q(req, 'ref'); if (!kind || !ref || !['profile', 'skill', 'agent_instructions'].includes(kind)) throw new OvelleError('bad_request', 'kind and ref are required'); return f.versions.list(kind as never, ref); }));
   app.get('/api/harness/versions/diff', wrap((req) => f.versions.diff(q(req, 'a') ?? '', q(req, 'b') ?? '')));
   app.post('/api/harness/versions/:id/activate', wrap((req) => {
     const v = f.versions.require(p(req, 'id'));
@@ -35,9 +35,9 @@ export function registerHarnessRoutes(app: Express, f: Foundry) {
 
   /* ── traces, sessions, replay ── */
   app.get('/api/traces', wrap((req) => f.traces.summaries(int(q(req, 'limit'), 60, 1, 200))));
-  app.get('/api/traces/:id', wrap((req) => { const spans = f.traces.spans(p(req, 'id'), { slim: true }); if (!spans.length) throw new FoundryError('missing_input', 'Trace not found'); return { traceId: p(req, 'id'), spans, sessions: f.sessions.forTrace(p(req, 'id')) }; }));
-  app.get('/api/spans/:id', wrap((req) => { const s = f.traces.get(p(req, 'id')); if (!s) throw new FoundryError('missing_input', 'Span not found'); return s; }));
-  app.get('/api/sessions/:id', wrap((req) => { const s = f.sessions.get(p(req, 'id')); if (!s) throw new FoundryError('missing_input', 'Session not found'); return { session: s, contexts: f.sessions.contexts(s.id), grant: f.grants.get(s.id), profileVersion: s.profileVersionId ? f.versions.get(s.profileVersionId) : null, agentVersion: s.agentVersionId ? f.versions.get(s.agentVersionId) : null }; }));
+  app.get('/api/traces/:id', wrap((req) => { const spans = f.traces.spans(p(req, 'id'), { slim: true }); if (!spans.length) throw new OvelleError('missing_input', 'Trace not found'); return { traceId: p(req, 'id'), spans, sessions: f.sessions.forTrace(p(req, 'id')) }; }));
+  app.get('/api/spans/:id', wrap((req) => { const s = f.traces.get(p(req, 'id')); if (!s) throw new OvelleError('missing_input', 'Span not found'); return s; }));
+  app.get('/api/sessions/:id', wrap((req) => { const s = f.sessions.get(p(req, 'id')); if (!s) throw new OvelleError('missing_input', 'Session not found'); return { session: s, contexts: f.sessions.contexts(s.id), grant: f.grants.get(s.id), profileVersion: s.profileVersionId ? f.versions.get(s.profileVersionId) : null, agentVersion: s.agentVersionId ? f.versions.get(s.agentVersionId) : null }; }));
   app.post('/api/sessions/:id/replay', wrap(async (req) => f.replay.replay(p(req, 'id'), z.object({ mode: z.enum(['recorded', 'live_model']), profileVersionId: z.string().nullable().optional(), modelConfigId: z.string().nullable().optional() }).parse(req.body))));
   app.get('/api/replays', wrap(() => f.replay.list()));
 

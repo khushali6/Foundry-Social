@@ -1,4 +1,4 @@
-import type { Appearance } from '@foundry/shared';
+import type { Appearance } from '@ovelle/shared';
 
 export interface DefaultAgent { id: string; name: string; role: string; title: string; personality: string; instructions: string; appearance: Appearance; deskSlot: number; canPlan: boolean; /** null = all tools */ allowedTools?: string[] | null; /** short lines used for office banter; templates only, filled with real event data */ quirks?: string[] }
 

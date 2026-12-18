@@ -46,7 +46,7 @@ The team is exactly Mira, Noah, Ava and Leo. Owners can choose AI models, keys a
 
 - All 31 navigable routes opened at 1440 × 900: no page errors, no horizontal scroll.
 - Landing page at 1440, at 390 and with JavaScript off: no errors, no horizontal scroll. Hallmark sloplint: 0 FAIL.
-- `npm run typecheck`, `npm run build -w @foundry/web` and the runtime suite (321 passed, 6 skipped).
+- `npm run typecheck`, `npm run build -w @ovelle/web` and the runtime suite (321 passed, 6 skipped).
 
 ## Accessibility audit (axe-core 4.10, WCAG 2.0/2.1 A and AA)
 

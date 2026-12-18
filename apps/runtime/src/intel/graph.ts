@@ -1,7 +1,7 @@
-import type { KgEdgeDto, KgEdgeKind, KgNodeDto } from '@foundry/shared';
+import type { KgEdgeDto, KgEdgeKind, KgNodeDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { normKey } from './text.js';
 
 /** Typed, directed relations: [relation, allowed source types, allowed target types]. Unknown relations are allowed but must stay directed. */
@@ -48,7 +48,7 @@ export class KnowledgeGraph {
   }
 
   upsertNode(brandId: string, type: string, label: string, props: Record<string, unknown> = {}, confidence = 0.6, actor = 'system'): KgNodeDto {
-    const n = canonicalLabel(type, label); if (!n) throw new FoundryError('bad_request', 'Node label is empty');
+    const n = canonicalLabel(type, label); if (!n) throw new OvelleError('bad_request', 'Node label is empty');
     const ex = this.db.prepare('SELECT * FROM kg_nodes WHERE brand_id=? AND type=? AND norm=?').get(brandId, type, n) as Record<string, any> | undefined;
     if (ex) {
       // Same entity under another surface form: keep the first label, remember the alias. Ids never change once created.
@@ -71,11 +71,11 @@ export class KnowledgeGraph {
 
   /** Create or reinforce an edge. Evidence (fact ids) accumulates; confidence takes the max of independent assertions. */
   link(brandId: string, src: string, dst: string, relation: string, o: LinkOpts): KgEdgeDto {
-    if (src === dst) throw new FoundryError('bad_request', 'Self-loops are not allowed');
+    if (src === dst) throw new OvelleError('bad_request', 'Self-loops are not allowed');
     const types: string[] = [];
-    for (const id of [src, dst]) { const r = this.db.prepare('SELECT brand_id, type FROM kg_nodes WHERE id=?').get(id) as { brand_id: string; type: string } | undefined; if (!r || r.brand_id !== brandId) throw new FoundryError('bad_request', 'Edge endpoints must belong to the same brand'); types.push(r.type); }
+    for (const id of [src, dst]) { const r = this.db.prepare('SELECT brand_id, type FROM kg_nodes WHERE id=?').get(id) as { brand_id: string; type: string } | undefined; if (!r || r.brand_id !== brandId) throw new OvelleError('bad_request', 'Edge endpoints must belong to the same brand'); types.push(r.type); }
     const rule = RELATIONS[relation];
-    if (rule && (!rule[0].includes(types[0]) || !rule[1].includes(types[1]))) throw new FoundryError('bad_request', `Relation "${relation}" goes from ${rule[0].join('/')} to ${rule[1].join('/')}, not ${types[0]} → ${types[1]}`);
+    if (rule && (!rule[0].includes(types[0]) || !rule[1].includes(types[1]))) throw new OvelleError('bad_request', `Relation "${relation}" goes from ${rule[0].join('/')} to ${rule[1].join('/')}, not ${types[0]} → ${types[1]}`);
     const kind = o.kind ?? edgeKindFor(o.method);
     if (kind === 'fact' && !(o.evidence?.length) && !['zernio_authorized', 'website_link', 'content_ingestion', 'research_confirmed'].includes(o.method)) {
       // A "fact" with no supporting fact id is really an inference: label it honestly.
@@ -177,7 +177,7 @@ export class KnowledgeGraph {
 
   /** Human correction of an edge: change confidence/relation, or reject it. History keeps the before/after and reason. */
   correct(brandId: string, edgeId: string, patch: { status?: 'active' | 'rejected' | 'corrected'; confidence?: number; relation?: string; note?: string }, reason: string, actor = 'user'): KgEdgeDto {
-    const e = this.edgeOf(brandId, edgeId); if (!e) throw new FoundryError('missing_input', 'Edge not found');
+    const e = this.edgeOf(brandId, edgeId); if (!e) throw new OvelleError('missing_input', 'Edge not found');
     const next = { status: patch.status ?? (patch.relation || patch.confidence !== undefined ? 'corrected' : e.status), confidence: patch.confidence ?? e.confidence, relation: patch.relation ?? e.relation, note: patch.note ?? e.note };
     this.db.prepare('UPDATE kg_edges SET status=?, confidence=?, relation=?, note=?, updated_at=? WHERE id=?').run(next.status, next.confidence, next.relation, next.note, nowIso(), edgeId);
     this.hist(brandId, 'edge', edgeId, 'correct', { status: e.status, confidence: e.confidence, relation: e.relation }, next, actor, reason);

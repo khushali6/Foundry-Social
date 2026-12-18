@@ -1,8 +1,8 @@
-import type { ReportDto } from '@foundry/shared';
+import type { ReportDto } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
 import type { Intel } from './index.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
-import { FoundryError } from '../errors.js';
+import { OvelleError } from '../errors.js';
 import { toCsv } from './text.js';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -19,7 +19,7 @@ export class ReportService {
   constructor(private db: DB, private intel: Intel) {}
   private dto(r: Record<string, any>): ReportDto { return { id: r.id, brandId: r.brand_id, kind: r.kind, title: r.title, data: safeJson(r.data, {}), createdAt: r.created_at }; }
   list(brandId: string): ReportDto[] { return (this.db.prepare("SELECT id, brand_id, kind, title, created_at, json_object('period', json(json_extract(data,'$.period')), 'author', json_extract(data,'$.author'), 'status', 'final', 'verdict', json_extract(data,'$.coverage.verdict')) data FROM reports WHERE brand_id=? ORDER BY created_at DESC").all(brandId) as Record<string, any>[]).map((r) => this.dto(r)); }
-  get(brandId: string, id: string): ReportDto { const r = this.db.prepare('SELECT * FROM reports WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new FoundryError('missing_input', 'Report not found'); return this.dto(r); }
+  get(brandId: string, id: string): ReportDto { const r = this.db.prepare('SELECT * FROM reports WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Report not found'); return this.dto(r); }
   remove(brandId: string, id: string) { this.db.prepare('DELETE FROM reports WHERE id=? AND brand_id=?').run(id, brandId); }
 
   /** Freeze the current evidence into a report (so later corrections don't silently rewrite what was shared). */
@@ -30,7 +30,7 @@ export class ReportService {
     const base = { author: 'Mira (with Noah, Ava and Leo)', period: { from: run?.startedAt ?? run?.createdAt ?? null, to: run?.endedAt ?? nowIso() }, brand, generatedAt: nowIso(), methodology: METHODOLOGY, coverage: run?.coverage ?? null, limitations: run?.coverage?.limitations ?? ['No research run yet.'], notAnalyzed: run?.coverage?.notAnalyzed ?? [] };
     let data: Record<string, unknown>; let title: string;
     if (kind === 'campaign') {
-      if (!refId) throw new FoundryError('bad_request', 'campaignId required'); const c = i.campaigns.get(brandId, refId);
+      if (!refId) throw new OvelleError('bad_request', 'campaignId required'); const c = i.campaigns.get(brandId, refId);
       const cited = new Set(c.concepts.flatMap((k) => k.evidence.filter((e) => e.kind === 'fact').map((e) => e.id)));
       data = { ...base, campaign: c, drafts: i.production.list(brandId, { campaignId: c.id }), publishing: i.publishing.list(brandId).filter((p) => i.production.list(brandId, { campaignId: c.id }).some((d) => d.id === p.draftId)), facts: facts.filter((f) => cited.has(f.id)), performance: i.perf.summary(brandId) };
       title = `${brand.name} — campaign report: ${c.name}`;
