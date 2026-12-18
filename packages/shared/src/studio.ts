@@ -31,6 +31,12 @@ export const creativeRequestSchema = z.object({
   providerPrefs: z.object({ image: z.string().max(40), video: z.string().max(40), audio: z.string().max(40) }).partial().optional(),
   /** Product video in a UGC style: the owner's product photos, the chosen style and who appears on screen. */
   ugc: ugcRequestSchema.nullish(),
+  /** research = the team researches the brief first (live, cited); idea = the owner's own idea, sharpened into stronger versions. Both write 3 scripts and keep the best. Unset = the original single-script flow. */
+  mode: z.enum(['research', 'idea']).optional(),
+  /** Voice for the voice-over (an ElevenLabs voice id or an OpenAI voice name). */
+  voice: z.string().trim().max(64).optional(),
+  /** per_beat = one shot per script beat (more cuts); fewer = fewer, longer shots (cheaper). Unset = the original clip count. */
+  shots: z.enum(['per_beat', 'fewer']).optional(),
   /** Client-supplied key so a double-click or retried request cannot create two projects. */
   idempotencyKey: z.string().max(80).optional(),
 });
@@ -69,11 +75,27 @@ export interface ProjectReport {
   modelCalls: number; costUsd: number; caption: string | null; hashtags: string[]; performanceNote: string; generatedAt: string;
   /** Model cost + estimated media cost charged to this project. */ spendUsd?: number; claims?: ClaimFinding[]; policy?: PolicyFinding[]; aiDisclosure?: string | null;
   /** Attention checklist of the produced script (not a prediction) and the one look every shot followed. */ review?: RetentionReview; look?: string | null;
+  /** Research / idea / tournament record of the project. */ craft?: ProjectCraft | null;
 }
+/** Brief research run for this video (mode: research). Facts it found are in the evidence pack, each with its source. */
+export interface CraftResearch { status: 'fresh' | 'reused' | 'skipped' | 'failed'; runId: string | null; detail: string; facts: number; sources: number; stages: { key: string; title: string; status: string; reason: string | null }[] }
+/** The owner's raw idea, what had to stay, and the sharper versions written from it (mode: idea). */
+export interface IdeaVersion { conceptId: string | null; title: string; hook: string; angle: string; changed: string; /** share of the idea's must-keep words this version still carries, 0–1 */ keeps: number; original: boolean }
+export interface IdeaRefinement { raw: string; core: string; mustKeep: string[]; versions: IdeaVersion[]; note: string }
+/** One script in the script tournament: written, checked, fixed once, then compared by Ava in two orders. */
+export interface TournamentEntry {
+  conceptId: string; title: string; hook: string; draft: { beats: Beat[]; caption: string; hashtags: string[]; cta: string; imagePrompt: string };
+  issues: { blocker: number; major: number; minor: number; top: string[] }; checklist: { passed: number; total: number }; fixed: boolean;
+  /** Ava's rank in each order (1 = best); empty when the comparison could not run. */ ranks: number[];
+  verdict: 'winner' | 'runner_up' | 'out'; why: string; usedAt: string | null;
+}
+export interface ScriptTournament { entries: TournamentEntry[]; judged: boolean; consistent: boolean; note: string }
+export interface ProjectCraft { mode: 'research' | 'idea'; research?: CraftResearch; idea?: IdeaRefinement; tournament?: ScriptTournament }
 export interface CreativeProjectDto {
   id: string; brandId: string; title: string; request: CreativeRequest; status: ProjectStatus; stage: string | null; error: string | null; approvalId: string | null; jobId: string | null; workflowId: string | null;
   iterations: IterationDto[]; concepts: ConceptDto2[]; script: ScriptDto | null; scripts: ScriptDto[]; assets: AssetDto[]; report: ProjectReport | null; evidencePack: { evidence: EvidenceRef[]; gaps: { key: string; label: string; detail: string }[] } | null; createdAt: string; updatedAt: string;
   budgetUsd: number | null; spentUsd: number; claims: ClaimFinding[]; policy: PolicyFinding[]; planItemId: string | null;
+  /** How this video was made in the research or idea mode (brief research, idea versions, script tournament). */ craft?: ProjectCraft | null;
 }
 
 /* ───────── creative brain: feedback, references, voice, plans, prompt variants ───────── */

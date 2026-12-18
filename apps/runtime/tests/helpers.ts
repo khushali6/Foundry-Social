@@ -27,6 +27,8 @@ export class Script {
     if (sys.includes('RUBRIC JUDGE')) return 'rubric';
     if (sys.includes('HOOK WRITER')) return 'hooks';
     if (sys.includes('ROUGH, ORIGINAL')) return 'ideas';
+    if (sys.includes('The owner already has an idea')) return 'refine';
+    if (sys.includes('finished scripts for the same brief')) return 'compare';
     if (sys.includes('VISION CHECK')) return 'vision';
     if (sys.includes('PARTIAL EDIT')) return 'edit';
     if (sys.includes('WEEKLY PLAN')) return 'weekplan';

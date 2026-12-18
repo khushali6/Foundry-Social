@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { PreflightCheck, PreflightDto, PreflightKey, ProjectRunLog, RunLogStep } from '@ovelle/shared';
 import { ENV_CATALOG } from '../services/envService.js';
+import type { CraftResearch, IdeaRefinement, ProjectCraft, ScriptTournament, TournamentEntry } from '@ovelle/shared';
 import type { ApprovalDto, AssetDto, BrandDto, ClaimFinding, ConceptDto2, CreativeProjectDto, CreativeRequest, CritiqueIssue, EvidenceRef, IterationDto, PolicyFinding, ProjectReport, ProjectStatus, PromptStage, ScriptDto, VisionVerdict } from '@ovelle/shared';
 import { ARCHETYPES, creativeRequestSchema } from '@ovelle/shared';
 import type { DB } from '../db/database.js';
@@ -38,7 +39,7 @@ import { isUgc, ugcMediaSuffix, ugcPolicy } from './ugc.js';
 import { retentionReview } from './skills/retention.js';
 import { lookBible, lookPrompt } from './skills/lookBible.js';
 import { SemanticIndex } from './semantic.js';
-import { type CraftCtx, type Pack, type RoughConcept, type ScriptDraft, combined, critiqueDraft, developShortlist, judgeConcepts, partialEdit, ruleCheck, shortlist, wideIdeas, writeScriptDraft, words, WORDS_PER_SEC as WPS } from './studio-craft.js';
+import { type CraftCtx, type Pack, type RoughConcept, type ScriptDraft, combined, compareScripts, critiqueDraft, developShortlist, judgeConcepts, keepsIdea, partialEdit, refineIdea, ruleCheck, scoreConcepts, shortlist, wideIdeas, writeScriptDraft, words, WORDS_PER_SEC as WPS } from './studio-craft.js';
 /** The provider used for each kind when its key is set (mirrors the adapter order); a fallback is called out before a project starts. */
 const PREFERRED: Partial<Record<MediaKind, string>> = { image: 'higgsfield-image', video: 'higgsfield-video', audio: 'elevenlabs-tts' };
 /** Allowed project status changes. Anything else is refused (stale workers, replays, races). */
@@ -78,7 +79,7 @@ export function estimateUsd(a: MediaAdapter, req: MediaRequest): number {
   return a.kind === 'video' ? 0.5 * Math.max(5, req.durationSec ?? 8) : a.kind === 'image' ? 0.25 : 0.1;
 }
 export const MAX_ITERATIONS = 3;
-const STEP_LABELS: [RegExp, string][] = [[/^research\./, 'Research (Noah)'], [/^studio\.ideation/, 'Ideas (Mira)'], [/^studio\.judge/, 'Judging ideas (Ava)'], [/^studio\.hooks/, 'Opening lines (Mira)'],
+const STEP_LABELS: [RegExp, string][] = [[/^research\./, 'Research (Noah)'], [/^studio\.ideation\.refine/, 'Your idea, sharpened (Mira)'], [/^studio\.ideation/, 'Ideas (Mira)'], [/^studio\.judge\.scripts/, 'Comparing scripts (Ava)'], [/^studio\.judge/, 'Judging ideas (Ava)'], [/^studio\.hooks/, 'Opening lines (Mira)'],
   [/^studio\.scripting/, 'Script (Mira)'], [/^studio\.critique/, 'Critique (Ava)'], [/^studio\.vision/, 'Vision check (Ava)'], [/^studio\.edit/, 'Your edits (Mira)'], [/^comments\./, 'Comment analysis (Noah)']];
 const stepLabel = (purpose: string) => STEP_LABELS.find(([re]) => re.test(purpose))?.[1] ?? purpose.replace(/[._]/g, ' ');
 /** Comfortable voice-over pace used for timing checks (words per second). */
@@ -90,10 +91,12 @@ export interface StudioDeps {
   db: DB; bus: EventBus; jobs: JobQueue; gateway: ModelGateway; approvals: ApprovalService; brands: BrandService; settings: SettingsService; workflows: WorkflowStore;
   evidence: EvidenceService; graph: KnowledgeGraph; comments: CommentService; competitors: CompetitorService; media: MediaService; crew: Crew; generator: MediaGenerator; dataDir: string; hasModel: () => boolean;
   feedback: FeedbackService; history: HistoryService; references: ReferenceService; prompts: PromptVariantService; spend: SpendService;
+  /** Brief research for the "Research it for me" mode (a quick, cited research run inside the project's job). */
+  research?: { briefScan(brandId: string, focus: string, objective: string, ctx: { signal: AbortSignal; heartbeat(): void; workflowId?: string }): Promise<{ runId: string; status: string; stages: { key: string; title: string; status: string; reason: string | null }[]; facts: number; sources: number }>; lastCompletedAt(brandId: string): string | null; activeRun(brandId: string): boolean };
   /** Reports suspected prompt injection found in evidence or model output (security log + trace). */
   security?: { record: (kind: string, severity: 'info' | 'warn' | 'high', detail: Record<string, unknown>, ctx?: { workflowId?: string | null; agentId?: string | null }) => unknown };
 }
-interface PlanCheckpoint { pack?: Pack; ideated?: boolean; scripted?: boolean; done?: boolean }
+interface PlanCheckpoint { pack?: Pack; researched?: boolean; ideated?: boolean; scripted?: boolean; done?: boolean }
 export interface PlanSlot {
   kind: MediaKind; slot: string; deliverable: string; source: 'generate' | 'brand' | 'assemble' | 'resize'; adapter: MediaAdapter | null; missing: { envKey: string; label: string }[]; reason: string; estUsd: number;
   brandAsset?: { id: string; filename: string; path: string; mime: string }; preset?: string; beat?: number;
@@ -125,6 +128,13 @@ export class CreativeStudio {
     const r = this.d.db.prepare('SELECT brand_id FROM creative_projects WHERE id=?').get(id) as { brand_id: string } | undefined;
     this.d.bus.emit({ type: 'studio.updated', payload: { projectId: id, brandId: r?.brand_id, ...('status' in patch ? { status: patch.status } : {}), ...('stage' in patch ? { stage: patch.stage } : {}) } });
   }
+  /** Merge into the project's research / idea / tournament record. */
+  private setCraft(id: string, patch: Partial<ProjectCraft>) {
+    const r = this.row(id); if (!r) return; const req = safeJson<CreativeRequest>(r.request, {} as CreativeRequest);
+    const cur = safeJson<ProjectCraft | null>(r.craft, null) ?? { mode: req.mode ?? 'research' };
+    this.d.db.prepare('UPDATE creative_projects SET craft=?, updated_at=? WHERE id=?').run(JSON.stringify({ ...cur, ...patch }), nowIso(), id);
+    this.d.bus.emit({ type: 'studio.updated', payload: { projectId: id, brandId: r.brand_id } });
+  }
   private row(id: string) { return this.d.db.prepare('SELECT * FROM creative_projects WHERE id=?').get(id) as Record<string, any> | undefined; }
   private cdto(r: Record<string, any>): ConceptDto2 { return { id: r.id, projectId: r.project_id, title: r.title, angle: r.angle, hook: r.hook, archetype: r.archetype, tone: r.tone, visual: r.visual, evidence: safeJson(r.evidence, []), score: safeJson(r.score, { total: 0, lines: [], note: '' }), novelty: safeJson(r.novelty, { closest: null, similarity: 0 }), status: r.status, rejectReason: r.reject_reason, createdAt: r.created_at, stage: r.stage ?? 'developed', judge: safeJson(r.judge, null), hooks: safeJson(r.hooks, []) }; }
   private sdto(r: Record<string, any>): ScriptDto { return { id: r.id, projectId: r.project_id, conceptId: r.concept_id, iteration: r.iteration, durationSec: r.duration_sec, beats: safeJson(r.beats, []), caption: r.caption, hashtags: safeJson(r.hashtags, []), cta: r.cta, wordCount: r.word_count, estSpeechSec: r.est_speech_sec, imagePrompt: r.image_prompt, createdAt: r.created_at, origin: r.origin ?? 'critique' }; }
@@ -140,7 +150,7 @@ export class CreativeStudio {
     const assets = (this.d.db.prepare('SELECT * FROM creative_assets WHERE project_id=? ORDER BY created_at, slot').all(id) as Record<string, any>[]).map((x) => this.adto(x));
     return { id: r.id, brandId: r.brand_id, title: r.title, request: req0, status: r.status, stage: r.stage, error: r.error, approvalId: r.approval_id, jobId: r.job_id, workflowId: r.workflow_id,
       iterations: safeJson(r.iterations, []), concepts, scripts, script: scripts.find((s) => s.id === r.current_script_id) ?? scripts.at(-1) ?? null, assets, report: safeJson(r.report, null), evidencePack: safeJson(r.evidence_pack, null), createdAt: r.created_at, updatedAt: r.updated_at,
-      budgetUsd: r.budget_usd ?? null, spentUsd: this.d.spend.projectSpend(id).total, claims: safeJson<ClaimFinding[]>(r.claims, []), policy: safeJson<PolicyFinding[]>(r.policy, []), planItemId: r.plan_item_id ?? null };
+      budgetUsd: r.budget_usd ?? null, spentUsd: this.d.spend.projectSpend(id).total, claims: safeJson<ClaimFinding[]>(r.claims, []), policy: safeJson<PolicyFinding[]>(r.policy, []), planItemId: r.plan_item_id ?? null, craft: safeJson<ProjectCraft | null>(r.craft, null) };
   }
   list(brandId: string, limit = 50): CreativeProjectDto[] { return (this.d.db.prepare('SELECT id FROM creative_projects WHERE brand_id=? ORDER BY created_at DESC LIMIT ?').all(brandId, limit) as { id: string }[]).map((r) => this.get(brandId, r.id)); }
 
@@ -435,6 +445,11 @@ export class CreativeStudio {
     const brand = this.d.brands.require(r0.brand_id); const req = safeJson<CreativeRequest>(r0.request, {} as CreativeRequest); const wf = r0.workflow_id as string;
     const cp = ctx.checkpoint<PlanCheckpoint>() ?? {};
     try {
+      // 0. "Research it for me": fresh, cited research on this brief when what we know is old or thin (never invented when search fails).
+      if (req.mode === 'research' && !cp.researched && !p.revision) {
+        await this.researchBrief(p.projectId, brand, req, wf, ctx);
+        cp.researched = true; delete cp.pack; ctx.saveCheckpoint(cp); ctx.heartbeat();
+      }
       // 1. Evidence pack (no model call): Noah assembles the references and checks what is actually known.
       if (!cp.pack) {
         this.set(p.projectId, { status: 'gathering', stage: 'evidence' });
@@ -517,19 +532,65 @@ export class CreativeStudio {
     return { evidence: ev, text: lines.join('\n'), gaps, brandAssets, withheld };
   }
 
+  /** Facts and trends in the pack that share at least two words with the brief: "does what we know actually cover this video?" */
+  private relevantEvidence(pack: Pack, req: CreativeRequest) {
+    const q = new Set(tokens(`${req.brief} ${(req.products ?? []).join(' ')}`));
+    return pack.evidence.filter((e) => (e.kind === 'fact' || e.kind === 'trend') && tokens(e.label).filter((t) => q.has(t)).length >= 2).length;
+  }
+  private async researchBrief(projectId: string, brand: BrandDto, req: CreativeRequest, wf: string, ctx: JobCtx) {
+    const rec = (r: CraftResearch) => this.setCraft(projectId, { mode: 'research', research: r });
+    const engine = this.d.research;
+    if (!engine) { rec({ status: 'skipped', runId: null, detail: 'Live research is not available in this setup, so ideas rest on what is already known about the brand.', facts: 0, sources: 0, stages: [] }); return; }
+    const last = engine.lastCompletedAt(brand.id); const known = this.relevantEvidence(this.gather(brand, req), req);
+    const recent = !!last && Date.now() - Date.parse(last) < 14 * 86_400_000;
+    if (recent && known >= 6) {
+      rec({ status: 'reused', runId: null, detail: `Used your research from ${last!.slice(0, 10)}: ${known} facts already match this brief, so no new search was needed.`, facts: known, sources: 0, stages: [] });
+      this.d.crew.say(wf, 'noah', 'mira', 'info', `Our research from ${last!.slice(0, 10)} already covers this brief (${known} matching facts). No new search needed.`);
+      return;
+    }
+    if (engine.activeRun(brand.id)) { rec({ status: 'skipped', runId: null, detail: 'Another research run is in progress for this brand, so this video uses what is already known. Its findings will help the next video.', facts: known, sources: 0, stages: [] }); return; }
+    this.set(projectId, { status: 'gathering', stage: 'research · live' });
+    this.d.crew.say(wf, 'mira', 'noah', 'task_assignment', `Noah, before we write anything: what are people saying about this right now? Search it, read real pages, and quote your sources.`);
+    this.d.crew.work('noah', wf, 'reading', `Researching “${shortTitle(req.brief, 40)}”`);
+    try {
+      const out = await engine.briefScan(brand.id, briefFocus(req), `Research for a video: ${shortTitle(req.brief, 120)}`, { signal: ctx.signal, heartbeat: () => ctx.heartbeat(), workflowId: wf });
+      const why = out.stages.filter((x) => x.status !== 'completed' && x.reason).map((x) => `${x.title}: ${x.reason}`);
+      rec({ status: out.facts ? 'fresh' : 'failed', runId: out.runId, facts: out.facts, sources: out.sources, stages: out.stages,
+        detail: out.facts ? `Read ${out.sources} page${out.sources === 1 ? '' : 's'} and kept ${out.facts} quoted fact${out.facts === 1 ? '' : 's'} about this topic. Each one links to its source under Research.` : `No usable facts came back${why.length ? ` (${why.join('; ').slice(0, 300)})` : ''}. Ideas rest on what was already known; nothing was made up to fill the gap.` });
+      this.d.crew.say(wf, 'noah', 'mira', out.facts ? 'task_completed' : 'info', out.facts ? `Read ${out.sources} pages on this topic and kept ${out.facts} facts, each with a quote and a link.` : `Research found nothing usable${why[0] ? ` (${why[0].slice(0, 160)})` : ''}. We'll work from what we already know and say so in the report.`);
+    } catch (e) {
+      if (isAbort(e) || ctx.signal.aborted || this.capOf(e)) throw e;
+      rec({ status: 'failed', runId: null, detail: `Research could not run: ${(e as Error).message.slice(0, 240)}. Ideas rest on what was already known.`, facts: 0, sources: 0, stages: [] });
+    } finally { this.d.crew.idle('noah'); }
+  }
+  /** Idea mode, step 1: the owner's raw idea becomes "what must stay" plus sharper versions; the idea as written competes too. */
+  private async refineOwnerIdea(projectId: string, brand: BrandDto, req: CreativeRequest, craft: CraftCtx, wf: string): Promise<RoughConcept[]> {
+    this.d.crew.work('mira', wf, 'thinking', 'Sharpening your idea');
+    const d = await refineIdea(craft, 5);
+    const asWritten = { title: 'Your idea, as written', angle: req.brief.slice(0, 600), hook: (req.brief.split(/(?<=[.!?])\s+/)[0] ?? req.brief).slice(0, 300), archetype: d.versions[0]?.archetype ?? 'storytelling', tone: '', visual: '', evidence: [], changed: '' };
+    const rough = scoreConcepts(craft, [asWritten, ...d.versions], { sameIdea: true });
+    const idea: IdeaRefinement = { raw: req.brief, core: d.core, mustKeep: d.mustKeep, note: 'Your idea as written competes with the sharper versions; Ava also scores how faithful each one is to it.',
+      versions: rough.map((c, i) => ({ conceptId: null, title: c.title, hook: c.hook, angle: c.angle, changed: i === 0 ? 'Nothing: kept as you wrote it, so the new versions must beat it.' : String((d.versions[i - 1] as { changed?: string })?.changed ?? '') || 'No explanation given.', keeps: keepsIdea(c.text, d.mustKeep, d.core), original: i === 0 })) };
+    this.setCraft(projectId, { mode: 'idea', idea });
+    this.d.crew.say(wf, 'mira', 'ava', 'task_completed', `Your idea's core: “${d.core.slice(0, 160)}”${d.mustKeep.length ? ` (keeping: ${d.mustKeep.join('; ').slice(0, 160)})` : ''}. Wrote ${d.versions.length} sharper versions; your original competes too. Ava, can you judge them, including whether each is still the owner's idea?`);
+    this.d.crew.idle('mira');
+    return rough;
+  }
   private async ideate(projectId: string, brand: BrandDto, req: CreativeRequest, craft: CraftCtx, wf: string, ctx: JobCtx) {
     const ins = this.d.db.prepare('INSERT INTO creative_concepts (id,project_id,brand_id,title,angle,hook,archetype,tone,visual,evidence,score,novelty,fingerprint,status,reject_reason,stage,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     const stored = () => (this.d.db.prepare('SELECT * FROM creative_concepts WHERE project_id=? ORDER BY created_at, rowid').all(projectId) as Record<string, any>[]);
     // 2a. Wide pass: many rough ideas from a cheap model, filtered and scored by transparent rules.
     if (!stored().length) {
       this.set(projectId, { status: 'ideating', stage: 'concepts · wide' });
-      const n = req.conceptCount ?? WIDE_DEFAULT;
-      this.d.crew.work('mira', wf, 'thinking', `${n} rough ideas for “${shortTitle(req.brief, 40)}”`);
-      const rough = await wideIdeas(craft, n);
-      this.d.db.transaction(() => { for (const c of rough) ins.run(newId('cpt'), projectId, brand.id, c.title, c.angle, c.hook, c.archetype, c.tone, c.visual, JSON.stringify(c.evidence), JSON.stringify(c.score), JSON.stringify(c.novelty), JSON.stringify(c.fp), c.status, c.reason, 'rough', nowIso()); })();
+      const n = req.conceptCount ?? WIDE_DEFAULT; const idea = req.mode === 'idea';
+      if (!idea) this.d.crew.work('mira', wf, 'thinking', `${n} rough ideas for “${shortTitle(req.brief, 40)}”`);
+      const rough = idea ? await this.refineOwnerIdea(projectId, brand, req, craft, wf) : await wideIdeas(craft, n);
+      const ids = rough.map(() => newId('cpt'));
+      if (idea) { const cur = this.row(projectId)!; const c0 = safeJson<ProjectCraft | null>(cur.craft, null); if (c0?.idea) this.setCraft(projectId, { idea: { ...c0.idea, versions: c0.idea.versions.map((v, i) => ({ ...v, conceptId: ids[i] ?? null })) } }); }
+      this.d.db.transaction(() => { for (const [k, c] of rough.entries()) ins.run(ids[k], projectId, brand.id, c.title, c.angle, c.hook, c.archetype, c.tone, c.visual, JSON.stringify(c.evidence), JSON.stringify(c.score), JSON.stringify(c.novelty), JSON.stringify(c.fp), c.status, c.reason, 'rough', nowIso()); })();
       this.d.crew.idle('mira');
       const ok = rough.filter((c) => c.status === 'candidate').length;
-      this.d.crew.say(wf, 'mira', 'ava', 'task_completed', `${rough.length} rough ideas; ${ok} survived the checks (${rough.length - ok} dropped: repeats, restricted topics, copies of references or ideas you turned down). Ava, can you judge them?`);
+      if (!idea) this.d.crew.say(wf, 'mira', 'ava', 'task_completed', `${rough.length} rough ideas; ${ok} survived the checks (${rough.length - ok} dropped: repeats, restricted topics, copies of references or ideas you turned down). Ava, can you judge them?`);
       if (!ok) throw new OvelleError('invalid_deliverable', 'Every proposed concept was rejected (restricted topics, repeats of earlier ideas or ideas you turned down). Try a different brief.');
       ctx.heartbeat();
     }
@@ -541,12 +602,18 @@ export class CreativeStudio {
       let judged = new Map<string, { score: number; why: string; rubric: Record<string, number> }>(); let note = '';
       if (cands.length >= 2) {
         this.d.crew.work('ava', wf, 'reading', `Judging ${cands.length} ideas against the rubric`);
-        try { judged = await judgeConcepts(craft, cands); } catch (e) { if (isAbort(e) || ctx.signal.aborted || this.capOf(e)) throw e; note = `Judge unavailable (${(e as Error).message.slice(0, 120)}); ranked by the transparent rules only.`; }
+        const ideaRec = req.mode === 'idea' ? safeJson<ProjectCraft | null>(this.row(projectId)!.craft, null)?.idea : null;
+        try { judged = await judgeConcepts(craft, cands, ideaRec ? { core: ideaRec.core, mustKeep: ideaRec.mustKeep } : undefined); } catch (e) { if (isAbort(e) || ctx.signal.aborted || this.capOf(e)) throw e; note = `Judge unavailable (${(e as Error).message.slice(0, 120)}); ranked by the transparent rules only.`; }
         this.d.crew.idle('ava');
       }
       const upd = this.d.db.prepare('UPDATE creative_concepts SET judge=?, score=? WHERE id=?');
       const ranked = rows.map((r, i) => { const j = judged.get(`C${i + 1}`); const s = safeJson<{ total: number; lines: unknown[]; note: string }>(r.score, { total: 0, lines: [], note: '' }); const total = combined(s.total, j); upd.run(j ? JSON.stringify(j) : null, JSON.stringify({ ...s, ruleTotal: s.total, total }), r.id); return { id: r.id, archetype: r.archetype, total, title: r.title }; });
-      const top = shortlist(ranked);
+      // Idea mode: a version that no longer carries the owner's idea is not shortlisted, however well it scores elsewhere.
+      const ideaRec2 = req.mode === 'idea' ? safeJson<ProjectCraft | null>(this.row(projectId)!.craft, null)?.idea : null;
+      const drifted = new Set<string>();
+      if (ideaRec2) rows.forEach((r, i) => { const f = judged.get(`C${i + 1}`)?.rubric.faithful; const keeps = ideaRec2.versions.find((v) => v.conceptId === r.id)?.keeps ?? 1; if ((f !== undefined && f < 5) || (f === undefined && keeps < 0.34)) drifted.add(r.id); });
+      if (drifted.size && drifted.size < ranked.length) { this.d.db.prepare(`UPDATE creative_concepts SET status='rejected', reject_reason=? WHERE id IN (${[...drifted].map(() => '?').join(',')})`).run('Drifted from your idea: it no longer carries its core or the parts that must stay', ...drifted); }
+      const top = shortlist(drifted.size < ranked.length ? ranked.filter((x) => !drifted.has(x.id)) : ranked);
       this.d.db.prepare(`UPDATE creative_concepts SET status='shortlisted' WHERE id IN (${top.map(() => '?').join(',')})`).run(...top.map((t) => t.id));
       this.d.crew.say(wf, 'ava', 'mira', 'feedback', `${judged.size ? `Judged ${judged.size} ideas on hook, originality, brand fit, evidence, feasibility and audience.` : note || 'Ranked by the rules.'} Top ${top.length}: ${top.map((t) => `“${t.title}” (${t.total})`).join(', ')}.`);
       ctx.heartbeat();
@@ -605,7 +672,13 @@ export class CreativeStudio {
 
   private async scriptAndCritique(projectId: string, brand: BrandDto, req: CreativeRequest, craft: CraftCtx, ctx: JobCtx, ownerNote: string | null) {
     const wf = craft.wf as string; let r = this.row(projectId)!; const iters = safeJson<IterationDto[]>(r.iterations, []);
-    const concept = this.get(brand.id, projectId).concepts.find((c) => c.id === r.selected_concept_id); if (!concept) throw new OvelleError('missing_input', 'No concept selected');
+    let concept = this.get(brand.id, projectId).concepts.find((c) => c.id === r.selected_concept_id); if (!concept) throw new OvelleError('missing_input', 'No concept selected');
+    // Research / idea mode: write a full script for each of the top concepts and keep the one that wins in both reading orders.
+    let firstDraft: ScriptDraft | null = null; let tourNote = '';
+    if (req.mode && iters.length === 0 && !ownerNote) {
+      const won = await this.tournament(projectId, brand, req, craft, ctx, concept);
+      if (won) { concept = won.concept; firstDraft = won.draft; tourNote = won.note; r = this.row(projectId)!; }
+    }
     if (concept.status !== 'selected') { this.d.db.prepare("UPDATE creative_concepts SET status='shortlisted' WHERE project_id=? AND status='selected'").run(projectId); this.d.db.prepare("UPDATE creative_concepts SET status='selected' WHERE id=?").run(concept.id); }
     let prev = r.current_script_id ? this.get(brand.id, projectId).scripts.find((s) => s.id === r.current_script_id) ?? null : null;
     let pendingIssues: CritiqueIssue[] = iters.at(-1)?.issues ?? [];
@@ -613,13 +686,13 @@ export class CreativeStudio {
     while (iters.length < MAX_ITERATIONS) {
       ctx.signal.throwIfAborted();
       const n = iters.length + 1;
-      const reason = n === 1 ? `First script for “${concept.title}”`
+      const reason = n === 1 ? (tourNote || `First script for “${concept.title}”`)
         : switched && ownerNote ? `Owner switched to “${concept.title}”: ${ownerNote}`
         : ownerNote && pendingIssues.length === 0 ? `Owner requested changes: ${ownerNote}`
         : `Revision ${n}: ${[ownerNote ? `owner — ${ownerNote}` : null, ...pendingIssues.filter((x) => x.severity !== 'minor').slice(0, 3).map((x) => `${x.area} — ${x.detail}`)].filter(Boolean).join('; ')}`;
       this.set(projectId, { status: 'scripting', stage: `script v${n}` });
       this.d.crew.work('mira', wf, 'working', n === 1 ? `Writing the script · ${concept.title}` : `Revising script (v${n})`);
-      const draft = await writeScriptDraft(craft, concept, n, n === 1 || (switched && !prev) || switched ? null : prev ? { previous: this.draftOf(prev), issues: pendingIssues, ownerNote } : null);
+      const draft = n === 1 && firstDraft ? firstDraft : await writeScriptDraft(craft, concept, n, n === 1 || (switched && !prev) || switched ? null : prev ? { previous: this.draftOf(prev), issues: pendingIssues, ownerNote } : null);
       const script = this.saveScript(projectId, concept.id, n, req.durationSec ?? null, draft, 'critique');
       ctx.heartbeat(); this.d.crew.idle('mira');
       this.set(projectId, { status: 'critiquing', stage: `critique v${n}` });
@@ -635,6 +708,125 @@ export class CreativeStudio {
     }
     // Limit reached: the owner sees the unresolved issues on the approval card rather than another silent loop.
     this.d.crew.say(wf, 'mira', 'ava', 'info', `We hit the ${MAX_ITERATIONS}-iteration limit. Sending the latest version to the owner with the open issues listed.`);
+  }
+
+  /**
+   * Script tournament: a full script for each shortlisted concept (up to 3). Each is checked by the rules and the attention checklist
+   * and rewritten once if the rules find a blocker or major issue. Ava then ranks the finished scripts twice, the second time in
+   * reverse order; a script wins only if it comes first both times. Otherwise the automatic checks break the tie. The runners-up are
+   * kept, so the owner can swap one in before approving without paying for new writing.
+   */
+  private async tournament(projectId: string, brand: BrandDto, req: CreativeRequest, craft: CraftCtx, ctx: JobCtx, current: ConceptDto2): Promise<{ concept: ConceptDto2; draft: ScriptDraft; note: string } | null> {
+    const existing = safeJson<ProjectCraft | null>(this.row(projectId)!.craft, null)?.tournament;
+    const all = this.get(brand.id, projectId).concepts;
+    const pool = [current, ...all.filter((c) => c.id !== current.id && (c.status === 'shortlisted' || c.status === 'selected')).sort((a, b) => b.score.total - a.score.total)].slice(0, 3);
+    // Already decided (the job was interrupted after the comparison): go forward with the stored winner, nothing is written again.
+    const decided = existing?.entries.find((e) => e.verdict === 'winner');
+    if (decided) { const c = all.find((x) => x.id === decided.conceptId); if (c) return { concept: c, draft: decided.draft, note: `Best of ${existing!.entries.length} scripts: “${c.title}”. ${existing!.note}`.slice(0, 600) }; }
+    if (pool.length < 2) return null;
+    const wf = craft.wf as string; const evidence = craft.pack.evidence.map((e) => e.label);
+    const rules = (c: ConceptDto2, d: ScriptDraft) => ruleCheck({ durationSec: req.durationSec ?? null, ...d }, req, brand, evidence, { competitors: craft.competitors, archetype: c.archetype, pastScripts: craft.pastScripts, outsideCopy: craft.outsideCopy }).issues;
+    const weight = (xs: { severity: string }[]) => xs.reduce((a, x) => a + (x.severity === 'blocker' ? 100 : x.severity === 'major' ? 10 : 1), 0);
+    type Cand = { c: ConceptDto2; draft: ScriptDraft; issues: CritiqueIssue[]; fixed: boolean; checklist: { passed: number; total: number } };
+    let cands: Cand[] = [];
+    // A resumed job reuses scripts already written for this tournament (they are stored with it) instead of paying for them again.
+    if (existing?.entries.length) cands = existing.entries.flatMap((e) => { const c = pool.find((x) => x.id === e.conceptId); return c ? [{ c, draft: e.draft, issues: rules(c, e.draft), fixed: e.fixed, checklist: e.checklist }] : []; });
+    const save = (t: Partial<ScriptTournament> & { entries: TournamentEntry[] }) => this.setCraft(projectId, { tournament: { judged: false, consistent: false, note: '', ...t } });
+    const entryOf = (x: Cand, verdict: TournamentEntry['verdict'], why: string, ranks: number[] = []): TournamentEntry => {
+      const cnt = (sev: string) => x.issues.filter((i) => i.severity === sev).length;
+      return { conceptId: x.c.id, title: x.c.title, hook: x.c.hook, draft: x.draft, issues: { blocker: cnt('blocker'), major: cnt('major'), minor: cnt('minor'), top: x.issues.filter((i) => i.severity !== 'minor').slice(0, 3).map((i) => i.detail.slice(0, 160)) }, checklist: x.checklist, fixed: x.fixed, ranks, verdict, why, usedAt: null };
+    };
+    this.set(projectId, { status: 'scripting', stage: 'scripts · tournament' });
+    for (const [i, c] of pool.entries()) {
+      if (cands.some((x) => x.c.id === c.id)) continue;
+      ctx.signal.throwIfAborted();
+      this.d.crew.work('mira', wf, 'working', `Script ${i + 1} of ${pool.length} · ${c.title}`);
+      try {
+        let draft = await writeScriptDraft(craft, c, 1, null); let issues = rules(c, draft); let fixed = false;
+        if (issues.some((x) => x.severity !== 'minor')) {
+          this.d.crew.work('mira', wf, 'working', `Fixing script ${i + 1} · ${c.title}`);
+          const d2 = await writeScriptDraft(craft, c, 2, { previous: draft, issues: issues.filter((x) => x.severity !== 'minor'), ownerNote: null }); const i2 = rules(c, d2);
+          if (weight(i2) <= weight(issues)) { draft = d2; issues = i2; fixed = true; }
+        }
+        const rv = retentionReview({ durationSec: req.durationSec ?? null, ...draft }, req, c);
+        cands.push({ c, draft, issues, fixed, checklist: { passed: rv.passed, total: rv.total } });
+        save({ entries: cands.map((x) => entryOf(x, 'runner_up', 'Waiting for Ava to compare the scripts')) });
+      } catch (e) {
+        if (isAbort(e) || ctx.signal.aborted || this.capOf(e)) throw e;
+        this.d.crew.say(wf, 'mira', 'ava', 'info', `Couldn't write a script for “${c.title}” (${(e as Error).message.slice(0, 120)}); it sits this round out.`);
+      } finally { this.d.crew.idle('mira'); ctx.heartbeat(); }
+    }
+    if (!cands.length) return null;
+    const blocked = (x: Cand) => x.issues.some((i) => i.severity === 'blocker');
+    const field = cands.filter((x) => !blocked(x)).length ? cands.filter((x) => !blocked(x)) : cands;
+    const letters = field.map((_, i) => String.fromCharCode(65 + i));
+    const ranksOf = new Map<string, number[]>(); const whys = new Map<string, string>(); let judged = false; let consistent = false; let note = '';
+    if (field.length >= 2) {
+      this.set(projectId, { status: 'critiquing', stage: 'scripts · comparing' });
+      this.d.crew.work('ava', wf, 'reading', `Comparing ${field.length} scripts`);
+      const input = field.map((x, i) => ({ id: letters[i], title: x.c.title, draft: x.draft, checks: x.issues.filter((k) => k.severity !== 'minor').map((k) => k.detail).join('; ').slice(0, 400) }));
+      try {
+        const fwd = await compareScripts(craft, input); const back = await compareScripts(craft, [...input].reverse());
+        for (const [k, o] of [fwd, back].entries()) letters.forEach((l) => { const pos = o.order.indexOf(l); const list = ranksOf.get(l) ?? []; list[k] = pos >= 0 ? pos + 1 : field.length; ranksOf.set(l, list); if (o.why[l] && !whys.has(l)) whys.set(l, o.why[l]); });
+        judged = fwd.order.length > 0 && back.order.length > 0; consistent = judged && fwd.order[0] === back.order[0];
+      } catch (e) {
+        if (isAbort(e) || ctx.signal.aborted || this.capOf(e)) throw e;
+        note = `Ava's comparison could not run (${(e as Error).message.slice(0, 120)}), so the automatic checks picked the winner.`;
+      } finally { this.d.crew.idle('ava'); }
+    }
+    const avg = (l: string) => { const r = ranksOf.get(l) ?? []; return r.length ? r.reduce((a, b) => a + b, 0) / r.length : field.length; };
+    const ratio = (x: Cand) => (x.checklist.total ? x.checklist.passed / x.checklist.total : 0);
+    const order = field.map((x, i) => ({ x, l: letters[i] })).sort((a, b) => consistent ? (avg(a.l) - avg(b.l)) || (weight(a.x.issues) - weight(b.x.issues))
+      : (weight(a.x.issues) - weight(b.x.issues)) || (ratio(b.x) - ratio(a.x)) || (avg(a.l) - avg(b.l)) || (b.x.c.score.total - a.x.c.score.total));
+    const win = order[0].x;
+    if (!note) note = field.length < 2 ? (cands.length > 1 ? 'Only one script passed the automatic checks, so it goes forward; the others still had a blocker after one fix.' : 'Only one script could be written.')
+      : consistent ? `Ava ranked the scripts twice, the second time in reverse order, and “${win.c.title}” came first both times.`
+      : judged ? `Ava's first pick changed when the reading order was reversed, so the automatic checks (fewest open issues, then the attention checklist) broke the tie.` : note;
+    const entries = cands.map((x) => {
+      const l = letters[field.indexOf(x)]; const ranks = l ? ranksOf.get(l) ?? [] : [];
+      if (x === win) return entryOf(x, 'winner', `${whys.get(l) ? `${whys.get(l)} ` : ''}${x.issues.some((i) => i.severity !== 'minor') ? `Open issues go to the critique round: ${x.issues.filter((i) => i.severity !== 'minor').slice(0, 2).map((i) => i.detail).join('; ').slice(0, 200)}.` : 'No blocker or major issue left after the checks.'}`, ranks);
+      if (!l) return entryOf(x, 'out', `Still had a blocker after one fix: ${x.issues.find((i) => i.severity === 'blocker')?.detail.slice(0, 200) ?? ''}`);
+      return entryOf(x, 'runner_up', `${whys.get(l) ?? ''}${ranks.length ? ` Ranked ${ranks.join(' and ')} of ${field.length}.` : ''} ${weight(x.issues) > weight(win.issues) ? `More open issues than the winner (${x.issues.filter((i) => i.severity !== 'minor').length} vs ${win.issues.filter((i) => i.severity !== 'minor').length}).` : ''}`.trim(), ranks);
+    });
+    save({ entries, judged, consistent, note: `${note} Best by our checks, not a prediction of views.` });
+    if (win.c.id !== current.id) {
+      this.d.db.prepare("UPDATE creative_concepts SET status='shortlisted' WHERE project_id=? AND status='selected'").run(projectId);
+      this.d.db.prepare("UPDATE creative_concepts SET status='selected' WHERE id=?").run(win.c.id);
+      this.d.db.prepare('UPDATE creative_projects SET selected_concept_id=? WHERE id=?').run(win.c.id, projectId);
+    }
+    this.d.crew.say(wf, 'ava', 'mira', 'feedback', `${note} Going forward with “${win.c.title}”.${cands.length > 1 ? ' The other scripts are kept for the owner.' : ''}`);
+    const concept = this.get(brand.id, projectId).concepts.find((c) => c.id === win.c.id)!;
+    return { concept, draft: win.draft, note: `Best of ${cands.length} scripts: “${win.c.title}”. ${note}`.slice(0, 600) };
+  }
+
+  /**
+   * Swap a runner-up script from the tournament in before approving. No model call and no charge: the stored script is saved as a new
+   * version, the automatic checks run on it again, and the approval request is replaced (the old one can no longer be approved).
+   */
+  useCandidate(brandId: string, id: string, conceptId: string): CreativeProjectDto {
+    const p = this.get(brandId, id);
+    if (p.status !== 'awaiting_approval' || !p.approvalId) throw new OvelleError('bad_request', `Scripts can be swapped while the project waits for your approval (this one is ${STATUS_WORDS[p.status] ?? p.status})`);
+    const t = p.craft?.tournament; const e = t?.entries.find((x) => x.conceptId === conceptId);
+    if (!t || !e) throw new OvelleError('missing_input', 'That script is not one of this project\'s compared scripts');
+    if (e.conceptId === p.concepts.find((c) => c.status === 'selected')?.id && p.script && JSON.stringify(p.script.beats) === JSON.stringify(e.draft.beats)) throw new OvelleError('bad_request', 'That script is already the current one');
+    const concept = p.concepts.find((c) => c.id === conceptId); if (!concept) throw new OvelleError('missing_input', 'Concept not found in this project');
+    const brand = this.d.brands.require(brandId); const r = this.row(id)!; const wf = r.workflow_id as string;
+    const pack: Pack = { evidence: p.evidencePack?.evidence ?? [], text: '', gaps: [], brandAssets: [] };
+    const craft = this.craft(brand, p.request, pack, wf, new AbortController().signal, id);
+    this.d.db.prepare("UPDATE creative_concepts SET status='shortlisted' WHERE project_id=? AND status='selected'").run(id);
+    this.d.db.prepare("UPDATE creative_concepts SET status='selected' WHERE id=?").run(conceptId);
+    this.d.db.prepare('UPDATE creative_projects SET selected_concept_id=? WHERE id=?').run(conceptId, id);
+    const iteration = Math.max(0, ...p.scripts.map((x) => x.iteration)) + 1;
+    const script = this.saveScript(id, conceptId, iteration, p.request.durationSec ?? null, e.draft, 'critique');
+    const rc = ruleCheck({ durationSec: p.request.durationSec ?? null, ...e.draft }, p.request, brand, pack.evidence.map((x) => x.label), { competitors: craft.competitors, archetype: concept.archetype, pastScripts: craft.pastScripts, outsideCopy: craft.outsideCopy });
+    const iters = [...p.iterations, { n: p.iterations.length + 1, reason: `You swapped in the script for “${concept.title}” from the comparison (no new writing, no extra cost). The automatic checks ran again.`, verdict: (rc.issues.some((x) => x.severity !== 'minor') ? 'revise' : 'approve') as IterationDto['verdict'], issues: rc.issues, scriptId: script.id, createdAt: nowIso() }];
+    this.set(id, { iterations: iters, claims: rc.claims, policy: this.policyFor(brand, p.request, concept.archetype, script) });
+    this.setCraft(id, { tournament: { ...t, entries: t.entries.map((x) => x.conceptId === conceptId ? { ...x, usedAt: nowIso() } : x) } });
+    this.d.feedback.record(brandId, { projectId: id, conceptId, kind: 'switched', note: `Picked the compared script “${concept.title}” instead`, context: { conceptTitle: concept.title, hook: concept.hook, archetype: concept.archetype } });
+    this.d.crew.say(wf, 'mira', 'ava', 'info', `The owner picked the script for “${concept.title}” from the comparison. Checks re-run${rc.issues.some((x) => x.severity !== 'minor') ? `: ${rc.issues.filter((x) => x.severity !== 'minor').map((x) => x.detail).join('; ').slice(0, 200)}` : ', no open issues'}.`);
+    const prev = p.approvalId; this.set(id, { approval_id: null }); if (prev && this.d.approvals.get(prev)?.status === 'pending') this.d.approvals.resolve(prev, 'reject', 'Superseded: the owner picked another compared script');
+    this.requestApproval(id, brand, p.request);
+    return this.get(brandId, id);
   }
 
   /** Platform policy, rights and AI-label findings for the current script and production plan. */
@@ -1109,3 +1301,11 @@ export function shortTitle(brief: string, max = 72): string {
 
 /** Whether the request makes any picture (the look bible only matters then). */
 function plan0Visual(req: CreativeRequest): boolean { return req.deliverables.some((d) => d === 'image' || d === 'carousel' || d === 'video'); }
+
+const FOCUS_STOP = new Set('a an and the of for to in on with about our your my we i you is are be make video videos short reel reels tiktok that this it its how why what want show showing people who from at by as or into'.split(' '));
+/** The searchable topic of a brief: its first sentence's content words (and named products), at most 8 words. */
+export function briefFocus(req: Pick<CreativeRequest, 'brief' | 'products'>): string {
+  const first = req.brief.split(/(?<=[.!?])\s+|\n/)[0] ?? req.brief;
+  const ws = (first.match(/[\p{L}\p{N}'’-]+/gu) ?? []).filter((w) => w.length > 2 && !FOCUS_STOP.has(w.toLowerCase()));
+  return [...new Set([...(req.products ?? []).slice(0, 2), ...ws])].slice(0, 8).join(' ');
+}
