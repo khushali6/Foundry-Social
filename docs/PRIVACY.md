@@ -16,3 +16,6 @@ This text matches what Settings → Your data shows. It describes how Ovelle han
 - Have a lawyer turn this into a privacy policy and terms, covering your country and your users' (for example GDPR in the EU/UK).
 - List the sub-processors your users' data goes to: Clerk (sign-in), your host, and each AI or media provider a user connects.
 - Keep Clerk's account linking on, so one person signing in with Google and GitHub gets one space, not two.
+
+## Higgsfield on a hosted Ovelle
+When a user connects Higgsfield on a hosted deployment, their video prompts and reference images are sent from the hosted server to Higgsfield under **their own** Higgsfield account. Ovelle stores their Higgsfield sign-in (encrypted) in their own per-user data and removes it, after asking Higgsfield to revoke it, when they disconnect or delete their data. Local installs using the Higgsfield connector send the same content from the user's computer.

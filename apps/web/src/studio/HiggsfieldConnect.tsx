@@ -14,12 +14,20 @@ export function HiggsfieldConnect({ st, onChange }: { st: HiggsfieldStatusDto | 
   const step = st?.connect?.step ?? 'idle';
   const live = useRef(onChange); live.current = onChange;
   useEffect(() => {
-    if (step !== 'signing_in') return;
+    if (step !== 'signing_in' || st?.connect?.redirect) return;
     const t = setInterval(() => { studio.higgsfield().then((s) => live.current(s)).catch(() => undefined); }, 1500);
     return () => clearInterval(t);
   }, [step]);
   useEffect(() => { if (step === 'choose_workspace') setWs(st?.connect?.workspaces[0]?.id ?? ''); }, [step, st?.connect?.workspaces]);
-  const act = async (name: string, fn: () => Promise<HiggsfieldStatusDto>) => { setBusy(name); setErr(null); try { onChange(await fn()); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
+  const act = async (name: string, fn: () => Promise<HiggsfieldStatusDto>) => {
+    setBusy(name); setErr(null);
+    try {
+      const s = await fn(); onChange(s);
+      // Hosted app: Higgsfield asks the user to approve once, then sends this tab back here. Only an https Higgsfield address is followed.
+      const to = s.connect?.redirect && s.connect.step === 'signing_in' ? s.connect.signInUrl : null;
+      if (to) { try { const u = new URL(to); if (u.protocol === 'https:' && (u.hostname === 'higgsfield.ai' || u.hostname.endsWith('.higgsfield.ai'))) { window.location.assign(u.toString()); return; } } catch { /* not a link */ } setErr('Higgsfield sent an address Ovelle does not trust, so it was not opened.'); }
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+  };
 
   if (!st) return <small className="muted">Checking Higgsfield…</small>;
   if (st.state === 'hosted') return <small className="muted">{st.detail}</small>;
@@ -74,7 +82,7 @@ export function HiggsfieldConnect({ st, onChange }: { st: HiggsfieldStatusDto | 
         <Btn small kind="primary" onClick={() => void act('connect', studio.connectHiggsfield)} disabled={!!busy}>{busy === 'connect' ? 'Opening Higgsfield…' : step === 'failed' || step === 'cancelled' ? 'Try again' : 'Connect Higgsfield'}</Btn>
         <Btn small kind="ghost" onClick={() => void act('check', studio.checkHiggsfield)} disabled={!!busy}>{busy === 'check' ? 'Checking…' : 'Check again'}</Btn>
       </div>
-      <small className="muted">Opens Higgsfield's sign-in page in your browser. You approve there; Ovelle never sees your password or sign-in token.</small>
+      <small className="muted">{st.connect?.redirect ? 'Takes you to Higgsfield to approve once, then brings you back here. You stay connected; Ovelle never sees your Higgsfield password.' : 'Opens Higgsfield\'s sign-in page in your browser. You approve there; Ovelle never sees your password or sign-in token.'}</small>
       {errEl}
     </div>
   );
