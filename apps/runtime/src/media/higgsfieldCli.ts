@@ -173,7 +173,7 @@ export function cliError(r: HfRun, what: string, o: { submitted?: boolean } = {}
   return new OvelleError('server', `Higgsfield ${what} failed: ${msg || `exit code ${r.code}`}`);
 }
 
-export class HiggsfieldCli {
+export class HiggsfieldCli implements HfVideoSource {
   runner: HfRunner = defaultRunner;
   spawner: HfSpawner = defaultSpawner;
   /** Where the CLI is looked for (tests replace it so they never touch a real install). */
@@ -342,7 +342,7 @@ export class HiggsfieldCli {
    * Make one clip: create the job (its id is handed to `onSubmitted` at once, so a crash resumes this job instead of paying again),
    * wait for it, and return the result URL. A resumed job skips the create step.
    */
-  async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts: { resumeId?: string | null; onSubmitted?: (id: string) => void } = {}): Promise<{ url: string; jobId: string }> {
+  async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null } = {}): Promise<{ url: string; jobId: string }> {
     let id = opts.resumeId ?? null;
     if (!id) {
       const flags = await this.videoFlags(req, signal);
@@ -370,6 +370,18 @@ export class HiggsfieldCli {
     void this.refresh(); // balance changed
     return { url, jobId: id };
   }
+}
+
+/** What the studio needs from a Higgsfield video source: the local connector, or the hosted per-user sign-in. */
+export interface HfVideoSource {
+  /** true: the local connector cannot run here (shared hosted server). */ hosted(): boolean;
+  readonly status: HfStatus;
+  readyToken(): string | null;
+  refresh(maxAgeMs?: number): Promise<HfStatus>;
+  cost(durationSec: number, aspectRatio?: string, signal?: AbortSignal): Promise<number | null>;
+  cachedCost(durationSec: number, aspectRatio?: string): number | null;
+  warmCosts(): Promise<void>;
+  video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts?: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null }): Promise<{ url: string; jobId: string }>;
 }
 
 /** One per process (the CLI's sign-in belongs to the computer, not to an Ovelle account). */

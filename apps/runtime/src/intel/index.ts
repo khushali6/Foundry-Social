@@ -51,7 +51,7 @@ import { normKey, tokens } from './text.js';
 export interface IntelDeps {
   db: DB; bus: EventBus; env: EnvService; brands: BrandService; approvals: ApprovalService; audit: AuditLog; presence: PresenceService; messages: MessageService; traces: TraceService;
   agents: AgentStore; gateway: ModelGateway; search: SearchService; workflows: WorkflowStore; settings: SettingsService; dataDir: string; allowPrivateNetworks: boolean; hasModel: () => boolean; probeMedia?: boolean;
-  security?: StudioDeps['security']; spend: SpendService; providers?: ProviderService | null;
+  security?: StudioDeps['security']; hf?: StudioDeps['hf']; spend: SpendService; providers?: ProviderService | null;
 }
 /** When results are collected after a post goes out: one day, three days and a week later. */
 export const COLLECT_AFTER_DAYS = [1, 3, 7];
@@ -96,13 +96,14 @@ export class Intel {
     this.publishing = new PublishingService(d.db, d.bus, this.jobs, d.approvals, this.zernio, this.production, this.crew, d.audit);
     this.reports = new ReportService(d.db, this);
     // Higgsfield runs through its CLI on the owner's subscription: its "key" is a marker that the CLI is installed and signed in.
-    this.generator = new MediaGenerator((k) => (k === HIGGSFIELD_CLI_KEY ? higgsfieldCli.readyToken() : d.env.value(k)), () => this.media.ffmpeg);
+    const hf = () => d.hf?.() ?? higgsfieldCli;
+    this.generator = new MediaGenerator((k) => (k === HIGGSFIELD_CLI_KEY ? hf().readyToken() : d.env.value(k)), () => this.media.ffmpeg, undefined, hf);
     this.feedback = new FeedbackService(d.db, d.bus);
     this.history = new HistoryService(d.db);
     this.references = new ReferenceService(d.db, d.bus);
     this.prompts = new PromptVariantService(d.db, d.bus, d.approvals);
     this.semantic = new SemanticIndex(d.db, d.settings, d.providers ?? null);
-    this.studio = new CreativeStudio({ security: d.security, db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, settings: d.settings, workflows: d.workflows, evidence: this.evidence, graph: this.graph,
+    this.studio = new CreativeStudio({ security: d.security, hf: d.hf, db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, settings: d.settings, workflows: d.workflows, evidence: this.evidence, graph: this.graph,
       comments: this.comments, competitors: this.competitors, media: this.media, crew: this.crew, generator: this.generator, dataDir: d.dataDir, hasModel,
       feedback: this.feedback, history: this.history, references: this.references, prompts: this.prompts, spend: d.spend, research: this.research });
     this.watches = new WatchService(d.db, d.bus, this.research);
@@ -135,7 +136,7 @@ export class Intel {
     }, 6 * 3600_000); this.timer.unref();
     // Scheduled research watches (trends / competitors): check every 15 minutes which are due.
     this.loadKeyHealth(); this.sweepLate();
-    void higgsfieldCli.refresh().catch(() => undefined); // is the Higgsfield CLI installed and signed in? (local app only; free)
+    void (this.d.hf?.() ?? higgsfieldCli).refresh().catch(() => undefined); // is the Higgsfield connector installed and signed in? (local app only; free)
     this.careTimer = setInterval(() => this.sweepLate(), 5 * 60_000); this.careTimer.unref();
     this.keyTimer = setInterval(() => { void this.checkKeys(); }, 12 * 3600_000); this.keyTimer.unref();
     this.watchTimer = setInterval(() => { try { this.watches.tick(); } catch { /* logged per watch */ } }, 15 * 60_000); this.watchTimer.unref();
