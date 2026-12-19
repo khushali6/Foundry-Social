@@ -19,6 +19,7 @@ const MCP = 'https://mcp.higgsfield.ai/mcp';
 const PORT = Number(process.env.HF_DISCOVER_PORT ?? 8799);
 const REDIRECT = `http://127.0.0.1:${PORT}/callback`;
 const OUT = path.resolve(process.cwd(), 'data', 'higgsfield-mcp-discovery.json');
+const PROBE = process.argv.includes('--probe'); // also call four read-only tools (no credits) to record response shapes
 const DRY = process.argv.includes('--dry-run'); // stop before the browser: checks discovery, registration and the sign-in link only
 
 const b64url = (b) => b.toString('base64url');
@@ -105,10 +106,28 @@ try {
   out.tools = scrub(out.tools);
   if (init.capabilities?.resources) { out.resources = scrub(await rpc('resources/list', {}).catch((e) => ({ error: e.message }))); out.resourceTemplates = scrub(await rpc('resources/templates/list', {}).catch((e) => ({ error: e.message }))); }
   if (init.capabilities?.prompts) out.prompts = scrub(await rpc('prompts/list', {}).catch((e) => ({ error: e.message })));
+  if (PROBE) {
+    // Opt-in (--probe): calls ONLY these four read-only tools (they spend no credits and change nothing), to record response shapes.
+    // Hard-coded: nothing else can be called from here. select_workspace is deliberately not among them.
+    const READ_ONLY = {
+      balance: {},
+      list_workspaces: {},
+      models_explore: { action: 'list', type: 'video', limit: 20 },
+      estimate_video_cost: { params: { model: 'auto', prompt: 'A calm product shot on a table', duration: 5, aspect_ratio: '9:16', count: 1 } },
+    };
+    out.probe = {};
+    for (const [name, args] of Object.entries(READ_ONLY)) {
+      try {
+        const r = await rpc('tools/call', { name, arguments: args });
+        out.probe[name] = { isError: !!r.isError, structuredContent: scrub(r.structuredContent ?? null), content: scrub((r.content ?? []).map((c) => (c.type === 'text' ? { type: 'text', text: String(c.text).slice(0, 8000) } : { type: c.type }))) };
+      } catch (e) { out.probe[name] = { error: String(e.message).slice(0, 300) }; }
+      console.log(`Probed ${name} (read-only)`);
+    }
+  }
 } finally {
   if (meta.revocation_endpoint) for (const k of ['refresh_token', 'access_token']) if (tok[k]) { const r = await fetch(meta.revocation_endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form({ token: tok[k], token_type_hint: k, client_id: client.client_id }) }).catch(() => null); console.log(`Revoked ${k.replace('_', ' ')}: ${r?.ok ? 'yes' : `no (${r?.status ?? 'network'})`}`); }
 }
 fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT, JSON.stringify(out, null, 2));
-console.log(`\n${out.tools.length} tools (none were called):`);
-for (const t of out.tools) console.log(`- ${t.name}${t.annotations?.readOnlyHint ? ' (read-only)' : ''}: ${(t.description ?? '').replace(/\s+/g, ' ').slice(0, 120)}`);
+console.log(`\n${out.tools.length} tools (${PROBE ? 'only the four read-only probes were called' : 'none were called'}).`);
+if (!PROBE) for (const t of out.tools) console.log(`- ${t.name}${t.annotations?.readOnlyHint ? ' (read-only)' : ''}: ${(t.description ?? '').replace(/\s+/g, ' ').slice(0, 120)}`);
 console.log(`\nSaved to ${path.relative(process.cwd(), OUT)} (no tokens in it).`);
