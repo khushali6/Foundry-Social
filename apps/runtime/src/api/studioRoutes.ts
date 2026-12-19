@@ -1,4 +1,5 @@
 import type { Express, Request, Response, NextFunction } from 'express';
+import { HF_INSTALL, HF_LOGIN, higgsfieldCli, type HfStatus } from '../media/higgsfieldCli.js';
 import { z } from 'zod';
 import type { Ovelle } from '../core.js';
 import { OvelleError } from '../errors.js';
@@ -13,6 +14,11 @@ export function registerStudioRoutes(app: Express, f: Ovelle) {
   const brand = (req: Request) => { const id = P(req, 'b'); f.brands.require(id); return id; };
   app.get('/api/studio/presets', wrap(() => FORMAT_PRESETS));
   app.get('/api/studio/media-providers', wrap(() => f.intel.generator.providers()));
+  // Higgsfield through its CLI (your subscription credits): signed in? plan and credits left. Check again after installing or signing in.
+  // Ovelle never reads or returns the CLI's own sign-in token: only the state, plan and credit balance it reports.
+  const hfDto = (st: HfStatus) => ({ ...st, install: HF_INSTALL, login: HF_LOGIN });
+  app.get('/api/studio/higgsfield', wrap(async () => hfDto(higgsfieldCli.hosted() || higgsfieldCli.status.state === 'unchecked' ? await higgsfieldCli.refresh(60_000) : higgsfieldCli.status)));
+  app.post('/api/studio/higgsfield/check', wrap(async () => hfDto(await higgsfieldCli.refresh())));
   app.get('/api/studio/:b/projects', wrap((req) => S().list(brand(req))));
   app.post('/api/studio/:b/projects', wrap((req) => {
     try { return S().create(brand(req), req.body); }

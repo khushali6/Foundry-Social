@@ -3,7 +3,8 @@ import type { SettingsService } from './settings.js';
 import { newId, nowIso } from '../util/ids.js';
 
 export const monthStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
-export interface CapHit { scope: 'project' | 'month'; message: string; spent: number; cap: number; projectId: string | null }
+/** project/month: dollar caps · credits: this video's subscription-credit cap · balance: not enough credits left on the provider account. */
+export interface CapHit { scope: 'project' | 'month' | 'credits' | 'balance'; message: string; spent: number; cap: number; projectId: string | null; adding?: number }
 /** reserved: estimate held before the call · charged: done · released: not charged (refused before acceptance) · unknown: may have been charged. */
 export type LedgerStatus = 'reserved' | 'charged' | 'released' | 'unknown';
 /** Ledger rows that count towards caps: everything except released reservations. */
@@ -38,6 +39,10 @@ export class SpendService {
     const media = (this.db.prepare(`SELECT COALESCE(SUM(est_usd),0) c FROM spend_ledger WHERE project_id=? AND ${COUNTS}`).get(projectId) as { c: number }).c;
     return { model: +model.toFixed(4), media: +media.toFixed(4), total: +(model + media).toFixed(4) };
   }
+  /** Subscription credits held or spent by this project (reserved, charged or possibly charged). */
+  projectCredits(projectId: string): number {
+    return (this.db.prepare(`SELECT COALESCE(SUM(credits),0) c FROM spend_ledger WHERE project_id=? AND ${COUNTS}`).get(projectId) as { c: number }).c;
+  }
   record(i: { brandId?: string | null; projectId?: string | null; workflowId?: string | null; kind: string; provider: string; estUsd: number; note?: string }) {
     this.db.prepare('INSERT INTO spend_ledger (id,ts,brand_id,project_id,workflow_id,kind,provider,est_usd,note) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(newId('spd'), nowIso(), i.brandId ?? null, i.projectId ?? null, i.workflowId ?? null, i.kind, i.provider, Math.max(0, i.estUsd), i.note ?? null);
@@ -45,16 +50,25 @@ export class SpendService {
   /**
    * Check the caps and hold the estimate in one synchronous transaction, so two slots or two projects can never both pass the
    * check for the same remaining budget. Returns the cap that would be crossed (nothing is held) or the reservation id.
+   * A provider billed in subscription credits also passes `credits`: it must fit the account's last known balance and this
+   * video's credit cap (if set); the dollar caps still apply to everything.
    */
-  reserve(i: { brandId?: string | null; projectId: string; workflowId?: string | null; kind: string; provider: string; estUsd: number; slot: string; attempt: number; note?: string }): { cap: CapHit } | { id: string } {
+  reserve(i: { brandId?: string | null; projectId: string; workflowId?: string | null; kind: string; provider: string; estUsd: number; slot: string; attempt: number; note?: string; credits?: number | null; creditCap?: number | null; creditBalance?: number | null }): { cap: CapHit } | { id: string } {
     return this.db.transaction(() => {
+      const credits = i.credits != null && Number.isFinite(i.credits) ? Math.max(0, i.credits) : null;
+      if (credits != null && i.creditBalance != null && credits > i.creditBalance + 1e-9)
+        return { cap: { scope: 'balance' as const, projectId: i.projectId, spent: 0, cap: i.creditBalance, adding: credits, message: `Not enough Higgsfield credits: this step needs about ${Math.ceil(credits)} and your account has ${Math.floor(i.creditBalance)}` } };
+      if (credits != null && i.creditCap != null) {
+        const spent = this.projectCredits(i.projectId);
+        if (spent + credits > i.creditCap + 1e-9) return { cap: { scope: 'credits' as const, projectId: i.projectId, spent, cap: i.creditCap, adding: credits, message: `Credit cap reached: about ${Math.ceil(spent)} Higgsfield credits used and the next step would add ~${Math.ceil(credits)}, cap ${i.creditCap}` } };
+      }
       // Providers sometimes bill above their estimate, so a step must fit under the cap with a safety margin (25% by default,
       // OVELLE_SPEND_MARGIN), while only the estimate itself is held.
       const margin = 1 + Math.min(1, Math.max(0, Number(process.env.OVELLE_SPEND_MARGIN ?? 0.25) || 0));
       const cap = this.check({ projectId: i.projectId, adding: i.estUsd * margin }); if (cap) return { cap };
       const id = newId('spd');
-      this.db.prepare("INSERT INTO spend_ledger (id,ts,brand_id,project_id,workflow_id,kind,provider,est_usd,note,status,slot,attempt,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'reserved',?,?,?)")
-        .run(id, nowIso(), i.brandId ?? null, i.projectId, i.workflowId ?? null, i.kind, i.provider, Math.max(0, i.estUsd), i.note ?? null, i.slot, i.attempt, nowIso());
+      this.db.prepare("INSERT INTO spend_ledger (id,ts,brand_id,project_id,workflow_id,kind,provider,est_usd,note,status,slot,attempt,updated_at,credits) VALUES (?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?)")
+        .run(id, nowIso(), i.brandId ?? null, i.projectId, i.workflowId ?? null, i.kind, i.provider, Math.max(0, i.estUsd), i.note ?? null, i.slot, i.attempt, nowIso(), credits);
       return { id };
     })();
   }
@@ -69,8 +83,8 @@ export class SpendService {
     return r ? { id: r.id, status: r.status, provider: r.provider, estUsd: r.est_usd, requestId: r.request_id, attempt: r.attempt ?? 1 } : null;
   }
   ledger(projectId: string) {
-    return (this.db.prepare('SELECT id, ts, kind, provider, est_usd, status, slot, attempt, request_id, note FROM spend_ledger WHERE project_id=? ORDER BY ts').all(projectId) as Record<string, any>[])
-      .map((r) => ({ id: r.id, ts: r.ts, kind: r.kind, provider: r.provider, estUsd: r.est_usd, status: r.status as LedgerStatus, slot: r.slot, attempt: r.attempt, requestId: r.request_id, note: r.note }));
+    return (this.db.prepare('SELECT id, ts, kind, provider, est_usd, credits, status, slot, attempt, request_id, note FROM spend_ledger WHERE project_id=? ORDER BY ts').all(projectId) as Record<string, any>[])
+      .map((r) => ({ id: r.id, ts: r.ts, kind: r.kind, provider: r.provider, estUsd: r.est_usd, credits: (r.credits as number | null) ?? null, status: r.status as LedgerStatus, slot: r.slot, attempt: r.attempt, requestId: r.request_id, note: r.note }));
   }
   /** The cap that spending `adding` more would cross (or that is already reached), or null. */
   check(o: { workflowId?: string | null; projectId?: string | null; adding?: number }): CapHit | null {

@@ -12,8 +12,11 @@ export interface RuntimeConfig {
 }
 
 export function loadConfig(overrides: Partial<RuntimeConfig> = {}): RuntimeConfig {
-  dotenv.config({ path: path.resolve(process.cwd(), '.env') });
-  dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
+  // Tests never read the developer's .env (it can hold real keys and switch on multi-user mode).
+  if (!process.env.VITEST) {
+    dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+    dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
+  }
   adoptLegacyEnv(); // a .env written before the rename uses FOUNDRY_* names
   const dataDir = path.resolve(process.env.OVELLE_DATA_DIR ?? path.resolve(process.cwd(), process.cwd().endsWith('runtime') ? '../../data' : 'data'));
   const webDistCandidate = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');

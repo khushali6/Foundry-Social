@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, J, type Harness } from './helpers.js';
 import { assertMedia, isPublicHttps, safeDownload, sniff, type GenerateOpts, type MediaAdapter, type MediaRequest } from '../src/media/generation.js';
 import { OvelleError } from '../src/errors.js';
+import { higgsfieldCli } from '../src/media/higgsfieldCli.js';
 
 let h: Harness;
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -43,7 +44,8 @@ beforeEach(async () => {
   (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (k === 'FAKE_IMAGE_KEY' ? 'test-key' : null);
   h.script.persist('ideas', concepts).persist('mira', script).persist('ava', approveJ);
 });
-afterEach(async () => { await h.cleanup(); });
+afterEach(async () => { await h.cleanup(); higgsfieldCli.forget(); higgsfieldCli.bin = null; higgsfieldCli.runner = realHf.runner; higgsfieldCli.hosted = realHf.hosted; });
+const realHf = { runner: higgsfieldCli.runner, hosted: higgsfieldCli.hosted };
 
 const mkBrand = (name = 'Lumen & Leaf') => {
   const b = h.f.brands.create({ name, domain: `${name.toLowerCase().replace(/\W+/g, '')}.test`, category: 'skincare', tone: 'calm', restrictions: 'medical claims', products: ['Glow Serum'] } as never);
@@ -153,6 +155,44 @@ describe('money: no blind double payment, atomic caps', () => {
     const p = await toApproval(b); h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
     const got = h.f.intel.studio.get(b.id, p.id);
     expect(got.assets[0]).toMatchObject({ status: 'failed' }); expect(got.assets[0].error).toMatch(/not a valid image|empty file/);
+  });
+});
+
+describe('money: subscription credits (Higgsfield through its CLI)', () => {
+  /** The CLI signed in with a balance the test can change; credit costs come from the adapter's estimate (no real CLI runs). */
+  let balance = 500;
+  const signedIn = async () => {
+    higgsfieldCli.forget(); higgsfieldCli.bin = '/fake/higgsfield'; higgsfieldCli.hosted = () => false;
+    higgsfieldCli.runner = async (_b, args) => args[0] === 'account' ? { stdout: JSON.stringify({ credits: balance }), stderr: '', code: 0 } : { stdout: '', stderr: 'no', code: 1 };
+    await higgsfieldCli.refresh();
+  };
+  const creditImages = () => { const p = provider('credit-img', ok); Object.assign(p, { unit: 'credits', estUsd: () => 0, estCredits: () => 30 }); use(p); return p; };
+
+  it('the credit cap pauses and asks before going over; approving raises it and carries on; credits are in the ledger', async () => {
+    balance = 500; await signedIn(); const prov = creditImages(); const b = mkBrand();
+    const p = await toApproval(b, { deliverables: ['carousel'], creditCap: 50 });
+    expect(h.f.approvals.get(p.approvalId!)!.description).toMatch(/Higgsfield credits ≈ 90 for 3 clips \(you have 500\).*Your cap for this video: 50 credits/s);
+    h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
+    let got = h.f.intel.studio.get(b.id, p.id);
+    expect(got.status).toBe('paused_budget'); expect(prov.calls).toHaveLength(1);
+    const ask = h.f.approvals.list('pending').find((a) => a.title.startsWith('Credit cap reached'))!;
+    expect(ask.description).toMatch(/raise this video's Higgsfield credit cap to 75 credits/);
+    h.f.approvals.resolve(ask.id, 'approve', undefined); await run();
+    got = h.f.intel.studio.get(b.id, p.id); expect(got.status).toBe('paused_budget'); expect(prov.calls).toHaveLength(2); // 60 used, the third clip would reach 90 > 75
+    h.f.approvals.resolve(h.f.approvals.list('pending').find((a) => a.title.startsWith('Credit cap reached'))!.id, 'approve', undefined); await run();
+    got = h.f.intel.studio.get(b.id, p.id); expect(got.status, got.error ?? '').toBe('completed'); expect(prov.calls).toHaveLength(3);
+    expect(ledger(p.id).filter((x) => x.status === 'charged').map((x) => x.credits)).toEqual([30, 30, 30]);
+    expect(h.f.spend.projectCredits(p.id)).toBe(90);
+  });
+
+  it('too few credits left when a clip is about to start: that part stops, nothing is held or charged', async () => {
+    balance = 500; await signedIn(); const prov = creditImages(); const b = mkBrand();
+    const p = await toApproval(b, { deliverables: ['image'] });
+    balance = 20; higgsfieldCli.status.checkedAt = null; // spent elsewhere since the approval
+    h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
+    const got = h.f.intel.studio.get(b.id, p.id);
+    expect(prov.calls).toHaveLength(0); expect(ledger(p.id)).toEqual([]);
+    expect(got.assets).toHaveLength(1); expect(got.assets[0]).toMatchObject({ status: 'failed', error: expect.stringMatching(/Not enough Higgsfield credits: this step needs about 30 and your account has 20.*Nothing was charged/) });
   });
 });
 

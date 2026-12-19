@@ -27,7 +27,8 @@ import type { HistoryService } from './history.js';
 import type { ReferenceService } from './references.js';
 import type { PromptVariantService } from './promptVariants.js';
 import { settleFor } from '../services/spend.js';
-import { MediaGenerator, presetOf, type MediaAdapter, type MediaKind, type MediaRequest } from '../media/generation.js';
+import { HIGGSFIELD_CLI_KEY, MediaGenerator, clipLen, closestAspect, presetOf, type MediaAdapter, type MediaKind, type MediaRequest } from '../media/generation.js';
+import { HF_INSTALL, HF_LOGIN, higgsfieldCli } from '../media/higgsfieldCli.js';
 import { assemble, frameOf, resizeTo } from '../media/assembly.js';
 import { visionCheck } from '../media/vision.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
@@ -41,7 +42,7 @@ import { lookBible, lookPrompt } from './skills/lookBible.js';
 import { SemanticIndex } from './semantic.js';
 import { type CraftCtx, type Pack, type RoughConcept, type ScriptDraft, combined, compareScripts, critiqueDraft, developShortlist, judgeConcepts, keepsIdea, partialEdit, refineIdea, ruleCheck, scoreConcepts, shortlist, wideIdeas, writeScriptDraft, words, WORDS_PER_SEC as WPS } from './studio-craft.js';
 /** The provider used for each kind when its key is set (mirrors the adapter order); a fallback is called out before a project starts. */
-const PREFERRED: Partial<Record<MediaKind, string>> = { image: 'higgsfield-image', video: 'higgsfield-video', audio: 'elevenlabs-tts' };
+const PREFERRED: Partial<Record<MediaKind, string>> = { image: 'openai-image', video: 'higgsfield-cli', audio: 'elevenlabs-tts' };
 /** Allowed project status changes. Anything else is refused (stale workers, replays, races). */
 const PLANNING: ProjectStatus[] = ['queued', 'gathering', 'ideating', 'scripting', 'critiquing'];
 const MOVES: Record<ProjectStatus, ProjectStatus[]> = {
@@ -78,6 +79,14 @@ export function estimateUsd(a: MediaAdapter, req: MediaRequest): number {
   if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
   return a.kind === 'video' ? 0.5 * Math.max(5, req.durationSec ?? 8) : a.kind === 'image' ? 0.25 : 0.1;
 }
+/** Subscription credits a call is expected to use, for a provider billed in credits (null: not billed in credits, or not known yet). */
+export function estimateCredits(a: MediaAdapter, req: MediaRequest): number | null {
+  if (a.unit !== 'credits') return null;
+  const v = a.estCredits?.(req); return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+}
+const creditSum = (xs: PlanSlot[]) => { const c = xs.filter((x) => x.source === 'generate' && x.adapter?.unit === 'credits'); if (!c.length) return null; return c.some((x) => x.estCredits == null) ? null : +c.reduce((a, x) => a + (x.estCredits ?? 0), 0).toFixed(2); };
+/** Steps that set up the Higgsfield CLI on the owner's computer (there is no key to paste). */
+const HF_STEPS = [`Install the Higgsfield CLI: ${HF_INSTALL}`, `Sign in with your Higgsfield account: ${HF_LOGIN}`, 'If it asks for a workspace: higgsfield workspace list, then higgsfield workspace set <id>', 'Press Check again.'];
 export const MAX_ITERATIONS = 3;
 const STEP_LABELS: [RegExp, string][] = [[/^research\./, 'Research (Noah)'], [/^studio\.ideation\.refine/, 'Your idea, sharpened (Mira)'], [/^studio\.ideation/, 'Ideas (Mira)'], [/^studio\.judge\.scripts/, 'Comparing scripts (Ava)'], [/^studio\.judge/, 'Judging ideas (Ava)'], [/^studio\.hooks/, 'Opening lines (Mira)'],
   [/^studio\.scripting/, 'Script (Mira)'], [/^studio\.critique/, 'Critique (Ava)'], [/^studio\.vision/, 'Vision check (Ava)'], [/^studio\.edit/, 'Your edits (Mira)'], [/^comments\./, 'Comment analysis (Noah)']];
@@ -101,6 +110,7 @@ export interface PlanSlot {
   kind: MediaKind; slot: string; deliverable: string; source: 'generate' | 'brand' | 'assemble' | 'resize'; adapter: MediaAdapter | null; missing: { envKey: string; label: string }[]; reason: string; estUsd: number;
   brandAsset?: { id: string; filename: string; path: string; mime: string }; preset?: string; beat?: number;
   /** One shot per beat: the beats this clip covers and its own length in seconds. */ beats?: number[]; sec?: number;
+  /** Subscription credits for a provider billed in credits (Higgsfield); null when not known yet. */ estCredits?: number | null;
 }
 /**
  * One shot per script beat, at most `maxShots`: the shortest neighbouring beats are joined first. Each shot is generated at its beat's
@@ -203,6 +213,10 @@ export class CreativeStudio {
     const req = creativeRequestSchema.parse(input); this.d.brands.require(brandId);
     const preset = presetOf(req.preset); const defaults = this.d.settings.get().jobModelDefaults ?? {}; const checks: PreflightCheck[] = [];
     const keyInfo = (envKey: string, label: string): PreflightKey => { const e = ENV_CATALOG.find((x) => x.name === envKey); return { envKey, label: e?.label ?? label, keyUrl: e?.keyUrl ?? null, help: e?.help ?? null }; };
+    // Higgsfield runs through its CLI on this computer: there is no key to paste, so it gets setup steps and a Check again button instead.
+    const hf = higgsfieldCli.status; const hfHosted = hf.state === 'hosted' || higgsfieldCli.hosted();
+    const hfNote = () => hfHosted ? hf.detail || 'Higgsfield through your subscription works in the Ovelle app on your own computer, not on the shared hosted server.' : hf.state === 'ready' ? hf.detail : `${hf.detail} `.trim();
+    const hfFix = (c: PreflightCheck): PreflightCheck => { const keys = (c.keys ?? []).filter((k) => k.envKey !== HIGGSFIELD_CLI_KEY); const had = (c.keys ?? []).length !== keys.length; return had ? { ...c, keys, ...(hfHosted ? {} : { steps: HF_STEPS, action: 'higgsfield-check' as const }), detail: `${c.detail} ${hfNote()}`.trim() } : c; };
     checks.push(this.d.hasModel() ? { id: 'text', label: 'AI model (ideas, scripts, critique)', status: 'ok', detail: 'Configured.' } : { id: 'text', label: 'AI model (ideas, scripts, critique)', status: 'missing', detail: 'No text model is configured. Add one in Settings → Providers.' });
     if (!preset) return { ok: false, checks: [...checks, { id: 'preset', label: 'Placement', status: 'missing', detail: `Unknown placement "${req.preset}".` }], estUsd: 0 };
     const need: { kind: MediaKind; label: string; why: string }[] = [];
@@ -218,29 +232,43 @@ export class CreativeStudio {
         if (req.ugc && n.kind !== 'audio' && !sel.adapter.capabilities.references) checks.push({ id: `${n.kind}-product`, label: `${n.label}: cannot see your product photos`, status: 'warn', detail: `${sel.adapter.label} does not take reference images, so the product it draws may not look like yours. A provider that does (Veo or Seedance for video, OpenAI for images) keeps it faithful.` });
         // A fallback was picked only because the preferred provider has no key: say so before anything is spent, with a field for that key.
         const pref = PREFERRED[n.kind]; const info = pref ? this.d.generator.providers().find((x) => x.id === pref) : null;
-        if (info && info.enabled && !info.configured && sel.adapter.id !== pref && !defaults[n.kind]) checks.push({ id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not set up`, status: 'warn', detail: `Without a ${info.label.split(' (')[0]} key this uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). Add the key below to use ${info.label} instead.`, keys: [keyInfo(info.envKey, info.label)] });
+        if (info && info.enabled && !info.configured && sel.adapter.id !== pref && !defaults[n.kind]) checks.push(info.envKey === HIGGSFIELD_CLI_KEY
+          ? (hfHosted ? { id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not available here`, status: 'warn', detail: `This uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). ${hfNote()}` }
+            : { id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not set up`, status: 'warn', detail: `This uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). To use your Higgsfield subscription credits instead, set up the Higgsfield CLI on this computer. ${hfNote()}`, steps: HF_STEPS, action: 'higgsfield-check' })
+          : { id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not set up`, status: 'warn', detail: `Without a ${info.label.split(' (')[0]} key this uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). Add the key below to use ${info.label} instead.`, keys: [keyInfo(info.envKey, info.label)] });
         continue;
       }
       const keys = sel.missing.map((m) => keyInfo(m.envKey, m.label));
       // A UGC project can still make its video without a video provider: from the owner's product photos, free and local.
-      if (n.kind === 'video' && req.ugc && this.d.media.ffmpeg && this.productPhotos(brandId, req).length) { checks.push({ id: 'video', label: 'Video from your product photos', status: 'warn', detail: `No video provider is set up, so the video is made from your product photos with slow zooms, voice-over and captions (free). Add ${keys.length > 1 ? 'one of these keys' : 'this key'} for AI footage of the product in use.`, keys }); continue; }
-      checks.push({ id: n.kind, label: n.label, status: 'missing', detail: keys.length ? `No provider is set up for ${n.why}. Add ${keys.length > 1 ? 'one of these keys' : 'this key'}: ${keys.map((k) => k.label).join(' or ')}.` : `No enabled provider supports ${n.why} at ${req.durationSec ?? '?'}s.`, keys });
+      if (n.kind === 'video' && req.ugc && this.d.media.ffmpeg && this.productPhotos(brandId, req).length) { checks.push(hfFix({ id: 'video', label: 'Video from your product photos', status: 'warn', detail: `No video provider is set up, so the video is made from your product photos with slow zooms, voice-over and captions (free). Add ${keys.length > 1 ? 'one of these keys' : 'this key'} for AI footage of the product in use.`, keys })); continue; }
+      checks.push(hfFix({ id: n.kind, label: n.label, status: 'missing', detail: keys.length ? `No provider is set up for ${n.why}. Add ${keys.length > 1 ? 'one of these' : 'this'}: ${keys.map((k) => k.label).join(' or ')}.` : `No enabled provider supports ${n.why} at ${req.durationSec ?? '?'}s.`, keys }));
     }
     if (req.deliverables.includes('video') && !this.d.media.ffmpeg) checks.push({ id: 'ffmpeg', label: 'FFmpeg (joins clips, adds voice-over and captions)', status: 'missing', detail: 'FFmpeg is not installed on this computer. Install it (macOS: brew install ffmpeg), then restart Ovelle.' });
     else if (!this.d.media.ffmpeg && need.length) checks.push({ id: 'ffmpeg', label: 'FFmpeg (exact placement sizes)', status: 'warn', detail: "FFmpeg is not installed, so generated media keeps the provider's size instead of being cropped to the exact placement. Install it (macOS: brew install ffmpeg)." });
     if (req.ugc) { try { this.productPhotos(brandId, req, true); const small = this.smallPhotos(brandId, req); checks.push({ id: 'product', label: 'Product photos', status: small.length ? 'warn' : 'ok', detail: `${req.ugc.productAssetIds.length} photo(s) of ${req.ugc.productName}, sent to the provider as references.${small.length ? ` ${small.join(', ')} ${small.length > 1 ? 'are' : 'is'} under ${MIN_PRODUCT_SIDE}px on the short side and may look soft in the video; a sharper photo gives better results.` : ''}` }); } catch (e) { checks.push({ id: 'product', label: 'Product photos', status: 'missing', detail: (e as Error).message }); } }
     if (req.musicAssetId) { try { const a = this.d.media.asset(brandId, req.musicAssetId); if (!a.rightsConfirmed) checks.push({ id: 'music', label: 'Music', status: 'warn', detail: `“${a.filename}” is not marked as rights-confirmed, so it will not be used.` }); } catch { checks.push({ id: 'music', label: 'Music', status: 'warn', detail: 'The chosen music file was not found.' }); } }
-    const estUsd = +this.productionPlan(req, brandId, null).reduce((a, x) => a + (x.source === 'generate' && x.adapter ? x.estUsd : 0), 0).toFixed(2);
+    const plan = this.productionPlan(req, brandId, null);
+    const estUsd = +plan.reduce((a, x) => a + (x.source === 'generate' && x.adapter ? x.estUsd : 0), 0).toFixed(2);
     const cap = req.budgetUsd ?? this.d.settings.get().defaultProjectBudgetUsd ?? null;
     if (cap != null && estUsd > cap) checks.push({ id: 'budget', label: 'Budget', status: 'warn', detail: `Media is estimated at ≈ $${estUsd.toFixed(2)}, above this project's $${cap.toFixed(2)} cap. It will pause at the cap and ask you before spending more.` });
-    return { ok: !checks.some((c) => c.status === 'missing'), checks, estUsd };
+    // Subscription credits (Higgsfield): the estimate comes from Higgsfield's own cost check; Start is blocked when the balance is too low.
+    const usesCredits = plan.some((x) => x.source === 'generate' && x.adapter?.unit === 'credits'); const estCredits = usesCredits ? creditSum(plan) : null; const credits = usesCredits ? hf.credits : null;
+    if (usesCredits) {
+      const clips = plan.filter((x) => x.source === 'generate' && x.adapter?.unit === 'credits').length;
+      if (estCredits == null) checks.push({ id: 'credits', label: 'Higgsfield credits', status: 'warn', detail: `Higgsfield has not told us the credit cost yet (${clips} clip${clips > 1 ? 's' : ''}). Each clip's cost is checked with Higgsfield before it starts${req.creditCap ? ', and nothing starts beyond your credit cap' : ''}.${credits != null ? ` You have ${Math.floor(credits)} credits.` : ''}`, action: 'higgsfield-check' });
+      else if (credits != null && estCredits > credits) checks.push({ id: 'credits', label: 'Not enough Higgsfield credits', status: 'missing', detail: `This video needs about ${Math.ceil(estCredits)} credits (${clips} clip${clips > 1 ? 's' : ''}) and your Higgsfield account has ${Math.floor(credits)}. Top up at higgsfield.ai or make a shorter video, then press Check again.`, action: 'higgsfield-check' });
+      else checks.push({ id: 'credits', label: 'Higgsfield credits', status: req.creditCap != null && estCredits > req.creditCap ? 'warn' : 'ok', detail: `≈ ${Math.ceil(estCredits)} credits for ${clips} clip${clips > 1 ? 's' : ''}${credits != null ? ` (you have ${Math.floor(credits)})` : ''}. Paid from your Higgsfield subscription, not API billing.${req.creditCap != null && estCredits > req.creditCap ? ` That is above your cap of ${req.creditCap} credits, so it will pause at the cap and ask you first.` : ''}` });
+    }
+    return { ok: !checks.some((c) => c.status === 'missing'), checks, estUsd, estCredits, credits };
   }
   /** Re-run a failed project. Evidence is gathered again; a concept already chosen is kept, so only the failed steps re-run. */
   /** Preflight plus a live, free check that each chosen provider's key is accepted (a rejected key blocks Start with a plain fix). */
   async preflightLive(brandId: string, input: unknown): Promise<PreflightDto> {
+    await higgsfieldCli.refresh(60_000).catch(() => undefined); // sign-in and credits, read from the CLI (free)
+    if (higgsfieldCli.status.state === 'ready') await Promise.race([higgsfieldCli.warmCosts(), new Promise((r) => setTimeout(r, 20_000))]).catch(() => undefined);
     const pf = this.preflight(brandId, input);
     for (const c of pf.checks) {
-      if (c.status !== 'ok' || !c.envKey) continue;
+      if (c.status !== 'ok' || !c.envKey || c.envKey === HIGGSFIELD_CLI_KEY) continue;
       const v = await this.d.generator.verifyKey(c.envKey);
       if (v.status === 'bad') {
         const e = ENV_CATALOG.find((x) => x.name === c.envKey);
@@ -386,10 +414,12 @@ export class CreativeStudio {
   /* ───────── budget: pause and ask ───────── */
   private pauseForBudget(projectId: string, cap: CapHit, resume: { kind: 'studio.plan' | 'studio.produce'; payload: Record<string, unknown> }) {
     const r = this.row(projectId)!; const needed = Math.max(cap.spent - cap.cap, 0);
-    const newCap = +Math.max(cap.cap * 1.5, cap.spent + needed + 1).toFixed(2);
+    const cr = cap.scope === 'credits';
+    const newCap = cr ? Math.ceil(Math.max(cap.cap * 1.5, cap.spent + (cap.adding ?? 0))) : +Math.max(cap.cap * 1.5, cap.spent + needed + 1).toFixed(2);
     const a = this.d.approvals.request({ workflowId: r.workflow_id, agentId: 'leo', kind: 'escalation', dedupeKey: `studio-budget:${projectId}:${cap.scope}:${cap.cap}`,
-      title: cap.scope === 'project' ? `Budget cap reached for “${r.title}”` : 'Monthly budget cap reached',
-      description: `${cap.message}.\n\nApprove to raise the ${cap.scope === 'project' ? 'project' : 'monthly'} cap to $${newCap.toFixed(2)} and continue where it stopped. Reject to stop here — everything made so far is kept.\nAmounts are estimates from your configured model prices and the media providers' list prices.`,
+      title: cr ? `Credit cap reached for “${r.title}”` : cap.scope === 'project' ? `Budget cap reached for “${r.title}”` : 'Monthly budget cap reached',
+      description: cr ? `${cap.message}.\n\nApprove to raise this video's Higgsfield credit cap to ${newCap} credits and continue where it stopped. Reject to stop here — everything made so far is kept.\nCredit amounts are Higgsfield's own estimates; your Higgsfield account shows what was actually used.`
+        : `${cap.message}.\n\nApprove to raise the ${cap.scope === 'project' ? 'project' : 'monthly'} cap to $${newCap.toFixed(2)} and continue where it stopped. Reject to stop here — everything made so far is kept.\nAmounts are estimates from your configured model prices and the media providers' list prices.`,
       proposedAction: { type: 'studio.budget', projectId, scope: cap.scope, newCap, resume } });
     this.set(projectId, { status: 'paused_budget', stage: `budget · ${cap.scope}`, error: `${cap.message}. Waiting for your decision.` });
     this.d.crew.work('leo', r.workflow_id, 'waiting_approval', `Budget cap · ${r.title}`);
@@ -416,15 +446,16 @@ export class CreativeStudio {
     this.set(r.id, { status: 'producing', stage: 'resumed', error: null, job_id: job.id });
   }
   private onBudgetApproval(a: ApprovalDto) {
-    const pa = a.proposedAction as { projectId: string; scope: 'project' | 'month'; newCap: number; resume: { kind: string; payload: Record<string, unknown> } };
+    const pa = a.proposedAction as { projectId: string; scope: 'project' | 'month' | 'credits'; newCap: number; resume: { kind: string; payload: Record<string, unknown> } };
     const r = this.row(pa.projectId); if (!r || r.status !== 'paused_budget') return;
     this.d.crew.idle('leo');
     if (a.status !== 'approved') { this.set(r.id, { status: 'cancelled', stage: null, error: 'Stopped at the budget cap (your decision). Everything made so far is kept.', completed_at: nowIso() }); if (r.workflow_id) this.d.workflows.setStatus(r.workflow_id, 'cancelled', { completed: true, summary: 'Stopped at budget cap' }); return; }
-    if (pa.scope === 'project') this.d.db.prepare('UPDATE creative_projects SET budget_usd=? WHERE id=?').run(pa.newCap, r.id); else this.d.settings.patch({ monthlyBudgetUsd: pa.newCap });
+    if (pa.scope === 'credits') this.d.db.prepare('UPDATE creative_projects SET request=? WHERE id=?').run(JSON.stringify({ ...safeJson<CreativeRequest>(r.request, {} as CreativeRequest), creditCap: Math.ceil(pa.newCap) }), r.id);
+    else if (pa.scope === 'project') this.d.db.prepare('UPDATE creative_projects SET budget_usd=? WHERE id=?').run(pa.newCap, r.id); else this.d.settings.patch({ monthlyBudgetUsd: pa.newCap });
     const job = this.d.jobs.enqueue({ kind: pa.resume.kind, brandId: r.brand_id, payload: { ...pa.resume.payload, resume: true }, idempotencyKey: `studio:${r.id}:resume:${a.id}`, maxAttempts: 2, timeoutMs: 45 * 60_000 });
     this.set(r.id, { status: pa.resume.kind === 'studio.produce' ? 'producing' : 'scripting', stage: 'resumed', error: null, job_id: job.id });
   }
-  private capOf(e: unknown): CapHit | null {
+  private capOf(e: unknown): (CapHit & { scope: 'project' | 'month' }) | null {
     const fe = e instanceof OvelleError ? e : null; if (fe?.kind !== 'budget' || !fe.opts.detail?.startsWith('cap:')) return null;
     return { scope: fe.opts.detail === 'cap:month' ? 'month' : 'project', message: fe.message, spent: 0, cap: 0, projectId: null };
   }
@@ -856,20 +887,23 @@ export class CreativeStudio {
     const plan = this.productionPlan(req, brand.id, p.script).filter((x) => !opts.restage || opts.restage.includes(x.slot));
     const unresolved = this.openIssues(p, brand); const blocked = p.claims.filter((c) => !c.supported);
     const paid = plan.filter((x) => x.source === 'generate' && x.adapter); const est = paid.reduce((a, x) => a + x.estUsd, 0); const regen = this.d.settings.get().visionRegenerations;
+    const creditItems = paid.filter((x) => x.adapter!.unit === 'credits'); const estCr = creditSum(plan); const balance = higgsfieldCli.status.credits; const usedCr = this.d.spend.projectCredits(projectId);
+    const creditLine = creditItems.length ? `Higgsfield credits ≈ ${estCr != null ? Math.ceil(estCr) : '? (checked with Higgsfield before each clip starts)'} for ${creditItems.length} clip${creditItems.length > 1 ? 's' : ''}${balance != null ? ` (you have ${Math.floor(balance)})` : ''}${regen ? `, plus up to ${regen} automatic re-generation(s) per clip that fails the vision check` : ''}. Paid from your subscription, not API billing.${usedCr ? ` Used so far ≈ ${Math.ceil(usedCr)}.` : ''}${req.creditCap != null ? ` Your cap for this video: ${req.creditCap} credits.` : ''}` : '';
     const line = (x: PlanSlot) => x.source === 'brand' ? `${x.slot}: your asset “${x.brandAsset!.filename}” (free)` : x.source === 'assemble' ? (x.adapter === null && x.reason.startsWith('SKIP') ? `${x.kind}: SKIPPED — ${x.reason.slice(5)}` : `${x.slot}: assembled locally with FFmpeg from the clips${req.deliverables.includes('voiceover') ? ', voice-over' : ''}${req.musicAssetId ? ', your music' : ''} and burned-in captions (free)`)
-      : x.source === 'resize' ? `${x.slot}: resized locally (free)` : x.adapter ? `${x.kind} via ${x.adapter.label} (${x.adapter.estCostUsd})` : `${x.kind}: SKIPPED — ${x.reason}`;
-    const planKey = createHash('sha256').update(JSON.stringify([p.script?.id, p.concepts.find((c) => c.status === 'selected')?.id, opts.restage ?? null, plan.map((x) => [x.slot, x.source, x.adapter?.id ?? null, +x.estUsd.toFixed(4), x.brandAsset?.id ?? null])])).digest('hex').slice(0, 16);
+      : x.source === 'resize' ? `${x.slot}: resized locally (free)` : x.adapter ? (x.adapter.unit === 'credits' ? `${x.kind} via ${x.adapter.label} (${x.estCredits != null ? `≈ ${Math.ceil(x.estCredits)} credits` : 'credits checked before it starts'})` : `${x.kind} via ${x.adapter.label} (${x.adapter.estCostUsd})`) : `${x.kind}: SKIPPED — ${x.reason}`;
+    const planKey = createHash('sha256').update(JSON.stringify([p.script?.id, p.concepts.find((c) => c.status === 'selected')?.id, opts.restage ?? null, plan.map((x) => [x.slot, x.source, x.adapter?.id ?? null, +x.estUsd.toFixed(4), x.brandAsset?.id ?? null, ...(x.estCredits != null ? [+x.estCredits.toFixed(2)] : [])])])).digest('hex').slice(0, 16);
     const a = this.d.approvals.request({ workflowId: p.workflowId, agentId: 'mira', kind: 'tool_action', dedupeKey: `studio:${projectId}:${p.script?.id ?? p.iterations.length}${opts.restage ? ':restage' : ''}:${planKey}`,
       title: `${blocked.length ? 'BLOCKED claims — ' : ''}${opts.restage ? 'Re-produce changed parts of' : 'Produce'} “${p.title}” for ${req.platform} (${preset.width}×${preset.height})`,
       description: [opts.note ?? '', `Concept: ${p.concepts.find((c) => c.status === 'selected')?.title ?? '—'}`, `Script v${p.script?.iteration ?? '?'}${p.script?.origin === 'edit' ? ' (your edit)' : ''} after ${p.iterations.length} critique round(s).`,
         `${opts.restage ? 'Only these parts are re-made' : 'Paid generation on approval'}: ${groupLines(plan.map(line)).join('; ') || 'nothing (text-only change)'}.`,
         req.deliverables.includes('video') && !req.deliverables.includes('voiceover') && p.script?.beats.some((b) => b.voiceover.trim()) ? 'No voice-over: Voice-over was not selected, so the script’s spoken lines appear only as captions.' : '',
-        paid.length ? `Estimated media cost ≈ $${est.toFixed(2)}${regen ? `, plus up to ${regen} automatic re-generation(s) per slot that fails the vision check` : ''}. Spent so far ≈ $${p.spentUsd.toFixed(2)}${p.budgetUsd ? ` of the $${p.budgetUsd.toFixed(2)} project cap` : ''}.` : '',
+        creditLine,
+        paid.length > creditItems.length ? `Estimated media cost ≈ $${est.toFixed(2)}${regen ? `, plus up to ${regen} automatic re-generation(s) per slot that fails the vision check` : ''}. Spent so far ≈ $${p.spentUsd.toFixed(2)}${p.budgetUsd ? ` of the $${p.budgetUsd.toFixed(2)} project cap` : ''}.` : '',
         blocked.length ? `Production is blocked until these claims are removed or supported by evidence (approving sends the script back for revision): ${blocked.map((c) => `[${c.category}] “${c.sentence.slice(0, 100)}”`).join('; ')}` : '',
         unresolved.length ? `Unresolved issues: ${unresolved.map((x) => x.detail).join('; ')}` : 'No open blocker or major issues.',
         p.script?.review?.total ? `Attention checklist: ${p.script.review.passed} of ${p.script.review.total} passed${p.script.review.checks.some((c) => c.status === 'fail') ? ` — not yet: ${p.script.review.checks.filter((c) => c.status === 'fail').map((c) => c.label.toLowerCase()).join('; ')}` : ''}. (A checklist, not a prediction of views.)` : '',
         p.policy.length ? `Policy: ${p.policy.map((f) => `${f.detail} ${f.fix}`).join(' ')}` : ''].filter(Boolean).join('\n'),
-      proposedAction: { studioProjectId: projectId, scriptId: p.script?.id ?? null, conceptId: p.concepts.find((c) => c.status === 'selected')?.id ?? null, planKey, deliverables: req.deliverables, restage: opts.restage ?? null, providers: plan.map((x) => ({ kind: x.kind, slot: x.slot, source: x.source, provider: x.adapter?.id ?? null, estUsd: x.estUsd, missing: x.missing.map((m) => m.envKey) })) } });
+      proposedAction: { studioProjectId: projectId, scriptId: p.script?.id ?? null, conceptId: p.concepts.find((c) => c.status === 'selected')?.id ?? null, planKey, deliverables: req.deliverables, restage: opts.restage ?? null, providers: plan.map((x) => ({ kind: x.kind, slot: x.slot, source: x.source, provider: x.adapter?.id ?? null, estUsd: x.estUsd, ...(x.estCredits != null ? { estCredits: x.estCredits } : {}), missing: x.missing.map((m) => m.envKey) })) } });
     this.set(projectId, { status: 'awaiting_approval', stage: 'approval', approval_id: a.id });
     this.d.crew.work('mira', p.workflowId, 'waiting_approval', `Waiting for your approval · ${p.title}`);
   }
@@ -919,7 +953,7 @@ export class CreativeStudio {
     // UGC product photos are references for generation, not finished shots, so the "your own assets first" matching skips them.
     const products = brandId ? this.productPhotos(brandId, req) : []; const used = new Set<string>(products.map((x) => x.id));
     const sel = (kind: MediaKind) => this.d.generator.select({ kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, req.providerPrefs?.[kind as 'image' | 'video' | 'audio'] ?? defaults[kind] ?? null);
-    const gen = (kind: MediaKind, slot: string, deliverable: string, extra: Partial<PlanSlot> = {}): PlanSlot => { const s = sel(kind); return { kind, slot, deliverable, source: 'generate', ...s, estUsd: s.adapter ? estimateUsd(s.adapter, { kind, prompt: '', durationSec: req.durationSec ?? undefined, text: script?.beats.map((b) => b.voiceover).join(' ') }) : 0, ...extra }; };
+    const gen = (kind: MediaKind, slot: string, deliverable: string, extra: Partial<PlanSlot> = {}): PlanSlot => { const s = sel(kind); const mr: MediaRequest = { kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined, text: script?.beats.map((b) => b.voiceover).join(' ') }; return { kind, slot, deliverable, source: 'generate', ...s, estUsd: s.adapter ? estimateUsd(s.adapter, mr) : 0, ...(s.adapter?.unit === 'credits' ? { estCredits: estimateCredits(s.adapter, mr) } : {}), ...extra }; };
     const ownOr = (kind: 'image' | 'video', slot: string, deliverable: string, visual: string, kinds: ('image' | 'video')[], beat?: number): PlanSlot => {
       const m = own ? this.brandMatch(brandId!, visual, kinds, used) : null;
       if (m) { used.add(m.id); return { kind: m.mime.startsWith('video/') ? 'video' : 'image', slot, deliverable, source: 'brand', adapter: null, missing: [], reason: 'Your own asset matches this shot', estUsd: 0, brandAsset: m, beat }; }
@@ -950,7 +984,7 @@ export class CreativeStudio {
         }
         if (!scenes.length) { out.push({ kind: 'video', slot: 'video', deliverable: dlv, source: 'generate', ...v, estUsd: 0 }); continue; }
         const per = Math.ceil((req.durationSec ?? maxD) / scenes.length);
-        for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; c.estUsd = estimateUsd(c.adapter, { kind: 'video', prompt: '', durationSec: c.sec ?? Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }); }
+        for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; const mr: MediaRequest = { kind: 'video', prompt: '', width: preset.width, height: preset.height, durationSec: c.sec ?? Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }; c.estUsd = estimateUsd(c.adapter, mr); if (c.adapter.unit === 'credits') c.estCredits = estimateCredits(c.adapter, mr); }
         out.push(...scenes);
         out.push(this.d.media.ffmpeg ? { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'Assembled locally with FFmpeg', estUsd: 0 } : { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'SKIP FFmpeg is not installed, so clips cannot be joined into one video', estUsd: 0 });
       }
@@ -968,7 +1002,7 @@ export class CreativeStudio {
     if (r.job_id && ctx.job?.id && r.job_id !== ctx.job.id) return { stale: true }; // a newer job owns this project now
     const a = r.approval_id ? this.d.approvals.get(r.approval_id) : null;
     if (!a || a.status !== 'approved') { this.set(p.projectId, { status: 'failed', error: 'No valid approval on record — refusing to generate paid media' }); return { refused: true }; }
-    const pa = a.proposedAction as { scriptId?: string; conceptId?: string | null; restage?: string[] | null; providers?: { slot: string; source: string; provider: string | null; estUsd: number }[] };
+    const pa = a.proposedAction as { scriptId?: string; conceptId?: string | null; restage?: string[] | null; providers?: { slot: string; source: string; provider: string | null; estUsd: number; estCredits?: number }[] };
     if (pa.scriptId !== r.current_script_id || (pa.conceptId !== undefined && pa.conceptId !== r.selected_concept_id)) { this.set(p.projectId, { status: 'failed', error: 'The script or concept changed after approval, so nothing was generated. Press Retry to ask for approval again.' }); return { refused: 'changed' }; }
     const brand = this.d.brands.require(r.brand_id); const req = safeJson<CreativeRequest>(r.request, {} as CreativeRequest); const preset = presetOf(req.preset)!; const wf = r.workflow_id as string;
     const proj = this.get(brand.id, p.projectId); const script = proj.script!; const concept = proj.concepts.find((c) => c.id === r.selected_concept_id)!;
@@ -979,15 +1013,18 @@ export class CreativeStudio {
     const refs = [...products.map((x) => ({ path: x.path, mime: x.mime })), ...(req.referenceAssetIds ?? []).filter((id) => !productIds.has(id)).map((id) => { try { const x = this.d.media.asset(brand.id, id); return x.mime.startsWith('image/') ? { path: x.path, mime: x.mime } : null; } catch { return null; } }).filter((x): x is { path: string; mime: string } => !!x)].slice(0, 4);
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
     if (!p.resume && plan0Visual(req)) this.d.crew.say(wf, 'leo', 'mira', 'info', `Look for every shot of this post — ${this.look(brand, req, concept, p.projectId).summary}.`);
+    // Credits: read the balance and Higgsfield's cost table first, so the plan below compares like with like against the approval.
+    if ((pa.providers ?? []).some((x) => x.estCredits != null || x.provider === 'higgsfield-cli')) { await higgsfieldCli.refresh(30_000).catch(() => undefined); if (higgsfieldCli.status.state === 'ready') await higgsfieldCli.warmCosts().catch(() => undefined); }
     const plan = this.productionPlan(req, brand.id, script);
     // Only what was approved may be paid for: the same provider per slot and no higher estimate. A key added or a default changed
     // since then means a different (possibly pricier) provider, so the owner is asked again first. A removed key needs no new OK.
     const approved = new Map((pa.providers ?? []).map((x) => [x.slot, x]));
-    const drift = plan.filter((x) => x.source === 'generate' && x.adapter && (!pa.restage || pa.restage.includes(x.slot))).filter((x) => { const ok = approved.get(x.slot); return !ok || ok.provider !== x.adapter!.id || x.estUsd > ok.estUsd + 1e-6; });
+    const drift = plan.filter((x) => x.source === 'generate' && x.adapter && (!pa.restage || pa.restage.includes(x.slot))).filter((x) => { const ok = approved.get(x.slot); return !ok || ok.provider !== x.adapter!.id || x.estUsd > ok.estUsd + 1e-6 || (x.estCredits != null && (ok.estCredits == null || x.estCredits > ok.estCredits + 1e-6)); });
     if (drift.length) {
       const was = (slot: string) => approved.get(slot)?.provider ?? 'nothing';
       this.set(p.projectId, { status: 'awaiting_approval', stage: 'approval', approval_id: null });
-      this.requestApproval(p.projectId, brand, req, { restage: pa.restage ?? undefined, note: `Your providers changed since you approved: ${drift.map((x) => `${x.slot} ${was(x.slot)} → ${x.adapter!.id}`).join('; ')}. Nothing was generated; please approve the updated plan.` });
+      const what = (x: PlanSlot) => was(x.slot) === x.adapter!.id ? `${x.slot} now ${x.estCredits != null ? `≈ ${Math.ceil(x.estCredits)} credits` : `≈ $${x.estUsd.toFixed(2)}`}` : `${x.slot} ${was(x.slot)} → ${x.adapter!.id}`;
+      this.requestApproval(p.projectId, brand, req, { restage: pa.restage ?? undefined, note: `Your providers ${drift.every((x) => was(x.slot) !== x.adapter!.id) ? 'changed' : 'or their prices changed'} since you approved: ${drift.map(what).join('; ')}. Nothing was generated; please approve the updated plan.` });
       return { reapproval: drift.map((x) => x.slot) };
     }
     // Each clip gets its share of the total (a 20 s Reel from 2 clips = 2 × 10 s), within the provider's limits, so no paid footage is wasted.
@@ -1044,7 +1081,18 @@ export class CreativeStudio {
           if (resume) reservation = resume.reservation;
           else {
             // Cap check and hold are one atomic step, so parallel slots or projects cannot both spend the same remaining budget.
-            const held = this.d.spend.reserve({ brandId: brand.id, projectId: p.projectId, workflowId: wf, kind: item.kind, provider: item.adapter.id, estUsd: item.estUsd, slot: item.slot, attempt: attempts + 1, note: `${item.slot} attempt ${attempts + 1}` });
+            // Subscription credits: a fresh balance and the exact cost of this clip from Higgsfield, held against the credit cap and the balance.
+            let credits: number | null = null; let balance: number | null = null;
+            if (item.adapter.unit === 'credits') {
+              const st = await higgsfieldCli.refresh(30_000).catch(() => higgsfieldCli.status); balance = st.credits;
+              credits = await higgsfieldCli.cost(clipLen(item.sec ?? clipSec(item.adapter)), closestAspect(preset.width, preset.height, item.adapter.capabilities.aspectRatios ?? ['9:16']), ctx.signal).catch(() => null) ?? item.estCredits ?? null;
+              if (credits == null && req.creditCap != null) { upd(id, { status: 'failed', error: 'Higgsfield did not say how many credits this clip costs, so it was not started while a credit cap is set. Nothing was charged. Press Retry failed parts to try again.', attempts }); this.d.crew.say(wf, 'leo', 'mira', 'escalation', `${item.slot}: no credit estimate from Higgsfield, not started (credit cap is set).`); break; }
+            }
+            const held = this.d.spend.reserve({ brandId: brand.id, projectId: p.projectId, workflowId: wf, kind: item.kind, provider: item.adapter.id, estUsd: item.estUsd, slot: item.slot, attempt: attempts + 1, note: `${item.slot} attempt ${attempts + 1}`, credits, creditCap: req.creditCap ?? null, creditBalance: balance });
+            if ('cap' in held && held.cap.scope === 'balance') {
+              upd(id, { status: 'failed', error: `${held.cap.message}. Nothing was charged. Top up at higgsfield.ai (or wait for your plan to renew), then press Retry failed parts.`, attempts, meta: { failedProvider: item.adapter.id, failureKind: 'quota' } });
+              this.d.crew.say(wf, 'leo', 'mira', 'escalation', `${item.slot}: ${held.cap.message}. Not started.`); break;
+            }
             if ('cap' in held) { upd(id, { status: 'pending' }); this.d.crew.idle('leo'); return this.pauseForBudget(p.projectId, held.cap, { kind: 'studio.produce', payload: { projectId: p.projectId } }); }
             reservation = held.id;
           }

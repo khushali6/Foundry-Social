@@ -4,7 +4,7 @@ import { briefFocus } from '../src/intel/studio.js';
 import { keepsIdea } from '../src/intel/studio-craft.js';
 
 let h: Harness;
-beforeEach(async () => { h = await makeHarness(); h.f.intel.jobs.backoffBaseMs = 1; (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (k === 'HIGGSFIELD_API_KEY' ? 'hf-test' : null); });
+beforeEach(async () => { h = await makeHarness(); h.f.intel.jobs.backoffBaseMs = 1; (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (k === 'HIGGSFIELD_CLI' ? 'higgsfield-cli' : k === 'OPENAI_API_KEY' ? 'sk-test' : null); });
 afterEach(async () => { await h.cleanup(); });
 
 const mkBrand = () => {
@@ -141,7 +141,8 @@ describe('video plan: one shot per beat', () => {
     const plan = h.f.intel.studio.productionPlan(r, b.id, sc);
     const clips = plan.filter((x) => x.slot.startsWith('clip-'));
     expect(clips.map((x) => [x.slot, x.beats, x.sec])).toEqual([['clip-1', [0], 4], ['clip-2', [1], 4], ['clip-3', [2], 4], ['clip-4', [3], 5]]);
-    expect(clips.reduce((a, x) => a + x.estUsd, 0)).toBeCloseTo(1.7, 5); // 17 s of Seedance at the $0.10/s budget estimate
+    // Higgsfield is paid from subscription credits: no dollars, and the credits come from Higgsfield's own cost check (none cached here)
+    expect(clips.map((x) => [x.estUsd, x.estCredits])).toEqual([[0, null], [0, null], [0, null], [0, null]]);
     expect(h.f.intel.studio.productionPlan(r, b.id, null).filter((x) => x.slot.startsWith('clip-'))).toHaveLength(4);
     // the original plan is unchanged when shots are not chosen
     expect(h.f.intel.studio.productionPlan({ ...(r as object), shots: undefined } as never, b.id, sc).filter((x) => x.slot.startsWith('clip-'))).toHaveLength(1);

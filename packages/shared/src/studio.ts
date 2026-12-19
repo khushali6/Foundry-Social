@@ -19,6 +19,8 @@ export const creativeRequestSchema = z.object({
   conceptCount: z.number().int().min(3).max(24).optional(),
   /** Spend cap for this project in USD (model calls + media). Reaching it pauses the project and asks before continuing. */
   budgetUsd: z.number().positive().max(10_000).nullish(),
+  /** Most subscription credits (Higgsfield) this video may use. Reaching it pauses the project and asks before continuing. */
+  creditCap: z.number().int().positive().max(1_000_000).nullish(),
   /** Use the brand's own uploaded media first (free, already approved) before paying for generation. */
   useBrandAssets: z.boolean().optional(),
   /** Uploaded brand images used as visual references so every generated slot looks consistent. */
@@ -129,8 +131,15 @@ export interface PreflightCheck {
   envKey?: string;
   /** Any ONE of these keys fixes a missing provider. */
   keys?: PreflightKey[];
+  /** Steps to run on this computer instead of a key (the Higgsfield CLI), and a button that checks again. */
+  steps?: string[]; action?: 'higgsfield-check';
 }
-export interface PreflightDto { ok: boolean; checks: PreflightCheck[]; estUsd: number }
+export interface PreflightDto {
+  ok: boolean; checks: PreflightCheck[]; estUsd: number;
+  /** Subscription credits the paid steps are expected to use, and the balance last read from the provider (Higgsfield). */
+  estCredits?: number | null; credits?: number | null;
+}
+export interface HiggsfieldStatusDto { state: 'ready' | 'not_installed' | 'signed_out' | 'no_workspace' | 'error' | 'hosted' | 'unchecked'; detail: string; plan: string | null; credits: number | null; checkedAt: string | null; installed: boolean; install: string; login: string }
 
 /**
  * What a project actually did, from the harness's own records: every model step (calls, failures, tokens, cost, time), every media

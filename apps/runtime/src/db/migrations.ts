@@ -522,4 +522,11 @@ CREATE TABLE provider_bills (
 ALTER TABLE creative_projects ADD COLUMN craft TEXT;
 `,
   },
+  {
+    id: 16, name: 'spend_credits',
+    sql: `
+-- Subscription credits held or spent by a media call (Higgsfield through its CLI), next to the dollar estimate.
+ALTER TABLE spend_ledger ADD COLUMN credits REAL;
+`,
+  },
 ];

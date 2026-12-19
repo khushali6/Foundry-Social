@@ -1,4 +1,4 @@
-import type { ProjectRunLog, ContentPlanDto, CreativeProjectDto, CreativeRequest, PreflightDto, FeedbackDto, FeedbackLesson, MediaAssetDto, PerformanceHistory, PromptVariantDto, ReferenceDto, StudioEvalCase, StudioEvalRunDto, VoiceProfile, WatchDto } from '@ovelle/shared';
+import type { HiggsfieldStatusDto, ProjectRunLog, ContentPlanDto, CreativeProjectDto, CreativeRequest, PreflightDto, FeedbackDto, FeedbackLesson, MediaAssetDto, PerformanceHistory, PromptVariantDto, ReferenceDto, StudioEvalCase, StudioEvalRunDto, VoiceProfile, WatchDto } from '@ovelle/shared';
 import { ApiError } from '../api';
 
 async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -10,7 +10,7 @@ async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
   return json as T;
 }
 export interface Preset { platform: string; label: string; width: number; height: number }
-export interface MediaProvider { id: string; label: string; kind: 'image' | 'video' | 'audio'; envKey: string; configured: boolean; enabled: boolean; note: string; estCostUsd: string }
+export interface MediaProvider { id: string; label: string; kind: 'image' | 'video' | 'audio'; envKey: string; configured: boolean; enabled: boolean; note: string; estCostUsd: string; unit?: 'usd' | 'credits' }
 export interface PlanItem { kind: string; slot: string; source: 'generate' | 'brand' | 'assemble' | 'resize'; estUsd: number; brandAsset: { id: string; filename: string } | null; provider: { id: string; label: string; estCostUsd: string } | null; missing: { envKey: string; label: string }[]; reason: string }
 export interface GatewayStatus { providers: { providerId: string; breaker: { state: string; reason: string | null; kind: string | null; openUntil: string | null; recentFailures: number }; models: { model: string; state: string; reason: string | null }[]; active: number; queued: number; max: number; retriesLastMinute: number }[]; counters: { sent: number; deduped: number; circuitRejected: number; retryBudgetExhausted: number } }
 export interface CallRow { requestId: string | null; ts: string; agentId: string | null; provider: string | null; model: string; purpose: string | null; attempt: number | null; status: string; errorKind: string | null; latencyMs: number; inputTokens: number; outputTokens: number; tokensReported: number; costUsd: number }
@@ -18,6 +18,9 @@ export interface CallRow { requestId: string | null; ts: string; agentId: string
 export const studio = {
   presets: () => req<Record<string, Preset>>('/studio/presets'),
   mediaProviders: () => req<MediaProvider[]>('/studio/media-providers'),
+  /** Higgsfield through its CLI on this computer (your subscription credits): signed in? plan, credits left. */
+  higgsfield: () => req<HiggsfieldStatusDto>('/studio/higgsfield'),
+  checkHiggsfield: () => req<HiggsfieldStatusDto>('/studio/higgsfield/check', 'POST'),
   projects: (b: string) => req<CreativeProjectDto[]>(`/studio/${b}/projects`),
   project: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}`),
   plan: (b: string, id: string) => req<PlanItem[]>(`/studio/${b}/projects/${id}/plan`),

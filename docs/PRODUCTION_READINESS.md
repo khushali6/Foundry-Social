@@ -20,9 +20,10 @@ Last run: 27 test files passed and 1 skipped; 255 tests passed and 2 skipped. Th
 
 | What could go wrong | What happens now | Test |
 |---|---|---|
-| The app crashes after a provider accepted a paid job, and the retry pays again | The provider's job id is saved the moment it's accepted. The next run **resumes that job** (Higgsfield `request_id`, Veo operation) instead of submitting a new one. | `production-safety` › ST-011 |
+| The app crashes after a provider accepted a paid job, and the retry pays again | The provider's job id is saved the moment it's accepted. The next run **resumes that job** (Higgsfield CLI job id, Veo operation) instead of submitting a new one. | `production-safety` › ST-011 |
 | A crash during a call to a provider that gives no job id (OpenAI, Imagen, ElevenLabs) | The project pauses (`paused_confirm`) and asks: *"Make this part again? It may already have been charged."* Approve → re-made. Reject → skipped. | `production-safety` › ST-011b |
-| A shutdown cancels a paid Higgsfield job half-way through | Shutdown no longer cancels it. Only a real cancel or timeout does. | (code path in `hfRun`) |
+| A shutdown cancels a paid Higgsfield job half-way through | The clip is waited on with `higgsfield generate wait`; stopping Ovelle stops only the wait, and the next run waits on the same job id. | `higgsfieldCli` › resumed job |
+| A Higgsfield clip goes over the credit cap or the balance | Credits are held per clip in the same atomic step as the dollar caps. Over the cap → pause and ask; balance too low → that part stops, nothing held or charged. | `production-safety` › subscription credits |
 | Two workers run the same job | Queue leases are fenced. A worker that lost its lease can't write a result, mark the job failed or requeue it. Studio jobs also check that they still own the project. | `production-safety` › job queue fencing, `studio` › concurrency |
 | A finished slot is paid for again on retry | Finished slots are skipped. Every paid request carries an idempotency key (`project:slot:attempt`). | `studio` › concurrency, watchdog test |
 

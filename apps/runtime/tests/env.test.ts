@@ -3,6 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/api/server.js';
 import { makeHarness, type Harness } from './helpers.js';
+import { EnvService } from '../src/services/envService.js';
 
 let h: Harness; let base: string; let server: http.Server;
 beforeEach(async () => {
@@ -37,6 +38,14 @@ describe('Env settings', () => {
     // audit has names, not values
     expect(JSON.stringify(h.f.audit.list(50))).not.toContain(SECRET);
     expect(JSON.stringify(h.f.audit.list(50))).toContain('OPENAI_API_KEY');
+  });
+  it('deletes a Higgsfield API key saved by an earlier version (the API integration was removed) and logs it', () => {
+    const enc = h.f.box.encrypt('hf-old-key-should-be-gone');
+    h.f.db.prepare('INSERT INTO env_values (name, ciphertext, iv, tag, updated_at) VALUES (?,?,?,?,?)').run('HIGGSFIELD_API_KEY', enc.ciphertext, enc.iv, enc.tag, new Date().toISOString());
+    const env = new EnvService(h.f.db, h.f.box, h.f.audit, h.f.cfg, {});
+    expect(h.f.db.prepare("SELECT COUNT(*) n FROM env_values WHERE name='HIGGSFIELD_API_KEY'").get()).toEqual({ n: 0 });
+    expect(env.isKnown('HIGGSFIELD_API_KEY')).toBe(false);
+    expect(JSON.stringify(h.f.db.prepare("SELECT * FROM audit_logs WHERE action='env.retired'").all())).toContain('HIGGSFIELD_API_KEY');
   });
   it('deletes values and rejects unknown names / bad input', async () => {
     await request(app).put('/api/env').send({ values: { GROQ_API_KEY: 'gsk_abcdefghijklmnop1234' } });

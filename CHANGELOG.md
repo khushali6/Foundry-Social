@@ -2,13 +2,21 @@
 
 ## Unreleased
 
+### Higgsfield through your subscription (CLI), API integration removed
+- **Higgsfield video now runs through Higgsfield's official CLI** on your computer, signed in with your own account, and uses your **subscription credits** instead of API billing. Set up with `npm install -g @higgsfield/cli` and `higgsfield auth login`, then **Check again** under Providers → Media. Details: [docs/STUDIO_FLOW.md](docs/STUDIO_FLOW.md#higgsfield-through-your-subscription-cli).
+- **Removed:** the Higgsfield API key setting, the Higgsfield API image and video adapters and the key check. A saved `HIGGSFIELD_API_KEY` is deleted on start (audit-logged). Images now prefer OpenAI, then Imagen; video falls back to Veo.
+- **Credits are protected like dollars:** the approval card shows *≈ N credits (you have M)*, Start is blocked when the balance is too low, and a new optional **Higgsfield credit cap** per video pauses and asks before going over. Credits are held in the spend ledger in the same atomic step as the dollar caps, and a crashed clip resumes its Higgsfield job instead of paying again.
+- The CLI is run without a shell, with an allowlisted environment (no other API keys or Ovelle secrets), never as `hf`, and Ovelle never reads its sign-in token. Hosted (multi-user) servers show it as local-app only.
+- Tests no longer load the developer's `.env` file.
+- Database: migration 16 adds one column (`spend_ledger.credits`). Existing migrations are unchanged.
+- **Not verified against a real Higgsfield account:** tested with a fake CLI only (Higgsfield's servers aren't reachable from the build environment). The CLI's JSON is read defensively because its format isn't a published contract.
+
 ### New video: research or your own idea, three scripts compared
 - **New video screen.** Pick how to start: **Research it for me**, **I have an idea**, or **Product video**. Then pick TikTok, Instagram Reels or YouTube Shorts, a length (15, 30, 45 or 60 s), the voice, and optional product photos. Budget, music, your own clips and shot count sit under Advanced. The estimated media cost is shown next to **Start video**. Images, carousels and LinkedIn are no longer offered on this screen; the API still accepts them.
 - **Research it for me.** Noah runs fresh research on the brief, with a source for every fact. Recent research (last 14 days, at least 6 facts on the brief) is reused instead. If the search finds nothing, the project says so; nothing is made up.
 - **I have an idea.** Mira keeps the idea's core and the parts that must stay, and writes 5 sharper versions, each saying what changed and why. Your idea as written is judged alongside them. Versions that drift from your idea are dropped.
 - **Three scripts compared.** The top 3 ideas each get a full script, checked and fixed once. Ava ranks them in two opposite orders and a win counts only if it holds both times. Runner-ups can be swapped in for free while the project waits for approval. Labelled *best by our checks, not a prediction of views*.
 - **Better video.** One shot per beat (up to 8 clips), a frame from the first clip carried into the later ones for continuity, captions and cuts timed to the real words of the ElevenLabs voice-over, a voice choice, and loudness normalised to −14 LUFS. **Fewer, longer shots** stays available as a cheaper option.
-- The Higgsfield key link now points to console.higgsfield.ai, where keys are made.
 - Database: migration 15 adds one column (`creative_projects.craft`). Existing migrations are unchanged.
 - Not verified yet: none of this has been run against the live Higgsfield, ElevenLabs or Groq APIs. Seedance 2.5 is not offered because its request format isn't documented.
 
