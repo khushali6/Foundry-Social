@@ -23,6 +23,8 @@ import { WorkspaceFs } from './services/workspaceFs.js';
 import { EnvService } from './services/envService.js';
 import { HiggsfieldAccount } from './services/higgsfieldAccount.js';
 import { HiggsfieldHosted } from './services/higgsfieldHosted.js';
+import { HiggsfieldHostedVideo } from './media/higgsfieldHostedVideo.js';
+import { higgsfieldCli } from './media/higgsfieldCli.js';
 import { BrandService } from './services/brands.js';
 import { SearchService } from './tools/search.js';
 import { SmtpMailer, type Mailer } from './tools/mailer.js';
@@ -58,7 +60,7 @@ const OWNER_ID = 'owner';
 /** Composition root. Every service is constructed once here and shared. */
 export class Ovelle {
   readonly startedAt = Date.now();
-  hf!: HiggsfieldHosted;
+  hf!: HiggsfieldHosted; hfVideo!: HiggsfieldHostedVideo;
   db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; localAi!: LocalAiService; agents!: AgentStore; usage!: UsageService; spend!: SpendService; recovery!: RecoveryService;
   improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
   gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
@@ -75,6 +77,7 @@ export class Ovelle {
     this.audit = new AuditLog(db);
     // Hosted Connect Higgsfield: the signed-in user's own Higgsfield sign-in (encrypted, in this user's database). Idle on a personal install.
     this.hf = new HiggsfieldHosted(new HiggsfieldAccount(db, this.box, this.audit, opts.hfFetch), this.audit, () => (process.env.OVELLE_MULTI_USER === '1' ? process.env.OVELLE_PUBLIC_URL || null : null), opts.hfFetch);
+    this.hfVideo = new HiggsfieldHostedVideo(this.hf);
     this.env = new EnvService(db, this.box, this.audit, cfg, opts.env ?? process.env);
     this.brands = new BrandService(db, this.bus, this.audit, WORKSPACE_ID);
     this.mailer = opts.mailer ?? new SmtpMailer(() => this.env.smtp());
@@ -124,7 +127,7 @@ export class Ovelle {
     this.chat = new ChatService(this.agents, this.gateway, this.memory, this.messages, this.presence, this.workflows, this.tasks, this.engine);
     this.localAi = new LocalAiService(this.providers, this.settings, this.bus);
     this.intel = new Intel({ db, bus: this.bus, env: this.env, brands: this.brands, approvals: this.approvals, audit: this.audit, presence: this.presence, messages: this.messages, traces: this.traces, agents: this.agents,
-      gateway: this.gateway, search: this.search, workflows: this.workflows, settings: this.settings, dataDir: cfg.dataDir, allowPrivateNetworks: cfg.allowPrivateNetworks, hasModel: () => !this.setupRequired(), security: this.security, spend: this.spend, providers: this.providers });
+      gateway: this.gateway, search: this.search, workflows: this.workflows, settings: this.settings, dataDir: cfg.dataDir, allowPrivateNetworks: cfg.allowPrivateNetworks, hasModel: () => !this.setupRequired(), security: this.security, spend: this.spend, providers: this.providers, hf: () => (higgsfieldCli.hosted() ? this.hfVideo : higgsfieldCli) });
     const addendum = (id: string) => { try { return String((this.versions.active('profile', id)?.content as { instructionsAddendum?: string } | undefined)?.instructionsAddendum ?? ''); } catch { return ''; } };
     this.intel.extractor.addendum = addendum; this.intel.campaigns.addendum = addendum; this.intel.production.addendum = addendum;
     // Office life: moods react to real events; small talk is rate-limited templates over real state (no model calls).

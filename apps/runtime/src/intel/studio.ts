@@ -28,7 +28,7 @@ import type { ReferenceService } from './references.js';
 import type { PromptVariantService } from './promptVariants.js';
 import { settleFor } from '../services/spend.js';
 import { HIGGSFIELD_CLI_KEY, MediaGenerator, clipLen, closestAspect, presetOf, type MediaAdapter, type MediaKind, type MediaRequest } from '../media/generation.js';
-import { higgsfieldCli } from '../media/higgsfieldCli.js';
+import { higgsfieldCli, type HfVideoSource } from '../media/higgsfieldCli.js';
 import { assemble, frameOf, resizeTo } from '../media/assembly.js';
 import { visionCheck } from '../media/vision.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
@@ -80,9 +80,9 @@ export function estimateUsd(a: MediaAdapter, req: MediaRequest): number {
   return a.kind === 'video' ? 0.5 * Math.max(5, req.durationSec ?? 8) : a.kind === 'image' ? 0.25 : 0.1;
 }
 /** Subscription credits a call is expected to use, for a provider billed in credits (null: not billed in credits, or not known yet). */
-export function estimateCredits(a: MediaAdapter, req: MediaRequest): number | null {
+export function estimateCredits(a: MediaAdapter, req: MediaRequest, hf?: HfVideoSource): number | null {
   if (a.unit !== 'credits') return null;
-  const v = a.estCredits?.(req); return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+  const v = a.estCredits?.(req, hf); return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
 }
 const creditSum = (xs: PlanSlot[]) => { const c = xs.filter((x) => x.source === 'generate' && x.adapter?.unit === 'credits'); if (!c.length) return null; return c.some((x) => x.estCredits == null) ? null : +c.reduce((a, x) => a + (x.estCredits ?? 0), 0).toFixed(2); };
 /** Steps that set up the Higgsfield CLI on the owner's computer (there is no key to paste). */
@@ -102,6 +102,8 @@ export interface StudioDeps {
   /** Brief research for the "Research it for me" mode (a quick, cited research run inside the project's job). */
   research?: { briefScan(brandId: string, focus: string, objective: string, ctx: { signal: AbortSignal; heartbeat(): void; workflowId?: string }): Promise<{ runId: string; status: string; stages: { key: string; title: string; status: string; reason: string | null }[]; facts: number; sources: number }>; lastCompletedAt(brandId: string): string | null; activeRun(brandId: string): boolean };
   /** Reports suspected prompt injection found in evidence or model output (security log + trace). */
+  /** The Higgsfield video source for this user: the local connector, or the hosted per-user sign-in. */
+  hf?: () => HfVideoSource;
   security?: { record: (kind: string, severity: 'info' | 'warn' | 'high', detail: Record<string, unknown>, ctx?: { workflowId?: string | null; agentId?: string | null }) => unknown };
 }
 interface PlanCheckpoint { pack?: Pack; researched?: boolean; ideated?: boolean; scripted?: boolean; done?: boolean }
@@ -129,6 +131,7 @@ const LIVE_SLOT = /^(clip|scene)-\d+$/;
  * Every step runs in durable jobs; budget caps pause and ask; nothing paid is generated before the owner approves the exact script.
  */
 export class CreativeStudio {
+  private hfSrc(): HfVideoSource { return this.d.hf?.() ?? higgsfieldCli; }
   constructor(private d: StudioDeps) {
     d.approvals.onResolved((a) => this.onApproval(a));
     d.jobs.register('studio.plan', (p, ctx) => this.plan(p, ctx));
@@ -213,7 +216,7 @@ export class CreativeStudio {
     const preset = presetOf(req.preset); const defaults = this.d.settings.get().jobModelDefaults ?? {}; const checks: PreflightCheck[] = [];
     const keyInfo = (envKey: string, label: string): PreflightKey => { const e = ENV_CATALOG.find((x) => x.name === envKey); return { envKey, label: e?.label ?? label, keyUrl: e?.keyUrl ?? null, help: e?.help ?? null }; };
     // Higgsfield runs through its CLI on this computer: there is no key to paste, so it gets setup steps and a Check again button instead.
-    const hf = higgsfieldCli.status; const hfHosted = hf.state === 'hosted' || higgsfieldCli.hosted();
+    const src = this.hfSrc(); const hf = src.status; const hfHosted = hf.state === 'hosted' || src.hosted();
     const hfNote = () => hfHosted ? hf.detail || 'Higgsfield through your subscription works in the Ovelle app on your own computer, not on the shared hosted server.' : hf.state === 'ready' ? hf.detail : /Connect Higgsfield/.test(hf.detail) ? hf.detail : `${hf.detail ? `${hf.detail.replace(/\.?$/, '.')} ` : ''}To use your Higgsfield subscription, press Connect Higgsfield.`;
     const hfFix = (c: PreflightCheck): PreflightCheck => { const keys = (c.keys ?? []).filter((k) => k.envKey !== HIGGSFIELD_CLI_KEY); const had = (c.keys ?? []).length !== keys.length; return had ? { ...c, keys, ...(hfHosted ? {} : { action: 'higgsfield-check' as const }), detail: `${c.detail} ${hfNote()}`.trim() } : c; };
     checks.push(this.d.hasModel() ? { id: 'text', label: 'AI model (ideas, scripts, critique)', status: 'ok', detail: 'Configured.' } : { id: 'text', label: 'AI model (ideas, scripts, critique)', status: 'missing', detail: 'No text model is configured. Add one in Settings → Providers.' });
@@ -263,8 +266,8 @@ export class CreativeStudio {
   /** Re-run a failed project. Evidence is gathered again; a concept already chosen is kept, so only the failed steps re-run. */
   /** Preflight plus a live, free check that each chosen provider's key is accepted (a rejected key blocks Start with a plain fix). */
   async preflightLive(brandId: string, input: unknown): Promise<PreflightDto> {
-    await higgsfieldCli.refresh(60_000).catch(() => undefined); // sign-in and credits, read from the CLI (free)
-    if (higgsfieldCli.status.state === 'ready') await Promise.race([higgsfieldCli.warmCosts(), new Promise((r) => setTimeout(r, 20_000))]).catch(() => undefined);
+    await this.hfSrc().refresh(60_000).catch(() => undefined); // sign-in and credits, read from the CLI (free)
+    if (this.hfSrc().status.state === 'ready') await Promise.race([this.hfSrc().warmCosts(), new Promise((r) => setTimeout(r, 20_000))]).catch(() => undefined);
     const pf = this.preflight(brandId, input);
     for (const c of pf.checks) {
       if (c.status !== 'ok' || !c.envKey || c.envKey === HIGGSFIELD_CLI_KEY) continue;
@@ -886,7 +889,7 @@ export class CreativeStudio {
     const plan = this.productionPlan(req, brand.id, p.script).filter((x) => !opts.restage || opts.restage.includes(x.slot));
     const unresolved = this.openIssues(p, brand); const blocked = p.claims.filter((c) => !c.supported);
     const paid = plan.filter((x) => x.source === 'generate' && x.adapter); const est = paid.reduce((a, x) => a + x.estUsd, 0); const regen = this.d.settings.get().visionRegenerations;
-    const creditItems = paid.filter((x) => x.adapter!.unit === 'credits'); const estCr = creditSum(plan); const balance = higgsfieldCli.status.credits; const usedCr = this.d.spend.projectCredits(projectId);
+    const creditItems = paid.filter((x) => x.adapter!.unit === 'credits'); const estCr = creditSum(plan); const balance = this.hfSrc().status.credits; const usedCr = this.d.spend.projectCredits(projectId);
     const creditLine = creditItems.length ? `Higgsfield credits ≈ ${estCr != null ? Math.ceil(estCr) : '? (checked with Higgsfield before each clip starts)'} for ${creditItems.length} clip${creditItems.length > 1 ? 's' : ''}${balance != null ? ` (you have ${Math.floor(balance)})` : ''}${regen ? `, plus up to ${regen} automatic re-generation(s) per clip that fails the vision check` : ''}. Paid from your subscription, not API billing.${usedCr ? ` Used so far ≈ ${Math.ceil(usedCr)}.` : ''}${req.creditCap != null ? ` Your cap for this video: ${req.creditCap} credits.` : ''}` : '';
     const line = (x: PlanSlot) => x.source === 'brand' ? `${x.slot}: your asset “${x.brandAsset!.filename}” (free)` : x.source === 'assemble' ? (x.adapter === null && x.reason.startsWith('SKIP') ? `${x.kind}: SKIPPED — ${x.reason.slice(5)}` : `${x.slot}: assembled locally with FFmpeg from the clips${req.deliverables.includes('voiceover') ? ', voice-over' : ''}${req.musicAssetId ? ', your music' : ''} and burned-in captions (free)`)
       : x.source === 'resize' ? `${x.slot}: resized locally (free)` : x.adapter ? (x.adapter.unit === 'credits' ? `${x.kind} via ${x.adapter.label} (${x.estCredits != null ? `≈ ${Math.ceil(x.estCredits)} credits` : 'credits checked before it starts'})` : `${x.kind} via ${x.adapter.label} (${x.adapter.estCostUsd})`) : `${x.kind}: SKIPPED — ${x.reason}`;
@@ -952,7 +955,7 @@ export class CreativeStudio {
     // UGC product photos are references for generation, not finished shots, so the "your own assets first" matching skips them.
     const products = brandId ? this.productPhotos(brandId, req) : []; const used = new Set<string>(products.map((x) => x.id));
     const sel = (kind: MediaKind) => this.d.generator.select({ kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined }, req.providerPrefs?.[kind as 'image' | 'video' | 'audio'] ?? defaults[kind] ?? null);
-    const gen = (kind: MediaKind, slot: string, deliverable: string, extra: Partial<PlanSlot> = {}): PlanSlot => { const s = sel(kind); const mr: MediaRequest = { kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined, text: script?.beats.map((b) => b.voiceover).join(' ') }; return { kind, slot, deliverable, source: 'generate', ...s, estUsd: s.adapter ? estimateUsd(s.adapter, mr) : 0, ...(s.adapter?.unit === 'credits' ? { estCredits: estimateCredits(s.adapter, mr) } : {}), ...extra }; };
+    const gen = (kind: MediaKind, slot: string, deliverable: string, extra: Partial<PlanSlot> = {}): PlanSlot => { const s = sel(kind); const mr: MediaRequest = { kind, prompt: '', width: preset.width, height: preset.height, durationSec: req.durationSec ?? undefined, text: script?.beats.map((b) => b.voiceover).join(' ') }; return { kind, slot, deliverable, source: 'generate', ...s, estUsd: s.adapter ? estimateUsd(s.adapter, mr) : 0, ...(s.adapter?.unit === 'credits' ? { estCredits: estimateCredits(s.adapter, mr, this.hfSrc()) } : {}), ...extra }; };
     const ownOr = (kind: 'image' | 'video', slot: string, deliverable: string, visual: string, kinds: ('image' | 'video')[], beat?: number): PlanSlot => {
       const m = own ? this.brandMatch(brandId!, visual, kinds, used) : null;
       if (m) { used.add(m.id); return { kind: m.mime.startsWith('video/') ? 'video' : 'image', slot, deliverable, source: 'brand', adapter: null, missing: [], reason: 'Your own asset matches this shot', estUsd: 0, brandAsset: m, beat }; }
@@ -983,7 +986,7 @@ export class CreativeStudio {
         }
         if (!scenes.length) { out.push({ kind: 'video', slot: 'video', deliverable: dlv, source: 'generate', ...v, estUsd: 0 }); continue; }
         const per = Math.ceil((req.durationSec ?? maxD) / scenes.length);
-        for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; const mr: MediaRequest = { kind: 'video', prompt: '', width: preset.width, height: preset.height, durationSec: c.sec ?? Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }; c.estUsd = estimateUsd(c.adapter, mr); if (c.adapter.unit === 'credits') c.estCredits = estimateCredits(c.adapter, mr); }
+        for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; const mr: MediaRequest = { kind: 'video', prompt: '', width: preset.width, height: preset.height, durationSec: c.sec ?? Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }; c.estUsd = estimateUsd(c.adapter, mr); if (c.adapter.unit === 'credits') c.estCredits = estimateCredits(c.adapter, mr, this.hfSrc()); }
         out.push(...scenes);
         out.push(this.d.media.ffmpeg ? { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'Assembled locally with FFmpeg', estUsd: 0 } : { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'SKIP FFmpeg is not installed, so clips cannot be joined into one video', estUsd: 0 });
       }
@@ -1013,7 +1016,7 @@ export class CreativeStudio {
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
     if (!p.resume && plan0Visual(req)) this.d.crew.say(wf, 'leo', 'mira', 'info', `Look for every shot of this post — ${this.look(brand, req, concept, p.projectId).summary}.`);
     // Credits: read the balance and Higgsfield's cost table first, so the plan below compares like with like against the approval.
-    if ((pa.providers ?? []).some((x) => x.estCredits != null || x.provider === 'higgsfield-cli')) { await higgsfieldCli.refresh(30_000).catch(() => undefined); if (higgsfieldCli.status.state === 'ready') await higgsfieldCli.warmCosts().catch(() => undefined); }
+    if ((pa.providers ?? []).some((x) => x.estCredits != null || x.provider === 'higgsfield-cli')) { await this.hfSrc().refresh(30_000).catch(() => undefined); if (this.hfSrc().status.state === 'ready') await this.hfSrc().warmCosts().catch(() => undefined); }
     const plan = this.productionPlan(req, brand.id, script);
     // Only what was approved may be paid for: the same provider per slot and no higher estimate. A key added or a default changed
     // since then means a different (possibly pricier) provider, so the owner is asked again first. A removed key needs no new OK.
@@ -1076,15 +1079,15 @@ export class CreativeStudio {
           else this.d.spend.settle(prior.id, 'unknown', { note: `${item.slot}: may have been charged; the owner chose to generate again` });
         }
         while (true) {
-          let reservation: string;
+          let reservation: string; let approvedCredits: number | null = null;
           if (resume) reservation = resume.reservation;
           else {
             // Cap check and hold are one atomic step, so parallel slots or projects cannot both spend the same remaining budget.
             // Subscription credits: a fresh balance and the exact cost of this clip from Higgsfield, held against the credit cap and the balance.
             let credits: number | null = null; let balance: number | null = null;
             if (item.adapter.unit === 'credits') {
-              const st = await higgsfieldCli.refresh(30_000).catch(() => higgsfieldCli.status); balance = st.credits;
-              credits = await higgsfieldCli.cost(clipLen(item.sec ?? clipSec(item.adapter)), closestAspect(preset.width, preset.height, item.adapter.capabilities.aspectRatios ?? ['9:16']), ctx.signal).catch(() => null) ?? item.estCredits ?? null;
+              const st = await this.hfSrc().refresh(30_000).catch(() => this.hfSrc().status); balance = st.credits;
+              credits = await this.hfSrc().cost(clipLen(item.sec ?? clipSec(item.adapter)), closestAspect(preset.width, preset.height, item.adapter.capabilities.aspectRatios ?? ['9:16']), ctx.signal).catch(() => null) ?? item.estCredits ?? null;
               if (credits == null && req.creditCap != null) { upd(id, { status: 'failed', error: 'Higgsfield did not say how many credits this clip costs, so it was not started while a credit cap is set. Nothing was charged. Press Retry failed parts to try again.', attempts }); this.d.crew.say(wf, 'leo', 'mira', 'escalation', `${item.slot}: no credit estimate from Higgsfield, not started (credit cap is set).`); break; }
             }
             const held = this.d.spend.reserve({ brandId: brand.id, projectId: p.projectId, workflowId: wf, kind: item.kind, provider: item.adapter.id, estUsd: item.estUsd, slot: item.slot, attempt: attempts + 1, note: `${item.slot} attempt ${attempts + 1}`, credits, creditCap: req.creditCap ?? null, creditBalance: balance });
@@ -1093,7 +1096,7 @@ export class CreativeStudio {
               this.d.crew.say(wf, 'leo', 'mira', 'escalation', `${item.slot}: ${held.cap.message}. Not started.`); break;
             }
             if ('cap' in held) { upd(id, { status: 'pending' }); this.d.crew.idle('leo'); return this.pauseForBudget(p.projectId, held.cap, { kind: 'studio.produce', payload: { projectId: p.projectId } }); }
-            reservation = held.id;
+            reservation = held.id; approvedCredits = credits;
           }
           upd(id, { status: 'generating', provider: item.adapter.id, error: null, prompt });
           const anchorRef = item.kind === 'video' && req.shots === 'per_beat' && item.adapter.capabilities.references ? await anchorFrame(item.slot) : null;
@@ -1102,7 +1105,7 @@ export class CreativeStudio {
           let res; let submitted = !!resume?.requestId;
           try {
             res = await this.d.generator.generate(item.adapter, { kind: item.kind, prompt, width: preset.width, height: preset.height, durationSec: item.kind === 'video' ? item.sec ?? clipSec(item.adapter) : req.durationSec ?? undefined, voice: item.kind === 'audio' ? req.voice : undefined, text: item.kind === 'audio' ? script.beats.map((b) => b.voiceover).filter(Boolean).join(' ') : undefined, references: refList.length ? refList : undefined }, outDir, `${item.slot}-${id}${attempts ? `-r${attempts}` : ''}`, ctx.signal,
-              { idempotencyKey: `foundry:${p.projectId}:${item.slot}:${attempts + 1}`, resumeId: resume?.requestId ?? null, onSubmitted: (rid) => { submitted = true; this.d.spend.attachRequest(reservation, rid); } });
+              { idempotencyKey: `foundry:${p.projectId}:${item.slot}:${attempts + 1}`, resumeId: resume?.requestId ?? null, maxCredits: item.adapter.unit === 'credits' ? approvedCredits : null, onSubmitted: (rid) => { submitted = true; this.d.spend.attachRequest(reservation, rid); } });
           } catch (e) {
             // Interrupted (cancel or shutdown): the reservation stays open, with the provider job id if we have one, for the next run to settle.
             if (isAbort(e) || ctx.signal.aborted) { upd(id, { status: 'pending' }); throw e; }

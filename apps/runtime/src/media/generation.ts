@@ -1,6 +1,6 @@
 import { ELEVENLABS_VOICES, OPENAI_VOICES } from '@ovelle/shared';
 import { FFMPEG, withRender } from './renderGate.js';
-import { HF_VIDEO_MODEL, higgsfieldCli } from './higgsfieldCli.js';
+import { HF_VIDEO_MODEL, higgsfieldCli, type HfVideoSource } from './higgsfieldCli.js';
 import { guardedFetch } from '../security/outbound.js';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -40,7 +40,7 @@ export interface MediaProviderInfo { id: string; label: string; kind: MediaKind;
  * - onSubmitted: called with the provider's job id the moment it is known, so it can be stored before we wait for the result.
  * - resumeId: a job id stored by an interrupted run; the adapter polls that job instead of submitting (and paying for) a new one.
  */
-export interface GenerateOpts { idempotencyKey?: string; resumeId?: string | null; onSubmitted?: (providerRequestId: string) => void }
+export interface GenerateOpts { idempotencyKey?: string; resumeId?: string | null; onSubmitted?: (providerRequestId: string) => void; /** Credits the owner approved for this call; a provider billed in credits refuses to start when its own price is higher. */ maxCredits?: number | null; /** The Higgsfield source for this user (local connector or hosted sign-in); set by MediaGenerator. */ hf?: HfVideoSource }
 
 export interface MediaAdapter {
   id: string; label: string; kind: MediaKind; envKey: string; capabilities: MediaCapabilities;
@@ -52,7 +52,7 @@ export interface MediaAdapter {
   /** 'credits': paid from the owner's prepaid subscription credits (not USD); dollar caps don't count it, credit caps and the balance do. */
   unit?: 'usd' | 'credits';
   /** Credits one call is expected to cost, from the provider's own estimate (null when not known yet). */
-  estCredits?(req: MediaRequest): number | null;
+  estCredits?(req: MediaRequest, hf?: HfVideoSource): number | null;
 }
 
 const ratio = (w = 1, h = 1) => w / h;
@@ -194,12 +194,13 @@ const higgsfieldVideo: MediaAdapter = {
   note: `Seedance 2.0 through Higgsfield's own connector on this computer: press Connect Higgsfield and approve in your browser. Text-to-video, or reference-to-video with your product photos and the first shot. 4–15 s per clip; longer videos are several clips joined with FFmpeg. Made without audio: the voice-over and music are added during assembly.`,
   capabilities: { kind: 'video', aspectRatios: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'], maxDurationSec: 15, minDurationSec: 4, references: true },
   estUsd: () => 0,
-  estCredits(req) { return higgsfieldCli.cachedCost(clipLen(req.durationSec), closestAspect(req.width ?? 1080, req.height ?? 1920, this.capabilities.aspectRatios!)); },
+  estCredits(req, hf) { return (hf ?? higgsfieldCli).cachedCost(clipLen(req.durationSec), closestAspect(req.width ?? 1080, req.height ?? 1920, this.capabilities.aspectRatios!)); },
   async generate(req, _key, signal, opts) {
     const aspectRatio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!); const durationSec = clipLen(req.durationSec);
-    const { url, jobId } = await higgsfieldCli.video({ prompt: req.prompt.slice(0, 4000) || 'A calm product shot', durationSec, aspectRatio, references: opts?.resumeId ? [] : (req.references ?? []).map((r) => r.path) }, signal, { resumeId: opts?.resumeId, onSubmitted: opts?.onSubmitted });
+    const { url, jobId } = await (opts?.hf ?? higgsfieldCli).video({ prompt: req.prompt.slice(0, 4000) || 'A calm product shot', durationSec, aspectRatio, references: opts?.resumeId ? [] : (req.references ?? []).map((r) => r.path) }, signal, { resumeId: opts?.resumeId, onSubmitted: opts?.onSubmitted, maxCredits: opts?.maxCredits });
+    const viaHosted = !!opts?.hf && opts.hf !== higgsfieldCli;
     const bytes = await safeDownload(url, signal, {}, 'the Higgsfield video'); // public https links only; no credentials are sent
-    return { bytes, mime: 'video/mp4', ext: 'mp4', model: HF_VIDEO_MODEL(), durationSec, meta: { aspectRatio, requestId: jobId, references: req.references?.length ?? 0, via: 'higgsfield-cli' } };
+    return { bytes, mime: 'video/mp4', ext: 'mp4', model: viaHosted ? 'higgsfield-auto' : HF_VIDEO_MODEL(), durationSec, meta: { aspectRatio, requestId: jobId, references: req.references?.length ?? 0, via: viaHosted ? 'higgsfield-mcp' : 'higgsfield-cli', ...(viaHosted && req.references?.length ? { referencesNotSent: req.references.length } : {}) } };
   },
 };
 
@@ -278,7 +279,7 @@ export const KEY_CHECKS: Record<string, (key: string) => { url: string; headers:
 export type KeyVerdict = { status: 'ok' | 'bad' | 'unknown'; detail: string };
 
 export class MediaGenerator {
-  constructor(readonly keyOf: (envKey: string) => string | null, private hasFfmpeg: () => boolean, public adapters: MediaAdapter[] = MEDIA_ADAPTERS) {}
+  constructor(readonly keyOf: (envKey: string) => string | null, private hasFfmpeg: () => boolean, public adapters: MediaAdapter[] = MEDIA_ADAPTERS, readonly hf: () => HfVideoSource = () => higgsfieldCli) {}
   verifyFetch: typeof fetch = (...a) => fetch(...a);
   private keyCache = new Map<string, { at: number; v: KeyVerdict }>();
   async verifyKey(envKey: string): Promise<KeyVerdict> {
@@ -315,7 +316,7 @@ export class MediaGenerator {
   /** Generate, store and (for images/video) fit to the exact preset size. Returns the stored file and verified dimensions. */
   async generate(adapter: MediaAdapter, req: MediaRequest, outDir: string, baseName: string, signal?: AbortSignal, opts?: GenerateOpts) {
     const key = this.keyOf(adapter.envKey); if (!key) throw new OvelleError('auth', `${adapter.envKey} is not set`);
-    const r = await adapter.generate(req, key, signal, opts);
+    const r = await adapter.generate(req, key, signal, { ...opts, hf: opts?.hf ?? this.hf() });
     assertMedia(r.bytes, req.kind, adapter.label); // a 200 with an empty or wrong file is a failure, not an asset
     fs.mkdirSync(outDir, { recursive: true });
     const raw = path.join(os.tmpdir(), `ovelle-gen-${baseName}.${r.ext}`); fs.writeFileSync(raw, r.bytes);

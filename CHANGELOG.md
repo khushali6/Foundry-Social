@@ -5,7 +5,8 @@
 ### Hosted Connect Higgsfield (sign in once)
 - On a hosted Ovelle, **Connect Higgsfield** redirects to Higgsfield's sign-in (OAuth 2.1 + PKCE via its MCP server), returns to `/api/studio/higgsfield/callback`, and keeps the connection with an encrypted refresh token, so users do not sign in again and again. Requires `OVELLE_PUBLIC_URL`.
 - Ovelle allows only nine Higgsfield tools and never sends billing switches, because Higgsfield's token scope cannot be narrowed.
-- Tested against a stand-in Higgsfield only; not yet against the live service.
+- Video on the hosted app: quote → exact-quote generate → saved job id → wait → safe download. Refuses when the quote exceeds the approved credits or the balance. Text-to-video only; reference photos are not sent.
+- Tested against a stand-in Higgsfield only; not yet against the live service. The generate and job-status reply shapes are unverified.
 
 ### Connect Higgsfield with one click (no terminal)
 - **Connect Higgsfield** under Settings → Providers → Media, and in the New video panel: it opens Higgsfield's own sign-in page in your browser. You approve there, then pick a workspace if your account has more than one. The card then shows *Connected · plan · credits left*, with **Disconnect**. The terminal steps are gone from the app.
