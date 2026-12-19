@@ -169,6 +169,10 @@ What Ovelle runs, and what it never does:
 - **Not yet tried against a real Higgsfield account from this build.** The sign-in, workspace and status steps were tested with Higgsfield's real program up to the browser sign-in page and with a stand-in for the rest.
 
 
+### Checking a script before spending credits
+
+`npx tsx apps/runtime/scripts/scriptQuality.ts --provider <groq|openai|gemini|anthropic> --model <id> --brand … --idea … [--send]` (with that provider's key in the environment) writes one idea through the real script tournament and critique, prints the script, the attention checklist, and, with `--send`, the exact prompt, length, aspect ratio and credit cap handed to Higgsfield for each shot. A stand-in Higgsfield records the requests; no video is made and no credits are used. The look block of every shot prompt follows a light the script names (for example "morning light"). `tests/scriptToHiggsfield.test.ts` checks the same hand-off with a scripted model.
+
 ### Higgsfield on a hosted Ovelle (sign in once, no terminal)
 
 On a hosted deployment **Connect Higgsfield** sends the user straight to Higgsfield's own sign-in page (OAuth 2.1 with PKCE, through Higgsfield's MCP server at `mcp.higgsfield.ai`). The user approves there once; Higgsfield sends the browser back to `${OVELLE_PUBLIC_URL}/api/studio/higgsfield/callback`, the connection is saved, and the card shows plan and credits.

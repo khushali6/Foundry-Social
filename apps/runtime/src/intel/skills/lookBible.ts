@@ -41,9 +41,9 @@ export function ageFor(text: string): string | null {
   return null;
 }
 
-export function lookBible(i: { projectId: string; brand: BrandDto; req: CreativeRequest; concept: { tone?: string; visual?: string; title?: string } | null; hasReferences?: boolean }): LookBible {
+export function lookBible(i: { projectId: string; brand: BrandDto; req: CreativeRequest; concept: { tone?: string; visual?: string; title?: string } | null; hasReferences?: boolean; /** The script's own shot descriptions: a light named there is used when the concept names none. */ scriptText?: string }): LookBible {
   const n = seed(i.projectId); const ugc = i.req.ugc ?? null; const text = `${i.concept?.visual ?? ''} ${i.concept?.tone ?? ''} ${i.concept?.title ?? ''}`;
-  const light = LIGHTS.find(([rx]) => rx.test(text))?.[1] ?? pick(SEED_LIGHTS, n, 1);
+  const light = LIGHTS.find(([rx]) => rx.test(text))?.[1] ?? LIGHTS.find(([rx]) => rx.test(i.scriptText ?? ''))?.[1] ?? pick(SEED_LIGHTS, n, 1);
   const phone = !!ugc;
   const camera = phone
     ? 'Shot on a phone held at arm\'s length: slight handheld micro-tremor, an occasional autofocus hunt, mild wide-angle distortion, light sensor noise in the shadows, phone exposure — no cinematic shallow depth of field.'

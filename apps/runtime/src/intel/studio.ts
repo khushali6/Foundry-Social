@@ -1014,7 +1014,7 @@ export class CreativeStudio {
     const products = this.productPhotos(brand.id, req); const productIds = new Set(products.map((x) => x.id));
     const refs = [...products.map((x) => ({ path: x.path, mime: x.mime })), ...(req.referenceAssetIds ?? []).filter((id) => !productIds.has(id)).map((id) => { try { const x = this.d.media.asset(brand.id, id); return x.mime.startsWith('image/') ? { path: x.path, mime: x.mime } : null; } catch { return null; } }).filter((x): x is { path: string; mime: string } => !!x)].slice(0, 4);
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
-    if (!p.resume && plan0Visual(req)) this.d.crew.say(wf, 'leo', 'mira', 'info', `Look for every shot of this post — ${this.look(brand, req, concept, p.projectId).summary}.`);
+    if (!p.resume && plan0Visual(req)) this.d.crew.say(wf, 'leo', 'mira', 'info', `Look for every shot of this post — ${this.look(brand, req, concept, p.projectId, script).summary}.`);
     // Credits: read the balance and Higgsfield's cost table first, so the plan below compares like with like against the approval.
     if ((pa.providers ?? []).some((x) => x.estCredits != null || x.provider === 'higgsfield-cli')) { await this.hfSrc().refresh(30_000).catch(() => undefined); if (this.hfSrc().status.state === 'ready') await this.hfSrc().warmCosts().catch(() => undefined); }
     const plan = this.productionPlan(req, brand.id, script);
@@ -1208,11 +1208,11 @@ export class CreativeStudio {
     return [b?.visual || s.imagePrompt || concept.visual, kind === 'video' && !ugc ? 'Smooth, natural motion; vertical-friendly framing.' : '', ugc ? ugcMediaSuffix(req, kind === 'video' ? 'video' : 'image') : '', `Style: ${concept.tone}${brand.tone ? `; brand tone ${brand.tone}` : ''}. Keep the same look, palette and subject across every shot of this post.`,
       // A product's own packaging carries its name and label; only ADDED text is unwanted.
       ugc ? 'No added text, captions, watermarks or overlays; the only lettering is what is printed on the product itself. No recognisable real people.' : 'No text, captions, watermarks or logos in the image. No recognisable real people.', brand.restrictions ? `Avoid: ${brand.restrictions}.` : '',
-      req ? lookPrompt(this.look(brand, req, concept, s.projectId), kind === 'video' ? 'video' : 'image') : ''].filter(Boolean).join(' ').slice(0, 3800);
+      req ? lookPrompt(this.look(brand, req, concept, s.projectId, s), kind === 'video' ? 'video' : 'image') : ''].filter(Boolean).join(' ').slice(0, 3800);
   }
   /** One look per project (light, palette, camera, person) shared by every shot: skills/lookBible.ts. */
-  private look(brand: BrandDto, req: CreativeRequest, concept: ConceptDto2 | null, projectId: string) {
-    return lookBible({ projectId, brand, req, concept, hasReferences: !!(req.referenceAssetIds?.length || req.ugc?.productAssetIds?.length) });
+  private look(brand: BrandDto, req: CreativeRequest, concept: ConceptDto2 | null, projectId: string, script?: { beats?: { visual?: string }[]; imagePrompt?: string } | null) {
+    return lookBible({ projectId, brand, req, concept, scriptText: script ? `${(script.beats ?? []).map((b) => b.visual ?? '').join(' ')} ${script.imagePrompt ?? ''}` : undefined, hasReferences: !!(req.referenceAssetIds?.length || req.ugc?.productAssetIds?.length) });
   }
 
   /** The project's run log: model steps, media charges and the guardrails in force, from usage records and the spend ledger. */
@@ -1264,7 +1264,7 @@ export class CreativeStudio {
       assets: p.assets.map((a) => ({ id: a.id, kind: a.kind, url: a.url, status: a.status, provider: a.provider, qaOk: a.qa?.ok ?? null })), missingKeys: missing,
       modelCalls: usage.n, costUsd: +usage.cost.toFixed(4), caption: p.script?.caption ?? null, hashtags: p.script?.hashtags ?? [],
       performanceNote: 'No performance prediction is made. After publishing, real metrics from connected accounts are compared with this brand’s own history on the Performance page, and feed back into future scoring.',
-      generatedAt: nowIso(), spendUsd: p.spentUsd, review: p.script?.review, look: plan0Visual(p.request) ? this.look(this.d.brands.require(r.brand_id), p.request, sel, p.id).summary : null, claims: p.claims, policy: p.policy.length ? p.policy : [...pol.findings, ...ugcPolicy(p.request)], aiDisclosure: pol.aiDisclosure ?? (plan.some((x) => x.source === 'generate') ? null : null),
+      generatedAt: nowIso(), spendUsd: p.spentUsd, review: p.script?.review, look: plan0Visual(p.request) ? this.look(this.d.brands.require(r.brand_id), p.request, sel, p.id, p.script).summary : null, claims: p.claims, policy: p.policy.length ? p.policy : [...pol.findings, ...ugcPolicy(p.request)], aiDisclosure: pol.aiDisclosure ?? (plan.some((x) => x.source === 'generate') ? null : null),
     };
   }
 
