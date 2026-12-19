@@ -89,6 +89,9 @@ describe('look bible', () => {
     expect(looks.size).toBeGreaterThan(1);
   });
   it('takes the light from the concept, the age from the audience, and keeps the person and hands consistent', () => {
+    // a light the script's own shots name is used when the concept names none; the concept still wins over the script
+    expect(lookBible({ projectId: 'cp_9', brand, req: req(), concept: { visual: 'a bathroom', tone: 'calm' }, scriptText: 'Phone alarm on the shelf, soft morning light' }).light).toMatch(/early-morning/);
+    expect(lookBible({ projectId: 'cp_9', brand, req: req(), concept: { visual: 'a rainy commute', tone: 'calm' }, scriptText: 'soft morning light' }).light).toMatch(/overcast/);
     const l = lookBible({ projectId: 'cp_9', brand, req: req(), concept: { visual: 'A rainy commute, coffee at the bus stop', tone: 'calm' } });
     expect(l.light).toBe('soft overcast daylight');
     expect(l.person).toMatch(/same ordinary-looking person in every shot, in their (early|mid|late) 20s|in their early 30s/);

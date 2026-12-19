@@ -1,0 +1,58 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { makeHarness, J, type Harness } from './helpers.js';
+import { OvelleError } from '../src/errors.js';
+import type { HfStatus, HfVideoSource } from '../src/media/higgsfieldCli.js';
+
+/**
+ * Follows one script from the writers to the video provider with the real pipeline (scripted model, stand-in Higgsfield that only
+ * records what it is asked for and never makes a video). Shows what Higgsfield would be sent for each shot and what the owner approved.
+ */
+let h: Harness;
+beforeEach(async () => { h = await makeHarness(); h.f.intel.jobs.backoffBaseMs = 1; });
+afterEach(async () => { await h.cleanup(); });
+
+const BEATS = [[0, 3, 'Phone alarm buzzes on a cluttered bathroom shelf, soft morning light', 'Seven forty. The bus leaves at eight.', 'Seven forty'], [3, 7, 'Close-up, hand presses one drop of Glow Serum onto the cheek', 'One drop. That is the whole routine.', 'One drop'], [7, 11, 'Mirror shot, calm skin, coffee mug in the background', 'Skin calm before the first sip.', 'Calm by 7:45'], [11, 15, 'Hand grabs keys, bottle stays on the shelf, door closes', 'Glow Serum. Busy mornings, handled.', 'Glow Serum']] as const;
+const script = (tag: string) => J({ beats: BEATS.map(([t0, t1, visual, voiceover, on_screen]) => ({ t0, t1, visual, voiceover, on_screen })), caption: `One drop before the bus (${tag}). Save this for tomorrow.`, hashtags: ['#skincare'], cta: 'Save this for tomorrow', image_prompt: 'Glow Serum bottle on a bathroom shelf' });
+const V = (t: string, a: string) => ({ title: t, angle: a, hook: 'Seven forty. The bus leaves at eight.', archetype: 'day_in_the_life', changed: 'A deadline and a place', tone: 'warm', visual: 'bathroom mirror, morning light', evidence: ['F1'] });
+
+class Recorder implements HfVideoSource {
+  status: HfStatus = { state: 'ready', detail: 'stand-in', plan: 'basic', credits: 120, checkedAt: 'now', installed: true };
+  calls: { prompt: string; durationSec: number; aspectRatio: string; references: number; maxCredits: number | null }[] = [];
+  hosted() { return false; } readyToken() { return 'stand-in'; } async refresh() { return this.status; }
+  async cost(sec: number) { return sec * 7; } cachedCost(sec: number) { return sec * 7; } async warmCosts() { /* prices are fixed here */ }
+  async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, _s: AbortSignal | undefined, o: { maxCredits?: number | null } = {}): Promise<{ url: string; jobId: string }> {
+    this.calls.push({ prompt: req.prompt, durationSec: req.durationSec, aspectRatio: req.aspectRatio, references: req.references.length, maxCredits: o.maxCredits ?? null });
+    throw new OvelleError('server', 'stand-in Higgsfield: no video is made in this test (not charged)', { detail: 'not_charged' });
+  }
+}
+
+describe('from script to Higgsfield', () => {
+  it('turns the winning script into one clip per beat, priced and capped per clip, with the shot text as the prompt', async () => {
+    const rec = new Recorder();
+    const gen = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null; hf: () => HfVideoSource }; const prev = gen.keyOf;
+    gen.keyOf = (k) => (k === 'HIGGSFIELD_CLI' ? 'k' : prev(k)); gen.hf = () => rec;
+    (h.f.intel.studio as unknown as { d: { hf: () => HfVideoSource } }).d.hf = () => rec;
+    (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
+    const b = h.f.brands.create({ name: 'Lumen & Leaf', domain: 'lumen.test', category: 'skincare', tone: 'calm, warm', restrictions: 'alcohol, medical claims', products: ['Glow Serum'] } as never);
+    h.script.on('refine', J({ core: 'Glow Serum fits into busy mornings', must_keep: ['Glow Serum'], versions: [V('Before the bus', 'Glow Serum in the minute before the bus'), V('Two minutes', 'A real-time routine'), V('Ten steps', 'One step, not ten'), V('Founder', 'Why I made it'), V('Spill', 'A spill, then calm')] }))
+      .on('mira', script('one'), script('two'), script('three'))
+      .on('compare', J({ ranking: ['A', 'B', 'C'], why: { A: 'Clear deadline, every beat needed' } }), J({ ranking: ['A', 'C', 'B'], why: { A: 'Clear deadline' } }))
+      .on('ava', J({ verdict: 'approve', issues: [] }));
+    const p0 = h.f.intel.studio.create(b.id, { brief: 'Show the Glow Serum fitting into busy mornings.', platform: 'instagram', preset: 'instagram_story', deliverables: ['video'], durationSec: 15, shots: 'per_beat', mode: 'idea' } as never);
+    await h.f.intel.jobs.drain(20_000);
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(p.status).toBe('awaiting_approval');
+    const plan = h.f.intel.studio.productionPlan(p.request, b.id, p.script as never).filter((x) => x.slot.startsWith('clip-'));
+    // one clip per beat, at the beat's own length (4 s minimum), priced from the provider's own figures
+    expect(plan.map((x) => [x.slot, x.sec, x.estCredits])).toEqual([['clip-1', 4, 28], ['clip-2', 4, 28], ['clip-3', 4, 28], ['clip-4', 4, 28]]);
+    // approve the exact plan, then let production run until the stand-in refuses (it makes no video)
+    h.f.intel.studio.decide(b.id, p.id, 'approve');
+    await h.f.intel.jobs.drain(30_000);
+    expect(rec.calls.length).toBeGreaterThanOrEqual(1);
+    const first = rec.calls[0];
+    expect(first.aspectRatio).toBe('9:16'); expect(first.durationSec).toBe(4); expect(first.maxCredits).toBe(28);
+    expect(first.prompt).toMatch(/Light: soft early-morning daylight/); expect(first.prompt).not.toMatch(/evening/); // the script says morning, so the look must too
+    expect(first.prompt).toMatch(/Phone alarm buzzes/); // the beat's own visual is in the prompt
+    if (process.env.TRACE) (await import('node:fs')).writeFileSync(process.env.TRACE, JSON.stringify({ winner: p.script!.beats, plan: plan.map((x) => ({ slot: x.slot, sec: x.sec, credits: x.estCredits })), sentToHiggsfield: rec.calls }, null, 2));
+  });
+});

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Script check and look fix
+- New `scripts/scriptQuality.ts` shows how a script becomes shot requests for Higgsfield, with no video and no credits.
+- Fixed: the look block of every shot prompt could say "evening lamps" while the script said "morning light". It now follows a light named in the script.
+
 ### Hosted Connect Higgsfield (sign in once)
 - On a hosted Ovelle, **Connect Higgsfield** redirects to Higgsfield's sign-in (OAuth 2.1 + PKCE via its MCP server), returns to `/api/studio/higgsfield/callback`, and keeps the connection with an encrypted refresh token, so users do not sign in again and again. Requires `OVELLE_PUBLIC_URL`.
 - Ovelle allows only nine Higgsfield tools and never sends billing switches, because Higgsfield's token scope cannot be narrowed.
