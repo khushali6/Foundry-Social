@@ -45,6 +45,33 @@ class Recorder implements HfVideoSource {
   }
 }
 
+/**
+ * Free model tiers allow only a few thousand tokens per minute, and the script tournament sends several large prompts in a row.
+ * This check-only wrapper spaces the calls out and waits out 429 answers itself (using the provider's own Retry-After), so a slow
+ * free tier finishes instead of tripping the circuit breaker. It only affects this script; the product's protections are untouched.
+ * --gap <seconds> sets the minimum space between calls (default 8 for groq, 0 for others). Set 0 to turn it off.
+ */
+const HOSTS: Record<string, string> = { groq: 'api.groq.com', openai: 'api.openai.com', gemini: 'generativelanguage.googleapis.com', anthropic: 'api.anthropic.com' };
+const gapMs = Number(args.get('gap') ?? (provider === 'groq' ? 8 : 0)) * 1000;
+{
+  const realFetch = globalThis.fetch.bind(globalThis); let last = 0; let chain: Promise<unknown> = Promise.resolve();
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  globalThis.fetch = ((url: RequestInfo | URL, init?: RequestInit) => {
+    const host = (() => { try { return new URL(typeof url === 'string' ? url : url instanceof URL ? url.href : url.url).host; } catch { return ''; } })();
+    if (host !== HOSTS[provider]) return realFetch(url, init);
+    const run = async () => {
+      for (let attempt = 0; ; attempt++) {
+        const wait = last + gapMs - Date.now(); if (wait > 0) await sleep(wait);
+        const res = await realFetch(url, init); last = Date.now();
+        if (res.status !== 429 || attempt >= 8) return res;
+        const ra = Number(res.headers.get('retry-after')); const ms = Math.min(65_000, (Number.isFinite(ra) && ra > 0 ? ra * 1000 : 20_000) + 1000);
+        console.error(`Rate limited by ${provider}; waiting ${Math.round(ms / 1000)} s and retrying (attempt ${attempt + 1}/8)…`); await sleep(ms);
+      }
+    };
+    const p = chain.then(run, run); chain = p.catch(() => undefined); return p;
+  }) as typeof fetch;
+}
+
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovelle-script-check-'));
 const f = new Ovelle(loadConfig({ dataDir: dir, dbPath: path.join(dir, 'ovelle.db'), workspaceDir: path.join(dir, 'workspace'), masterKey: 'script-check-master-key' }));
 try {
@@ -60,7 +87,7 @@ try {
   const seconds = Number(args.get('seconds') ?? 15);
   const p0 = f.intel.studio.create(brand.id, { brief: need('idea'), platform: 'instagram', preset: 'instagram_story', deliverables: ['video'], durationSec: seconds, shots: 'per_beat', mode: 'idea' } as never);
   console.error('Writing scripts with your model… (this can take a minute or two)');
-  await f.intel.jobs.drain(300_000);
+  await f.intel.jobs.drain(900_000);
   let p = f.intel.studio.get(brand.id, p0.id);
   const out: string[] = []; const L = (s = '') => out.push(s);
   L('# Script quality report'); L();
