@@ -20,23 +20,44 @@ export function registerStudioRoutes(app: Express, f: Ovelle) {
   // The Connect button signs this computer in to Higgsfield (browser sign-in run by the CLI) or out of it. A web page on another
   // site must not be able to start that, and CORS alone does not stop a cross-site form post: these need a JSON body (so another
   // origin's request needs a CORS preflight, which is refused) and, when the browser sends an Origin, this server's own origin.
-  const sameSite = (req: Request) => {
-    if (higgsfieldCli.hosted()) throw new OvelleError('permission', 'Higgsfield through your subscription works in the Ovelle app on your own computer, not on the shared hosted server.');
+  const guard = (req: Request) => {
     if (!req.is('application/json')) throw new OvelleError('bad_request', 'Send a JSON body');
     const origin = req.headers.origin;
-    if (origin && origin !== 'null') { let host = ''; try { host = new URL(origin).host; } catch { /* bad origin */ } if (host !== req.headers.host && !f.cfg.corsOrigins.includes(origin)) throw new OvelleError('permission', 'Only Ovelle itself can connect Higgsfield'); }
+    if (origin && origin !== 'null') { let host = ''; try { host = new URL(origin).host; } catch { /* bad origin */ } if (host !== req.headers.host && !f.cfg.corsOrigins.includes(origin) && !hostedOrigin(origin)) throw new OvelleError('permission', 'Only Ovelle itself can connect Higgsfield'); }
     else if (origin === 'null') throw new OvelleError('permission', 'Only Ovelle itself can connect Higgsfield');
   };
-  app.get('/api/studio/higgsfield', wrap(async () => hfDto(higgsfieldCli.hosted() || higgsfieldCli.status.state === 'unchecked' ? await higgsfieldCli.refresh(60_000) : higgsfieldCli.status)));
-  app.post('/api/studio/higgsfield/check', wrap(async () => hfDto(await higgsfieldCli.refresh())));
-  app.post('/api/studio/higgsfield/connect', wrap(async (req) => { sameSite(req); await higgsfieldCli.start(); f.audit.log('user', 'higgsfield.connect', null, { step: higgsfieldCli.connect.step }); return hfDto(higgsfieldCli.status); }));
+  // Behind a proxy the Host header may not be the public name; on the hosted app the public address is the one allowed origin.
+  const hostedOrigin = (origin: string) => { const u = higgsfieldCli.hosted() ? process.env.OVELLE_PUBLIC_URL : null; try { return !!u && new URL(u).origin === origin; } catch { return false; } };
+  const sameSite = (req: Request) => {
+    if (higgsfieldCli.hosted()) throw new OvelleError('permission', 'Higgsfield through your subscription works in the Ovelle app on your own computer, not on the shared hosted server.');
+    guard(req);
+  };
+  const hosted = () => higgsfieldCli.hosted();
+  app.get('/api/studio/higgsfield', wrap(async () => hosted() ? f.hf.status() : hfDto(higgsfieldCli.status.state === 'unchecked' ? await higgsfieldCli.refresh(60_000) : higgsfieldCli.status)));
+  app.post('/api/studio/higgsfield/check', wrap(async () => hosted() ? f.hf.status(true) : hfDto(await higgsfieldCli.refresh())));
+  app.post('/api/studio/higgsfield/connect', wrap(async (req) => {
+    if (hosted()) { guard(req); const url = await f.hf.begin(); f.audit.log('user', 'higgsfield.connect_started', null, {}); const st = await f.hf.status(true); return { ...st, state: 'signed_out', connect: { ...st.connect!, step: 'signing_in', signInUrl: url, redirect: true } }; }
+    sameSite(req); await higgsfieldCli.start(); f.audit.log('user', 'higgsfield.connect', null, { step: higgsfieldCli.connect.step }); return hfDto(higgsfieldCli.status);
+  }));
+  // Higgsfield sends the browser back here after the user approves. Needs the user's own signed-in session, and a state this user started.
+  app.get('/api/studio/higgsfield/callback', async (req, res) => {
+    res.set('cache-control', 'no-store').set('referrer-policy', 'no-referrer').type('html');
+    const page = (ok: boolean, msg: string) => `<!doctype html><meta charset="utf-8"><title>Ovelle</title><body style="font:16px system-ui;display:grid;place-items:center;height:100vh;margin:0"><div style="max-width:420px;text-align:center"><h2>${ok ? 'Higgsfield connected' : 'Could not connect Higgsfield'}</h2><p>${msg.replace(/[<>&"]/g, '')}</p><a href="/">Back to Ovelle</a></div><script>${ok ? "setTimeout(function(){location.replace('/')},1200)" : ''}</script>`;
+    if (!hosted()) return void res.status(404).send(page(false, 'This address is only used by the hosted app.'));
+    try {
+      if (typeof req.query.error === 'string') { f.hf.abandon(String(req.query.state ?? '')); throw new OvelleError('permission', req.query.error === 'access_denied' ? 'You did not approve the connection. Nothing was changed.' : 'Higgsfield did not approve the connection.'); }
+      await f.hf.finish(String(req.query.state ?? ''), String(req.query.code ?? '')); f.audit.log('user', 'higgsfield.connect', null, {});
+      res.send(page(true, 'Your Higgsfield account is connected. Returning to Ovelle…'));
+    } catch (e) { res.status(400).send(page(false, e instanceof OvelleError ? e.message : 'Something went wrong. Press Connect Higgsfield to try again.')); }
+  });
   app.post('/api/studio/higgsfield/workspace', wrap(async (req) => {
+    if (hosted()) { guard(req); const b = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }).safeParse(req.body); if (!b.success) throw new OvelleError('bad_request', 'Choose a workspace'); await f.hf.chooseWorkspace(b.data.id); return f.hf.status(true); }
     sameSite(req); const b = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }).safeParse(req.body);
     if (!b.success) throw new OvelleError('bad_request', 'Choose a workspace');
     await higgsfieldCli.useWorkspace(b.data.id); f.audit.log('user', 'higgsfield.workspace', null, { step: higgsfieldCli.connect.step }); return hfDto(higgsfieldCli.status);
   }));
-  app.post('/api/studio/higgsfield/cancel', wrap((req) => { sameSite(req); higgsfieldCli.cancel(); return hfDto(higgsfieldCli.status); }));
-  app.post('/api/studio/higgsfield/disconnect', wrap(async (req) => { sameSite(req); const st = await higgsfieldCli.disconnect(); f.audit.log('user', 'higgsfield.disconnect', null, {}); return hfDto(st); }));
+  app.post('/api/studio/higgsfield/cancel', wrap(async (req) => { if (hosted()) { guard(req); return f.hf.status(true); } sameSite(req); higgsfieldCli.cancel(); return hfDto(higgsfieldCli.status); }));
+  app.post('/api/studio/higgsfield/disconnect', wrap(async (req) => { if (hosted()) { guard(req); await f.hf.disconnect(); return f.hf.status(true); } sameSite(req); const st = await higgsfieldCli.disconnect(); f.audit.log('user', 'higgsfield.disconnect', null, {}); return hfDto(st); }));
   app.get('/api/studio/:b/projects', wrap((req) => S().list(brand(req))));
   app.post('/api/studio/:b/projects', wrap((req) => {
     try { return S().create(brand(req), req.body); }

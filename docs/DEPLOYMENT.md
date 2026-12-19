@@ -87,3 +87,6 @@ What is still single-user when hosted: there are no per-user accounts or roles; 
 | Database | SQLite (WAL) file in the data directory |
 | Background work (research runs, social sync, media analysis, publishing) | durable job queue inside the same process — leases, heartbeats, retries with backoff, dead-letter, resume after restart |
 | External calls | only from the runtime, through backend connectors: model providers, Firecrawl, Zernio, web search, the brand's websites. API keys are never sent to the browser and never placed in model prompts. |
+
+## Higgsfield connect (hosted)
+Set `OVELLE_PUBLIC_URL` to the https address users open. Higgsfield returns users to `${OVELLE_PUBLIC_URL}/api/studio/higgsfield/callback`; the host must reach `mcp.higgsfield.ai`, `higgsfield.ai` and `clerk.higgsfield.ai`. No Higgsfield key is stored on the server.

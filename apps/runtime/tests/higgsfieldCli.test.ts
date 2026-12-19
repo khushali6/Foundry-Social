@@ -231,7 +231,10 @@ describe('Connect Higgsfield routes', () => {
       expect((await fetch(`${base}/workspace`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: '../../etc' }) })).status).toBe(400);
       expect((await (await fetch(`${base}/cancel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json()).connect.step).toBe('cancelled');
       higgsfieldCli.hosted = () => true;
-      expect((await fetch(`${base}/connect`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(403);
+      // Hosted: the local CLI must never be started; without a public address the hosted sign-in cannot begin either
+      started.length = 0; delete process.env.OVELLE_PUBLIC_URL;
+      expect((await fetch(`${base}/connect`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).not.toBe(200);
+      expect(started).toEqual([]);
     } finally {
       srv.close(); Object.assign(higgsfieldCli, saved); higgsfieldCli.forget();
     }

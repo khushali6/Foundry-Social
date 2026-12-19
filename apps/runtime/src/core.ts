@@ -21,6 +21,8 @@ import { ApprovalService } from './services/approvals.js';
 import { DeliverableService } from './services/deliverables.js';
 import { WorkspaceFs } from './services/workspaceFs.js';
 import { EnvService } from './services/envService.js';
+import { HiggsfieldAccount } from './services/higgsfieldAccount.js';
+import { HiggsfieldHosted } from './services/higgsfieldHosted.js';
 import { BrandService } from './services/brands.js';
 import { SearchService } from './tools/search.js';
 import { SmtpMailer, type Mailer } from './tools/mailer.js';
@@ -56,13 +58,14 @@ const OWNER_ID = 'owner';
 /** Composition root. Every service is constructed once here and shared. */
 export class Ovelle {
   readonly startedAt = Date.now();
+  hf!: HiggsfieldHosted;
   db!: DB; bus!: EventBus; box!: SecretBox; audit!: AuditLog; env!: EnvService; brands!: BrandService; settings!: SettingsService; providers!: ProviderService; localAi!: LocalAiService; agents!: AgentStore; usage!: UsageService; spend!: SpendService; recovery!: RecoveryService;
   improvement!: ImprovementService; replay!: ReplayService; evals!: EvalService; grants!: GrantService; policy!: PolicyEngine; proxy!: CredentialProxy; security!: SecurityService; traces!: TraceService; versions!: VersionService; profiles!: ProfileService; skills!: SkillService; sessions!: SessionService;
   gateway!: ModelGateway; memory!: MemoryService; presence!: PresenceService; messages!: MessageService; approvals!: ApprovalService; deliverables!: DeliverableService; workspace!: WorkspaceFs;
   mood!: MoodEngine; banter!: BanterService;
   intel!: Intel; search!: SearchService; mailer!: Mailer; registry!: ToolRegistry; executor!: ToolExecutor; tasks!: TaskStore; workflows!: WorkflowStore; runner!: AgentRunner; planner!: Planner; engine!: Engine; chat!: ChatService;
 
-  constructor(public cfg: RuntimeConfig, opts: { mailer?: Mailer; env?: NodeJS.ProcessEnv } = {}) {
+  constructor(public cfg: RuntimeConfig, opts: { mailer?: Mailer; env?: NodeJS.ProcessEnv; hfFetch?: typeof fetch } = {}) {
     const db = (this.db = openDatabase(cfg.dbPath));
     const now = nowIso();
     db.prepare('INSERT OR IGNORE INTO users (id,name,created_at) VALUES (?,?,?)').run(OWNER_ID, 'Owner', now);
@@ -70,6 +73,8 @@ export class Ovelle {
     this.bus = new EventBus(db);
     this.box = new SecretBox(cfg.dataDir, cfg.masterKey);
     this.audit = new AuditLog(db);
+    // Hosted Connect Higgsfield: the signed-in user's own Higgsfield sign-in (encrypted, in this user's database). Idle on a personal install.
+    this.hf = new HiggsfieldHosted(new HiggsfieldAccount(db, this.box, this.audit, opts.hfFetch), this.audit, () => (process.env.OVELLE_MULTI_USER === '1' ? process.env.OVELLE_PUBLIC_URL || null : null), opts.hfFetch);
     this.env = new EnvService(db, this.box, this.audit, cfg, opts.env ?? process.env);
     this.brands = new BrandService(db, this.bus, this.audit, WORKSPACE_ID);
     this.mailer = opts.mailer ?? new SmtpMailer(() => this.env.smtp());
