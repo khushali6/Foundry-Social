@@ -210,7 +210,7 @@ Also back up `data/master.key` (or remember `OVELLE_MASTER_KEY`), otherwise stor
 See [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) and [`docs/AUDIT.md`](docs/AUDIT.md#known-limitations-and-what-was-not-verified). Notably:
 
 * Real model providers, the live OpenAI / Imagen / Veo / TTS / ElevenLabs media APIs, live web search and SMTP were not exercised in the build environment. They are covered by request-shape tests against local fake servers and an opt-in integration test.
-* The Higgsfield adapter is interface-only and disabled.
+* Higgsfield video runs through the Higgsfield CLI on your subscription (local app only). It was tested with a fake CLI, never against a real Higgsfield account.
 * Circuit-breaker state is in memory and resets on restart.
 * Videos longer than one provider clip are stitched from up to 4 clips with FFmpeg; the stitching is tested with local test media only, never with real Veo output.
 * Vision QA, reference-image generation and remote embeddings were never called against live APIs (see `docs/AI_ROADMAP.md`).

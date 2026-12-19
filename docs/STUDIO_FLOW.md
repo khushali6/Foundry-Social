@@ -125,23 +125,48 @@ The API still accepts images, carousels, LinkedIn and any duration from 5 to 180
 | Video or voice-over → a duration is set | **Missing** |
 | Video → FFmpeg is installed (it joins clips and adds the voice and captions) | **Missing** |
 | No video → FFmpeg is installed (for exact cropping) | **Note** only |
-| A fallback provider would be used only because the preferred one (Higgsfield or ElevenLabs) has no key | **Note**, plus a box for that key |
+| A fallback provider would be used only because the preferred one has no key | **Note**, plus a box for that key (ElevenLabs), or the Higgsfield CLI setup steps and a **Check again** button |
+| Video on Higgsfield (your subscription) | **≈ N credits (you have M)**. **Missing** when your balance is below the estimate; **Note** when the estimate is above your credit cap or Higgsfield hasn't given a cost yet |
 | Video without voice-over | **Note**: "spoken lines will only be captions" |
 | Music file is not rights-confirmed | **Note**: it will be left out |
 | Estimated media cost is above your cap | **Note**: it will pause at the cap and ask |
-| A chosen provider **rejects its saved key** (checked with a free request: list models, or look up a job that doesn't exist) | **Missing**, plus a box for a working key. Only a clear "invalid key" answer blocks; an outage or timeout never does. Results are cached for 15 minutes. |
+| A chosen provider **rejects its saved key** (checked with a free request: list models, or look up a job that doesn't exist; Higgsfield is checked with `higgsfield account status` instead) | **Missing**, plus a box for a working key. Only a clear "invalid key" answer blocks; an outage or timeout never does. Results are cached for 15 minutes. |
 
 **Which provider is picked** for each kind is the first one with a key, in this order:
 
 | Kind | 1st | 2nd | 3rd |
 |---|---|---|---|
-| Image | Higgsfield **Soul V2** | OpenAI **gpt-image-1** | Google **Imagen 4** |
-| Video | Higgsfield **Seedance 2.0** (4–15 s per clip, can use reference photos) | Google **Veo 3** (≈8 s per clip) | — |
+| Image | OpenAI **gpt-image-1** | Google **Imagen 4** | — |
+| Video | Higgsfield **Seedance 2.0** through the Higgsfield CLI, on your subscription credits (4–15 s per clip, can use reference photos) | Google **Veo 3** (≈8 s per clip) | — |
 | Voice-over | **ElevenLabs** | OpenAI **TTS** | — |
 
 If you pick a default provider for a kind in Settings, that one wins. **ElevenLabs only makes the voice.** It never makes pictures or video.
 
-Under the form you always see a line like *"Ready. Will use Video: Higgsfield video · Voice-over: ElevenLabs · media ≈ $2.00"*.
+Under the form you always see a line like *"Ready. Will use Video: Higgsfield video (your subscription) · Voice-over: ElevenLabs · media ≈ $0.10 · ≈ 60 Higgsfield credits (you have 412)"*.
+
+### Higgsfield through your subscription (CLI)
+
+Higgsfield video runs through **Higgsfield's official command-line tool** on your own computer, signed in with your Higgsfield account. It uses your **subscription credits**, not API billing. There is no Higgsfield API key in Ovelle any more; a key saved by an earlier version is deleted on start.
+
+Set it up once, in a terminal on the computer that runs Ovelle:
+
+```
+npm install -g @higgsfield/cli
+higgsfield auth login
+higgsfield workspace list          # only if it asks for a workspace
+higgsfield workspace set <id>
+```
+
+Then press **Check again** under Providers → Media (or in the New video panel).
+
+What Ovelle runs, and what it never does:
+- `higgsfield account status --json` to see whether you're signed in, your plan and your credits (free); `higgsfield generate cost` for the credit cost of each clip length (free); `higgsfield generate create seedance_2_0 … --json` to start a clip, with your product photos and a frame of the first shot as `--image-references`; `higgsfield generate wait <job id>` until it's done.
+- The job id is saved the moment Higgsfield accepts the clip, so a crash or restart **waits on the same job** instead of paying again.
+- It runs the program directly (no shell), with a short list of environment variables (PATH, home, temp, locale, proxy and certificate settings, and Higgsfield's own settings). Your other API keys, Ovelle's master key and sign-in secrets are not passed to it. It never reads or stores the CLI's sign-in token, and it only calls the program `higgsfield` or `higgs` (another tool also installs a program called `hf`). Set `OVELLE_HIGGSFIELD_CLI` to an absolute path if it's installed somewhere unusual, and `OVELLE_HIGGSFIELD_VIDEO_MODEL` to use another Higgsfield video model.
+- The finished clip is downloaded from a public https address only, with no credentials sent.
+- **Hosted (multi-user) Ovelle doesn't offer it.** The CLI's sign-in belongs to one computer and one Higgsfield account, so on a shared server it is shown as "local app only" and video falls back to Veo.
+
+**Money protections in credits.** The approval card shows *"Higgsfield credits ≈ N for K clips (you have M)"*, from Higgsfield's own cost check. Start is blocked when your balance is below the estimate. Under Advanced you can set a **Higgsfield credit cap** per video: before each clip, Ovelle reads your balance and that clip's cost again and holds the credits in the spend ledger, in the same database step as the dollar caps. If the clip would go over the cap, the project pauses and asks you (approve raises the cap to 1.5×); if your balance is too low, that clip stops with "Not enough Higgsfield credits… nothing was charged" and you can top up and press **Retry failed parts**. With a cap set, a clip whose cost Higgsfield won't tell us is not started. Dollar caps still apply to everything else (models, images, voice-over). The ledger records Higgsfield's estimate; your Higgsfield account shows what was actually used.
 
 When anything is missing, Start stays disabled. The server also refuses to create the project, so **nothing runs and nothing is spent**. A key you paste in the panel is saved to the same secret store as Settings → Integrations, and it's never shown again.
 
@@ -343,7 +368,7 @@ Status **`producing`**. **Leo** works through the plan. The approval is checked 
    - **Reference images:** your reference photos plus the first generated key visual, so later shots keep the same look. These are sent to providers that support them.
    - The prompt is the beat's visual plus style, tone, "same look across every shot", **no text, logos or real people**, your restrictions, and the project's **look bible** ([SKILLS.md](SKILLS.md)): one light, one palette, one camera character, the same person or hands in every shot, and realism notes so it looks filmed rather than generated. Leo posts the look in the activity feed when production starts.
    - Every paid request carries an **idempotency key** (project + slot + attempt), and the provider's job id is saved the moment it's accepted.
-   - **Higgsfield / Veo:** the request is submitted, then polled until done. If Ovelle stops mid-generation (closed, crashed, restarted), the next run **picks up the same provider job** instead of paying for a new one. A shutdown no longer cancels a paid job. Filtered or failed generations are reported and aren't charged.
+   - **Higgsfield (CLI) / Veo:** the request is submitted, then waited on or polled until done. If Ovelle stops mid-generation (closed, crashed, restarted), the next run **picks up the same provider job** instead of paying for a new one. A shutdown no longer cancels a paid job. Filtered or failed generations are reported and aren't charged.
    - **Providers that give no job id** (OpenAI, Imagen, ElevenLabs): if Ovelle stopped mid-call, we can't know whether it was billed. The project pauses (status `paused_confirm`) and asks *"Make this part again? It may already have been charged"*. Approve to pay again, reject to skip that part.
    - The returned file is checked: an empty file, an error page or the wrong kind of file (an image where a video was promised) is a **failure**, not an asset. Audio and video must have a readable length. Downloads only come from public https addresses.
    - The result is **cropped to the exact placement size** with FFmpeg.
@@ -465,20 +490,20 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
 | 11–13 Assembly, resize, QA, report | Free (local FFmpeg) |
 | 15 Publishing | Through your Zernio plan |
 
-Media cost figures are **estimates**. The Higgsfield numbers in particular are rough budget placeholders, so check your provider's actual pricing. Providers don't report the exact charge back, so the ledger records the estimate per call with its status (reserved, charged, released, unknown).
+Media cost figures are **estimates**. Higgsfield is counted in credits from its own cost check, not in dollars. Providers don't report the exact charge back, so the ledger records the estimate per call with its status (reserved, charged, released, unknown).
 
 ---
 
 ## Worked example: Lumen & Leaf, 20 s Reel
 
-**Brief:** "A short Reel for Yuzu Morning: the 3 PM work break." Instagram Story/Reel (1080×1920), Short video + Voiceover, 20 s. Higgsfield and ElevenLabs keys are set.
+**Brief:** "A short Reel for Yuzu Morning: the 3 PM work break." Instagram Story/Reel (1080×1920), Short video + Voiceover, 20 s. The Higgsfield CLI is signed in and the ElevenLabs key is set.
 
-1. **Check:** "Will use Video: Higgsfield video · Voice-over: ElevenLabs · media ≈ $2.00". Both keys are checked with a free request; a rejected key blocks Start with a field to paste a working one.
+1. **Check:** "Will use Video: Higgsfield video (your subscription) · Voice-over: ElevenLabs · ≈ N Higgsfield credits (you have M)". The ElevenLabs key is checked with a free request and Higgsfield with `account status`; a rejected key or too few credits blocks Start.
 2. **Evidence:** facts from the site, for example zero sugar, 12 cal, 20 mg caffeine, 14-hour cold brew, ₹179 a can, "bright, citrusy". There are no comments or performance data yet, and that's listed as a gap.
 3. **Ideas:** about 20. Some are dropped (repeats, a third idea of the same archetype). The judge ranks the rest, and the top 3 are, for example, a *founder POV*, a *myth bust* ("afternoon slump = more coffee?") and a *day in the life*.
 4. **Hooks:** 10 each. The best is kept, for example "3 PM. Your second coffee isn't the only option."
 5. **Script v1:** 4 beats across 0–20 s and about 48 words. The rule check flags "Numbers not found in the evidence: 40%" (a major issue) → **v2** removes the figure and passes. Minor notes, such as a slightly long first beat, are shown to you but don't force another round.
-6. **Your approval:** "2 × video via Higgsfield video (Seedance 2.0) · audio via ElevenLabs · video: assembled locally with FFmpeg from the clips, voice-over and burned-in captions (free)". The policy note says to turn on Instagram's AI info label. You press **Approve**.
+6. **Your approval:** "2 × video via Higgsfield video (your subscription) (≈ N credits) · audio via ElevenLabs · video: assembled locally with FFmpeg from the clips, voice-over and burned-in captions (free)". The policy note says to turn on Instagram's AI info label. You press **Approve**.
 7. **Production:** clip 1 (10 s) and clip 2 (10 s) are generated, each vision-checked, and the voice is generated by ElevenLabs.
 8. **Assembly:** a 1080×1920 MP4 with the voice and captions, re-timed to the real voice length.
 9. **QA and report:** size ✓, duration ✓, vision ✓. The caption and hashtags are ready.
@@ -488,8 +513,10 @@ Media cost figures are **estimates**. The Higgsfield numbers in particular are r
 
 ## Known limits (honest list)
 
-- The Higgsfield and ElevenLabs integrations have been tested against fake servers only. They haven't been run against the live APIs yet. The same is true of the free key checks run before Start, the ElevenLabs word timings and the premade voice ids offered on the New video screen.
-- Seedance 2.5 is not offered: Higgsfield's public docs list no request format for it yet. Seedance 2.0 is used.
+- **The Higgsfield CLI integration has not been run against a real Higgsfield account.** It was tested with a fake CLI only: this build environment can't reach Higgsfield's servers. The CLI's JSON output is not a published contract, so Ovelle reads job ids, statuses, result links, credits and costs defensively; if your CLI version prints them differently, the setup check or the first clip will say so. Try one short video first.
+- The ElevenLabs integration has been tested against fake servers only. It hasn't been run against the live API yet. The same is true of the free key checks run before Start, the ElevenLabs word timings and the premade voice ids offered on the New video screen.
+- Seedance 2.0 is the default Higgsfield model (`OVELLE_HIGGSFIELD_VIDEO_MODEL` changes it). Higgsfield images and voice are not used.
+- Credits in the ledger are Higgsfield's estimates; your Higgsfield account is the source of truth for what was used.
 - The script comparison ranks scripts by our checks and Ava's judgement. It does not predict views, and nothing here can promise a video will go viral.
 - See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for what has and hasn't been verified.
 - Media cost estimates are approximations.

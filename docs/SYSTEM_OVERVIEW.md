@@ -32,7 +32,7 @@ This document describes the whole system. For a single project's journey step by
 └───────────────┬─────────────────────────────────────────────────────────────────────────┘
                 │ outbound HTTPS only, with your keys
    LLMs: OpenAI · Anthropic · Gemini · Groq · OpenRouter · Ollama (local) · any OpenAI-compatible
-   Media: Higgsfield (image, video) · OpenAI Images · Imagen 4 · Veo 3 · ElevenLabs · OpenAI TTS
+   Media: Higgsfield video (CLI, subscription credits) · OpenAI Images · Imagen 4 · Veo 3 · ElevenLabs · OpenAI TTS
    Data:  Firecrawl (web research) · Zernio (social accounts, analytics, comments, publishing)
 ```
 
@@ -111,7 +111,7 @@ Onboarding ─► Brand ─► Research ─► Project ─► Approval ─► Pr
 2. Create a **brand**: name, site, category, tone, restrictions, products.
 3. Optionally:
    - add **Firecrawl** (web research) and **Zernio** (social accounts);
-   - add media keys: Higgsfield, ElevenLabs, OpenAI, Gemini.
+   - add media keys: ElevenLabs, OpenAI, Gemini; sign in to the Higgsfield CLI for video on your subscription.
 4. Keys go into the encrypted secret store and are never shown back in full. **Integrations** can verify Firecrawl, Zernio and email.
 
 ### 4.2 Brands (workspaces)

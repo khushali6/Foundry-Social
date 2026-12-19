@@ -7,6 +7,21 @@ import { makeHarness, J, type Harness } from './helpers.js';
 import { MAX_ITERATIONS } from '../src/intel/studio.js';
 import type { MediaAdapter } from '../src/media/generation.js';
 import { createApp } from '../src/api/server.js';
+import { HiggsfieldCli, higgsfieldCli } from '../src/media/higgsfieldCli.js';
+/** The Higgsfield CLI, signed in, with `credits` left and Seedance at `perSec` credits per second (no real CLI is run). */
+async function fakeHiggsfield(credits: number, perSec = 3) {
+  higgsfieldCli.forget(); higgsfieldCli.bin = '/fake/higgsfield'; higgsfieldCli.hosted = () => false;
+  higgsfieldCli.runner = async (_b, args) => {
+    const a = args.join(' ');
+    if (a.startsWith('account status')) return { stdout: JSON.stringify({ plan: 'Creator', credits }), stderr: '', code: 0 };
+    if (a.startsWith('model get')) return { stdout: JSON.stringify({ params: [{ name: 'prompt' }, { name: 'duration' }, { name: 'aspect_ratio' }] }), stderr: '', code: 0 };
+    if (a.startsWith('generate cost')) return { stdout: JSON.stringify({ credits: perSec * Number(args.find((x) => x.startsWith('--duration='))!.split('=')[1]) }), stderr: '', code: 0 };
+    return { stdout: '', stderr: 'not in this test', code: 1 };
+  };
+  await higgsfieldCli.refresh(); await higgsfieldCli.warmCosts();
+}
+const realHf = { runner: higgsfieldCli.runner, hosted: higgsfieldCli.hosted };
+afterEach(() => { higgsfieldCli.forget(); higgsfieldCli.bin = null; higgsfieldCli.runner = realHf.runner; higgsfieldCli.hosted = realHf.hosted; void HiggsfieldCli; });
 
 let h: Harness;
 let generated: string[] = [];
@@ -44,7 +59,7 @@ const req = (extra: Record<string, unknown> = {}) => ({ brief: 'A post that intr
 const start = (b: { id: string }, extra: Record<string, unknown> = {}) => { const p = h.f.intel.studio.create(b.id, req(extra)); return p; };
 const run = async () => h.f.intel.jobs.drain(20_000);
 /** Tests that plan a video: a configured Higgsfield key and FFmpeg present (nothing is generated before approval). */
-const withVideo = () => { const prev = (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf; (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (k === 'HIGGSFIELD_API_KEY' ? 'hf-test' : prev(k)); (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true; };
+const withVideo = () => { const prev = (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf; (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (k === 'HIGGSFIELD_CLI' ? 'higgsfield-cli' : prev(k)); (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true; };
 
 describe('creative studio', () => {
   it('runs brief → evidence → concepts → script → critique → approval, generating nothing paid before approval', async () => {
@@ -180,14 +195,15 @@ describe('creative studio', () => {
     expect(pf.checks.find((c) => c.id === 'image')).toMatchObject({ status: 'missing', keys: [expect.objectContaining({ envKey: 'FAKE_IMAGE_KEY' })] });
     const reel = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
     expect(reel.checks.filter((c) => c.status === 'missing').map((c) => c.id)).toEqual(expect.arrayContaining(['video', 'audio']));
-    expect(reel.checks.find((c) => c.id === 'video')!.keys!.map((k) => k.envKey)).toEqual(expect.arrayContaining(['HIGGSFIELD_API_KEY']));
+    // Higgsfield has no key to paste: the check lists the CLI steps and a Check again button, next to the other providers' keys
+    expect(reel.checks.find((c) => c.id === 'video')).toMatchObject({ action: 'higgsfield-check', steps: expect.arrayContaining([expect.stringMatching(/npm install -g @higgsfield\/cli/), expect.stringMatching(/higgsfield auth login/)]) });
+    expect(reel.checks.find((c) => c.id === 'video')!.keys!.map((k) => k.envKey)).not.toContain('HIGGSFIELD_CLI');
     expect(reel.checks.find((c) => c.id === 'audio')!.keys!.map((k) => k.envKey)).toEqual(expect.arrayContaining(['ELEVENLABS_API_KEY', 'OPENAI_API_KEY']));
-    expect(reel.checks.find((c) => c.id === 'video')!.keys!.find((k) => k.envKey === 'HIGGSFIELD_API_KEY')!.keyUrl).toMatch(/higgsfield/);
     // nothing starts, nothing is spent
     expect(() => start(b)).toThrow(/can't start yet.*Image generation/);
     expect(h.f.intel.studio.list(b.id)).toHaveLength(0);
     // with the keys present the same Reel is ready, and says which providers it will use
-    (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (['HIGGSFIELD_API_KEY', 'ELEVENLABS_API_KEY'].includes(k) ? 'k' : null);
+    (h.f.intel.generator as unknown as { keyOf: (k: string) => string | null }).keyOf = (k) => (['HIGGSFIELD_CLI', 'ELEVENLABS_API_KEY'].includes(k) ? 'k' : null);
     (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
     const ok = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
     expect(ok.ok).toBe(true);
@@ -197,7 +213,7 @@ describe('creative studio', () => {
     h.f.intel.generator.verifyFetch = (async (u: string | URL) => { seen.push(String(u)); return String(u).includes('elevenlabs') ? new Response('{"detail":{"status":"invalid_api_key"}}', { status: 401 }) : new Response('{"detail":"not found"}', { status: 404 }); }) as typeof fetch;
     const live = await h.f.intel.studio.preflightLive(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
     expect(live.ok).toBe(false); expect(live.checks.find((c) => c.id === 'audio')).toMatchObject({ status: 'missing', detail: expect.stringMatching(/rejected the saved .*nothing has been spent/) });
-    expect(live.checks.find((c) => c.id === 'video')!.status).toBe('ok'); // Higgsfield: unknown job → 404 means the key was accepted
+    expect(live.checks.find((c) => c.id === 'video')!.status).toBe('ok'); // Higgsfield runs through its CLI: no key request is made for it
     expect(seen.every((u) => !/generate|text-to-speech|seedance|soul/i.test(u))).toBe(true); // nothing billable was called
     h.f.intel.generator.verifyFetch = (async () => { throw new Error('offline'); }) as typeof fetch;
     (h.f.intel.generator as unknown as { keyCache: Map<string, unknown> }).keyCache.clear();
@@ -207,21 +223,31 @@ describe('creative studio', () => {
     expect(h.f.intel.studio.preflight(b.id, req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 })).checks.find((c) => c.id === 'ffmpeg')).toMatchObject({ status: 'missing' });
   });
 
-  it('says before starting when video would fall back to Veo, offers the Higgsfield key, and flags a Reel without a voice', () => {
+  it('says before starting when video would fall back to Veo, offers the Higgsfield CLI, and flags a Reel without a voice', async () => {
     const b = mkBrand(); const g = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null };
     g.keyOf = (k) => (k === 'GEMINI_API_KEY' ? 'g' : null); (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
     const pf = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 }));
     expect(pf.ok).toBe(true); // Veo works, but the owner is told first
     expect(pf.checks.find((c) => c.id === 'video')!.provider).toMatch(/Veo/);
-    expect(pf.checks.find((c) => c.id === 'video-preferred')).toMatchObject({ status: 'warn', keys: [expect.objectContaining({ envKey: 'HIGGSFIELD_API_KEY' })] });
+    expect(pf.checks.find((c) => c.id === 'video-preferred')).toMatchObject({ status: 'warn', action: 'higgsfield-check', steps: expect.arrayContaining([expect.stringMatching(/higgsfield auth login/)]) });
     expect(pf.checks.find((c) => c.id === 'voice')).toMatchObject({ status: 'warn' });
     expect(pf.estUsd).toBe(18); // 3 × 8 s Veo clips
     // with Higgsfield + ElevenLabs set: no fallback notes, and each clip is estimated at its own length (2 × 10 s), not the whole Reel
-    g.keyOf = (k) => (['GEMINI_API_KEY', 'HIGGSFIELD_API_KEY', 'ELEVENLABS_API_KEY'].includes(k) ? 'k' : null);
+    // Higgsfield is billed in subscription credits (from Higgsfield's own cost check), not dollars
+    await fakeHiggsfield(500);
+    g.keyOf = (k) => (['GEMINI_API_KEY', 'HIGGSFIELD_CLI', 'ELEVENLABS_API_KEY'].includes(k) ? 'k' : null);
     const ok = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
     expect(ok.checks.filter((c) => c.status !== 'ok')).toEqual([]);
     expect(ok.checks.find((c) => c.id === 'audio')!.provider).toMatch(/ElevenLabs/);
-    expect(h.f.intel.studio.productionPlan(req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 }), b.id).filter((x) => x.slot.startsWith('clip-')).map((x) => x.estUsd)).toEqual([1, 1]);
+    const clips = h.f.intel.studio.productionPlan(req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 }), b.id).filter((x) => x.slot.startsWith('clip-'));
+    expect(clips.map((x) => [x.estUsd, x.estCredits])).toEqual([[0, 30], [0, 30]]); // 2 × 10 s at 3 credits a second
+    expect(ok).toMatchObject({ estCredits: 60, credits: 500 }); expect(ok.checks.find((c) => c.id === 'credits')!.detail).toMatch(/≈ 60 credits for 2 clips \(you have 500\)/);
+    // too few credits left blocks Start before anything is made; a credit cap below the estimate warns that it will pause and ask
+    await fakeHiggsfield(40);
+    const poor = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
+    expect(poor.ok).toBe(false); expect(poor.checks.find((c) => c.id === 'credits')).toMatchObject({ status: 'missing', action: 'higgsfield-check', detail: expect.stringMatching(/needs about 60 credits .* has 40/) });
+    await fakeHiggsfield(500);
+    expect(h.f.intel.studio.preflight(b.id, req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20, creditCap: 40 })).checks.find((c) => c.id === 'credits')).toMatchObject({ status: 'warn', detail: expect.stringMatching(/above your cap of 40 credits/) });
   });
 
   it('reports a media key removed after approval by name instead of faking the asset', async () => {

@@ -44,7 +44,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
   const [place, setPlace] = useState(PLACES[0].id);
   const [duration, setDuration] = useState(15); const [goal, setGoal] = useState(''); const [audience, setAudience] = useState('');
   const [voiceOn, setVoiceOn] = useState(true); const [voice, setVoice] = useState('');
-  const [ideas, setIdeas] = useState('20'); const [budget, setBudget] = useState(''); const [useOwn, setUseOwn] = useState(true); const [fewer, setFewer] = useState(false);
+  const [ideas, setIdeas] = useState('20'); const [budget, setBudget] = useState(''); const [creditCap, setCreditCap] = useState(''); const [useOwn, setUseOwn] = useState(true); const [fewer, setFewer] = useState(false);
   const [photos, setPhotos] = useState<string[]>([]); const [owned, setOwned] = useState(false);
   const [music, setMusic] = useState(''); const [extra, setExtra] = useState<string[]>([]);
   const [media, setMedia] = useState<MediaAssetDto[]>([]);
@@ -60,10 +60,10 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
   const preset = presets && !presets[pl.preset] ? Object.entries(presets).find(([, p]) => p.platform === pl.platform && p.height / p.width >= 1.7)?.[0] ?? pl.preset : pl.preset;
   const spoken = isUgc ? ugc.voiceover : voiceOn;
   const dlv: CreativeRequest['deliverables'] = spoken ? ['video', 'voiceover'] : ['video'];
-  const n = Number(ideas); const bud = budget.trim() ? Number(budget) : null;
+  const n = Number(ideas); const bud = budget.trim() ? Number(budget) : null; const cc = creditCap.trim() ? Number(creditCap) : null;
   const missingUgc = isUgc ? ugcMissing(ugc) : null;
   const briefOk = brief.trim().length >= 10;
-  const valid = Number.isInteger(n) && n >= 3 && n <= 24 && (bud === null || (bud > 0 && bud <= 10_000)) && (isUgc ? !missingUgc : briefOk) && (!photos.length || owned || isUgc);
+  const valid = Number.isInteger(n) && n >= 3 && n <= 24 && (bud === null || (bud > 0 && bud <= 10_000)) && (cc === null || (Number.isInteger(cc) && cc > 0 && cc <= 1_000_000)) && (isUgc ? !missingUgc : briefOk) && (!photos.length || owned || isUgc);
 
   // Preflight says which voice provider will speak; offer that provider's voices.
   const [pf, setPf] = useState<PreflightDto | null>(null); const [pfTick, setPfTick] = useState(0);
@@ -75,7 +75,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
   const body = (): CreativeRequest => ({
     brief: isUgc ? ugcBrief(ugcBody(), ugc.notes) : brief.trim(), platform: pl.platform, preset, deliverables: dlv, durationSec: duration, goal: goal.trim() || null, audience: audience.trim() || null,
     products: isUgc ? [ugc.productName.trim()].filter(Boolean) : [], idempotencyKey: key.current,
-    conceptCount: n, budgetUsd: bud, useBrandAssets: useOwn, referenceAssetIds: isUgc ? [] : photos, musicAssetId: music || null, extraPresets: extra,
+    conceptCount: n, budgetUsd: bud, creditCap: cc, useBrandAssets: useOwn, referenceAssetIds: isUgc ? [] : photos, musicAssetId: music || null, extraPresets: extra,
     shots: fewer ? 'fewer' : 'per_beat', ...(spoken && voice ? { voice } : {}), ...(isUgc ? { ugc: ugcBody() } : { mode }),
   } as CreativeRequest);
   // Check keys and tools as soon as the choices change, and again right before starting.
@@ -99,7 +99,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
     } catch (e) { setErr({ kind: (e as { kind?: string }).kind, msg: (e as Error).message }); } finally { setBusy(false); }
   };
   const lengths = [...new Set([...LENGTHS, duration])].sort((a, b) => a - b);
-  const est = pf?.estUsd ?? 0;
+  const est = pf?.estUsd ?? 0; const estCr = pf?.estCredits ?? null; const usesCredits = !!pf?.checks.some((c) => c.id === 'credits');
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="brief-mode brief-mode-3" role="tablist" aria-label="How do you want to start?">
@@ -158,6 +158,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
           <div className="grid2">
             {mode === 'research' && <Field label="Rough ideas to start from" hint="Cheap first pass; Ava judges them and only the best 3 get scripts."><input type="number" min={3} max={24} value={ideas} onChange={(e) => setIdeas(e.target.value)} /></Field>}
             <Field label="Budget cap, USD (optional)" hint="Model calls and media. The project pauses and asks you before going over it."><input type="number" min={0} step="0.5" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No cap" /></Field>
+            <Field label="Higgsfield credit cap (optional)" hint="Most subscription credits this video may use. It pauses and asks you before going over."><input type="number" min={1} step="1" value={creditCap} onChange={(e) => setCreditCap(e.target.value)} placeholder="No cap" /></Field>
           </div>
           <label className="ugc-check"><input type="checkbox" checked={fewer} onChange={(e) => setFewer(e.target.checked)} /><span>Fewer, longer shots<small>Cheaper, but less variety. By default each beat of the script gets its own shot.</small></span></label>
           <label className="ugc-check"><input type="checkbox" checked={useOwn} onChange={(e) => setUseOwn(e.target.checked)} /><span>Use my own photos and clips first<small>{ownCount} with confirmed rights. Free, and only what is missing is generated.</small></span></label>
@@ -174,7 +175,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
       {err && <div className="banner bad"><span className="grow">{err.msg}</span>{err.kind === 'no_model' && <Btn small onClick={() => { onCancel?.(); setTab('setup'); }}>Set up AI (free)</Btn>}</div>}
       <div className="brief-go">
         <div className="brief-cost" aria-live="polite">
-          <span>{est > 0 ? <><b>≈ ${est.toFixed(2)}</b> estimated for the video and voice</> : <b>No paid media expected</b>}</span>
+          <span>{est > 0 && <><b>≈ ${est.toFixed(2)}</b> estimated for {usesCredits ? 'the voice' : 'the video and voice'}</>}{est > 0 && usesCredits && ' · '}{usesCredits && (estCr != null ? <><b>≈ {Math.ceil(estCr)} Higgsfield credits</b>{pf?.credits != null ? ` (you have ${Math.floor(pf.credits)})` : ''}</> : <b>Higgsfield credits: checked before each clip</b>)}{est <= 0 && !usesCredits && <b>No paid media expected</b>}</span>
           <small>Writing uses your configured models. Nothing paid is made until you approve the plan, which shows each provider and its cost.</small>
         </div>
         <div className="hstack" style={{ gap: 8 }}>

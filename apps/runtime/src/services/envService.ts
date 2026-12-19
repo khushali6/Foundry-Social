@@ -10,6 +10,8 @@ import { OvelleError } from '../errors.js';
 export type EnvGroup = 'ai' | 'search' | 'email' | 'integrations' | 'media';
 /** Name to give every key created for Ovelle, so it is recognisable (and revocable) in each provider's dashboard. */
 export const KEY_NAME = 'Ovelle';
+/** Settings that no longer exist. A saved value is deleted at startup. */
+export const RETIRED_KEYS = ['HIGGSFIELD_API_KEY'];
 export interface ZernioAccountInfo { id: string; platform: string; username: string | null; displayName: string | null; profile: string | null; connected: boolean }
 export interface EnvSpec { name: string; label: string; group: EnvGroup; secret: boolean; help: string; placeholder?: string; /** where the user creates this key (opened in a new tab) */ keyUrl?: string; /** true when Ovelle can obtain the key through a browser sign-in (see oauthConnect.ts) */ connect?: boolean }
 export interface EnvEntry extends EnvSpec { source: 'ui' | 'env' | 'none'; hint: string | null; /** only for non-secret entries */ value: string | null }
@@ -28,7 +30,6 @@ export const ENV_CATALOG: EnvSpec[] = [
   { name: 'FIRECRAWL_API_KEY', label: 'Firecrawl', group: 'integrations', secret: true, help: 'Optional. Website discovery and crawling for brand research. Free tier has a monthly credit allowance; Ovelle never enables paid billing.', placeholder: 'fc-…', keyUrl: 'https://www.firecrawl.dev/app/api-keys' },
   { name: 'ZERNIO_API_KEY', label: 'Zernio', group: 'integrations', secret: true, help: 'Optional. Authorized social accounts (posts, metrics, comments, publishing). Publishing always needs your approval.', placeholder: 'sk_…', keyUrl: 'https://zernio.com/dashboard/api-keys' },
   { name: 'ELEVENLABS_API_KEY', label: 'ElevenLabs', group: 'media', secret: true, help: 'Optional. Voice-over (text to speech) for video scripts; preferred over OpenAI voices when set. Paid per character.', keyUrl: 'https://elevenlabs.io/app/settings/api-keys' },
-  { name: 'HIGGSFIELD_API_KEY', label: 'Higgsfield', group: 'media', secret: true, help: 'Optional. Video (Seedance 2.0) and image (Soul V2) generation; preferred for Reels and images when set. Create an API key at console.higgsfield.ai: you get a key ID and a secret; enter them as ID:SECRET. Billed by Higgsfield per generation.', keyUrl: 'https://console.higgsfield.ai' },
   { name: 'SMTP_HOST', label: 'SMTP host', group: 'email', secret: false, help: 'Agents can draft email without this; sending always needs your approval.', placeholder: 'smtp.example.com' },
   { name: 'SMTP_PORT', label: 'SMTP port', group: 'email', secret: false, help: '587 (STARTTLS) or 465 (implicit TLS).', placeholder: '587' },
   { name: 'SMTP_USER', label: 'SMTP user', group: 'email', secret: false, help: 'Also used as the From address unless you set one in Settings.' },
@@ -42,7 +43,11 @@ const NAMES = new Set(ENV_CATALOG.map((e) => e.name));
  * (only a masked hint), never logged and never audited. A UI value overrides the process environment / .env file.
  */
 export class EnvService {
-  constructor(private db: DB, private box: SecretBox, private audit: AuditLog, private cfg: RuntimeConfig, private proc: NodeJS.ProcessEnv = process.env) {}
+  constructor(private db: DB, private box: SecretBox, private audit: AuditLog, private cfg: RuntimeConfig, private proc: NodeJS.ProcessEnv = process.env) { this.dropRetired(); }
+  /** Keys for integrations that were removed (Higgsfield's API: Higgsfield now runs through its CLI on your subscription). A stored copy is deleted, never left behind unused. */
+  private dropRetired() {
+    try { const n = this.db.prepare(`DELETE FROM env_values WHERE name IN (${RETIRED_KEYS.map(() => '?').join(',')})`).run(...RETIRED_KEYS).changes; if (n) this.audit.log('system', 'env.retired', null, { names: RETIRED_KEYS }); } catch { /* table missing in a partial test setup */ }
+  }
 
   isKnown(name: string) { return NAMES.has(name); }
   private stored(name: string): string | null {

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { higgsfieldCli } from '../media/higgsfieldCli.js';
 import { checkKeys, sweepLateSchedules, type KeyHealth } from '../services/care.js';
 import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
@@ -32,7 +33,7 @@ import { ReportService } from './reports.js';
 import { Crew } from './crew.js';
 import { BrandXray } from './xray.js';
 import { CreativeStudio, type StudioDeps } from './studio.js';
-import { MediaGenerator, KEY_CHECKS } from '../media/generation.js';
+import { MediaGenerator, KEY_CHECKS, HIGGSFIELD_CLI_KEY } from '../media/generation.js';
 import { FeedbackService } from './feedback.js';
 import { HistoryService } from './history.js';
 import { ReferenceService } from './references.js';
@@ -94,7 +95,8 @@ export class Intel {
     this.production = new ProductionService(d.db, d.bus, d.gateway, this.evidence, this.campaigns, d.brands, this.perf, this.crew, hasModel);
     this.publishing = new PublishingService(d.db, d.bus, this.jobs, d.approvals, this.zernio, this.production, this.crew, d.audit);
     this.reports = new ReportService(d.db, this);
-    this.generator = new MediaGenerator((k) => d.env.value(k), () => this.media.ffmpeg);
+    // Higgsfield runs through its CLI on the owner's subscription: its "key" is a marker that the CLI is installed and signed in.
+    this.generator = new MediaGenerator((k) => (k === HIGGSFIELD_CLI_KEY ? higgsfieldCli.readyToken() : d.env.value(k)), () => this.media.ffmpeg);
     this.feedback = new FeedbackService(d.db, d.bus);
     this.history = new HistoryService(d.db);
     this.references = new ReferenceService(d.db, d.bus);
@@ -133,6 +135,7 @@ export class Intel {
     }, 6 * 3600_000); this.timer.unref();
     // Scheduled research watches (trends / competitors): check every 15 minutes which are due.
     this.loadKeyHealth(); this.sweepLate();
+    void higgsfieldCli.refresh().catch(() => undefined); // is the Higgsfield CLI installed and signed in? (local app only; free)
     this.careTimer = setInterval(() => this.sweepLate(), 5 * 60_000); this.careTimer.unref();
     this.keyTimer = setInterval(() => { void this.checkKeys(); }, 12 * 3600_000); this.keyTimer.unref();
     this.watchTimer = setInterval(() => { try { this.watches.tick(); } catch { /* logged per watch */ } }, 15 * 60_000); this.watchTimer.unref();
