@@ -139,7 +139,9 @@ export interface PreflightDto {
   /** Subscription credits the paid steps are expected to use, and the balance last read from the provider (Higgsfield). */
   estCredits?: number | null; credits?: number | null;
 }
-export interface HiggsfieldStatusDto { state: 'ready' | 'not_installed' | 'signed_out' | 'no_workspace' | 'error' | 'hosted' | 'unchecked'; detail: string; plan: string | null; credits: number | null; checkedAt: string | null; installed: boolean; install: string; login: string }
+export interface HiggsfieldStatusDto { state: 'ready' | 'not_installed' | 'signed_out' | 'no_workspace' | 'error' | 'hosted' | 'unchecked'; detail: string; plan: string | null; credits: number | null; checkedAt: string | null; installed: boolean; install: string; login: string; connect?: HiggsfieldConnectDto }
+/** The Connect Higgsfield button's progress (the local app only). `signInUrl` is Higgsfield's own sign-in page, for when the browser did not open. */
+export interface HiggsfieldConnectDto { step: 'idle' | 'signing_in' | 'choose_workspace' | 'done' | 'failed' | 'cancelled'; signInUrl: string | null; workspaces: { id: string; name: string }[]; error: string | null; startedAt: string | null }
 
 /**
  * What a project actually did, from the harness's own records: every model step (calls, failures, tokens, cost, time), every media

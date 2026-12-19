@@ -16,9 +16,27 @@ export function registerStudioRoutes(app: Express, f: Ovelle) {
   app.get('/api/studio/media-providers', wrap(() => f.intel.generator.providers()));
   // Higgsfield through its CLI (your subscription credits): signed in? plan and credits left. Check again after installing or signing in.
   // Ovelle never reads or returns the CLI's own sign-in token: only the state, plan and credit balance it reports.
-  const hfDto = (st: HfStatus) => ({ ...st, install: HF_INSTALL, login: HF_LOGIN });
+  const hfDto = (st: HfStatus) => ({ ...st, install: HF_INSTALL, login: HF_LOGIN, connect: higgsfieldCli.connect });
+  // The Connect button signs this computer in to Higgsfield (browser sign-in run by the CLI) or out of it. A web page on another
+  // site must not be able to start that, and CORS alone does not stop a cross-site form post: these need a JSON body (so another
+  // origin's request needs a CORS preflight, which is refused) and, when the browser sends an Origin, this server's own origin.
+  const sameSite = (req: Request) => {
+    if (higgsfieldCli.hosted()) throw new OvelleError('permission', 'Higgsfield through your subscription works in the Ovelle app on your own computer, not on the shared hosted server.');
+    if (!req.is('application/json')) throw new OvelleError('bad_request', 'Send a JSON body');
+    const origin = req.headers.origin;
+    if (origin && origin !== 'null') { let host = ''; try { host = new URL(origin).host; } catch { /* bad origin */ } if (host !== req.headers.host && !f.cfg.corsOrigins.includes(origin)) throw new OvelleError('permission', 'Only Ovelle itself can connect Higgsfield'); }
+    else if (origin === 'null') throw new OvelleError('permission', 'Only Ovelle itself can connect Higgsfield');
+  };
   app.get('/api/studio/higgsfield', wrap(async () => hfDto(higgsfieldCli.hosted() || higgsfieldCli.status.state === 'unchecked' ? await higgsfieldCli.refresh(60_000) : higgsfieldCli.status)));
   app.post('/api/studio/higgsfield/check', wrap(async () => hfDto(await higgsfieldCli.refresh())));
+  app.post('/api/studio/higgsfield/connect', wrap(async (req) => { sameSite(req); await higgsfieldCli.start(); f.audit.log('user', 'higgsfield.connect', null, { step: higgsfieldCli.connect.step }); return hfDto(higgsfieldCli.status); }));
+  app.post('/api/studio/higgsfield/workspace', wrap(async (req) => {
+    sameSite(req); const b = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }).safeParse(req.body);
+    if (!b.success) throw new OvelleError('bad_request', 'Choose a workspace');
+    await higgsfieldCli.useWorkspace(b.data.id); f.audit.log('user', 'higgsfield.workspace', null, { step: higgsfieldCli.connect.step }); return hfDto(higgsfieldCli.status);
+  }));
+  app.post('/api/studio/higgsfield/cancel', wrap((req) => { sameSite(req); higgsfieldCli.cancel(); return hfDto(higgsfieldCli.status); }));
+  app.post('/api/studio/higgsfield/disconnect', wrap(async (req) => { sameSite(req); const st = await higgsfieldCli.disconnect(); f.audit.log('user', 'higgsfield.disconnect', null, {}); return hfDto(st); }));
   app.get('/api/studio/:b/projects', wrap((req) => S().list(brand(req))));
   app.post('/api/studio/:b/projects', wrap((req) => {
     try { return S().create(brand(req), req.body); }

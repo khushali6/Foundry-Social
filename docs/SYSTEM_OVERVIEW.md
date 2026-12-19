@@ -111,7 +111,7 @@ Onboarding ─► Brand ─► Research ─► Project ─► Approval ─► Pr
 2. Create a **brand**: name, site, category, tone, restrictions, products.
 3. Optionally:
    - add **Firecrawl** (web research) and **Zernio** (social accounts);
-   - add media keys: ElevenLabs, OpenAI, Gemini; sign in to the Higgsfield CLI for video on your subscription.
+   - add media keys: ElevenLabs, OpenAI, Gemini; press Connect Higgsfield (browser sign-in) for video on your subscription.
 4. Keys go into the encrypted secret store and are never shown back in full. **Integrations** can verify Firecrawl, Zernio and email.
 
 ### 4.2 Brands (workspaces)

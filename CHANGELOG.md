@@ -2,8 +2,15 @@
 
 ## Unreleased
 
+### Connect Higgsfield with one click (no terminal)
+- **Connect Higgsfield** under Settings → Providers → Media, and in the New video panel: it opens Higgsfield's own sign-in page in your browser. You approve there, then pick a workspace if your account has more than one. The card then shows *Connected · plan · credits left*, with **Disconnect**. The terminal steps are gone from the app.
+- Higgsfield's official connector (`@higgsfield/cli`, MIT) is now installed with Ovelle as a pinned optional dependency. Its installer checks the download against the checksums it ships. A copy you installed yourself still works.
+- Fixed: the CLI says "No workspace selected" even when you aren't signed in, which used to look like a half-finished setup. Connect now checks and starts the sign-in when it's needed.
+- Safety: the sign-in link shown is only ever a `*.higgsfield.ai` page. Ovelle never asks the connector for its token. The workspace must be one Higgsfield listed. The connect, workspace, cancel and disconnect endpoints need a JSON body and Ovelle's own origin, so another website can't start a sign-in or sign-out. They are refused on hosted (multi-user) servers, where the subscription connect isn't available. Connects and disconnects are audit-logged.
+- Checked with Higgsfield's real program up to the sign-in page (link found, cancel works) and with a stand-in for the rest of the flow in the browser. **Not yet tried with a real Higgsfield account.**
+
 ### Higgsfield through your subscription (CLI), API integration removed
-- **Higgsfield video now runs through Higgsfield's official CLI** on your computer, signed in with your own account, and uses your **subscription credits** instead of API billing. Set up with `npm install -g @higgsfield/cli` and `higgsfield auth login`, then **Check again** under Providers → Media. Details: [docs/STUDIO_FLOW.md](docs/STUDIO_FLOW.md#higgsfield-through-your-subscription-cli).
+- **Higgsfield video now runs through Higgsfield's official CLI** on your computer, signed in with your own account, and uses your **subscription credits** instead of API billing. Set up with `npm install -g @higgsfield/cli` and `higgsfield auth login`, then **Check again** under Providers → Media. Details: [docs/STUDIO_FLOW.md](docs/STUDIO_FLOW.md#higgsfield-through-your-subscription-one-click-connect).
 - **Removed:** the Higgsfield API key setting, the Higgsfield API image and video adapters and the key check. A saved `HIGGSFIELD_API_KEY` is deleted on start (audit-logged). Images now prefer OpenAI, then Imagen; video falls back to Veo.
 - **Credits are protected like dollars:** the approval card shows *≈ N credits (you have M)*, Start is blocked when the balance is too low, and a new optional **Higgsfield credit cap** per video pauses and asks before going over. Credits are held in the spend ledger in the same atomic step as the dollar caps, and a crashed clip resumes its Higgsfield job instead of paying again.
 - The CLI is run without a shell, with an allowlisted environment (no other API keys or Ovelle secrets), never as `hf`, and Ovelle never reads its sign-in token. Hosted (multi-user) servers show it as local-app only.

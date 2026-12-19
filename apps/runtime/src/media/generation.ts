@@ -1,6 +1,6 @@
 import { ELEVENLABS_VOICES, OPENAI_VOICES } from '@ovelle/shared';
 import { FFMPEG, withRender } from './renderGate.js';
-import { HF_INSTALL, HF_LOGIN, HF_VIDEO_MODEL, higgsfieldCli } from './higgsfieldCli.js';
+import { HF_VIDEO_MODEL, higgsfieldCli } from './higgsfieldCli.js';
 import { guardedFetch } from '../security/outbound.js';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -184,14 +184,14 @@ export async function safeDownload(url: string, signal: AbortSignal | undefined,
 }
 /**
  * Higgsfield video through the official CLI, paid from the owner's subscription credits (see higgsfieldCli.ts). The "key" is a marker
- * that the CLI is installed and signed in on this computer; the real OAuth token stays with the CLI.
+ * that the CLI (installed with Ovelle) is signed in on this computer; the real OAuth token stays with the CLI.
  */
 export const HIGGSFIELD_CLI_KEY = 'HIGGSFIELD_CLI';
 export const clipLen = (s?: number) => Math.round(Math.min(15, Math.max(4, s ?? 5)));
 const higgsfieldVideo: MediaAdapter = {
   id: 'higgsfield-cli', label: 'Higgsfield video (your subscription)', kind: 'video', envKey: HIGGSFIELD_CLI_KEY, enabled: true, resumable: true, unit: 'credits',
   estCostUsd: 'Uses your Higgsfield subscription credits, not API billing. The credit cost is checked with Higgsfield before you approve.',
-  note: `Seedance 2.0 through the Higgsfield CLI on this computer (${HF_INSTALL}, then ${HF_LOGIN}). Text-to-video, or reference-to-video with your product photos and the first shot. 4–15 s per clip; longer videos are several clips joined with FFmpeg. Made without audio: the voice-over and music are added during assembly.`,
+  note: `Seedance 2.0 through Higgsfield's own connector on this computer: press Connect Higgsfield and approve in your browser. Text-to-video, or reference-to-video with your product photos and the first shot. 4–15 s per clip; longer videos are several clips joined with FFmpeg. Made without audio: the voice-over and music are added during assembly.`,
   capabilities: { kind: 'video', aspectRatios: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'], maxDurationSec: 15, minDurationSec: 4, references: true },
   estUsd: () => 0,
   estCredits(req) { return higgsfieldCli.cachedCost(clipLen(req.durationSec), closestAspect(req.width ?? 1080, req.height ?? 1920, this.capabilities.aspectRatios!)); },
