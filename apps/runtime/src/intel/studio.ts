@@ -28,7 +28,7 @@ import type { ReferenceService } from './references.js';
 import type { PromptVariantService } from './promptVariants.js';
 import { settleFor } from '../services/spend.js';
 import { HIGGSFIELD_CLI_KEY, MediaGenerator, clipLen, closestAspect, presetOf, type MediaAdapter, type MediaKind, type MediaRequest } from '../media/generation.js';
-import { HF_INSTALL, HF_LOGIN, higgsfieldCli } from '../media/higgsfieldCli.js';
+import { higgsfieldCli } from '../media/higgsfieldCli.js';
 import { assemble, frameOf, resizeTo } from '../media/assembly.js';
 import { visionCheck } from '../media/vision.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
@@ -86,7 +86,6 @@ export function estimateCredits(a: MediaAdapter, req: MediaRequest): number | nu
 }
 const creditSum = (xs: PlanSlot[]) => { const c = xs.filter((x) => x.source === 'generate' && x.adapter?.unit === 'credits'); if (!c.length) return null; return c.some((x) => x.estCredits == null) ? null : +c.reduce((a, x) => a + (x.estCredits ?? 0), 0).toFixed(2); };
 /** Steps that set up the Higgsfield CLI on the owner's computer (there is no key to paste). */
-const HF_STEPS = [`Install the Higgsfield CLI: ${HF_INSTALL}`, `Sign in with your Higgsfield account: ${HF_LOGIN}`, 'If it asks for a workspace: higgsfield workspace list, then higgsfield workspace set <id>', 'Press Check again.'];
 export const MAX_ITERATIONS = 3;
 const STEP_LABELS: [RegExp, string][] = [[/^research\./, 'Research (Noah)'], [/^studio\.ideation\.refine/, 'Your idea, sharpened (Mira)'], [/^studio\.ideation/, 'Ideas (Mira)'], [/^studio\.judge\.scripts/, 'Comparing scripts (Ava)'], [/^studio\.judge/, 'Judging ideas (Ava)'], [/^studio\.hooks/, 'Opening lines (Mira)'],
   [/^studio\.scripting/, 'Script (Mira)'], [/^studio\.critique/, 'Critique (Ava)'], [/^studio\.vision/, 'Vision check (Ava)'], [/^studio\.edit/, 'Your edits (Mira)'], [/^comments\./, 'Comment analysis (Noah)']];
@@ -215,8 +214,8 @@ export class CreativeStudio {
     const keyInfo = (envKey: string, label: string): PreflightKey => { const e = ENV_CATALOG.find((x) => x.name === envKey); return { envKey, label: e?.label ?? label, keyUrl: e?.keyUrl ?? null, help: e?.help ?? null }; };
     // Higgsfield runs through its CLI on this computer: there is no key to paste, so it gets setup steps and a Check again button instead.
     const hf = higgsfieldCli.status; const hfHosted = hf.state === 'hosted' || higgsfieldCli.hosted();
-    const hfNote = () => hfHosted ? hf.detail || 'Higgsfield through your subscription works in the Ovelle app on your own computer, not on the shared hosted server.' : hf.state === 'ready' ? hf.detail : `${hf.detail} `.trim();
-    const hfFix = (c: PreflightCheck): PreflightCheck => { const keys = (c.keys ?? []).filter((k) => k.envKey !== HIGGSFIELD_CLI_KEY); const had = (c.keys ?? []).length !== keys.length; return had ? { ...c, keys, ...(hfHosted ? {} : { steps: HF_STEPS, action: 'higgsfield-check' as const }), detail: `${c.detail} ${hfNote()}`.trim() } : c; };
+    const hfNote = () => hfHosted ? hf.detail || 'Higgsfield through your subscription works in the Ovelle app on your own computer, not on the shared hosted server.' : hf.state === 'ready' ? hf.detail : /Connect Higgsfield/.test(hf.detail) ? hf.detail : `${hf.detail ? `${hf.detail.replace(/\.?$/, '.')} ` : ''}To use your Higgsfield subscription, press Connect Higgsfield.`;
+    const hfFix = (c: PreflightCheck): PreflightCheck => { const keys = (c.keys ?? []).filter((k) => k.envKey !== HIGGSFIELD_CLI_KEY); const had = (c.keys ?? []).length !== keys.length; return had ? { ...c, keys, ...(hfHosted ? {} : { action: 'higgsfield-check' as const }), detail: `${c.detail} ${hfNote()}`.trim() } : c; };
     checks.push(this.d.hasModel() ? { id: 'text', label: 'AI model (ideas, scripts, critique)', status: 'ok', detail: 'Configured.' } : { id: 'text', label: 'AI model (ideas, scripts, critique)', status: 'missing', detail: 'No text model is configured. Add one in Settings → Providers.' });
     if (!preset) return { ok: false, checks: [...checks, { id: 'preset', label: 'Placement', status: 'missing', detail: `Unknown placement "${req.preset}".` }], estUsd: 0 };
     const need: { kind: MediaKind; label: string; why: string }[] = [];
@@ -234,7 +233,7 @@ export class CreativeStudio {
         const pref = PREFERRED[n.kind]; const info = pref ? this.d.generator.providers().find((x) => x.id === pref) : null;
         if (info && info.enabled && !info.configured && sel.adapter.id !== pref && !defaults[n.kind]) checks.push(info.envKey === HIGGSFIELD_CLI_KEY
           ? (hfHosted ? { id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not available here`, status: 'warn', detail: `This uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). ${hfNote()}` }
-            : { id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not set up`, status: 'warn', detail: `This uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). To use your Higgsfield subscription credits instead, set up the Higgsfield CLI on this computer. ${hfNote()}`, steps: HF_STEPS, action: 'higgsfield-check' })
+            : { id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not set up`, status: 'warn', detail: `This uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). To use your Higgsfield subscription credits instead, press Connect Higgsfield. ${hfNote()}`, action: 'higgsfield-check' })
           : { id: `${n.kind}-preferred`, label: `${n.label}: ${info.label} not set up`, status: 'warn', detail: `Without a ${info.label.split(' (')[0]} key this uses ${sel.adapter.label} (${sel.adapter.estCostUsd}). Add the key below to use ${info.label} instead.`, keys: [keyInfo(info.envKey, info.label)] });
         continue;
       }

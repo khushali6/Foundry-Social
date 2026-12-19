@@ -21,6 +21,11 @@ export const studio = {
   /** Higgsfield through its CLI on this computer (your subscription credits): signed in? plan, credits left. */
   higgsfield: () => req<HiggsfieldStatusDto>('/studio/higgsfield'),
   checkHiggsfield: () => req<HiggsfieldStatusDto>('/studio/higgsfield/check', 'POST'),
+  /** Connect button: starts Higgsfield's browser sign-in on this computer (JSON body required by the runtime). */
+  connectHiggsfield: () => req<HiggsfieldStatusDto>('/studio/higgsfield/connect', 'POST', {}),
+  higgsfieldWorkspace: (id: string) => req<HiggsfieldStatusDto>('/studio/higgsfield/workspace', 'POST', { id }),
+  cancelHiggsfield: () => req<HiggsfieldStatusDto>('/studio/higgsfield/cancel', 'POST', {}),
+  disconnectHiggsfield: () => req<HiggsfieldStatusDto>('/studio/higgsfield/disconnect', 'POST', {}),
   projects: (b: string) => req<CreativeProjectDto[]>(`/studio/${b}/projects`),
   project: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}`),
   plan: (b: string, id: string) => req<PlanItem[]>(`/studio/${b}/projects/${id}/plan`),

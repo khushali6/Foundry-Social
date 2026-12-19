@@ -195,8 +195,8 @@ describe('creative studio', () => {
     expect(pf.checks.find((c) => c.id === 'image')).toMatchObject({ status: 'missing', keys: [expect.objectContaining({ envKey: 'FAKE_IMAGE_KEY' })] });
     const reel = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
     expect(reel.checks.filter((c) => c.status === 'missing').map((c) => c.id)).toEqual(expect.arrayContaining(['video', 'audio']));
-    // Higgsfield has no key to paste: the check lists the CLI steps and a Check again button, next to the other providers' keys
-    expect(reel.checks.find((c) => c.id === 'video')).toMatchObject({ action: 'higgsfield-check', steps: expect.arrayContaining([expect.stringMatching(/npm install -g @higgsfield\/cli/), expect.stringMatching(/higgsfield auth login/)]) });
+    // Higgsfield has no key to paste and no terminal steps: the check offers the Connect Higgsfield button, next to the other providers' keys
+    expect(reel.checks.find((c) => c.id === 'video')).toMatchObject({ action: 'higgsfield-check', detail: expect.stringMatching(/Connect Higgsfield/) }); expect(reel.checks.find((c) => c.id === 'video')?.steps).toBeUndefined();
     expect(reel.checks.find((c) => c.id === 'video')!.keys!.map((k) => k.envKey)).not.toContain('HIGGSFIELD_CLI');
     expect(reel.checks.find((c) => c.id === 'audio')!.keys!.map((k) => k.envKey)).toEqual(expect.arrayContaining(['ELEVENLABS_API_KEY', 'OPENAI_API_KEY']));
     // nothing starts, nothing is spent
@@ -229,7 +229,7 @@ describe('creative studio', () => {
     const pf = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 }));
     expect(pf.ok).toBe(true); // Veo works, but the owner is told first
     expect(pf.checks.find((c) => c.id === 'video')!.provider).toMatch(/Veo/);
-    expect(pf.checks.find((c) => c.id === 'video-preferred')).toMatchObject({ status: 'warn', action: 'higgsfield-check', steps: expect.arrayContaining([expect.stringMatching(/higgsfield auth login/)]) });
+    expect(pf.checks.find((c) => c.id === 'video-preferred')).toMatchObject({ status: 'warn', action: 'higgsfield-check', detail: expect.stringMatching(/press Connect Higgsfield/) });
     expect(pf.checks.find((c) => c.id === 'voice')).toMatchObject({ status: 'warn' });
     expect(pf.estUsd).toBe(18); // 3 × 8 s Veo clips
     // with Higgsfield + ElevenLabs set: no fallback notes, and each clip is estimated at its own length (2 × 10 s), not the whole Reel

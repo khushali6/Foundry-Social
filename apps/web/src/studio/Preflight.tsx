@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import type { PreflightCheck, PreflightDto, PreflightKey } from '@ovelle/shared';
+import { useEffect, useRef, useState } from 'react';
+import type { HiggsfieldStatusDto, PreflightCheck, PreflightDto, PreflightKey } from '@ovelle/shared';
 import { api } from '../api';
 import { studio } from './api';
 import { Btn } from '../ui';
+import { HiggsfieldConnect } from './HiggsfieldConnect';
 
 /**
  * "Before we start": what this project needs (keys, tools) and what is missing. Missing keys can be pasted right here; they are
@@ -35,19 +36,16 @@ export function PreflightPanel({ pf, onSaved, onOpenSettings }: { pf: PreflightD
 }
 
 /**
- * Higgsfield runs through its own CLI on this computer, signed in with your Higgsfield account: there is no key to paste here.
- * These are the commands to run in a terminal, then Check again (Ovelle never sees the CLI's sign-in token).
+ * Higgsfield uses your own Higgsfield account, so there is no key to paste: the Connect button opens Higgsfield's sign-in in
+ * your browser (Ovelle never sees the sign-in token). The check re-runs once it is connected.
  */
 function CliSteps({ c, onChecked }: { c: PreflightCheck; onChecked: () => void }) {
-  const [busy, setBusy] = useState(false); const [note, setNote] = useState<string | null>(null);
-  if (!c.steps?.length && c.action !== 'higgsfield-check') return null;
-  const check = async () => { setBusy(true); setNote(null); try { const st = await studio.checkHiggsfield(); setNote(st.detail); onChecked(); } catch (e) { setNote((e as Error).message); } finally { setBusy(false); } };
-  return (
-    <div className="stack" style={{ gap: 6, marginTop: 6 }}>
-      {c.steps?.length ? <ol className="cli-steps">{c.steps.map((x) => { const i = x.indexOf(': '); return <li key={x}>{i > 0 ? <>{x.slice(0, i)}: <code>{x.slice(i + 2)}</code></> : x}</li>; })}</ol> : null}
-      <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}><Btn small onClick={() => void check()} disabled={busy}>{busy ? 'Checking…' : 'Check again'}</Btn>{note && <small className="muted" role="status">{note}</small>}</div>
-    </div>
-  );
+  const [st, setSt] = useState<HiggsfieldStatusDto | null>(null); const was = useRef<string | null>(null);
+  const show = c.action === 'higgsfield-check';
+  useEffect(() => { if (show) studio.higgsfield().then(setSt).catch(() => undefined); }, [show]);
+  useEffect(() => { if (!st) return; const key = `${st.state}:${st.connect?.step ?? ''}:${st.credits ?? ''}`; if (was.current && was.current !== key && (st.state === 'ready' || st.connect?.step === 'done')) onChecked(); was.current = key; }, [st, onChecked]);
+  if (!show) return null;
+  return <div style={{ marginTop: 6 }}><HiggsfieldConnect st={st} onChange={setSt} /></div>;
 }
 
 function KeyRow({ k, onSaved }: { k: PreflightKey; onSaved: () => void }) {

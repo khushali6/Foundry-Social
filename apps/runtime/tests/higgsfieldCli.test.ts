@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { HiggsfieldCli, cliEnv, findCli, findJobId, findVideoUrl, type HfRun } from '../src/media/higgsfieldCli.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { HiggsfieldCli, bundledCli, cliEnv, findCli, findJobId, findVideoUrl, parseWorkspaces, signInUrlFrom, type HfProc, type HfRun } from '../src/media/higgsfieldCli.js';
+import { createApp } from '../src/api/server.js';
 import { MEDIA_ADAPTERS } from '../src/media/generation.js';
 import { makeHarness, type Harness } from './helpers.js';
 
@@ -38,14 +43,18 @@ describe('Higgsfield CLI (your subscription)', () => {
     expect(await r.cli.refresh()).toMatchObject({ state: 'signed_out' }); expect(r.cli.readyToken()).toBeNull();
     r = fakeCli({ 'account status': { stdout: '', stderr: 'No workspace selected. Hint: Run: hf workspace set <workspace_id>', code: 1 } });
     expect(await r.cli.refresh()).toMatchObject({ state: 'no_workspace' }); expect(r.cli.readyToken()).toBeNull();
-    const none = new HiggsfieldCli(); none.hosted = () => false; process.env.PATH = '/nonexistent'; delete process.env.OVELLE_HIGGSFIELD_CLI;
+    const none = new HiggsfieldCli(); none.hosted = () => false; none.locate = () => null;
     expect(await none.refresh()).toMatchObject({ state: 'not_installed', installed: false }); expect(none.readyToken()).toBeNull();
     const hosted = new HiggsfieldCli(); hosted.hosted = () => true; hosted.runner = async () => { throw new Error('must not run on the hosted server'); };
     expect(await hosted.refresh()).toMatchObject({ state: 'hosted' }); expect(hosted.readyToken()).toBeNull();
   });
 
   it('never runs `hf` (another tool uses that name) and passes only an allowlisted environment', async () => {
-    process.env.PATH = '/nonexistent'; delete process.env.OVELLE_HIGGSFIELD_CLI; expect(findCli()).toBeNull();
+    process.env.PATH = '/nonexistent'; delete process.env.OVELLE_HIGGSFIELD_CLI; expect(findCli(process.env, { bundled: false })).toBeNull();
+    // With nothing on PATH, the only candidate is the copy installed with Ovelle, run by its full path (never a bare `hf`)
+    const b = bundledCli(); expect(findCli()).toBe(b);
+    if (b) expect(b).toMatch(/[\\/]@higgsfield[\\/]cli[\\/]vendor[\\/]hf(\.exe)?$/);
+    process.env.OVELLE_HIGGSFIELD_CLI = 'relative/higgsfield'; expect(findCli()).toBeNull(); // an explicit path must be absolute
     process.env.OPENAI_API_KEY = 'sk-should-not-leak'; process.env.CLERK_SECRET_KEY = 'clerk-should-not-leak'; process.env.OVELLE_MASTER_KEY = 'mk'; process.env.HIGGSFIELD_WORKSPACE_ID = 'ws-1';
     const e = cliEnv();
     expect(e.OPENAI_API_KEY).toBeUndefined(); expect(e.CLERK_SECRET_KEY).toBeUndefined(); expect(e.OVELLE_MASTER_KEY).toBeUndefined();
@@ -107,5 +116,124 @@ describe('credit reservations', () => {
     const r = spend.reserve({ ...base, slot: 'clip-2', credits: 15, creditCap: 50, creditBalance: 70 }) as { id: string };
     spend.settle(r.id, 'released'); expect(spend.projectCredits(pid)).toBe(30); // released credits are not counted
     expect(spend.ledger(pid).map((x) => x.credits)).toEqual([30, 15]);
+  });
+});
+
+/** A fake `higgsfield auth login`: prints what the real one prints, and exits when the test says (approved or not). */
+function fakeLogin(lines: string[]) {
+  let finish!: (code: number) => void; let killed = false; const subs: ((l: string) => void)[] = [];
+  const proc: HfProc = { onLine: (cb) => { subs.push(cb); queueMicrotask(() => lines.forEach((l) => cb(l))); }, done: new Promise<number>((r) => { finish = r; }), kill: () => { killed = true; finish(-2); } };
+  return { proc, exit: (code: number) => finish(code), killed: () => killed };
+}
+const tick = () => new Promise((r) => setTimeout(r, 10));
+
+describe('Connect Higgsfield (one button, browser sign-in)', () => {
+  let dir = '';
+  afterEach(() => { if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = ''; });
+
+  it('signs in through the browser, offers the listed workspaces, and only accepts one of them', async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hf-login-'));
+    const auth = 'https://clerk.higgsfield.ai/oauth/authorize?client_id=abc&amp;code_challenge=xyz&amp;redirect_uri=http%3A%2F%2Flocalhost%3A8765%2Fcallback&amp;state=s1';
+    fs.writeFileSync(path.join(dir, 'sign-in.html'), `<a href="https://evil.example/higgsfield.ai/login">x</a><a href="${auth}">Sign in</a>`);
+    let state = 'signed_out'; const calls: string[][] = []; let spawned: string[] = [];
+    const login = fakeLogin(['Opening browser for authentication...', `If browser does not open, open this file in your browser: ${pathToFileURL(path.join(dir, 'sign-in.html')).href}`, 'Waiting for approval...']);
+    const cli = new HiggsfieldCli(); cli.bin = '/usr/local/bin/higgsfield'; cli.hosted = () => false;
+    cli.spawner = (_b, args) => { spawned = args; return login.proc; };
+    cli.runner = async (_b, args) => {
+      calls.push(args); const a = args.join(' ');
+      if (a.startsWith('account status')) return state === 'ready' ? ok({ plan: 'Creator', credits: 300 }) : { stdout: '', stderr: state === 'no_workspace' ? 'Error: No workspace selected' : 'Error: Not authenticated', code: 1 };
+      if (a.startsWith('workspace list')) return ok({ workspaces: [{ id: 'ws_a', name: 'Personal' }, { id: 'ws_b', name: 'Studio team' }] });
+      if (a.startsWith('workspace set')) { state = 'ready'; return ok({}); }
+      return { stdout: '', stderr: `unexpected ${a}`, code: 1 };
+    };
+    await cli.start();
+    expect(spawned).toEqual(['auth', 'login', '--no-color']); expect(cli.connect.step).toBe('signing_in');
+    await tick();
+    // The sign-in link is Higgsfield's own page, unescaped; the look-alike link before it is ignored
+    expect(cli.connect.signInUrl).toBe('https://clerk.higgsfield.ai/oauth/authorize?client_id=abc&code_challenge=xyz&redirect_uri=http%3A%2F%2Flocalhost%3A8765%2Fcallback&state=s1');
+    state = 'no_workspace'; login.exit(0); await tick();
+    expect(cli.connect).toMatchObject({ step: 'choose_workspace', workspaces: [{ id: 'ws_a', name: 'Personal' }, { id: 'ws_b', name: 'Studio team' }], signInUrl: null });
+    await expect(cli.useWorkspace('ws_other')).rejects.toThrow(/workspaces Higgsfield listed/);
+    expect(calls.some((c) => c[0] === 'workspace' && c[1] === 'set')).toBe(false);
+    await cli.useWorkspace('ws_b');
+    expect(calls).toContainEqual(['workspace', 'set', 'ws_b']);
+    expect(cli.connect.step).toBe('done'); expect(cli.status).toMatchObject({ state: 'ready', credits: 300 });
+    expect(calls.some((c) => c[0] === 'auth' && c[1] === 'token')).toBe(false); // Ovelle never asks the CLI for its token
+  });
+
+  it('picks the only workspace by itself, and goes straight to it when already signed in', async () => {
+    let state = 'no_workspace'; const calls: string[][] = [];
+    const cli = new HiggsfieldCli(); cli.bin = '/usr/local/bin/higgsfield'; cli.hosted = () => false;
+    cli.spawner = () => { throw new Error('already signed in: no browser sign-in'); };
+    cli.runner = async (_b, args) => {
+      calls.push(args); const a = args.join(' ');
+      if (a.startsWith('account status')) return state === 'ready' ? ok({ plan: 'Basic', credits: 50 }) : { stdout: '', stderr: 'No workspace selected', code: 1 };
+      if (a.startsWith('workspace list')) return ok([{ id: 'only_one', name: 'Mine' }]);
+      if (a.startsWith('workspace set')) { state = 'ready'; return ok({}); }
+      return { stdout: '', stderr: 'unexpected', code: 1 };
+    };
+    await cli.start();
+    expect(calls).toContainEqual(['workspace', 'set', 'only_one']); expect(cli.connect.step).toBe('done'); expect(cli.status.state).toBe('ready');
+  });
+
+  it('"No workspace selected" while signed out (the CLI checks the workspace first) still opens the browser sign-in', async () => {
+    const cli = new HiggsfieldCli(); cli.bin = '/usr/local/bin/higgsfield'; cli.hosted = () => false; let spawned = false;
+    cli.runner = async (_b, args) => args[0] === 'account' ? { stdout: '', stderr: 'Error: No workspace selected.', code: 1 } : { stdout: '', stderr: 'Error: higgsfield: request failed. Hint: Run: hf auth login', code: 1 };
+    cli.spawner = () => { spawned = true; return fakeLogin([]).proc; };
+    await cli.start(); expect(spawned).toBe(true); expect(cli.connect.step).toBe('signing_in'); cli.cancel();
+  });
+
+  it('cancel stops the sign-in; a refused or failed sign-in says so; disconnect signs out; the hosted server refuses', async () => {
+    const cli = new HiggsfieldCli(); cli.bin = '/usr/local/bin/higgsfield'; cli.hosted = () => false;
+    let signedIn = false; const calls: string[][] = [];
+    cli.runner = async (_b, args) => { calls.push(args); const a = args.join(' '); if (a.startsWith('auth logout')) { signedIn = false; return ok({}); } if (a.startsWith('account status')) return signedIn ? ok({ credits: 9 }) : { stdout: '', stderr: 'Not authenticated', code: 1 }; return { stdout: '', stderr: 'unexpected', code: 1 }; };
+    let login = fakeLogin(['Waiting for approval...']); cli.spawner = () => login.proc;
+    await cli.start(); cli.cancel();
+    expect(login.killed()).toBe(true); expect(cli.connect.step).toBe('cancelled'); await tick(); expect(cli.connect.step).toBe('cancelled');
+    login = fakeLogin(['Error: access denied']); await cli.start(); await tick(); login.exit(1); await tick();
+    expect(cli.connect).toMatchObject({ step: 'failed', error: expect.stringMatching(/did not finish.*access denied/) });
+    signedIn = true; await cli.refresh(); expect(cli.status.state).toBe('ready');
+    expect(await cli.disconnect()).toMatchObject({ state: 'signed_out' }); expect(calls).toContainEqual(['auth', 'logout']);
+    const hosted = new HiggsfieldCli(); hosted.hosted = () => true; hosted.spawner = () => { throw new Error('must not run'); };
+    await expect(hosted.start()).rejects.toThrow(/own computer/); await expect(hosted.disconnect()).rejects.toThrow(/hosted/);
+  });
+
+  it('reads workspaces and the sign-in link defensively', () => {
+    expect(parseWorkspaces({ data: [{ workspace_id: 'w1', title: 'One' }, { id: 'bad id!', name: 'x' }, { id: 'w2' }] })).toEqual([{ id: 'w1', name: 'One' }]);
+    expect(signInUrlFrom('<a href="http://clerk.higgsfield.ai/x">')).toBeNull();
+    expect(signInUrlFrom('https://higgsfield.ai.evil.example/oauth')).toBeNull();
+    expect(signInUrlFrom('go to https://clerk.higgsfield.ai/oauth/authorize?a=1&amp;b=2 now')).toBe('https://clerk.higgsfield.ai/oauth/authorize?a=1&b=2');
+  });
+});
+
+describe('Connect Higgsfield routes', () => {
+  let h: Harness;
+  beforeEach(async () => { h = await makeHarness(); });
+  afterEach(async () => { await h.cleanup(); });
+
+  it('only Ovelle itself can start a sign-in or sign out: JSON body, same origin, never on the hosted server', async () => {
+    const { higgsfieldCli } = await import('../src/media/higgsfieldCli.js');
+    const saved = { runner: higgsfieldCli.runner, spawner: higgsfieldCli.spawner, bin: higgsfieldCli.bin, hosted: higgsfieldCli.hosted };
+    const started: string[][] = [];
+    higgsfieldCli.forget(); higgsfieldCli.bin = '/usr/local/bin/higgsfield'; higgsfieldCli.hosted = () => false;
+    higgsfieldCli.runner = async (_b, args) => (args[0] === 'account' ? { stdout: '', stderr: 'Not authenticated', code: 1 } : ok({}));
+    higgsfieldCli.spawner = (_b, args) => { started.push(args); return fakeLogin([]).proc; };
+    const srv = createApp(h.f).listen(0); const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}/api/studio/higgsfield`;
+    try {
+      // A cross-site form post (no JSON) and a page on another origin are refused before anything runs
+      expect((await fetch(`${base}/connect`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' })).status).toBe(400);
+      expect((await fetch(`${base}/connect`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{}' })).status).toBe(403);
+      expect((await fetch(`${base}/disconnect`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' }, body: '{}' })).status).toBe(403);
+      expect(started).toEqual([]);
+      const r = await fetch(`${base}/connect`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base.replace(/\/api.*$/, '') }, body: '{}' });
+      expect(r.status).toBe(200); const dto = await r.json();
+      expect(dto.connect.step).toBe('signing_in'); expect(started).toEqual([['auth', 'login', '--no-color']]);
+      expect((await fetch(`${base}/workspace`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: '../../etc' }) })).status).toBe(400);
+      expect((await (await fetch(`${base}/cancel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json()).connect.step).toBe('cancelled');
+      higgsfieldCli.hosted = () => true;
+      expect((await fetch(`${base}/connect`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(403);
+    } finally {
+      srv.close(); Object.assign(higgsfieldCli, saved); higgsfieldCli.forget();
+    }
   });
 });

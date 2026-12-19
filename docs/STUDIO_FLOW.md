@@ -144,27 +144,29 @@ If you pick a default provider for a kind in Settings, that one wins. **ElevenLa
 
 Under the form you always see a line like *"Ready. Will use Video: Higgsfield video (your subscription) · Voice-over: ElevenLabs · media ≈ $0.10 · ≈ 60 Higgsfield credits (you have 412)"*.
 
-### Higgsfield through your subscription (CLI)
+### Higgsfield through your subscription (one-click connect)
 
-Higgsfield video runs through **Higgsfield's official command-line tool** on your own computer, signed in with your Higgsfield account. It uses your **subscription credits**, not API billing. There is no Higgsfield API key in Ovelle any more; a key saved by an earlier version is deleted on start.
+Higgsfield video runs through **Higgsfield's official connector** (its MIT-licensed CLI, `@higgsfield/cli`) on your own computer, signed in with your Higgsfield account. It uses your **subscription credits**, not API billing. There is no Higgsfield API key in Ovelle any more; a key saved by an earlier version is deleted on start.
 
-Set it up once, in a terminal on the computer that runs Ovelle:
+**Connecting takes no terminal.** The connector is installed with Ovelle (`npm install` adds it as a pinned optional dependency; its installer downloads Higgsfield's release from GitHub and checks it against the checksums it ships). Then:
 
-```
-npm install -g @higgsfield/cli
-higgsfield auth login
-higgsfield workspace list          # only if it asks for a workspace
-higgsfield workspace set <id>
-```
+1. Settings → Providers → **Media** (or the New video panel) → **Connect Higgsfield**.
+2. Higgsfield's sign-in page opens in your browser. Sign in and approve. (If no window opens, use **No window? Open the sign-in page**. The link is only ever Higgsfield's own `*.higgsfield.ai` page.)
+3. If your account has one workspace, Ovelle uses it. If it has several, pick one and press **Use this workspace**.
+4. The card shows **Connected · plan · credits left**. **Disconnect** signs this computer out (`higgsfield auth logout`).
 
-Then press **Check again** under Providers → Media (or in the New video panel).
+Behind the button, Ovelle runs `higgsfield auth login` (OAuth 2.0 with PKCE; the browser hands the approval back to the connector on a `localhost` address), then `workspace list` / `workspace set`. The sign-in token stays in the connector's own file on your computer. Ovelle never runs `higgsfield auth token` and never sees your password. The sign-in waits at most 5 minutes, and **Cancel** stops it. The connect, workspace, cancel and disconnect endpoints need a JSON body and Ovelle's own origin, so a web page on another site can't trigger a sign-in or sign-out. They are refused on the hosted server.
+
+If you'd rather use a copy you installed yourself (`npm install -g @higgsfield/cli`), that works too. Ovelle looks for `OVELLE_HIGGSFIELD_CLI` (an absolute path) first, then the copy installed with Ovelle, then `higgsfield` / `higgs` on your PATH.
 
 What Ovelle runs, and what it never does:
 - `higgsfield account status --json` to see whether you're signed in, your plan and your credits (free); `higgsfield generate cost` for the credit cost of each clip length (free); `higgsfield generate create seedance_2_0 … --json` to start a clip, with your product photos and a frame of the first shot as `--image-references`; `higgsfield generate wait <job id>` until it's done.
 - The job id is saved the moment Higgsfield accepts the clip, so a crash or restart **waits on the same job** instead of paying again.
-- It runs the program directly (no shell), with a short list of environment variables (PATH, home, temp, locale, proxy and certificate settings, and Higgsfield's own settings). Your other API keys, Ovelle's master key and sign-in secrets are not passed to it. It never reads or stores the CLI's sign-in token, and it only calls the program `higgsfield` or `higgs` (another tool also installs a program called `hf`). Set `OVELLE_HIGGSFIELD_CLI` to an absolute path if it's installed somewhere unusual, and `OVELLE_HIGGSFIELD_VIDEO_MODEL` to use another Higgsfield video model.
+- It runs the program directly (no shell), with a short list of environment variables (PATH, home, temp, locale, proxy and certificate settings, and Higgsfield's own settings). Your other API keys, Ovelle's master key and sign-in secrets are not passed to it. It never reads or stores the CLI's sign-in token. It runs the connector installed with Ovelle by its full path, or a program called `higgsfield` / `higgs` on PATH, never a bare `hf` (another tool also installs a program called `hf`). Set `OVELLE_HIGGSFIELD_CLI` to an absolute path to pick a specific copy, and `OVELLE_HIGGSFIELD_VIDEO_MODEL` to use another Higgsfield video model.
 - The finished clip is downloaded from a public https address only, with no credentials sent.
-- **Hosted (multi-user) Ovelle doesn't offer it.** The CLI's sign-in belongs to one computer and one Higgsfield account, so on a shared server it is shown as "local app only" and video falls back to Veo.
+- **Hosted (multi-user) Ovelle doesn't offer it.** The connector's sign-in belongs to one computer and one Higgsfield account, so on a shared server it is shown as "local app only" and video falls back to Veo. A browser-only connect for the hosted app would need Higgsfield's MCP sign-in (paid Higgsfield plans) or its API; that is not built.
+- **Run Ovelle directly (`npm start`), not in Docker, to connect Higgsfield.** The sign-in hands the approval back to a `localhost` port inside the program, and a container's port isn't your browser's localhost.
+- **Not yet tried against a real Higgsfield account from this build.** The sign-in, workspace and status steps were tested with Higgsfield's real program up to the browser sign-in page and with a stand-in for the rest.
 
 **Money protections in credits.** The approval card shows *"Higgsfield credits ≈ N for K clips (you have M)"*, from Higgsfield's own cost check. Start is blocked when your balance is below the estimate. Under Advanced you can set a **Higgsfield credit cap** per video: before each clip, Ovelle reads your balance and that clip's cost again and holds the credits in the spend ledger, in the same database step as the dollar caps. If the clip would go over the cap, the project pauses and asks you (approve raises the cap to 1.5×); if your balance is too low, that clip stops with "Not enough Higgsfield credits… nothing was charged" and you can top up and press **Retry failed parts**. With a cap set, a clip whose cost Higgsfield won't tell us is not started. Dollar caps still apply to everything else (models, images, voice-over). The ledger records Higgsfield's estimate; your Higgsfield account shows what was actually used.
 

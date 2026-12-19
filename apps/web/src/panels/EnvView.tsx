@@ -5,6 +5,7 @@ import { api, type EnvEntry, type EnvOverview } from '../api';
 import { studio } from '../studio/api';
 import { useStore } from '../store';
 import { ask, Banner, Btn, Card, Field, Loading, Modal, Tabs, Tag } from '../ui';
+import { HiggsfieldConnect } from '../studio/HiggsfieldConnect';
 import { Page } from '../intel/common';
 
 const SRC: Record<EnvEntry['source'], { text: string; color: string }> = { ui: { text: 'Saved in Ovelle', color: '#0f7a24' }, env: { text: 'From .env', color: '#0a1623' }, none: { text: 'Not set', color: '#6b7280' } };
@@ -148,7 +149,7 @@ export function EnvView() {
     { id: 'search', name: 'Web search', what: 'Used by research when it looks beyond your own website', ok: true, note: `${searchProvider}${status(['search']).set ? ' · key saved' : ''}` },
     { id: 'email', name: 'Email (SMTP)', what: 'Sending always needs your approval', ok: status(['email']).set > 0, note: status(['email']).set ? 'Configured' : 'Not configured' },
     { id: 'social', name: 'Research & social', what: 'Firecrawl for web extraction, Zernio for your authorised social accounts', ok: status(['integrations']).set > 0, note: status(['integrations']).set ? `${status(['integrations']).set} of ${status(['integrations']).total} set` : 'Not configured' },
-    { id: 'media', name: 'Media generation', what: 'Video uses your Higgsfield subscription (through its CLI on this computer) or Gemini Veo; images use OpenAI or Gemini; voice-over uses ElevenLabs or OpenAI. Only runs after you approve a project.', ok: entries.some((e) => ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ELEVENLABS_API_KEY'].includes(e.name) && e.source !== 'none') || hf?.state === 'ready', note: [...(hf?.state === 'ready' ? ['Higgsfield (subscription)'] : []), ...entries.filter((e) => ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ELEVENLABS_API_KEY'].includes(e.name) && e.source !== 'none').map((e) => e.label)].join(', ') || 'No media key' }];
+    { id: 'media', name: 'Media generation', what: 'Video uses your Higgsfield subscription (Connect Higgsfield, below) or Gemini Veo; images use OpenAI or Gemini; voice-over uses ElevenLabs or OpenAI. Only runs after you approve a project.', ok: entries.some((e) => ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ELEVENLABS_API_KEY'].includes(e.name) && e.source !== 'none') || hf?.state === 'ready', note: [...(hf?.state === 'ready' ? ['Higgsfield (subscription)'] : []), ...entries.filter((e) => ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ELEVENLABS_API_KEY'].includes(e.name) && e.source !== 'none').map((e) => e.label)].join(', ') || 'No media key' }];
   return (
     <Page title="Providers" sub="API keys and service settings. Keys are encrypted on the server and never shown again; a value here overrides the .env file."
       right={<><Btn onClick={() => save()} disabled={!dirty.length || busy === 'save'}>{busy === 'save' ? 'Saving…' : `Save${dirty.length ? ` (${dirty.length})` : ''}`}</Btn><Btn kind="primary" onClick={saveAndRun} disabled={!!busy} title="Save everything, verify the model, then open the office">Save and run</Btn></>}>
@@ -204,24 +205,16 @@ export function EnvView() {
 }
 
 /**
- * Higgsfield through its official CLI, signed in with your own Higgsfield account: videos use your subscription credits, not
- * API billing. There is no key here; Ovelle runs the CLI on this computer and never reads its sign-in token.
+ * Higgsfield through your own Higgsfield account: videos use your subscription credits, not API billing. There is no key here:
+ * Connect Higgsfield opens Higgsfield's sign-in in your browser, and Ovelle never reads the sign-in token.
  */
 function HiggsfieldCard({ st, onChange }: { st: HiggsfieldStatusDto | null; onChange: (s: HiggsfieldStatusDto) => void }) {
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const check = async () => { setBusy(true); setErr(null); try { onChange(await studio.checkHiggsfield()); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
-  const tag = !st ? ['Checking…', '#6b7280'] : st.state === 'ready' ? ['Signed in', '#0f7a24'] : st.state === 'hosted' ? ['Local app only', '#6b7280'] : st.state === 'not_installed' ? ['Not installed', '#a35a00'] : ['Not signed in', '#a35a00'];
+  const tag = !st ? ['Checking…', '#6b7280'] : st.connect?.step === 'signing_in' ? ['Signing in…', '#6b7280'] : st.state === 'ready' ? ['Connected', '#0f7a24'] : st.state === 'hosted' ? ['Local app only', '#6b7280'] : st.state === 'not_installed' ? ['Connector missing', '#a35a00'] : ['Not connected', '#a35a00'];
   return (
     <Card title="Higgsfield video (your subscription)" right={<Tag color={tag[1]}>{tag[0]}</Tag>}>
-      <p className="muted" style={{ marginTop: 0, fontSize: 13.5 }}>Seedance 2.0 videos paid from your Higgsfield subscription credits, through Higgsfield's own command-line tool on this computer. There is no API key to paste: you sign in once in a terminal, and Ovelle never sees that sign-in. Each video shows its credit estimate and your balance before you approve it.</p>
-      {st && <p style={{ fontSize: 14, margin: '0 0 10px' }}>{st.detail}</p>}
-      {st && st.state !== 'ready' && st.state !== 'hosted' && <ol className="cli-steps">
-        <li>Install the Higgsfield CLI: <code>{st.install}</code></li>
-        <li>Sign in with your Higgsfield account: <code>{st.login}</code></li>
-        <li>If it asks for a workspace: <code>higgsfield workspace list</code>, then <code>higgsfield workspace set &lt;id&gt;</code></li>
-        <li>Press Check again.</li></ol>}
-      {err && <Banner kind="bad">{err}</Banner>}
-      {st?.state !== 'hosted' && <Btn small onClick={() => void check()} disabled={busy}>{busy ? 'Checking…' : 'Check again'}</Btn>}
+      <p className="muted" style={{ marginTop: 0, fontSize: 13.5 }}>Seedance 2.0 videos paid from your Higgsfield subscription credits. Connect once with your Higgsfield account in the browser; there is no API key to paste. Each video's credit cost is shown before you approve.</p>
+      {st && st.state !== 'ready' && !['signing_in', 'choose_workspace'].includes(st.connect?.step ?? '') && <p style={{ fontSize: 14, margin: '0 0 10px' }}>{st.detail}</p>}
+      <HiggsfieldConnect st={st} onChange={onChange} />
     </Card>
   );
 }

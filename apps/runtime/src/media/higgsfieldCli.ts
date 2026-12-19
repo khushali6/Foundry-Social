@@ -1,11 +1,16 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { OvelleError } from '../errors.js';
 import { redact } from '../security/redact.js';
 
 /**
- * Higgsfield through its official CLI (`npm install -g @higgsfield/cli`, then `higgsfield auth login`).
+ * Higgsfield through its official CLI. The CLI comes with Ovelle (optional dependency `@higgsfield/cli`, pinned; its installer
+ * checks the release against the checksums it ships), and the owner connects with one button: Ovelle runs `auth login`, which
+ * opens Higgsfield's sign-in page in the browser, then picks the workspace. No terminal is needed.
  *
  * Generations made this way use the owner's Higgsfield subscription credits instead of API billing. The CLI signs in with
  * OAuth in a browser on the same computer and keeps its own token; Ovelle never reads or stores it. Because one sign-in would
@@ -17,6 +22,13 @@ import { redact } from '../security/redact.js';
  */
 export type HfState = 'ready' | 'not_installed' | 'signed_out' | 'no_workspace' | 'error' | 'hosted' | 'unchecked';
 export interface HfStatus { state: HfState; detail: string; plan: string | null; credits: number | null; checkedAt: string | null; installed: boolean }
+/** The Connect button's progress: browser sign-in, then (when the account has several) choosing a workspace. */
+export type HfConnectStep = 'idle' | 'signing_in' | 'choose_workspace' | 'done' | 'failed' | 'cancelled';
+export interface HfWorkspace { id: string; name: string }
+export interface HfConnect { step: HfConnectStep; signInUrl: string | null; workspaces: HfWorkspace[]; error: string | null; startedAt: string | null }
+/** A long-running CLI process (the browser sign-in), read line by line. */
+export interface HfProc { onLine(cb: (line: string) => void): void; done: Promise<number>; kill(): void }
+export type HfSpawner = (bin: string, args: string[], env: NodeJS.ProcessEnv) => HfProc;
 export interface HfRun { stdout: string; stderr: string; code: number }
 export type HfRunner = (bin: string, args: string[], o: { signal?: AbortSignal; timeoutMs: number; env: NodeJS.ProcessEnv }) => Promise<HfRun>;
 
@@ -25,7 +37,7 @@ export const HF_LOGIN = 'higgsfield auth login';
 export const HF_VIDEO_MODEL = () => process.env.OVELLE_HIGGSFIELD_VIDEO_MODEL?.trim() || 'seedance_2_0';
 
 /** Environment passed to the CLI: what it needs to find its config, reach the network and write temp files — nothing else. */
-const ENV_KEEP = /^(PATH|PATHEXT|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|XDG_[A-Z_]+|TMPDIR|TEMP|TMP|LANG|LC_[A-Z_]+|TZ|SystemRoot|SYSTEMROOT|ComSpec|HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|HIGGSFIELD_(CONFIG_PATH|CREDENTIALS_PATH|WORKSPACE_ID|DISABLE_TELEMETRY|TELEMETRY))$/;
+const ENV_KEEP = /^(PATH|PATHEXT|HOME|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|XDG_[A-Z_]+|TMPDIR|TEMP|TMP|LANG|LC_[A-Z_]+|TZ|SystemRoot|SYSTEMROOT|ComSpec|HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|HIGGSFIELD_(CONFIG_PATH|CREDENTIALS_PATH|WORKSPACE_ID|DISABLE_TELEMETRY|TELEMETRY))$/;
 export function cliEnv(src: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(src)) if (v !== undefined && ENV_KEEP.test(k)) out[k] = v;
@@ -43,10 +55,28 @@ const defaultRunner: HfRunner = (bin, args, o) => new Promise((resolve) => {
   });
 });
 
-/** Find the CLI: OVELLE_HIGGSFIELD_CLI (an absolute path) first, then `higgsfield` / `higgs` on PATH. On Windows the npm shim is a .cmd, which would need a shell, so the bundled hf.exe next to it is used instead. */
-export function findCli(env: NodeJS.ProcessEnv = process.env): string | null {
+const defaultSpawner: HfSpawner = (bin, args, env) => {
+  const child = spawn(bin, args, { env, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const subs: ((l: string) => void)[] = [];
+  for (const st of [child.stdout, child.stderr]) readline.createInterface({ input: st }).on('line', (l) => subs.forEach((f) => f(l)));
+  const done = new Promise<number>((resolve) => { child.on('error', () => resolve(-4)); child.on('close', (code) => resolve(code ?? -2)); });
+  return { onLine: (cb) => { subs.push(cb); }, done, kill: () => { try { child.kill(); } catch { /* gone */ } } };
+};
+
+/** The CLI installed with Ovelle (node_modules/@higgsfield/cli/vendor/hf), run directly, not through its node wrapper. */
+export function bundledCli(): string | null {
+  try {
+    const dir = path.dirname(createRequire(import.meta.url).resolve('@higgsfield/cli/package.json'));
+    const p = path.join(dir, 'vendor', process.platform === 'win32' ? 'hf.exe' : 'hf');
+    return fs.existsSync(p) ? p : null;
+  } catch { return null; }
+}
+
+/** Find the CLI: OVELLE_HIGGSFIELD_CLI (an absolute path) first, then the copy installed with Ovelle, then `higgsfield` / `higgs` on PATH. On Windows the npm shim is a .cmd, which would need a shell, so the bundled hf.exe next to it is used instead. */
+export function findCli(env: NodeJS.ProcessEnv = process.env, o: { bundled?: boolean } = {}): string | null {
   const explicit = env.OVELLE_HIGGSFIELD_CLI?.trim();
   if (explicit) return path.isAbsolute(explicit) && fs.existsSync(explicit) ? explicit : null;
+  if (o.bundled !== false) { const b = bundledCli(); if (b) return b; }
   const dirs = (env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean);
   for (const name of ['higgsfield', 'higgs']) for (const d of dirs) {
     if (process.platform === 'win32') {
@@ -98,6 +128,25 @@ export function findVideoUrl(j: unknown): string | null {
   urls.sort((a, b) => b.score - a.score);
   return urls[0] && urls[0].score > 0 ? urls[0].u : null;
 }
+/** Workspaces from `workspace list --json`: every object with an id and a name, read defensively. */
+export function parseWorkspaces(j: unknown): HfWorkspace[] {
+  const out: HfWorkspace[] = [];
+  walk(j, (_k, v) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return;
+    const o = v as Record<string, unknown>;
+    const id = [o.id, o.workspace_id, o.workspaceId, o.uuid].find((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)) as string | undefined;
+    const name = [o.name, o.title, o.slug, o.workspace_name].find((x) => typeof x === 'string' && x.trim()) as string | undefined;
+    if (id && name && !out.some((w) => w.id === id)) out.push({ id, name: name.trim().slice(0, 120) });
+  });
+  return out;
+}
+/** The https sign-in address in the CLI's sign-in.html (Higgsfield's own OAuth page only), for an "Open sign-in page" link. */
+export function signInUrlFrom(html: string): string | null {
+  for (const m of html.matchAll(/https:\/\/[^"'<>\s]+/g)) {
+    try { const u = new URL(m[0].replace(/&amp;/g, '&')); if (u.protocol === 'https:' && (u.hostname === 'higgsfield.ai' || u.hostname.endsWith('.higgsfield.ai'))) return u.toString(); } catch { /* next */ }
+  }
+  return null;
+}
 export function jobStatus(j: unknown): string | null { return findString(j, /^(status|state)$/i)?.toLowerCase() ?? null; }
 /** Names of the parameters a model accepts, from `model get <job_type> --json` (array of {name}, or the keys of a params object). */
 export function paramNames(j: unknown): Set<string> {
@@ -114,10 +163,10 @@ export function paramNames(j: unknown): Set<string> {
 /** Plain-language error from a failed CLI call; the kind decides whether the attempt may have been charged. */
 export function cliError(r: HfRun, what: string, o: { submitted?: boolean } = {}): OvelleError {
   const msg = redact(`${r.stderr || r.stdout}`.replace(/\s+/g, ' ').trim().slice(0, 300));
-  if (r.code === -4) return new OvelleError('auth', `The Higgsfield CLI is not installed on this computer. Install it with “${HF_INSTALL}”, then run “${HF_LOGIN}”.`);
+  if (r.code === -4) return new OvelleError('auth', `Higgsfield's connector is not installed. Reinstall Ovelle's packages (npm install), then press Connect Higgsfield.`);
   if (r.code === -3) return new OvelleError('timeout', `Higgsfield ${what} did not finish in time${o.submitted ? '; the job may still finish on Higgsfield' : ''}`);
-  if (/not authenticated|session expired|login|unauthori[sz]ed|401/i.test(msg)) return new OvelleError('auth', `Higgsfield sign-in expired. Run “${HF_LOGIN}” on this computer, then retry. (${msg})`);
-  if (/workspace/i.test(msg)) return new OvelleError('auth', `Higgsfield has no workspace selected. Run “higgsfield workspace list”, then “higgsfield workspace set <id>”. (${msg})`);
+  if (/not authenticated|session expired|login|unauthori[sz]ed|401/i.test(msg)) return new OvelleError('auth', `Higgsfield is not connected (or the sign-in expired). Press Connect Higgsfield under Providers → Media, then retry. (${msg})`);
+  if (/workspace/i.test(msg)) return new OvelleError('auth', `Higgsfield has no workspace selected. Press Connect Higgsfield under Providers → Media to choose one. (${msg})`);
   if (/insufficient|not enough credits|out of credits|no credits|balance|top up|402/i.test(msg)) return new OvelleError('quota', `Not enough Higgsfield credits for ${what}. Top up or wait for your plan to renew, then retry. Nothing was charged. (${msg})`);
   if (/nsfw|moderat|safety|filtered/i.test(msg)) return new OvelleError('refusal', `Higgsfield filtered the ${what} (not charged). Try a different visual. (${msg})`, { detail: 'not_charged' });
   if (!o.submitted && /unknown (flag|param)|invalid (param|value|argument)|required|usage:/i.test(msg)) return new OvelleError('bad_request', `Higgsfield refused the ${what} request: ${msg}`);
@@ -126,6 +175,11 @@ export function cliError(r: HfRun, what: string, o: { submitted?: boolean } = {}
 
 export class HiggsfieldCli {
   runner: HfRunner = defaultRunner;
+  spawner: HfSpawner = defaultSpawner;
+  /** Where the CLI is looked for (tests replace it so they never touch a real install). */
+  locate: () => string | null = () => findCli();
+  connect: HfConnect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null };
+  private login: HfProc | null = null;
   /** An explicit binary (tests); otherwise OVELLE_HIGGSFIELD_CLI or `higgsfield` / `higgs` found on PATH. */
   bin: string | null = null;
   private found: string | null | undefined = undefined;
@@ -137,8 +191,8 @@ export class HiggsfieldCli {
   private warming: Promise<void> | null = null;
 
   /** Back to a fresh, unchecked state (tests, and after the owner signs out). */
-  forget() { this.status = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false }; this.costs.clear(); this.params = null; this.found = undefined; }
-  path(): string | null { if (this.bin) return this.bin; if (this.found === undefined) this.found = findCli(); return this.found; }
+  forget() { this.status = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false }; this.costs.clear(); this.params = null; this.found = undefined; this.login?.kill(); this.login = null; this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null }; }
+  path(): string | null { if (this.bin) return this.bin; if (this.found === undefined) this.found = this.locate(); return this.found; }
   /** The "key" the media generator asks for: a marker when the CLI is installed and signed in (Ovelle never holds the real token). */
   readyToken(): string | null { return !this.hosted() && this.status.state === 'ready' && this.path() ? 'higgsfield-cli' : null; }
 
@@ -155,12 +209,13 @@ export class HiggsfieldCli {
     this.refreshing = (async () => {
       this.found = undefined; // look again: the owner may have just installed it
       const installed = !!this.path(); const at = new Date().toISOString();
-      if (!installed) return (this.status = { state: 'not_installed', detail: `The Higgsfield CLI is not installed. Run “${HF_INSTALL}”, then “${HF_LOGIN}”.`, plan: null, credits: null, checkedAt: at, installed });
+      if (!installed) return (this.status = { state: 'not_installed', detail: `Higgsfield's connector is not installed. It comes with Ovelle: reinstall Ovelle's packages (npm install) and restart. Or install it yourself: ${HF_INSTALL}.`, plan: null, credits: null, checkedAt: at, installed });
       const r = await this.run(['account', 'status', '--json'], { timeoutMs: 30_000 });
       if (r.code !== 0) {
         const e = cliError(r, 'account check'); const msg = e.message;
         const state: HfState = /workspace/i.test(msg) ? 'no_workspace' : e.kind === 'auth' ? 'signed_out' : 'error';
-        return (this.status = { state, detail: state === 'signed_out' ? `Not signed in to Higgsfield. Run “${HF_LOGIN}” on this computer, then press Check again.` : msg, plan: null, credits: null, checkedAt: at, installed });
+        const detail = state === 'signed_out' ? 'Not connected. Press Connect Higgsfield and approve Ovelle in the browser window that opens.' : state === 'no_workspace' ? 'Not connected yet, or no workspace chosen. Press Connect Higgsfield: it signs you in if needed, then asks which workspace to use.' : msg;
+        return (this.status = { state, detail, plan: null, credits: null, checkedAt: at, installed });
       }
       const j = parseJson(r.stdout);
       const credits = findNumber(j, /credit|balance/i, /used|spent|limit_used/i);
@@ -170,6 +225,80 @@ export class HiggsfieldCli {
       return this.status;
     })().finally(() => { this.refreshing = null; });
     return this.refreshing;
+  }
+
+  /* ───────── Connect button: browser sign-in, then the workspace ───────── */
+  private setConnect(p: Partial<HfConnect>) { this.connect = { ...this.connect, ...p }; }
+  /**
+   * Start connecting. Signed out: runs `auth login`, which opens Higgsfield's sign-in page in the browser on this computer
+   * (the CLI receives the approval on a local loopback address and keeps its own token). Signed in without a workspace:
+   * goes straight to choosing one. Returns at once; the UI follows `connect`.
+   */
+  async start(): Promise<HfConnect> {
+    if (this.hosted()) throw new OvelleError('permission', 'Higgsfield through your subscription works in the Ovelle app on your own computer, not on the shared hosted server.');
+    if (this.connect.step === 'signing_in') return this.connect;
+    const bin = this.path(); if (!bin) { await this.refresh(); throw new OvelleError('missing_input', this.status.detail); }
+    const st = await this.refresh();
+    if (st.state === 'ready') { this.setConnect({ step: 'done', error: null, signInUrl: null, workspaces: [] }); return this.connect; }
+    // The CLI reports "No workspace selected" before it checks the sign-in, so that alone does not mean signed in: if the
+    // workspaces can be listed, go straight to choosing one; otherwise sign in first.
+    if (st.state === 'no_workspace') {
+      const r = await this.run(['workspace', 'list', '--json'], { timeoutMs: 30_000 });
+      if (r.code === 0 && parseWorkspaces(parseJson(r.stdout)).length) { await this.listWorkspaces(r); return this.connect; }
+    }
+    const proc = this.spawner(bin, ['auth', 'login', '--no-color'], cliEnv()); this.login = proc;
+    this.connect = { step: 'signing_in', signInUrl: null, workspaces: [], error: null, startedAt: new Date().toISOString() };
+    const tail: string[] = [];
+    proc.onLine((raw) => {
+      const line = raw.trim(); if (!line) return; tail.push(line); if (tail.length > 6) tail.shift();
+      const file = /file:\/\/\S+?sign-in\.html/.exec(line)?.[0];
+      if (file) { try { const html = fs.readFileSync(fileURLToPath(file), 'utf8'); const u = signInUrlFrom(html); if (u) this.setConnect({ signInUrl: u }); } catch { /* the CLI opened the browser itself */ } }
+      else if (!this.connect.signInUrl) { const u = signInUrlFrom(line); if (u) this.setConnect({ signInUrl: u }); }
+    });
+    const timer = setTimeout(() => { if (this.login === proc) { proc.kill(); this.setConnect({ step: 'failed', error: 'The sign-in was not approved within 5 minutes. Press Connect Higgsfield to try again.' }); } }, 5 * 60_000);
+    timer.unref?.();
+    void proc.done.then(async (code) => {
+      clearTimeout(timer); if (this.login !== proc) return; this.login = null;
+      if (this.connect.step !== 'signing_in') return; // cancelled or timed out
+      if (code !== 0) { this.setConnect({ step: 'failed', error: `Higgsfield sign-in did not finish${code === -4 ? ': the connector could not start' : ''}. ${redact(tail.join(' ').slice(-240))}`.trim() }); return; }
+      this.setConnect({ signInUrl: null });
+      await this.listWorkspaces().catch((e) => this.setConnect({ step: 'failed', error: (e as Error).message }));
+    });
+    return this.connect;
+  }
+  /** After sign-in: one workspace is chosen for you; several are offered to choose from. */
+  private async listWorkspaces(listed?: HfRun) {
+    if (!listed) { const st = await this.refresh(); if (st.state === 'ready') { this.setConnect({ step: 'done', error: null, workspaces: [] }); return; } }
+    const r = listed ?? await this.run(['workspace', 'list', '--json'], { timeoutMs: 30_000 });
+    if (r.code !== 0) { this.setConnect({ step: 'failed', error: cliError(r, 'workspace list').message }); return; }
+    const ws = parseWorkspaces(parseJson(r.stdout));
+    if (!ws.length) { this.setConnect({ step: 'failed', error: 'Signed in, but Higgsfield listed no workspace for this account. Open higgsfield.ai to create one, then press Connect Higgsfield again.' }); return; }
+    if (ws.length === 1) { await this.useWorkspace(ws[0].id, ws); return; }
+    this.setConnect({ step: 'choose_workspace', workspaces: ws, error: null });
+  }
+  /** Use one of the workspaces Higgsfield listed (an id that was not listed is refused). */
+  async useWorkspace(id: string, listed: HfWorkspace[] = this.connect.workspaces): Promise<HfConnect> {
+    if (this.hosted()) throw new OvelleError('permission', 'Not available on the shared hosted server.');
+    if (!listed.some((w) => w.id === id)) throw new OvelleError('bad_request', 'Choose one of the workspaces Higgsfield listed.');
+    const r = await this.run(['workspace', 'set', id], { timeoutMs: 30_000 });
+    if (r.code !== 0) { this.setConnect({ step: 'failed', error: cliError(r, 'workspace choice').message }); return this.connect; }
+    const st = await this.refresh();
+    this.setConnect(st.state === 'ready' ? { step: 'done', error: null, workspaces: [] } : { step: 'failed', error: st.detail });
+    return this.connect;
+  }
+  cancel(): HfConnect {
+    if (this.connect.step === 'signing_in') { const p = this.login; this.login = null; p?.kill(); this.setConnect({ step: 'cancelled', signInUrl: null }); }
+    else if (this.connect.step === 'choose_workspace') this.setConnect({ step: 'cancelled', workspaces: [] });
+    return this.connect;
+  }
+  /** Sign this computer out of Higgsfield (`auth logout`: the CLI deletes its own token). */
+  async disconnect(): Promise<HfStatus> {
+    if (this.hosted()) throw new OvelleError('permission', 'Not available on the shared hosted server.');
+    this.cancel();
+    const r = await this.run(['auth', 'logout'], { timeoutMs: 30_000 });
+    if (r.code !== 0 && r.code !== -4) throw cliError(r, 'sign-out');
+    this.costs.clear(); this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null };
+    return this.refresh();
   }
 
   /** Parameters the video model accepts (learned once from `model get`), so only supported flags are sent. */
