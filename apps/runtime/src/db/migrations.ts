@@ -529,4 +529,16 @@ ALTER TABLE creative_projects ADD COLUMN craft TEXT;
 ALTER TABLE spend_ledger ADD COLUMN credits REAL;
 `,
   },
+  {
+    id: 17, name: 'higgsfield_account',
+    sql: `
+-- A signed-in Higgsfield account for the hosted app: the access and refresh tokens are encrypted (AES-256-GCM, like every other
+-- credential); the columns beside them hold no secret. One row per workspace database, and every user has their own database.
+CREATE TABLE higgsfield_account (
+  id INTEGER PRIMARY KEY CHECK (id = 1), ciphertext TEXT NOT NULL, iv TEXT NOT NULL, tag TEXT NOT NULL,
+  client_id TEXT NOT NULL, token_endpoint TEXT NOT NULL, revocation_endpoint TEXT, expires_at TEXT NOT NULL,
+  hf_workspace_id TEXT, connected_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+`,
+  },
 ];
