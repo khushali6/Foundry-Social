@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# One-time setup on a fresh Ubuntu 24.04 server (Hetzner CAX21/CAX31). Run as root:
+# One-time setup on a fresh Ubuntu 24.04 server (any VPS, e.g. Contabo Cloud VPS 4: 4 vCPU, 8 GB; see docs/CONTABO.md). Run as root:
 #   curl -fsSL https://raw.githubusercontent.com/<you>/<repo>/<branch>/deploy/setup.sh | bash -s -- <git-url> <branch> <domain>
 set -euo pipefail
 REPO="${1:?git url}"; BRANCH="${2:-main}"; DOMAIN="${3:?domain}"
 
 apt-get update
-apt-get install -y ca-certificates curl gnupg git ffmpeg ufw debian-keyring debian-archive-keyring apt-transport-https
+apt-get install -y ca-certificates curl gnupg git ffmpeg ufw debian-keyring debian-archive-keyring apt-transport-https build-essential python3 make openssl
 # Node.js 22 LTS
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y nodejs
