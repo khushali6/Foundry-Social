@@ -36,5 +36,5 @@ USER ovelle
 ENV NODE_ENV=production OVELLE_DATA_DIR=/data OVELLE_HOST=0.0.0.0 OVELLE_PORT=4777 OVELLE_ALLOWED_HOSTS=localhost,127.0.0.1
 EXPOSE 4777
 VOLUME ["/data"]
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:4777/api/health',{headers:{host:'localhost'}}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:4777/healthz',{headers:{host:'localhost'}}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "apps/runtime/dist/index.js"]

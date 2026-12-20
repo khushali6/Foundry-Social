@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ELEVENLABS_VOICES, OPENAI_VOICES, ugcBrief, ugcStyle, type CreativeProjectDto, type CreativeRequest, type MediaAssetDto, type PreflightDto } from '@ovelle/shared';
+import { ELEVENLABS_VOICES, OPENAI_VOICES, ugcBrief, ugcStyle, VIDEO_THEMES, videoTheme, type ThemeId, type CreativeProjectDto, type CreativeRequest, type MediaAssetDto, type PreflightDto } from '@ovelle/shared';
 import { useStore } from '../store';
 import { I } from '../icons';
 import { intel } from '../intel/api';
@@ -48,6 +48,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
   const [photos, setPhotos] = useState<string[]>([]); const [owned, setOwned] = useState(false);
   const [music, setMusic] = useState(''); const [extra, setExtra] = useState<string[]>([]);
   const [media, setMedia] = useState<MediaAssetDto[]>([]);
+  const [theme, setTheme] = useState<ThemeId | null>(null); const themeDef = videoTheme(theme); const silent = themeDef?.sound === 'silent';
   const [mode, setMode] = useState<Mode>(initialMode === 'post' ? 'research' : initialMode); const [ugc, setUgc] = useState<UgcState>(UGC_DEFAULT); const isUgc = mode === 'ugc';
   const reloadMedia = () => studio.media(brandId).then(setMedia, () => undefined);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<{ kind?: string; msg: string } | null>(null);
@@ -58,7 +59,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
   const ownCount = media.filter((m) => m.rightsConfirmed && (m.mime.startsWith('image/') || m.mime.startsWith('video/'))).length;
   const pl = PLACES.find((p) => p.id === place)!;
   const preset = presets && !presets[pl.preset] ? Object.entries(presets).find(([, p]) => p.platform === pl.platform && p.height / p.width >= 1.7)?.[0] ?? pl.preset : pl.preset;
-  const spoken = isUgc ? ugc.voiceover : voiceOn;
+  const spoken = isUgc ? ugc.voiceover : voiceOn && !silent;
   const dlv: CreativeRequest['deliverables'] = spoken ? ['video', 'voiceover'] : ['video'];
   const n = Number(ideas); const bud = budget.trim() ? Number(budget) : null; const cc = creditCap.trim() ? Number(creditCap) : null;
   const missingUgc = isUgc ? ugcMissing(ugc) : null;
@@ -76,7 +77,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
     brief: isUgc ? ugcBrief(ugcBody(), ugc.notes) : brief.trim(), platform: pl.platform, preset, deliverables: dlv, durationSec: duration, goal: goal.trim() || null, audience: audience.trim() || null,
     products: isUgc ? [ugc.productName.trim()].filter(Boolean) : [], idempotencyKey: key.current,
     conceptCount: n, budgetUsd: bud, creditCap: cc, useBrandAssets: useOwn, referenceAssetIds: isUgc ? [] : photos, musicAssetId: music || null, extraPresets: extra,
-    shots: fewer ? 'fewer' : 'per_beat', ...(spoken && voice ? { voice } : {}), ...(isUgc ? { ugc: ugcBody() } : { mode }),
+    shots: fewer ? 'fewer' : 'per_beat', ...(spoken && voice ? { voice } : {}), ...(isUgc ? { ugc: ugcBody() } : { mode, ...(theme ? { theme } : {}) }),
   } as CreativeRequest);
   // Check keys and tools as soon as the choices change, and again right before starting.
   const check = async () => { const r = await studio.preflight(brandId, { ...body(), brief: briefOk || isUgc ? body().brief : 'Preflight check for this project' }); setPf(r); return r; };
@@ -84,7 +85,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
     if (isUgc && missingUgc) { setPf(null); return; }
     const t = setTimeout(() => { void check().catch(() => setPf(null)); }, 250); return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [brandId, preset, dlv.join(','), duration, bud, music, fewer, pfTick, mode, photos.join(','), isUgc ? `${ugc.style}|${ugc.presenter}|${ugc.photos.join(',')}|${missingUgc ?? ''}|${media.filter((m) => m.rightsConfirmed).length}` : '']);
+  }, [brandId, preset, dlv.join(','), duration, bud, music, fewer, pfTick, mode, theme, photos.join(','), isUgc ? `${ugc.style}|${ugc.presenter}|${ugc.photos.join(',')}|${missingUgc ?? ''}|${media.filter((m) => m.rightsConfirmed).length}` : '']);
 
   const go = async () => {
     setBusy(true); setErr(null);
@@ -110,12 +111,22 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
       </div>
       <ol className="brief-steps" aria-label="What happens next">{STEPS[mode].map((s, i) => <li key={i}>{s}</li>)}</ol>
 
+      {!isUgc && (
+        <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+          <span>What kind of video?</span>
+          <div className="seg-cards theme-cards" role="radiogroup" aria-label="Kind of video">
+            <button type="button" role="radio" aria-checked={theme === null} className={cx('seg-card', theme === null && 'on')} onClick={() => setTheme(null)}><b>Any style</b><small>Let the team choose the format</small></button>
+            {VIDEO_THEMES.map((t) => <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={cx('seg-card', theme === t.id && 'on')} onClick={() => { setTheme(t.id); setDuration(t.defaultSec); }}><b>{t.label}</b><small>{t.blurb}</small></button>)}
+          </div>
+          {themeDef && <p className="muted" style={{ fontSize: 13, margin: '6px 0 0' }} aria-live="polite">{themeDef.bestFor} Ovelle writes every line{silent ? ', as on-screen text (no voice-over)' : ''} and the closing punchline. Structure: {themeDef.beats.map((b) => b.split(':')[0]).join(' → ')}.</p>}
+        </fieldset>)}
+
       {isUgc ? <UgcFields brandId={brandId} media={media} value={ugc} onMediaChanged={reloadMedia} onChange={(next) => { if (next.style !== ugc.style) setDuration(ugcStyle(next.style)!.defaultSec); setUgc(next); }} />
       : <>
         <Field label={mode === 'idea' ? 'Your idea, as rough as you like' : 'What is the video about?'}
           hint={mode === 'idea' ? 'Mira keeps what matters in it and writes 5 sharper versions. You see what changed and why, and can keep your own.' : 'Your product or topic, and who it is for. The research is done live and every fact links to its source.'}>
           <textarea value={brief} onChange={(e) => setBrief(e.target.value)} rows={compact ? 3 : 4} maxLength={2000}
-            placeholder={mode === 'idea' ? 'e.g. Someone opens the fridge at 7am, no coffee left…' : 'e.g. Our cold brew concentrate for people who make coffee at home'} />
+            placeholder={themeDef ? themeDef.placeholder : mode === 'idea' ? 'e.g. Someone opens the fridge at 7am, no coffee left…' : 'e.g. Our cold brew concentrate for people who make coffee at home'} />
         </Field>
         <div className="hstack" style={{ flexWrap: 'wrap', gap: 6, marginTop: -6 }}>
           {EXAMPLES[mode].map((x, i) => <Btn key={i} small kind="ghost" onClick={() => setBrief(x)}>Example {i + 1}</Btn>)}
@@ -136,9 +147,9 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
             {lengths.map((s) => <button key={s} type="button" role="radio" aria-checked={duration === s} className={duration === s ? 'on' : ''} onClick={() => setDuration(s)}>{s}s</button>)}
           </div>
         </fieldset>
-        <Field label="Voice" hint={!spoken ? 'Captions only, no voice-over.' : voices.length ? `Read by ${audioProvider.split(' (')[0]}.` : 'Set up a voice provider to choose a voice.'}>
+        <Field label="Voice" hint={!spoken ? (silent ? 'This kind of video is silent: the story is read on screen.' : 'Captions only, no voice-over.') : voices.length ? `Read by ${audioProvider.split(' (')[0]}.` : 'Set up a voice provider to choose a voice.'}>
           <div className="hstack" style={{ gap: 8 }}>
-            {!isUgc && <label className="hstack" style={{ gap: 6, whiteSpace: 'nowrap' }}><input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} />Voice-over</label>}
+            {!isUgc && <label className="hstack" style={{ gap: 6, whiteSpace: 'nowrap' }}><input type="checkbox" checked={voiceOn && !silent} disabled={silent} onChange={(e) => setVoiceOn(e.target.checked)} />Voice-over</label>}
             <select value={voice} onChange={(e) => setVoice(e.target.value)} disabled={!spoken || !voices.length} aria-label="Voice" style={{ flex: 1, minWidth: 0 }}>
               <option value="">Default voice</option>{voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
             </select>

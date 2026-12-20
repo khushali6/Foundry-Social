@@ -45,7 +45,10 @@ export function lookBible(i: { projectId: string; brand: BrandDto; req: Creative
   const n = seed(i.projectId); const ugc = i.req.ugc ?? null; const text = `${i.concept?.visual ?? ''} ${i.concept?.tone ?? ''} ${i.concept?.title ?? ''}`;
   const light = LIGHTS.find(([rx]) => rx.test(text))?.[1] ?? LIGHTS.find(([rx]) => rx.test(i.scriptText ?? ''))?.[1] ?? pick(SEED_LIGHTS, n, 1);
   const phone = !!ugc;
-  const camera = phone
+  const steady = !phone && ['read_along', 'explainer', 'whats_the_difference', 'candlestick'].includes(i.req.theme ?? '');
+  const camera = steady
+    ? 'Locked-off tripod shot: no camera shake, at most one slow push-in, steady focus, even exposure.'
+    : phone
     ? 'Shot on a phone held at arm\'s length: slight handheld micro-tremor, an occasional autofocus hunt, mild wide-angle distortion, light sensor noise in the shadows, phone exposure — no cinematic shallow depth of field.'
     : 'Handheld 35mm-equivalent lens at eye level: gentle natural sway, focus that breathes when the subject moves, faint film grain, true-to-life exposure.';
   const palette = `A restrained, natural palette taken from the setting${ugc ? ' and the product' : ''}${i.hasReferences ? ', matching the colours of the reference images' : ''}; no heavy colour grade.`;
@@ -63,3 +66,13 @@ export function lookBible(i: { projectId: string; brand: BrandDto; req: Creative
 export function lookPrompt(l: LookBible, kind: 'image' | 'video'): string {
   return [`Light: ${l.light}.`, kind === 'video' ? l.camera : l.camera.replace(/^Shot on a phone held at arm's length:.*$/, 'A phone photo taken at arm\'s length: natural exposure, a little sensor noise, mild wide-angle.').replace(/^Handheld 35mm-equivalent lens.*$/, 'A photograph on a 35mm-equivalent lens at eye level: natural exposure, faint grain, a real moment rather than a staged pack shot.'), l.palette, l.person ?? '', l.realism, l.locks].filter(Boolean).join(' ');
 }
+
+/**
+ * The compact form used in video prompts. The shot itself comes first in the prompt and this follows it, so the model reads the
+ * action before the look: light, one camera character, the person and the continuity locks, in about 600 characters instead of 1,400.
+ */
+export function lookShot(l: LookBible): string {
+  return [`Light: ${l.light}.`, `Camera: ${l.camera}`, l.person ?? '', 'Looks filmed, not generated: real textures, physically consistent shadows, no glow or waxy skin.', l.locks].filter(Boolean).join(' ');
+}
+/** Negative prompts as quality control: the faults video models repeat most. Product packaging keeps its own real label. */
+export const VIDEO_NEGATIVES = 'Avoid: watermark, added captions or on-screen text, invented logos, warped faces, extra fingers or limbs, distorted hands, blurry edges, objects floating or morphing.';

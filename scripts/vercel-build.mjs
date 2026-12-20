@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+/**
+ * Vercel build for Ovelle's web app (the static front end). Run by vercel.json as the build command.
+ *
+ * Vercel serves the built web app; every call to the server (/api/* and /auth/*) is passed on to the Ovelle server you run
+ * elsewhere (see docs/DEPLOYMENT.md). The server's address comes from the OVELLE_BACKEND_URL environment variable, set in the
+ * Vercel project settings. It is read here, at build time, and written into the Build Output API routing file, because
+ * vercel.json cannot read environment variables.
+ *
+ * The browser only ever talks to the Vercel address, so sign-in cookies and the server's same-origin check keep working: set
+ * OVELLE_PUBLIC_URL on the server to the Vercel address people open.
+ */
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const fail = (m) => { console.error(`\nvercel-build: ${m}\n`); process.exit(1); };
+
+// 1. The server address must be a plain https origin.
+const raw = (process.env.OVELLE_BACKEND_URL ?? '').trim();
+if (!raw) fail('OVELLE_BACKEND_URL is not set. Add it in the Vercel project settings (Environment Variables), for example https://ovelle-api.onrender.com, then deploy again.');
+let backend;
+try { backend = new URL(raw); } catch { fail('OVELLE_BACKEND_URL is not a valid address.'); }
+if (backend.protocol !== 'https:') fail('OVELLE_BACKEND_URL must start with https://');
+if (backend.username || backend.password) fail('OVELLE_BACKEND_URL must not contain a username or password.');
+if (backend.pathname !== '/' || backend.search || backend.hash) fail('OVELLE_BACKEND_URL must be the bare address of the server, with no path.');
+const host = backend.hostname.toLowerCase();
+if (host === 'localhost' || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host) || host.endsWith('.local') || host.endsWith('.internal')) fail('OVELLE_BACKEND_URL must be a public address.');
+const origin = backend.origin;
+
+// 2. Build the shared types and the web app.
+const run = (args) => { const r = spawnSync('npm', args, { cwd: root, stdio: 'inherit', env: process.env }); if (r.status !== 0) fail(`npm ${args.join(' ')} failed.`); };
+run(['run', 'build', '-w', '@ovelle/shared']);
+run(['run', 'build', '-w', '@ovelle/web']);
+const dist = join(root, 'apps/web/dist');
+if (!existsSync(join(dist, 'index.html'))) fail('The web build did not produce apps/web/dist/index.html.');
+
+// 3. Build Output API: static files plus routes. /api and /auth go to the server; everything else is the app.
+const out = join(root, '.vercel/output');
+rmSync(out, { recursive: true, force: true });
+mkdirSync(join(out, 'static'), { recursive: true });
+cpSync(dist, join(out, 'static'), { recursive: true });
+const headers = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "frame-ancestors 'self'", 'Referrer-Policy': 'same-origin' };
+const config = {
+  version: 3,
+  routes: [
+    { src: '/(.*)', headers, continue: true },
+    { src: '^/api/(.*)$', dest: `${origin}/api/$1` },
+    { src: '^/auth/(.*)$', dest: `${origin}/auth/$1` },
+    { src: '^/login/?$', dest: '/login.html' },
+    { handle: 'filesystem' },
+    { src: '^/site/?$', dest: '/site/index.html' },
+    { src: '/(.*)', dest: '/index.html' },
+  ],
+};
+writeFileSync(join(out, 'config.json'), `${JSON.stringify(config, null, 2)}\n`);
+console.log(`vercel-build: web app built; /api and /auth are passed on to ${origin}`);

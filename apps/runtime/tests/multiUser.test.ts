@@ -47,6 +47,7 @@ describe('multi-user mode (Clerk sign-in)', () => {
     expect((await call('/api/brands', { tok: token('user_a', { exp: Math.floor(Date.now() / 1000) - 120 }) })).status).toBe(401);
     expect((await call('/api/brands', { tok: token('user_a', { azp: 'https://evil.example' }) })).status).toBe(401);
     expect((await call('/auth/me', { as: 'user_a' })).json.userId).toBe('user_a');
+    const hz = await call('/healthz'); expect(hz.status).toBe(200); expect(hz.json).toEqual({ ok: true }); // host health check: no sign-in, no data
     expect((await call('/auth/config')).json.clerk.scriptUrl).toContain('example.clerk.accounts.dev');
     expect(clerkFrontendApi(PK)).toBe('example.clerk.accounts.dev');
   });

@@ -61,6 +61,7 @@ export function createApp(f: Ovelle) {
   app.use(teamLock);
 
   /* ── meta ── */
+  app.get('/healthz', (_req, res) => res.json({ ok: true }));
   app.get('/api/health', wrap(() => f.health()));
   app.get('/api/snapshot', wrap(() => f.snapshot()));
   app.get('/api/events', wrap((req) => f.bus.since(int(q(req, 'after'), 0, 0, Number.MAX_SAFE_INTEGER), int(q(req, 'limit'), 500, 1, 2000), { workflowId: q(req, 'workflowId'), agentId: q(req, 'agentId'), types: q(req, 'types')?.split(',') })));
