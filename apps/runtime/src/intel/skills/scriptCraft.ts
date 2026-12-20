@@ -19,7 +19,8 @@ export const MAX_SHOT_SEC = 10;
 export type ScriptFormat = 'social' | 'ad' | 'demo';
 const DEMO = new Set(['tutorial', 'product_demo', 'comparison']);
 export function formatOf(req: CreativeRequest, archetype?: string | null): ScriptFormat {
-  if (req.ugc) return 'ad';
+  if (req.ugc || req.theme === 'promo') return 'ad';
+  if (req.theme === 'candlestick' || req.theme === 'explainer' || req.theme === 'quick_tips') return 'demo';
   return archetype && DEMO.has(archetype) ? 'demo' : 'social';
 }
 /** When the hook must have landed: 3 s in feeds (TikTok, Reels, Shorts), 5 s for demos and longer YouTube videos. */
@@ -101,7 +102,8 @@ export function scriptCraftRules(req: CreativeRequest, archetype?: string | null
 - Specific beats general: a concrete object, place, moment or number from the evidence beats an adjective.${rehook}
 - End on the payoff, then ONE action${fmt === 'social' ? ' (or none)' : ''}. No "thanks for watching" or recap outro.
 - No machine phrasing: no "game-changer", "unlock the power", "elevate your", "seamless", "dive into", "journey", "say goodbye to", "picture this", "it's not just X, it's Y".
-- Describe every "visual" as real, filmable footage: a specific place, one light source, ordinary props, real hands doing one thing. Avoid "cinematic", "stunning", "epic", "futuristic", "hyperrealistic", glowing or neon looks unless the brand asks for them.`;
+- Describe every "visual" as real, filmable footage, in this order: shot size and subject first, then the ONE action, then the place and light. One action and at most one camera move per shot. Avoid what video models draw badly: reflections (mirrors, glass), tiny liquids or droplets on skin, readable text or charts, crowds, two locations in one shot, a result "appearing" on a face. Show the cause (hands, product, setting) and let the voice or on-screen text carry the outcome.
+- Real, filmable means a specific place, one light source, ordinary props, real hands doing one thing. Avoid "cinematic", "stunning", "epic", "futuristic", "hyperrealistic", glowing or neon looks unless the brand asks for them.`;
 }
 
 /** Ava's observable checklist (adapted from vargHQ's judge protocol): count and quote, don't rate. */

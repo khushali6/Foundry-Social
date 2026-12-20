@@ -92,4 +92,6 @@ What is still single-user when hosted: there are no per-user accounts or roles; 
 Set `OVELLE_PUBLIC_URL` to the https address users open. Higgsfield returns users to `${OVELLE_PUBLIC_URL}/api/studio/higgsfield/callback`; the host must reach `mcp.higgsfield.ai`, `higgsfield.ai` and `clerk.higgsfield.ai`. No Higgsfield key is stored on the server.
 
 ## Where a published Ovelle can run
+For the full recipe (Vercel front end, server, Clerk with Google sign-in), see [PUBLISHING.md](PUBLISHING.md).
+
 Ovelle is a long-running Node server with a per-user SQLite database on disk, background jobs and FFmpeg. It needs **a container or VM with a persistent volume** (for example Fly.io, Railway, Render with a disk, or your own VPS using the provided Dockerfile). **Serverless hosting such as Vercel Functions is not a fit** (no persistent disk, no long-running jobs). The static web app may be served by the same container. Required for a public, multi-user deployment: `OVELLE_MULTI_USER=1`, `OVELLE_PUBLIC_URL` (https), Clerk keys, a strong `OVELLE_MASTER_KEY`, the `/data` volume backed up, and the reverse proxy forwarding `X-Forwarded-*` (the server trusts one proxy hop). Not yet verified against a live host, live Clerk, or live Higgsfield.

@@ -189,6 +189,8 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
     next();
   });
 
+  // Liveness for the host's health check: no sign-in, no data.
+  app.get('/healthz', (_req, res) => res.json({ ok: true }));
   app.get('/auth/config', (_req, res) => res.json({ clerk: { publishableKey: opts.publishableKey, scriptUrl: `https://${frontendApi}/npm/@clerk/clerk-js@${opts.clerkJsVersion}/dist/clerk.browser.js` } }));
 
   const userId = async (req: Request): Promise<string | null> => {

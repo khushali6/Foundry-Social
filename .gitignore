@@ -9,3 +9,4 @@ data/
 .vite
 coverage
 *.log
+.vercel

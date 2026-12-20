@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ugcRequestSchema } from './ugc.js';
+import { THEME_IDS, videoTheme } from './themes.js';
 
 /** Creative angles tracked across projects so the studio does not keep proposing the same kind of idea. */
 export const ARCHETYPES = ['storytelling', 'tutorial', 'behind_the_scenes', 'myth_bust', 'ugc_testimonial', 'trend_riff', 'humor_skit', 'product_demo', 'founder_pov', 'challenge', 'asmr_sensory', 'comparison', 'day_in_the_life', 'quiz_poll', 'transformation'] as const;
@@ -33,6 +34,8 @@ export const creativeRequestSchema = z.object({
   providerPrefs: z.object({ image: z.string().max(40), video: z.string().max(40), audio: z.string().max(40) }).partial().optional(),
   /** Product video in a UGC style: the owner's product photos, the chosen style and who appears on screen. */
   ugc: ugcRequestSchema.nullish(),
+  /** The kind of video: a theme with its own structure and rules (see themes.ts). Unset = no theme. Not combined with a UGC product video. */
+  theme: z.enum(THEME_IDS).nullish(),
   /** research = the team researches the brief first (live, cited); idea = the owner's own idea, sharpened into stronger versions. Both write 3 scripts and keep the best. Unset = the original single-script flow. */
   mode: z.enum(['research', 'idea']).optional(),
   /** Voice for the voice-over (an ElevenLabs voice id or an OpenAI voice name). */
@@ -41,7 +44,8 @@ export const creativeRequestSchema = z.object({
   shots: z.enum(['per_beat', 'fewer']).optional(),
   /** Client-supplied key so a double-click or retried request cannot create two projects. */
   idempotencyKey: z.string().max(80).optional(),
-});
+}).superRefine((r, ctx) => { if (r.theme && r.ugc) ctx.addIssue({ code: 'custom', path: ['theme'], message: 'A product video in a UGC style cannot also have a theme. Choose one.' });
+  if (videoTheme(r.theme)?.sound === 'silent' && r.deliverables.includes('voiceover')) ctx.addIssue({ code: 'custom', path: ['deliverables'], message: `${videoTheme(r.theme)!.label} is a silent video: remove the voice-over.` }); });
 export type CreativeRequest = z.infer<typeof creativeRequestSchema>;
 
 export type ProjectStatus = 'queued' | 'gathering' | 'ideating' | 'scripting' | 'critiquing' | 'awaiting_approval' | 'producing' | 'qa' | 'completed' | 'failed' | 'cancelled' | 'rejected' | 'paused_budget' | 'paused_confirm';

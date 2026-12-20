@@ -1,0 +1,40 @@
+# Ovelle server on Render, from the repository Dockerfile. See docs/DEPLOYMENT.md ("Vercel front end + a server").
+#
+# READ THIS FIRST. Render's free web service has NO persistent disk: when it sleeps (after 15 minutes without traffic) or is
+# redeployed, everything on its disk is lost. Ovelle keeps each person's brands, projects, saved keys and Higgsfield connection
+# in a SQLite file on disk. On the free plan that data disappears, so use it to try the app, not to keep anyone's work.
+# For real use, either switch `plan` to a paid one and uncomment the `disk` block (Render disks are paid-only), or run the
+# server on a VM that has a disk (docs/DEPLOYMENT.md, "Free and keeps your data").
+#
+# Secrets are never written here: the `sync: false` values are typed into the Render dashboard when you create the blueprint.
+services:
+  - type: web
+    name: ovelle-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /healthz
+    # disk:
+    #   name: ovelle-data
+    #   mountPath: /data
+    #   sizeGB: 5
+    envVars:
+      - key: PORT
+        value: "4777"
+      - key: OVELLE_PORT
+        value: "4777"
+      - key: OVELLE_MULTI_USER
+        value: "1"
+      # The address people open: your Vercel address (not this Render address).
+      - key: OVELLE_PUBLIC_URL
+        sync: false
+      # This server's own host name, without https:// (for example ovelle-api.onrender.com). Vercel passes it as the Host header.
+      - key: OVELLE_ALLOWED_HOSTS
+        sync: false
+      - key: CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false
+      # Encrypts every saved key in the database. Generate a long random value once and keep it: losing it makes saved keys unreadable.
+      - key: OVELLE_MASTER_KEY
+        sync: false

@@ -8,3 +8,4 @@ export * from './studio.js';
 export * from './personas.js';
 export * from './xray.js';
 export * from './ugc.js';
+export * from './themes.js';

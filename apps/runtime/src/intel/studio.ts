@@ -38,7 +38,8 @@ import { normKey, overlap, tokens } from './text.js';
 import { policyCheck } from './claims.js';
 import { isUgc, ugcMediaSuffix, ugcPolicy } from './ugc.js';
 import { retentionReview } from './skills/retention.js';
-import { lookBible, lookPrompt } from './skills/lookBible.js';
+import { lookBible, lookPrompt, lookShot, VIDEO_NEGATIVES } from './skills/lookBible.js';
+import { themeMediaSuffix, themePolicy } from './themes.js';
 import { SemanticIndex } from './semantic.js';
 import { type CraftCtx, type Pack, type RoughConcept, type ScriptDraft, combined, compareScripts, critiqueDraft, developShortlist, judgeConcepts, keepsIdea, partialEdit, refineIdea, ruleCheck, scoreConcepts, shortlist, wideIdeas, writeScriptDraft, words, WORDS_PER_SEC as WPS } from './studio-craft.js';
 /** The provider used for each kind when its key is set (mirrors the adapter order); a fallback is called out before a project starts. */
@@ -877,7 +878,7 @@ export class CreativeStudio {
   private policyFor(brand: BrandDto, req: CreativeRequest, archetype: string | null, s: ScriptDto): PolicyFinding[] {
     const plan = this.productionPlan(req, brand.id, s);
     const music = req.musicAssetId ? (() => { try { const a = this.d.media.asset(brand.id, req.musicAssetId!); return { title: a.filename, rightsConfirmed: a.rightsConfirmed }; } catch { return null; } })() : null;
-    return [...policyCheck({ platform: req.platform, caption: s.caption, beats: s.beats, hashtags: s.hashtags, brief: req.brief, archetype, category: brand.category, generated: plan.filter((x) => x.source === 'generate' && x.adapter).map((x) => ({ kind: x.kind })), music, brandAssets: [] }).findings, ...ugcPolicy(req)];
+    return [...policyCheck({ platform: req.platform, caption: s.caption, beats: s.beats, hashtags: s.hashtags, brief: req.brief, archetype, category: brand.category, generated: plan.filter((x) => x.source === 'generate' && x.adapter).map((x) => ({ kind: x.kind })), music, brandAssets: [] }).findings, ...ugcPolicy(req), ...themePolicy(req)];
   }
   private openIssues(p: CreativeProjectDto, brand: BrandDto): CritiqueIssue[] {
     if (p.script?.origin === 'edit') return ruleCheck({ ...p.script, durationSec: p.request.durationSec ?? null }, p.request, brand, (p.evidencePack?.evidence ?? []).map((e) => e.label)).issues.filter((x) => x.severity !== 'minor');
@@ -902,6 +903,7 @@ export class CreativeStudio {
         creditLine,
         paid.length > creditItems.length ? `Estimated media cost ≈ $${est.toFixed(2)}${regen ? `, plus up to ${regen} automatic re-generation(s) per slot that fails the vision check` : ''}. Spent so far ≈ $${p.spentUsd.toFixed(2)}${p.budgetUsd ? ` of the $${p.budgetUsd.toFixed(2)} project cap` : ''}.` : '',
         blocked.length ? `Production is blocked until these claims are removed or supported by evidence (approving sends the script back for revision): ${blocked.map((c) => `[${c.category}] “${c.sentence.slice(0, 100)}”`).join('; ')}` : '',
+        p.script?.origin !== 'edit' && p.iterations.at(-1)?.verdict === 'revise' ? `The critic still recommends changes after ${p.iterations.length} round(s). This script is NOT yet judged ready: read the open issues, then approve it as it is, edit it, or ask for another revision.` : '',
         unresolved.length ? `Unresolved issues: ${unresolved.map((x) => x.detail).join('; ')}` : 'No open blocker or major issues.',
         p.script?.review?.total ? `Attention checklist: ${p.script.review.passed} of ${p.script.review.total} passed${p.script.review.checks.some((c) => c.status === 'fail') ? ` — not yet: ${p.script.review.checks.filter((c) => c.status === 'fail').map((c) => c.label.toLowerCase()).join('; ')}` : ''}. (A checklist, not a prediction of views.)` : '',
         p.policy.length ? `Policy: ${p.policy.map((f) => `${f.detail} ${f.fix}`).join(' ')}` : ''].filter(Boolean).join('\n'),
@@ -1204,11 +1206,14 @@ export class CreativeStudio {
     const b0 = beat !== undefined ? s.beats[beat] : slot.startsWith('slide-') ? s.beats[Number(slot.split('-')[1]) - 1] : null;
     // A shot that covers two beats (very short beats joined) describes both, in order.
     const b = b0 && group && group.length > 1 ? { ...b0, visual: group.map((k) => s.beats[k]?.visual).filter(Boolean).join(' Then: ') } : b0;
-    const ugc = req && isUgc(req);
-    return [b?.visual || s.imagePrompt || concept.visual, kind === 'video' && !ugc ? 'Smooth, natural motion; vertical-friendly framing.' : '', ugc ? ugcMediaSuffix(req, kind === 'video' ? 'video' : 'image') : '', `Style: ${concept.tone}${brand.tone ? `; brand tone ${brand.tone}` : ''}. Keep the same look, palette and subject across every shot of this post.`,
-      // A product's own packaging carries its name and label; only ADDED text is unwanted.
-      ugc ? 'No added text, captions, watermarks or overlays; the only lettering is what is printed on the product itself. No recognisable real people.' : 'No text, captions, watermarks or logos in the image. No recognisable real people.', brand.restrictions ? `Avoid: ${brand.restrictions}.` : '',
-      req ? lookPrompt(this.look(brand, req, concept, s.projectId, s), kind === 'video' ? 'video' : 'image') : ''].filter(Boolean).join(' ').slice(0, 3800);
+    const ugc = req && isUgc(req); const video = kind === 'video';
+    // Shot first: the action and subject lead (models weight the start of a prompt), then style, then the compact look, then what to avoid.
+    // One action and one camera character per shot; the brand's own packaging keeps its real label, only added text is unwanted.
+    const shot = b?.visual || s.imagePrompt || concept.visual;
+    return [shot, ugc ? ugcMediaSuffix(req, video ? 'video' : 'image') : req ? themeMediaSuffix(req) : '', `Style: ${concept.tone}${brand.tone ? `; brand tone ${brand.tone}` : ''}.`,
+      req ? (video ? lookShot(this.look(brand, req, concept, s.projectId, s)) : lookPrompt(this.look(brand, req, concept, s.projectId, s), 'image')) : (video ? 'Smooth, natural motion; vertical framing.' : ''),
+      ugc ? 'No added text, captions, watermarks or overlays; the only lettering is what is printed on the product itself. No recognisable real people.' : video ? `${VIDEO_NEGATIVES} No recognisable real people.` : 'No text, captions, watermarks or logos in the image. No recognisable real people.',
+      brand.restrictions ? `Avoid: ${brand.restrictions}.` : ''].filter(Boolean).join(' ').slice(0, 3800);
   }
   /** One look per project (light, palette, camera, person) shared by every shot: skills/lookBible.ts. */
   private look(brand: BrandDto, req: CreativeRequest, concept: ConceptDto2 | null, projectId: string, script?: { beats?: { visual?: string }[]; imagePrompt?: string } | null) {

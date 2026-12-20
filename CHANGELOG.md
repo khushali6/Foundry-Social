@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Video types, shot-first prompts, Vercel publishing
+- **Choose the kind of video** on New video: What's the difference?, Explainer, Candlestick charts (chart-reading education), Read-along story (silent), Promo / launch, Myth vs truth, Quick tips, or Any style. A product video in a UGC style keeps its own mode. Each type fixes the beat structure and the rules Mira writes to, and Ovelle writes every spoken line, on-screen line and the closing punchline in full. Checks flag placeholders, a missing punchline, read-along lines that can't be read in time, and (for candlestick) any buy/sell call, prediction or income claim, plus a missing "educational, not financial advice" line. See `packages/shared/src/themes.ts`, `apps/runtime/src/intel/themes.ts`.
+- **Prompts for the video model now lead with the shot**: subject and one action first, then style, a compact look block (about 600 characters instead of 1,400), then negatives (watermark, extra fingers, warped faces, floating objects). Fixed the contradiction where a branded product was asked for together with "no logos". Script rules now steer away from shots video models draw badly (reflections, droplets on skin, readable text).
+- The approval card says plainly when the critic still recommends changes after the last round.
+- **Publishing**: `vercel.json` + `scripts/vercel-build.mjs` build the web app for Vercel and pass `/api` and `/auth` to the server; `render.yaml` for the server; a public `/healthz` for host health checks. See `docs/PUBLISHING.md`. Not yet deployed or run end to end; free server tiers that wipe their disk are called out there.
+
 ### Script check and look fix
 - New `scripts/scriptQuality.ts` shows how a script becomes shot requests for Higgsfield, with no video and no credits.
 - Fixed: the look block of every shot prompt could say "evening lamps" while the script said "morning light". It now follows a light named in the script.

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --include-workspace-root --workspace @ovelle/shared --workspace @ovelle/web",
+  "buildCommand": "node scripts/vercel-build.mjs"
+}
