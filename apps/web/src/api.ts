@@ -12,6 +12,7 @@ async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
   catch { throw new ApiError('network', 'Cannot reach the Ovelle runtime. Is it running?', 0); }
   const text = await res.text(); const json = text ? JSON.parse(text) : null;
   if (res.status === 401 && json?.error?.kind === 'auth') { window.location.href = '/login'; }
+  if (res.status === 403 && json?.error?.kind === 'access') { window.location.href = '/waitlist'; }
   if (!res.ok) throw new ApiError(json?.error?.kind ?? 'error', json?.error?.message ?? res.statusText, res.status);
   return json as T;
 }

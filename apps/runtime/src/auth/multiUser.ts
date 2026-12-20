@@ -12,6 +12,7 @@ import type { RuntimeConfig } from '../config.js';
 import { createApp, securityHeaders } from '../api/server.js';
 import { guardOutbound } from '../security/outbound.js';
 import { isPrivateAddress } from '../tools/safeFetch.js';
+import { AccessStore, accessOptionsFromEnv, type AccessOptions } from './access.js';
 
 /**
  * Multi-user mode. Sign-in and sign-up are handled entirely by Clerk (clerk.com, free plan): Ovelle never sees
@@ -161,7 +162,9 @@ class RateLimiter {
   }
 }
 
-export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) {
+export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions, accessOpts: AccessOptions | null = accessOptionsFromEnv()) {
+  // Cohort access (waiting list, a fixed number of people at a time, time-limited windows). Off unless OVELLE_ACCESS_CONTROL=1.
+  const access = accessOpts ? new AccessStore(path.join(base.dataDir, 'access.db'), accessOpts) : null;
   adoptLegacySpaces(path.join(base.dataDir, 'users')); // spaces made before the rename have foundry.db
   const spaces = new Workspaces(base);
   // Open only workspaces with unfinished work at startup; everyone else opens on sign-in.
@@ -193,20 +196,33 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
   app.get('/healthz', (_req, res) => res.json({ ok: true }));
   app.get('/auth/config', (_req, res) => res.json({ clerk: { publishableKey: opts.publishableKey, scriptUrl: `https://${frontendApi}/npm/@clerk/clerk-js@${opts.clerkJsVersion}/dist/clerk.browser.js` } }));
 
+  const emails = new WeakMap<Request, string>();
   const userId = async (req: Request): Promise<string | null> => {
     const h = req.headers.authorization;
     const token = h?.startsWith('Bearer ') ? h.slice(7) : cookie(req, '__session');
     if (!token) return null;
     try {
       const claims = await verifyToken(token, { secretKey: opts.secretKey ?? undefined, jwtKey: opts.jwtKey ?? undefined, authorizedParties: [origin] });
+      if (typeof claims.sub === 'string' && typeof (claims as Record<string, unknown>).email === 'string') emails.set(req, String((claims as Record<string, unknown>).email));
       return typeof claims.sub === 'string' ? claims.sub : null;
     } catch { return null; }
   };
   app.get('/auth/me', async (req, res) => { const id = await userId(req); return id ? res.json({ userId: id }) : res.status(401).json({ error: { kind: 'auth', message: 'Not signed in' } }); });
 
+  // Where the person stands in the waiting list or their access window. Signed-in only; reveals nothing about anyone else.
+  app.get('/auth/access', async (req, res) => {
+    const id = await userId(req); if (!id) return res.status(401).json({ error: { kind: 'auth', message: 'Not signed in' } });
+    if (!limiter.allow(`access:${id}`, false)) { res.setHeader('Retry-After', '60'); return res.status(429).json({ error: { kind: 'rate_limit', message: 'Too many requests. Please wait a minute.' } }); }
+    if (!access) return res.json({ control: false, status: 'active' });
+    if (access.isAdmin(id)) return res.json({ control: true, status: 'active', admin: true });
+    const s = access.touch(id, emails.get(req)); res.setHeader('Cache-Control', 'no-store');
+    return res.json({ control: true, status: s.status, position: s.position, waiting: s.waiting, daysLeft: s.daysLeft, expiresAt: s.expiresAt });
+  });
+
   // Public files: landing site, login page, logo files and the built JS/CSS (no user data in them).
   if (base.webDist) {
     app.get('/login', (_req, res) => res.sendFile(path.join(base.webDist!, 'login.html')));
+    app.get('/waitlist', (_req, res) => res.sendFile(path.join(base.webDist!, 'waitlist.html')));
     app.use('/site', express.static(path.join(base.webDist, 'site')));
     app.use('/assets', express.static(path.join(base.webDist, 'assets'), { index: false }));
     app.use('/brand', express.static(path.join(base.webDist, 'brand'), { index: false })); // logo and icons
@@ -221,6 +237,19 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
       return res.redirect('/login');
     }
     if (!/^[A-Za-z0-9_-]{3,80}$/.test(id)) return res.status(403).json({ error: { kind: 'permission', message: 'This sign-in account id is not supported.' } });
+    if (access) {
+      if (p.startsWith('/admin/api/')) return adminApi(access, id, p, req, res);
+      if (!access.allowed(id)) {
+        if (!limiter.allow(`gate:${id}`, false)) { res.setHeader('Retry-After', '60'); return res.status(429).json({ error: { kind: 'rate_limit', message: 'Too many requests. Please wait a minute.' } }); }
+        const st = access.touch(id, emails.get(req));
+        // People whose window ended may still take their own data with them or delete it. Nothing else.
+        const keepData = st.status === 'expired' && ((req.method === 'GET' && p === '/api/data/export') || (req.method === 'DELETE' && p === '/api/account'));
+        if (!keepData) {
+          if (p.startsWith('/api/')) return res.status(403).json({ error: { kind: 'access', message: st.status === 'waiting' ? 'You are on the waiting list.' : st.status === 'expired' ? 'Your access window has ended.' : 'Your access has been turned off.', status: st.status } });
+          return res.redirect('/waitlist');
+        }
+      }
+    }
     if (p.startsWith('/api/') && !limiter.allow(id, !['GET', 'HEAD', 'OPTIONS'].includes(req.method))) {
       res.setHeader('Retry-After', '60');
       return res.status(429).json({ error: { kind: 'rate_limit', message: 'Too many requests. Please wait a minute.' } });
@@ -265,7 +294,7 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions) 
     spaces.handle(id, req, res, next);
   });
 
-  return { app, spaces, async stop() { await spaces.stopAll(); } };
+  return { app, spaces, access, async stop() { await spaces.stopAll(); access?.close(); } };
 }
 
 function privateUrl(raw: string): boolean {
@@ -273,4 +302,19 @@ function privateUrl(raw: string): boolean {
     const h = new URL(raw).hostname.replace(/^\[|\]$/g, '').toLowerCase();
     return h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local') || (net.isIP(h) !== 0 && isPrivateAddress(h));
   } catch { return true; }
+}
+
+/** Operator endpoints: only the sign-in ids listed in OVELLE_ADMIN_USERS. Same-origin and signed-in checks have already run. */
+function adminApi(access: AccessStore, id: string, p: string, req: Request, res: Response) {
+  if (!access.isAdmin(id)) return res.status(403).json({ error: { kind: 'permission', message: 'Not allowed.' } });
+  const json = express.json({ limit: '10kb' });
+  json(req, res, () => {
+    const b = (req.body ?? {}) as Record<string, unknown>; const uid = typeof b.userId === 'string' && /^[A-Za-z0-9_-]{3,80}$/.test(b.userId) ? b.userId : null;
+    if (req.method === 'GET' && p === '/admin/api/access') return res.json(access.list());
+    if (req.method === 'POST' && p === '/admin/api/access/admit-next') return res.json(access.admitNext(typeof b.count === 'number' ? b.count : undefined));
+    if (req.method === 'POST' && p === '/admin/api/access/admit' && uid) return res.json({ ok: access.admit(uid) });
+    if (req.method === 'POST' && p === '/admin/api/access/revoke' && uid) return res.json({ ok: access.revoke(uid) });
+    if (req.method === 'POST' && p === '/admin/api/access/extend' && uid && typeof b.days === 'number') return res.json({ ok: access.extend(uid, b.days) });
+    return res.status(404).json({ error: { kind: 'missing_input', message: 'Unknown admin request.' } });
+  });
 }

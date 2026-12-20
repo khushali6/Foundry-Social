@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#f7f5ef" />
+<link rel="icon" type="image/svg+xml" href="/brand/ovelle-icon.svg">
+<link rel="apple-touch-icon" href="/brand/ovelle-180.png">
+<title>Waiting list · Ovelle</title>
+<style>
+  /* Same tokens and self-hosted fonts as the landing page (site/index.html) and the app (src/styles.css). */
+  @font-face{font-family:'Instrument Serif';font-style:normal;font-weight:400;font-display:swap;src:url(/site/assets/fonts/instrument-serif-latin-400-normal.woff2) format('woff2')}
+  @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:200 800;font-display:swap;src:url(/site/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2')}
+  :root{--ivory:#f7f5ef;--ivory-2:#efece3;--paper:#fffdf8;--navy:#0a1623;--ink-2:#46505c;--ink-3:#5f6873;--line:rgba(10,22,35,.1);--line-2:rgba(10,22,35,.18);
+    --apricot:#f1b28f;--sky:#74c7e6;--mint:#5fc9b8;--sun:#f2cf6b;--bad:#b3402c;
+    --serif:'Instrument Serif',Georgia,serif;--sans:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--ease:cubic-bezier(.22,1,.36,1)}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100svh;background:var(--ivory);color:var(--navy);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+  .page{min-height:100svh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:clamp(32px,6vw,96px);align-items:center;max-width:1180px;margin:0 auto;padding:40px clamp(16px,5vw,56px)}
+  .logo{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:19px;color:var(--navy);text-decoration:none}
+  .logo i{width:30px;height:30px;border-radius:8px;background:var(--navy);display:grid;place-items:center}
+  .logo svg{width:22px;height:22px;stroke:var(--ivory);stroke-width:2.4;stroke-linecap:round;fill:none}
+  h1{font:400 clamp(44px,6vw,76px)/.98 var(--serif);letter-spacing:-.01em;margin:56px 0 0}
+  h1 span{display:block;color:var(--ink-3)}
+  .lede{margin:24px 0 0;max-width:440px;font-size:18px;color:var(--ink-2)}
+  .team{display:flex;gap:10px;margin-top:36px}
+  .av{width:52px;height:52px;border-radius:50%;background:var(--ivory-2) url(/site/assets/team-portraits.webp) no-repeat;background-size:400% 100%;background-position:calc(var(--i) * 100% / 3) 0;box-shadow:0 0 0 2px var(--ivory),0 0 0 3.5px var(--c)}
+  .fine{margin:28px 0 0;font-size:14px;color:var(--ink-3);max-width:420px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:28px;min-height:420px;display:flex;align-items:center;justify-content:center}
+  #signin{width:100%;display:flex;justify-content:center}
+  .msg{color:var(--ink-3);font-size:15px;margin:0}
+  .err{color:var(--bad)}
+  .more{display:inline-block;margin-top:20px;font-size:14px;color:var(--navy);text-underline-offset:3px}
+  .rise{animation:rise .8s var(--ease) both}.rise.d1{animation-delay:.06s}.rise.d2{animation-delay:.12s}
+  @keyframes rise{from{opacity:0;transform:translate3d(0,14px,0)}}
+  @media (max-width:860px){.page{grid-template-columns:1fr;align-items:start}h1{margin-top:36px}.card{min-height:0;padding:16px}}
+  @media (prefers-reduced-motion:reduce){.rise{animation:none}}
+</style>
+</head>
+<body>
+<main class="page">
+  <section>
+    <a class="logo" href="/site/" aria-label="About Ovelle"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg></i>Ovelle</a>
+    <h1 class="rise" id="h">One moment<span id="h2"></span></h1>
+    <p class="lede rise d1" id="lede">Checking your place…</p>
+    <p class="fine rise d2">Ovelle opens to a small group at a time so everyone gets a fast, private workspace. Each person has a few days to use it; then the next group comes in.</p>
+    <a class="more" href="/site/">About Ovelle</a>
+  </section>
+  <section class="card" aria-label="Your place">
+    <div id="state" style="text-align:center" role="status" aria-live="polite"><p class="msg" id="msg">Loading…</p></div>
+  </section>
+</main>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const big = (t, sub) => { $('state').innerHTML = ''; const d = document.createElement('div'); const n = document.createElement('div'); n.style.cssText = "font:400 72px/1 var(--serif)"; n.textContent = t; const c = document.createElement('p'); c.className = 'msg'; c.textContent = sub; d.append(n, c); $('state').append(d); };
+  const out = document.createElement('a'); out.href = '/login?signout=1'; out.className = 'more'; out.textContent = 'Sign out';
+  const show = (a) => {
+    if (a.status === 'active') { location.href = '/'; return; }
+    if (a.status === 'waiting') { $('h').firstChild.textContent = 'You are on '; $('h2').textContent = 'the waiting list.'; $('lede').textContent = 'You are signed in. We will open your workspace when your turn comes; this page updates by itself, so you can leave it open or come back later.'; big('#' + a.position, a.waiting > 1 ? 'of ' + a.waiting + ' waiting' : 'next in line'); }
+    else if (a.status === 'expired') { $('h').firstChild.textContent = 'Your access '; $('h2').textContent = 'window has ended.'; $('lede').textContent = 'Your days with Ovelle are up, so the place goes to the next group. You can still export or delete your data from the address below before it is removed.'; big('Done', 'Thank you for trying Ovelle'); }
+    else { $('h').firstChild.textContent = 'Access '; $('h2').textContent = 'is turned off.'; $('lede').textContent = 'This account does not have access right now.'; big('—', 'Contact the person who runs this site'); }
+    $('state').append(out);
+  };
+  try {
+    const cfg = await (await fetch('/auth/config')).json();
+    await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = cfg.clerk.scriptUrl; s.async = true; s.crossOrigin = 'anonymous'; s.setAttribute('data-clerk-publishable-key', cfg.clerk.publishableKey); s.onload = ok; s.onerror = bad; document.head.append(s); });
+    await window.Clerk.load();
+    if (!window.Clerk.user) { location.href = '/login'; return; }
+    const poll = async () => { const r = await fetch('/auth/access'); if (r.status === 401) { location.href = '/login'; return; } if (r.ok) show(await r.json()); };
+    await poll(); setInterval(poll, 60000);
+  } catch (e) { $('msg').className = 'msg err'; $('msg').textContent = 'Could not load. Check your connection and refresh.'; }
+})();
+</script>
+</body>
+</html>

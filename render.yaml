@@ -38,3 +38,13 @@ services:
       # Encrypts every saved key in the database. Generate a long random value once and keep it: losing it makes saved keys unreadable.
       - key: OVELLE_MASTER_KEY
         sync: false
+      # Waiting list: only this many people at a time, each for a few days (docs/PUBLISHING.md, "Limited access").
+      - key: OVELLE_ACCESS_CONTROL
+        value: "1"
+      - key: OVELLE_ACCESS_SLOTS
+        value: "20"
+      - key: OVELLE_ACCESS_DAYS
+        value: "7"
+      # Your own Clerk user id(s), comma separated. Admins skip the waiting list and can admit people.
+      - key: OVELLE_ADMIN_USERS
+        sync: false

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Limited access: waiting list and cohorts
+- `OVELLE_ACCESS_CONTROL=1` on a shared server: only `OVELLE_ACCESS_SLOTS` people (default 20) at a time, each for `OVELLE_ACCESS_DAYS` days (default 7). Everyone else who signs in sees a waiting-list page with their place; no workspace is opened for them. You admit the next batch with `node apps/runtime/dist/auth/accessCli.js admit-next` (or the `/admin/api/access/*` calls for the ids in `OVELLE_ADMIN_USERS`). When a window ends, the person is blocked, the place frees up, and they can still export or delete their own data. Off by default. See `docs/PUBLISHING.md`.
+
 ### Video types, shot-first prompts, Vercel publishing
 - **Choose the kind of video** on New video: What's the difference?, Explainer, Candlestick charts (chart-reading education), Read-along story (silent), Promo / launch, Myth vs truth, Quick tips, or Any style. A product video in a UGC style keeps its own mode. Each type fixes the beat structure and the rules Mira writes to, and Ovelle writes every spoken line, on-screen line and the closing punchline in full. Checks flag placeholders, a missing punchline, read-along lines that can't be read in time, and (for candlestick) any buy/sell call, prediction or income claim, plus a missing "educational, not financial advice" line. See `packages/shared/src/themes.ts`, `apps/runtime/src/intel/themes.ts`.
 - **Prompts for the video model now lead with the shot**: subject and one action first, then style, a compact look block (about 600 characters instead of 1,400), then negatives (watermark, extra fingers, warped faces, floating objects). Fixed the contradiction where a branded product was asked for together with "no logos". Script rules now steer away from shots video models draw badly (reflections, droplets on skin, readable text).
