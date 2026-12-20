@@ -71,6 +71,33 @@ The host's health check should call `/healthz` (no sign-in, no data).
    own sign-in. Higgsfield credits are theirs.
 4. Pick a video type, write the brief, review the script and the exact plan with its credit cost, and approve.
 
+## Limited access: a waiting list and cohorts of 20
+
+For a small budget you can let only a few people in at a time. Turn it on with `OVELLE_ACCESS_CONTROL=1` (plus
+`OVELLE_ACCESS_SLOTS`, `OVELLE_ACCESS_DAYS`, and `OVELLE_ADMIN_USERS` = your own Clerk user id).
+
+How it works:
+- Anyone can sign in with Google, but until admitted they see a waiting-list page with their place in line. **No workspace is
+  opened for them**, so they use no storage or compute. Their API calls get `403 access` and are rate limited.
+- You admit the next batch: `docker exec <container> node apps/runtime/dist/auth/accessCli.js admit-next` (oldest first, never more
+  than the free places). Also `list`, `admit <id>`, `revoke <id>`, `extend <id> <days>`. The same actions exist as admin API
+  calls under `/admin/api/access/*` for the ids in `OVELLE_ADMIN_USERS`.
+- Each person gets `OVELLE_ACCESS_DAYS` days. When the window ends the person is blocked, the place frees up, and the next batch
+  can be admitted. An expired person can still export or delete their own data, nothing else. Their data stays on disk until
+  you or they delete it; Ovelle never deletes it on its own.
+- The list lives in its own small file, `access.db`, next to the per-user workspaces. It holds only the sign-in id, the status and
+  dates (and an email only if the sign-in token carries one). Nothing a person made is in it.
+- Admitting is manual on purpose, so you decide when a batch starts. Back up `access.db` with the rest of the data directory.
+
+### How the system keeps people apart
+- **Per-person workspace.** Each person has their own folder with their own database, files, saved keys (encrypted), budgets and
+  AI team. Brand memory, what the studio has learned from past videos, the knowledge graph, research and media all live in that
+  person's database and are scoped to the brand inside it. No query crosses people, and a person only ever reaches their own
+  workspace (tested with two users in `multiUser.test.ts`).
+- **Per-person limits.** Request rate, write rate, storage and spend caps are per person; the whole server queues heavy video
+  rendering through one shared gate so a few people cannot starve the machine.
+- **Export and delete.** Each person can export or delete everything from Settings, or via `DELETE /api/account`.
+
 ## Honest limits
 
 - **Not yet run end to end.** The pieces are tested separately (sign-in, routing config, hosted Higgsfield connect with a
