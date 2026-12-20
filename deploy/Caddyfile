@@ -1,6 +1,8 @@
 # Replace ovelle.example.com with your domain. Caddy gets and renews the HTTPS certificate automatically.
 ovelle.example.com {
-	encode zstd gzip
+	# Live events must not be compressed or buffered, or progress would arrive in lumps.
+	@notstream not path /api/events/stream
+	encode @notstream zstd gzip
 	reverse_proxy 127.0.0.1:4777 {
 		flush_interval -1
 	}
