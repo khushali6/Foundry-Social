@@ -47,6 +47,8 @@ const config = {
   version: 3,
   routes: [
     { src: '/(.*)', headers, continue: true },
+    // Never let Vercel's CDN keep a copy of anything personal: no caching of proxied API replies.
+    { src: '^/(?:api|auth|admin/api)/', headers: { 'x-vercel-enable-rewrite-caching': '0', 'Cache-Control': 'no-store' }, continue: true },
     { src: '^/api/(.*)$', dest: `${origin}/api/$1` },
     { src: '^/auth/(.*)$', dest: `${origin}/auth/$1` },
     { src: '^/admin/api/(.*)$', dest: `${origin}/admin/api/$1` },

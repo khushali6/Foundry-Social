@@ -183,6 +183,8 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions, 
   // exact paths only (see createApp): the guards below compare paths, so no other spelling may route
   app.set('case sensitive routing', true); app.set('strict routing', true);
   app.use(securityHeaders);
+  // A shared cache in front (Vercel's CDN) must never keep one person's reply for another: API and auth replies are no-store unless a route says otherwise (private media sets its own).
+  app.use((req, res, next) => { if (/^\/(?:api|auth|admin)\//.test(req.path)) res.setHeader('Cache-Control', 'no-store'); next(); });
 
   // Cross-site request protection: state-changing requests must come from our own origin.
   app.use((req, res, next) => {
