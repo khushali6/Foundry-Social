@@ -225,6 +225,7 @@ export function createMultiUserApp(base: RuntimeConfig, opts: MultiUserOptions, 
   if (base.webDist) {
     app.get('/login', (_req, res) => res.sendFile(path.join(base.webDist!, 'login.html')));
     app.get('/waitlist', (_req, res) => res.sendFile(path.join(base.webDist!, 'waitlist.html')));
+    app.get('/admin', (_req, res) => res.sendFile(path.join(base.webDist!, 'admin.html'))); // the page is a shell; /admin/api checks who is asking
     app.use('/site', express.static(path.join(base.webDist, 'site')));
     app.use('/assets', express.static(path.join(base.webDist, 'assets'), { index: false }));
     app.use('/brand', express.static(path.join(base.webDist, 'brand'), { index: false })); // logo and icons

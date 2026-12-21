@@ -49,6 +49,7 @@ export const useStore = create<State>((set, get) => ({
 
   applyEvent(e) {
     const s = get();
+    if (e.seq > 0 && e.seq <= s.lastSeq) return; // already shown (polling and the live stream can overlap)
     const patch: Partial<State> = { lastSeq: Math.max(s.lastSeq, e.seq), events: [...s.events, e].slice(-MAX_EVENTS) };
     const p = e.payload as Record<string, any>;
     switch (e.type) {
@@ -116,12 +117,29 @@ function applySnapshot(set: (p: Partial<State>) => void, s: Snapshot) {
     workflows: Object.fromEntries(s.workflows.map((w) => [w.id, w])), approvals: s.approvals, setupRequired: s.setupRequired, mode: s.mode, health: s.health, lastSeq: s.seq, killed: s.killed,
   });
 }
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+/** If the live stream is cut or held back by something in between (a proxy, a flaky network), catch up by asking for new events every few seconds until it is back. */
+function startPolling() {
+  if (pollTimer || typeof window === 'undefined') return;
+  const tick = async () => {
+    try {
+      const r = await fetch(`/api/events?after=${useStore.getState().lastSeq}&limit=500`);
+      if (!r.ok) return;
+      const events = await r.json() as OvelleEvent[];
+      if (Array.isArray(events)) for (const e of events) useStore.getState().applyEvent(e);
+    } catch { /* offline: try again next time */ }
+  };
+  void tick(); pollTimer = setInterval(() => void tick(), 4000);
+}
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
 function connect(after: number) {
   es?.close();
   es = new EventSource(`/api/events/stream?after=${after}`);
-  es.onopen = () => { useStore.setState({ connected: true }); };
+  // No first sign of life within 8 s (a buffering proxy sends nothing through): fall back to asking for updates.
+  const quiet = setTimeout(() => { if (!useStore.getState().connected) startPolling(); }, 8000);
+  es.onopen = () => { clearTimeout(quiet); stopPolling(); useStore.setState({ connected: true }); };
   es.addEventListener('ovelle', (m) => { try { useStore.getState().applyEvent(JSON.parse((m as MessageEvent).data)); } catch { /* ignore malformed */ } });
-  es.onerror = () => { useStore.setState({ connected: false }); /* EventSource reconnects and resumes via Last-Event-ID */ };
+  es.onerror = () => { useStore.setState({ connected: false }); startPolling(); /* EventSource reconnects and resumes via Last-Event-ID */ };
 }
 // Keep health fresh and resync after the tab becomes visible again.
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) useStore.getState().refreshSnapshot(); });
