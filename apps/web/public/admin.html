@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#f7f5ef" />
+<link rel="icon" type="image/svg+xml" href="/brand/ovelle-icon.svg">
+<title>Access · Ovelle</title>
+<style>
+  @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:200 800;font-display:swap;src:url(/site/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2')}
+  :root{--ivory:#f7f5ef;--ivory-2:#efece3;--paper:#fffdf8;--navy:#0a1623;--ink-2:#46505c;--ink-3:#5f6873;--line:rgba(10,22,35,.1);--bad:#b3402c;--ok:#2f7d6d;--sans:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ivory);color:var(--navy);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+  main{max-width:980px;margin:0 auto;padding:32px 16px 64px}
+  h1{font-size:26px;margin:0 0 4px;font-weight:600}
+  .sub{color:var(--ink-3);margin:0 0 24px}
+  .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
+  .stat{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+  .stat b{display:block;font-size:20px}
+  button{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--navy);padding:8px 12px;cursor:pointer;min-height:40px}
+  button.primary{background:var(--navy);color:var(--ivory);border-color:var(--navy)}
+  button:disabled{opacity:.5;cursor:default}
+  button:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+  .wrap{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:12px}
+  table{border-collapse:collapse;width:100%;min-width:720px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{font-size:13px;color:var(--ink-3);font-weight:500}
+  tr:last-child td{border-bottom:0}
+  .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;background:var(--ivory-2)}
+  .pill.active{background:#dff1ec;color:var(--ok)}.pill.expired,.pill.revoked{color:var(--bad)}
+  .acts{display:flex;gap:6px;flex-wrap:wrap}
+  .acts button{padding:4px 10px;min-height:32px;font-size:14px}
+  #msg{margin:12px 0;color:var(--ink-3)}#msg.err{color:var(--bad)}
+  .id{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Access</h1>
+  <p class="sub">Who is in, who is waiting, and when each window ends. Only the operator's account can open this.</p>
+  <div class="bar" id="bar"></div>
+  <p id="msg" role="status" aria-live="polite">Loading…</p>
+  <div class="wrap" id="wrap" hidden><table><thead><tr><th>Person</th><th>Status</th><th>Joined</th><th>Window ends</th><th>Batch</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const say = (t, err) => { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; };
+  const fmt = (ms) => (ms ? new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+  const call = async (method, path, body) => {
+    const r = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401) { location.href = '/login'; throw new Error('signed out'); }
+    const text = await r.text(); let j = null; try { j = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+    if (r.status === 403) throw new Error('This account is not an operator. Add its user id to OVELLE_ADMIN_USERS on the server.');
+    if (!r.ok) throw new Error((j && j.error && j.error.message) || ('The server answered ' + r.status));
+    return j;
+  };
+  const cell = (tr, text, cls) => { const td = document.createElement('td'); if (cls) { const s = document.createElement('span'); s.className = cls; s.textContent = text; td.append(s); } else td.textContent = text; tr.append(td); return td; };
+  const btn = (label, fn, primary) => { const b = document.createElement('button'); b.textContent = label; if (primary) b.className = 'primary'; b.onclick = async () => { b.disabled = true; try { await fn(); await load(); } catch (e) { say(e.message, true); } b.disabled = false; }; return b; };
+  async function load() {
+    const d = await call('GET', '/admin/api/access');
+    const bar = $('bar'); bar.textContent = '';
+    const stat = (n, l) => { const s = document.createElement('div'); s.className = 'stat'; const b = document.createElement('b'); b.textContent = n; s.append(b, l); bar.append(s); };
+    const waiting = d.members.filter((m) => m.status === 'waiting').length;
+    stat(d.slotsTotal - d.slotsFree + ' / ' + d.slotsTotal, 'places in use'); stat(String(waiting), 'waiting'); stat(d.days + ' days', 'per person');
+    bar.append(btn('Admit the next ' + Math.min(d.slotsFree, waiting) + ' in line', async () => { const r = await call('POST', '/admin/api/access/admit-next', {}); say('Admitted ' + r.admitted.length + ' (batch ' + (r.batch ?? '—') + ').'); }, true));
+    bar.lastChild.disabled = d.slotsFree === 0 || waiting === 0;
+    const rows = $('rows'); rows.textContent = '';
+    for (const m of d.members) {
+      const tr = document.createElement('tr');
+      const who = cell(tr, m.email || 'No email on file'); const id = document.createElement('div'); id.className = 'id'; id.textContent = m.userId; who.append(id);
+      cell(tr, m.status, 'pill ' + m.status); cell(tr, fmt(m.requestedAt)); cell(tr, m.status === 'active' ? fmt(m.expiresAt) : '—'); cell(tr, m.batch ? String(m.batch) : '—');
+      const acts = document.createElement('div'); acts.className = 'acts';
+      if (m.status === 'waiting') acts.append(btn('Admit now', async () => { const r = await call('POST', '/admin/api/access/admit', { userId: m.userId }); say(r.ok ? 'Admitted.' : 'No free place.', !r.ok); }));
+      if (m.status === 'active') { acts.append(btn('+3 days', async () => { await call('POST', '/admin/api/access/extend', { userId: m.userId, days: 3 }); say('Extended by 3 days.'); })); acts.append(btn('Turn off', async () => { if (confirm('Turn off access for this person?')) { await call('POST', '/admin/api/access/revoke', { userId: m.userId }); say('Turned off.'); } })); }
+      const td = document.createElement('td'); td.append(acts); tr.append(td); rows.append(tr);
+    }
+    $('wrap').hidden = false; if (!$('msg').textContent || $('msg').textContent === 'Loading…') say(d.members.length ? '' : 'Nobody has signed in yet.');
+  }
+  try {
+    const cfg = await (await fetch('/auth/config')).json();
+    await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = cfg.clerk.scriptUrl; s.async = true; s.crossOrigin = 'anonymous'; s.setAttribute('data-clerk-publishable-key', cfg.clerk.publishableKey); s.onload = ok; s.onerror = bad; document.head.append(s); });
+    await window.Clerk.load();
+    if (!window.Clerk.user) { location.href = '/login'; return; }
+    await load(); setInterval(() => load().catch(() => {}), 60000);
+  } catch (e) { say(e.message === 'signed out' ? '' : (e.message || 'Could not load.'), true); }
+})();
+</script>
+</body>
+</html>

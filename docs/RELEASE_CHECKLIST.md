@@ -72,7 +72,7 @@ What's in place:
 - Checked this phase: no route changes server-wide state. Nothing writes `process.env`, the server's `.env` file or the working directory.
 
 Limitations:
-- **Roles and admin actions.** There are no roles by design: one person, one space. The kill switch, budgets and backups only affect the caller's own space. There is no admin screen in the hosted app. Operator actions (moving a space, disk alerts) happen on the server shell, not over HTTP.
+- **Roles and admin actions.** There are no roles by design: one person, one space. The kill switch, budgets and backups only affect the caller's own space. The only operator screen is `/admin` (the waiting list: admit the next group, admit one person, extend, turn off); it is a page shell and `/admin/api` refuses anyone not listed in `OVELLE_ADMIN_USERS`. Other operator actions (moving a space, disk alerts) happen on the server shell, not over HTTP.
 - **Logout.** Clerk revokes the session on logout. Ovelle checks the signed token without calling Clerk on every request, so a token copied before logout keeps working until it expires. Clerk session tokens last about 60 seconds. Making the server check revocation would mean calling Clerk on each request. That was not done.
 
 Still to do: sign out on the deployed server, then confirm the next API call is 401 after the token expires.

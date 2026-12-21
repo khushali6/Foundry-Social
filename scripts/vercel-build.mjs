@@ -54,6 +54,7 @@ const config = {
     { src: '^/admin/api/(.*)$', dest: `${origin}/admin/api/$1` },
     { src: '^/login/?$', dest: '/login.html' },
     { src: '^/waitlist/?$', dest: '/waitlist.html' },
+    { src: '^/admin/?$', dest: '/admin.html' },
     { handle: 'filesystem' },
     { src: '^/site/?$', dest: '/site/index.html' },
     { src: '/(.*)', dest: '/index.html' },

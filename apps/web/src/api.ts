@@ -6,11 +6,19 @@ import type {
 
 export class ApiError extends Error { constructor(public kind: string, message: string, public status: number) { super(message); } }
 
+/** What to tell a person when the answer came from a proxy or gateway rather than from Ovelle (so it is not JSON). */
+function proxyMessage(status: number): string {
+  if (status === 413) return 'That file is too large to send through the hosted site. Try a smaller file.';
+  if (status === 502 || status === 503 || status === 504) return 'The Ovelle server is not answering right now. Wait a minute and try again; your work is saved.';
+  if (status === 429) return 'Too many requests. Please wait a minute.';
+  return `The request failed (${status}). Please try again.`;
+}
 async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let res: Response;
   try { res = await fetch(`/api${path}`, { method, headers: body !== undefined ? { 'content-type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }); }
   catch { throw new ApiError('network', 'Cannot reach the Ovelle runtime. Is it running?', 0); }
-  const text = await res.text(); const json = text ? JSON.parse(text) : null;
+  const text = await res.text(); let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { /* a proxy's own error page is not JSON */ }
+  if (!res.ok && json === null) throw new ApiError(res.status === 413 ? 'limit' : 'network', proxyMessage(res.status), res.status);
   if (res.status === 401 && json?.error?.kind === 'auth') { window.location.href = '/login'; }
   if (res.status === 403 && json?.error?.kind === 'access') { window.location.href = '/waitlist'; }
   if (!res.ok) throw new ApiError(json?.error?.kind ?? 'error', json?.error?.message ?? res.statusText, res.status);

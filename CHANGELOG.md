@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Operator screen at `/admin` for the waiting list (places in use, who is waiting, admit the next group, admit one, +3 days, turn off). Emails are shown as plain text.
+- Live updates catch up by polling if the event stream is cut or held back by a proxy, and never show an event twice.
+- A proxy's own error page (too large, server down) now shows a plain message instead of a parse error.
+- Replies from the API and auth are `no-store`, so a shared cache in front never keeps one person's data for another.
+
 ### Limited access: waiting list and cohorts
 - `OVELLE_ACCESS_CONTROL=1` on a shared server: only `OVELLE_ACCESS_SLOTS` people (default 20) at a time, each for `OVELLE_ACCESS_DAYS` days (default 7). Everyone else who signs in sees a waiting-list page with their place; no workspace is opened for them. You admit the next batch with `node apps/runtime/dist/auth/accessCli.js admit-next` (or the `/admin/api/access/*` calls for the ids in `OVELLE_ADMIN_USERS`). When a window ends, the person is blocked, the place frees up, and they can still export or delete their own data. Off by default. See `docs/PUBLISHING.md`.
 
