@@ -168,7 +168,7 @@ describe('Connect Higgsfield (one button, browser sign-in)', () => {
     cli.runner = async (_b, args) => {
       calls.push(args); const a = args.join(' ');
       if (a.startsWith('account status')) return state === 'ready' ? ok({ plan: 'Basic', credits: 50 }) : { stdout: '', stderr: 'No workspace selected', code: 1 };
-      if (a.startsWith('workspace list')) return ok([{ id: 'only_one', name: 'Mine' }]);
+      if (a.startsWith('workspace list')) return ok([{ id: 'only_one', name: null, plan_type: 'basic', credits: 120, is_selected: false, user_role: 'owner' }]); // CLI 1.2.2 shape: personal workspace, no name
       if (a.startsWith('workspace set')) { state = 'ready'; return ok({}); }
       return { stdout: '', stderr: 'unexpected', code: 1 };
     };
@@ -200,6 +200,10 @@ describe('Connect Higgsfield (one button, browser sign-in)', () => {
 
   it('reads workspaces and the sign-in link defensively', () => {
     expect(parseWorkspaces({ data: [{ workspace_id: 'w1', title: 'One' }, { id: 'bad id!', name: 'x' }, { id: 'w2' }] })).toEqual([{ id: 'w1', name: 'One' }]);
+    // CLI 1.2.2's real output for a Basic-plan account: the personal workspace has no name.
+    const real = JSON.parse('[{"id":"fe22770f-f31c-465c-8775-75ec40b4c5fe","name":null,"plan_type":"basic","credits":120,"is_selected":false,"user_role":"owner"}]');
+    expect(parseWorkspaces(real)).toEqual([{ id: 'fe22770f-f31c-465c-8775-75ec40b4c5fe', name: 'Personal workspace (basic plan)' }]);
+    expect(parseWorkspaces([{ id: 'w3', name: null, plan_type: '<b>x</b>' }])).toEqual([{ id: 'w3', name: 'Personal workspace' }]);
     expect(signInUrlFrom('<a href="http://clerk.higgsfield.ai/x">')).toBeNull();
     expect(signInUrlFrom('https://higgsfield.ai.evil.example/oauth')).toBeNull();
     expect(signInUrlFrom('go to https://clerk.higgsfield.ai/oauth/authorize?a=1&amp;b=2 now')).toBe('https://clerk.higgsfield.ai/oauth/authorize?a=1&b=2');

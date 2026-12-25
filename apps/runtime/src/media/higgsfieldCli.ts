@@ -128,15 +128,24 @@ export function findVideoUrl(j: unknown): string | null {
   urls.sort((a, b) => b.score - a.score);
   return urls[0] && urls[0].score > 0 ? urls[0].u : null;
 }
-/** Workspaces from `workspace list --json`: every object with an id and a name, read defensively. */
+/**
+ * Workspaces from `workspace list --json`, read defensively: every object with an id and a name. A personal workspace
+ * comes back with `"name": null` (CLI 1.2.2: `[{ id, name: null, plan_type: "basic", credits, is_selected, user_role }]`),
+ * so an unnamed object that carries workspace fields (a `name` key, `plan_type`, `is_selected` or `user_role`) is kept
+ * with a generated label; an object with only an id is still ignored.
+ */
 export function parseWorkspaces(j: unknown): HfWorkspace[] {
   const out: HfWorkspace[] = [];
   walk(j, (_k, v) => {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return;
     const o = v as Record<string, unknown>;
     const id = [o.id, o.workspace_id, o.workspaceId, o.uuid].find((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)) as string | undefined;
+    if (!id || out.some((w) => w.id === id)) return;
     const name = [o.name, o.title, o.slug, o.workspace_name].find((x) => typeof x === 'string' && x.trim()) as string | undefined;
-    if (id && name && !out.some((w) => w.id === id)) out.push({ id, name: name.trim().slice(0, 120) });
+    if (name) { out.push({ id, name: name.trim().slice(0, 120) }); return; }
+    if (!('name' in o || 'plan_type' in o || 'is_selected' in o || 'user_role' in o)) return;
+    const plan = typeof o.plan_type === 'string' && /^[A-Za-z0-9 _-]{1,40}$/.test(o.plan_type) ? ` (${o.plan_type} plan)` : '';
+    out.push({ id, name: `Personal workspace${plan}` });
   });
   return out;
 }
