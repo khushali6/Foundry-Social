@@ -11,7 +11,7 @@ import { CircuitBreaker, Limiter, RetryBudget, fingerprint, keyFingerprint, type
 import { redact } from '../security/redact.js';
 import type { TraceService } from '../services/trace.js';
 import type { DB } from '../db/database.js';
-import { autoOrder, tierFor } from './routing.js';
+import { autoOrder, tierFor, NOT_A_WRITER, writerRank } from './routing.js';
 import { createHash } from 'node:crypto';
 
 export interface RetryPolicy { baseDelayMs: number; maxDelayMs: number; jitter: boolean }
@@ -43,8 +43,7 @@ interface Inflight { promise: Promise<CallResult>; subscribers: number; controll
 
 /** A rate limit that asks for a longer wait than this moves the call to the next model instead of sleeping. */
 export const LONG_WAIT_MS = 30_000;
-/** Models that cannot write scripts (safety classifiers, speech, embeddings, image-only): never used as a fallback writer. */
-export const NOT_A_WRITER = /guard|whisper|tts|playai|orpheus|embed|moderation|dall-e|gpt-image|imagen|veo|distil-whisper/i;
+export { NOT_A_WRITER } from './routing.js';
 export function backoffDelay(attempt: number, p: RetryPolicy, retryAfterMs?: number): number {
   const exp = Math.min(p.maxDelayMs, p.baseDelayMs * 2 ** (attempt - 1));
   const withJitter = p.jitter ? exp * (0.5 + Math.random() * 0.5) : exp;
@@ -102,7 +101,8 @@ export class ModelGateway {
     const ids = [...lead, cfg?.modelConfigId, ...(cfg?.fallbackModelConfigIds ?? []), s.defaultModelConfigId, ...s.fallbackModelConfigIds].filter((x): x is string => !!x);
     // Last resort: every other model the owner added that can write (not a guard, speech or embedding model), so one model's rate
     // limit or outage moves the work to the next instead of stopping it. Spending caps still apply to every call.
-    const rest = this.providers.listModelConfigs().filter((m) => !ids.includes(m.id) && !NOT_A_WRITER.test(m.model)).map((m) => m.id);
+    const rest = this.providers.listModelConfigs().filter((m) => !ids.includes(m.id) && !NOT_A_WRITER.test(m.model)).map((m) => this.providers.getModelConfig(m.id)!).filter(Boolean)
+      .sort((a, b) => Number(a.kind === 'ollama') - Number(b.kind === 'ollama') || writerRank(a.model) - writerRank(b.model)).map((m) => m.id);
     return [...new Set([...ids, ...rest])].filter((id) => this.providers.getModelConfig(id));
   }
   private limiter(providerId: string, kind: string) {

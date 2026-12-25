@@ -141,8 +141,11 @@ export function createApp(f: Ovelle) {
   /* ── providers & models (keys never leave the server) ── */
   app.get('/api/providers/presets', wrap(() => f.providers.presets()));
   app.get('/api/providers', wrap(() => ({ providers: f.providers.list(), models: f.providers.listModelConfigs(), settings: { defaultModelConfigId: f.settings.get().defaultModelConfigId, fallbackModelConfigIds: f.settings.get().fallbackModelConfigIds } })));
-  app.post('/api/providers', wrap((req, res) => { res.status(201); return f.providers.create(createProviderBody.parse(req.body)); }));
-  app.patch('/api/providers/:id', wrap((req) => f.providers.update(param(req, 'id'), updateProviderBody.parse(req.body))));
+  // Adding a Groq key or Ollama finds its writing models at once (a failure here never blocks saving the provider).
+  const discovered = async (id: string) => f.discovery.discover(id).catch((e) => ({ providerId: id, found: 0, added: [], defaultSet: null, error: (e as Error).message }));
+  app.post('/api/providers', wrap(async (req, res) => { res.status(201); const p = f.providers.create(createProviderBody.parse(req.body)); return { ...p, discovery: await discovered(p.id) }; }));
+  app.patch('/api/providers/:id', wrap(async (req) => { const body = updateProviderBody.parse(req.body); const p = f.providers.update(param(req, 'id'), body); return { ...p, ...('apiKey' in body || 'baseUrl' in body ? { discovery: await discovered(p.id) } : {}) }; }));
+  app.post('/api/providers/:id/discover', wrap(async (req) => discovered(param(req, 'id'))));
   app.delete('/api/providers/:id', wrap((req) => { f.providers.remove(param(req, 'id')); return { ok: true }; }));
   app.delete('/api/providers/:id/credential', wrap((req) => { f.providers.removeCredential(param(req, 'id')); return f.providers.get(param(req, 'id')); }));
   app.post('/api/providers/:id/test', wrap((req) => f.providers.test(param(req, 'id'), typeof req.body?.model === 'string' ? req.body.model : undefined)));
