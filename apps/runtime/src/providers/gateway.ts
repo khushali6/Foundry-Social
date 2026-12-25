@@ -41,6 +41,10 @@ export interface GatewayProviderStatus { providerId: string; breaker: BreakerSna
 
 interface Inflight { promise: Promise<CallResult>; subscribers: number; controller: AbortController }
 
+/** A rate limit that asks for a longer wait than this moves the call to the next model instead of sleeping. */
+export const LONG_WAIT_MS = 30_000;
+/** Models that cannot write scripts (safety classifiers, speech, embeddings, image-only): never used as a fallback writer. */
+export const NOT_A_WRITER = /guard|whisper|tts|playai|orpheus|embed|moderation|dall-e|gpt-image|imagen|veo|distil-whisper/i;
 export function backoffDelay(attempt: number, p: RetryPolicy, retryAfterMs?: number): number {
   const exp = Math.min(p.maxDelayMs, p.baseDelayMs * 2 ** (attempt - 1));
   const withJitter = p.jitter ? exp * (0.5 + Math.random() * 0.5) : exp;
@@ -96,7 +100,10 @@ export class ModelGateway {
     // Vision checks only ever go to a model chosen for vision (or auto-detected as vision-capable): a text-only model cannot see.
     if (job === 'vision') return [...new Set(lead)].filter((id) => this.providers.getModelConfig(id));
     const ids = [...lead, cfg?.modelConfigId, ...(cfg?.fallbackModelConfigIds ?? []), s.defaultModelConfigId, ...s.fallbackModelConfigIds].filter((x): x is string => !!x);
-    return [...new Set(ids)].filter((id) => this.providers.getModelConfig(id));
+    // Last resort: every other model the owner added that can write (not a guard, speech or embedding model), so one model's rate
+    // limit or outage moves the work to the next instead of stopping it. Spending caps still apply to every call.
+    const rest = this.providers.listModelConfigs().filter((m) => !ids.includes(m.id) && !NOT_A_WRITER.test(m.model)).map((m) => m.id);
+    return [...new Set([...ids, ...rest])].filter((id) => this.providers.getModelConfig(id));
   }
   private limiter(providerId: string, kind: string) {
     const max = kind === 'ollama' ? 1 : this.settings.get().providerConcurrency;
@@ -190,6 +197,7 @@ export class ModelGateway {
           const fe = classifyUnknown(e); fe.opts.requestId = requestId;
           if (fe.kind === 'cancelled' || fe.kind === 'budget') { settle('failed', fe.message); throw fe; }
           if (fe.kind === 'circuit_open') { lastErr = fe; totalAttempts--; break; } // nothing was sent: go straight to the next model
+          if (fe.kind === 'rate_limit' && (fe.retryAfterMs ?? 0) > LONG_WAIT_MS) { lastErr = fe; break; } // this model is paused for a while: try the next one now
           lastErr = fe;
           settle('failed', `Still failing: ${fe.kind}`);
           const ctx = { workflowId: o.workflowId, taskId: o.taskId, agentId: o.agentId, failureKind: fe.kind, error: fe.message };
@@ -264,7 +272,8 @@ export class ModelGateway {
     } catch (e) {
       const fe = classifyUnknown(e);
       if (span) this.traces!.end(span, { status: fe.kind === 'cancelled' ? 'cancelled' : 'error', output: { error: redact(fe.message).slice(0, 600), kind: fe.kind }, meta: { latencyMs: Date.now() - t0 } });
-      if (fe.kind === 'rate_limit') limiter.cooldownUntil = Date.now() + Math.min(fe.retryAfterMs ?? 0, 60_000);
+      if (fe.kind === 'rate_limit' && (fe.retryAfterMs ?? 0) <= LONG_WAIT_MS) limiter.cooldownUntil = Date.now() + (fe.retryAfterMs ?? 0); // a short wait slows the provider; a long one pauses only this model (below)
+      if (fe.kind === 'rate_limit' && (fe.retryAfterMs ?? 0) > LONG_WAIT_MS) mBreaker.pause('rate_limit', redact(fe.message, conn.apiKey ? [conn.apiKey] : []), Math.min(fe.retryAfterMs!, 24 * 3600_000), keyFp);
       if (fe.kind !== 'cancelled') {
         const providerWide = fe.kind === 'quota' || (fe.kind === 'auth' && fe.status === 401);
         (providerWide ? breaker : mBreaker).failure(fe.kind, redact(fe.message, conn.apiKey ? [conn.apiKey] : []), keyFp);

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, J, type Harness } from './helpers.js';
 import { OvelleError } from '../src/errors.js';
+import { MAX_AUTO_RESUMES } from '../src/intel/studio.js';
 import type { HfStatus, HfVideoSource } from '../src/media/higgsfieldCli.js';
 
 /**
@@ -85,5 +86,30 @@ describe('from script to Higgsfield', () => {
     expect(h.f.intel.studio.productionPlan(approved.request, b.id, approved.script as never).filter((x) => x.slot.startsWith('clip-')).map((x) => x.slot)).toEqual(['clip-1', 'clip-2']);
     await h.f.intel.jobs.drain(30_000);
     expect(rec.calls[0]).toMatchObject({ durationSec: 5, maxCredits: 35 });
+  });
+
+  it('when every model is rate-limited, waits and resumes from where it stopped instead of failing', async () => {
+    const rec = new Recorder();
+    const gen = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null; hf: () => HfVideoSource }; const prev = gen.keyOf;
+    gen.keyOf = (k) => (k === 'HIGGSFIELD_CLI' ? 'k' : prev(k)); gen.hf = () => rec;
+    (h.f.intel.studio as unknown as { d: { hf: () => HfVideoSource } }).d.hf = () => rec;
+    (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
+    const b = h.f.brands.create({ name: 'Lumen & Leaf', domain: 'lumen.test', category: 'skincare', tone: 'calm, warm', products: ['Glow Serum'] } as never);
+    const limited = () => { throw new OvelleError('rate_limit', 'HTTP 429: Rate limit reached on tokens per minute (TPM). Please try again in 45s.', { retryAfterMs: 45_000 }); };
+    h.script.on('refine', J({ core: 'Glow Serum fits into busy mornings', must_keep: ['Glow Serum'], versions: [V('Before the bus', 'Glow Serum in the minute before the bus'), V('Two minutes', 'A real-time routine'), V('Ten steps', 'One step, not ten'), V('Founder', 'Why I made it'), V('Spill', 'A spill, then calm')] }))
+      .on('mira', script('one'), script('two'), script('three'))
+      .on('compare', limited as never);
+    const p0 = h.f.intel.studio.create(b.id, { brief: 'Show the Glow Serum fitting into busy mornings.', platform: 'instagram', preset: 'instagram_story', deliverables: ['video'], durationSec: 15, shots: 'per_beat', mode: 'idea', fitToCredits: true } as never);
+    await h.f.intel.jobs.drain(20_000);
+    const waiting = h.f.intel.studio.get(b.id, p0.id);
+    expect(waiting.status).toBe('queued'); expect(waiting.error).toBeNull();
+    expect(waiting.stage).toMatch(new RegExp(`rate-limited, resuming in 45s \\(1/${MAX_AUTO_RESUMES}\\)`));
+    const job = h.f.intel.jobs.get(waiting.jobId!)!; expect(job.status).toBe('queued'); expect(Date.parse(job.runAfter!)).toBeGreaterThan(Date.now() + 30_000);
+    // the limit has passed: the resume runs and carries on from the script comparison, without asking for the ideas again
+    h.f.gateway.resetBreaker(h.providerId); h.f.db.prepare('UPDATE jobs SET run_after=? WHERE id=?').run(new Date().toISOString(), job.id);
+    h.script.on('mira', script('one'), script('two'), script('three')).on('compare', J({ ranking: ['A', 'B', 'C'], why: { A: 'Clear deadline' } }), J({ ranking: ['A', 'C', 'B'], why: { A: 'Clear deadline' } })).on('ava', J({ verdict: 'approve', issues: [] }));
+    await h.f.intel.jobs.drain(20_000);
+    expect(h.f.intel.studio.get(b.id, p0.id).status).toBe('awaiting_approval');
+    expect(h.script.counts.get('refine')).toBe(1); // the idea step was not repeated
   });
 });

@@ -63,6 +63,8 @@ export class CircuitBreaker {
     }
     if (this.state === 'half_open') this.probing = false; // e.g. bad_request on the probe says nothing about provider health
   }
+  /** A provider said "wait this long" (a per-model rate limit): skip this scope until then, so calls go to the next model at once. */
+  pause(kind: FailureKind, message: string, ms: number, keyFp: string | null) { this.trip(kind, message, ms, keyFp); }
   private trip(kind: FailureKind, message: string, ms: number, keyFp: string | null) {
     this.state = 'open'; this.kind = kind; this.reason = message.slice(0, 200); this.openUntil = this.now() + ms; this.keyFp = keyFp; this.probing = false;
   }
