@@ -162,7 +162,7 @@ export interface ProjectRunLog {
 
 /** Voices offered in the New video screen. ElevenLabs: premade voices (the owner's own cloned voices also work, by id). */
 export const ELEVENLABS_VOICES: { id: string; label: string }[] = [
-  { id: '21m00Tcm4TlvDq8ikWAM', label: 'Rachel: calm, warm' }, { id: 'EXAVITQu4vr4xnSDxMaL', label: 'Sarah: soft, friendly' }, { id: 'cgSgspJ2msm6clMCkdW9', label: 'Jessica: bright, expressive' },
+  { id: 'XrExE9yKIg1WjnnlVkGX', label: 'Matilda: calm, professional' }, { id: 'EXAVITQu4vr4xnSDxMaL', label: 'Sarah: soft, friendly' }, { id: 'cgSgspJ2msm6clMCkdW9', label: 'Jessica: bright, expressive' },
   { id: 'JBFqnCBsd6RMkjVDRZzb', label: 'George: warm, British' }, { id: 'TX3LPaxmHKxFdv7VOQHJ', label: 'Liam: young, upbeat' }, { id: 'nPczCjzI2devNBz1zQrb', label: 'Brian: deep, steady' },
 ];
 export const OPENAI_VOICES: { id: string; label: string }[] = ['coral', 'alloy', 'ash', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer'].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) }));
