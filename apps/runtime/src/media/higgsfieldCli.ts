@@ -35,6 +35,8 @@ export type HfRunner = (bin: string, args: string[], o: { signal?: AbortSignal; 
 export const HF_INSTALL = 'npm install -g @higgsfield/cli';
 export const HF_LOGIN = 'higgsfield auth login';
 export const HF_VIDEO_MODEL = () => process.env.OVELLE_HIGGSFIELD_VIDEO_MODEL?.trim() || 'seedance_2_0';
+/** Clip resolution sent to Higgsfield (credits scale with it). OVELLE_HIGGSFIELD_RESOLUTION = 480p | 720p | 1080p; anything else means 1080p. */
+export const HF_RESOLUTION = () => { const v = process.env.OVELLE_HIGGSFIELD_RESOLUTION?.trim().toLowerCase(); return v && /^(480p|720p|1080p)$/.test(v) ? v : '1080p'; };
 
 /** Environment passed to the CLI: what it needs to find its config, reach the network and write temp files — nothing else. */
 const ENV_KEEP = /^(PATH|PATHEXT|HOME|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|XDG_[A-Z_]+|TMPDIR|TEMP|TMP|LANG|LC_[A-Z_]+|TZ|SystemRoot|SYSTEMROOT|ComSpec|HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|HIGGSFIELD_(CONFIG_PATH|CREDENTIALS_PATH|WORKSPACE_ID|DISABLE_TELEMETRY|TELEMETRY))$/;
@@ -228,7 +230,7 @@ export class HiggsfieldCli implements HfVideoSource {
       }
       const j = parseJson(r.stdout);
       const credits = findNumber(j, /credit|balance/i, /used|spent|limit_used/i);
-      const plan = findString(j, /^(plan|plan_name|subscription|subscription_plan|tier)$/i);
+      const plan = findString(j, /^(plan|plan_name|plan_type|planType|subscription|subscription_plan|tier)$/i); // CLI 1.2.2 says plan_type
       this.status = { state: 'ready', detail: `Signed in${plan ? `, ${plan} plan` : ''}${credits != null ? `, ${Math.floor(credits)} credits left` : ''}.`, plan, credits, checkedAt: at, installed };
       void this.warmCosts(); // estimates for the usual clip lengths, so plans and approvals can show credits without waiting
       return this.status;
@@ -324,14 +326,14 @@ export class HiggsfieldCli implements HfVideoSource {
     const out = [`--prompt=${req.prompt}`];
     const d = pick('duration', 'duration_sec', 'seconds', 'length'); if (d) out.push(`--${d}=${req.durationSec}`);
     const a = pick('aspect_ratio', 'aspectRatio', 'ratio'); if (a) out.push(`--${a}=${req.aspectRatio}`);
-    const res = names.size ? pick('resolution', 'quality') : null; if (res) out.push(`--${res}=1080p`);
+    const res = names.size ? pick('resolution', 'quality') : null; if (res) out.push(`--${res}=${HF_RESOLUTION()}`);
     const audio = names.size ? pick('generate_audio', 'audio', 'with_audio', 'sound') : null; if (audio) out.push(`--${audio}=false`); // voice and music are added during assembly
     return out;
   }
 
   /** Credits one clip of this length would cost (`generate cost`, free). Cached for an hour. */
   async cost(durationSec: number, aspectRatio = '9:16', signal?: AbortSignal): Promise<number | null> {
-    const k = `${HF_VIDEO_MODEL()}:${durationSec}:${aspectRatio}`; const hit = this.costs.get(k);
+    const k = `${HF_VIDEO_MODEL()}:${HF_RESOLUTION()}:${durationSec}:${aspectRatio}`; const hit = this.costs.get(k);
     if (hit && Date.now() - hit.at < 3600_000) return hit.credits;
     const r = await this.run(['generate', 'cost', HF_VIDEO_MODEL(), ...(await this.videoFlags({ prompt: 'A calm product shot', durationSec, aspectRatio }, signal)), '--json'], { signal, timeoutMs: 30_000 });
     if (r.code !== 0) return null;
@@ -340,7 +342,7 @@ export class HiggsfieldCli implements HfVideoSource {
     this.costs.set(k, { at: Date.now(), credits }); return credits;
   }
   /** Cached estimate only (no CLI call): used by synchronous plan building. */
-  cachedCost(durationSec: number, aspectRatio = '9:16'): number | null { return this.costs.get(`${HF_VIDEO_MODEL()}:${durationSec}:${aspectRatio}`)?.credits ?? null; }
+  cachedCost(durationSec: number, aspectRatio = '9:16'): number | null { return this.costs.get(`${HF_VIDEO_MODEL()}:${HF_RESOLUTION()}:${durationSec}:${aspectRatio}`)?.credits ?? null; }
   async warmCosts(durations: number[] = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
     if (this.warming) return this.warming;
     this.warming = (async () => { for (const d of durations) { if (this.status.state !== 'ready') break; try { await this.cost(d); } catch { /* estimates are best effort */ } } })().finally(() => { this.warming = null; });

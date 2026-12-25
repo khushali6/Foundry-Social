@@ -35,7 +35,18 @@ describe('Higgsfield CLI (your subscription)', () => {
     await cli.warmCosts([5, 10]);
     expect(cli.cachedCost(5)).toBe(15); expect(cli.cachedCost(10)).toBe(30);
     const cost = calls.find((c) => c.args[0] === 'generate' && c.args[1] === 'cost')!;
-    expect(cost.args).toEqual(expect.arrayContaining(['seedance_2_0', expect.stringMatching(/^--duration=\d+$/), '--aspect_ratio=9:16', '--resolution=1080p', '--generate_audio=false', '--json']));
+    expect(cost.args).toEqual(expect.arrayContaining(['seedance_2_0', expect.stringMatching(/^--duration=\d+$/), '--aspect_ratio=9:16', '--resolution=1080p', '--generate_audio=false', '--json']));  });
+
+  it('reads plan_type as the plan, and sends a lower resolution only when OVELLE_HIGGSFIELD_RESOLUTION names one', async () => {
+    const { cli, calls } = fakeCli({ 'account status': ok({ plan_type: 'basic', credits: 120 }), 'model get': ok(MODEL), 'generate cost': ok({ credits: 90 }) });
+    expect(await cli.refresh()).toMatchObject({ state: 'ready', plan: 'basic', credits: 120 });
+    const prev = process.env.OVELLE_HIGGSFIELD_RESOLUTION;
+    try {
+      process.env.OVELLE_HIGGSFIELD_RESOLUTION = '720p'; await cli.cost(15);
+      expect(calls.at(-1)!.args).toContain('--resolution=720p'); expect(cli.cachedCost(15)).toBe(90);
+      process.env.OVELLE_HIGGSFIELD_RESOLUTION = '4k; rm -rf /'; expect(cli.cachedCost(15)).toBeNull(); // a different resolution is a different price
+      await cli.cost(15); expect(calls.at(-1)!.args).toContain('--resolution=1080p');
+    } finally { if (prev === undefined) delete process.env.OVELLE_HIGGSFIELD_RESOLUTION; else process.env.OVELLE_HIGGSFIELD_RESOLUTION = prev; }
   });
 
   it('signed out, no workspace, not installed and hosted are told apart, and none of them is "ready"', async () => {
