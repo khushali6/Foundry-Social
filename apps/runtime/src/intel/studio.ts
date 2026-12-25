@@ -179,7 +179,7 @@ export class CreativeStudio {
 
   /* ───────── commands ───────── */
   create(brandId: string, input: unknown, opts: { planItemId?: string } = {}): CreativeProjectDto {
-    const req = creativeRequestSchema.parse(input);
+    const req = creativeRequestSchema.parse(input); delete req.creditFit; // set by Ovelle at approval, never by the client
     const brand = this.d.brands.requireActive(brandId);
     const preset = presetOf(req.preset);
     if (!preset) throw new OvelleError('bad_request', `Unknown format preset "${req.preset}"`);
@@ -384,6 +384,12 @@ export class CreativeStudio {
       // A re-make of parts: those parts (and what is built from them) are made again; everything else is kept.
       const restage = (a.proposedAction as { restage?: string[] | null }).restage;
       if (restage?.length) this.d.db.prepare(`UPDATE creative_assets SET status='stale' WHERE project_id=? AND slot IN (${restage.map(() => '?').join(',')})`).run(r.id, ...restage);
+      // Fit to credits: fix the clip count and length now, as approved, so production cannot re-plan as credits are spent.
+      const req0 = safeJson<CreativeRequest>(r.request, {} as CreativeRequest);
+      if (req0.fitToCredits && !req0.creditFit) {
+        const clips = this.productionPlan(req0, r.brand_id, this.get(r.brand_id, r.id).script).filter((x) => x.slot.startsWith('clip-') && x.source === 'generate' && x.reason.startsWith('Fitted to your credits'));
+        if (clips.length) this.d.db.prepare('UPDATE creative_projects SET request=? WHERE id=?').run(JSON.stringify({ ...req0, creditFit: { clips: clips.length, sec: clips[0].sec ?? 5 } }), r.id);
+      }
       const job = this.d.jobs.enqueue({ kind: 'studio.produce', brandId: r.brand_id, payload: { projectId: r.id }, idempotencyKey: `studio:${r.id}:produce:${a.id}`, maxAttempts: 2, timeoutMs: 45 * 60_000 });
       this.set(r.id, { status: 'producing', stage: 'production', job_id: job.id });
       this.d.crew.say(r.workflow_id, 'mira', 'leo', 'task_assignment', `Approved by the owner. Leo, please produce “${r.title}”.`);
@@ -952,6 +958,37 @@ export class CreativeStudio {
     return refs.map((r) => ({ label: r.title, text: r.note }));
   }
   /** Which source makes each deliverable — your asset, a paid provider, local assembly or a resize — decided before approval. */
+  /**
+   * Fit to credits: when the planned clips would cost more Higgsfield credits than the account has, plan as many 5-second clips as
+   * the credits cover (at least one) and spread the script's beats over them in order; assembly plays each clip on and loops it, and
+   * the full voice-over and captions are kept. Fixed at approval (req.creditFit), so the plan does not shrink as credits are spent.
+   * Only when every clip would be generated (no own assets mixed in). Returns null when nothing needs to change or it cannot fit.
+   */
+  private fitClipsToCredits(scenes: PlanSlot[], beatCount: number, preset: { width: number; height: number }, req: CreativeRequest): PlanSlot[] | null {
+    if (!req.fitToCredits && !req.creditFit) return null;
+    const gens = scenes.filter((x) => x.source === 'generate' && x.adapter?.unit === 'credits');
+    if (!gens.length || gens.length !== scenes.length) return null;
+    const a = gens[0].adapter!; const cap = a.capabilities;
+    const sec = req.creditFit?.sec ?? Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? 5, 5));
+    const mr: MediaRequest = { kind: 'video', prompt: '', width: preset.width, height: preset.height, durationSec: sec };
+    const per = estimateCredits(a, mr, this.hfSrc());
+    let clips: number;
+    if (req.creditFit) clips = req.creditFit.clips;
+    else {
+      const balance = this.hfSrc().status.credits; const total = creditSum(gens);
+      if (balance == null || total == null || total <= balance || per == null || per <= 0) return null;
+      clips = Math.min(8, Math.floor(balance / per));
+      if (clips < 1) return null; // not even one clip fits: preflight says so
+    }
+    const was = gens.length; const perBeat = gens.some((x) => x.beats?.length);
+    if (perBeat && beatCount) clips = Math.min(clips, beatCount); // a clip no beat plays would waste credits
+    return Array.from({ length: clips }, (_, i) => {
+      const group = beatCount ? Array.from({ length: beatCount }, (_, k) => k).filter((k) => Math.min(clips - 1, Math.floor((k * clips) / beatCount)) === i) : [];
+      return { ...gens[Math.min(i, gens.length - 1)], slot: `clip-${i + 1}`, sec, beat: group[0] ?? i, beats: perBeat && group.length ? group : undefined,
+        estUsd: estimateUsd(a, mr), estCredits: per,
+        reason: `Fitted to your credits: ${clips} × ${sec}s clip${clips > 1 ? 's' : ''} instead of ${was}, reused across the whole script (full voice-over kept)` };
+    });
+  }
   productionPlan(req: CreativeRequest, brandId?: string, script?: ScriptDto | null): PlanSlot[] {
     const preset = presetOf(req.preset)!; const defaults = this.d.settings.get().jobModelDefaults ?? {}; const own = req.useBrandAssets !== false && !!brandId;
     // UGC product photos are references for generation, not finished shots, so the "your own assets first" matching skips them.
@@ -989,6 +1026,8 @@ export class CreativeStudio {
         if (!scenes.length) { out.push({ kind: 'video', slot: 'video', deliverable: dlv, source: 'generate', ...v, estUsd: 0 }); continue; }
         const per = Math.ceil((req.durationSec ?? maxD) / scenes.length);
         for (const c of scenes) if (c.source === 'generate' && c.adapter) { const cap = c.adapter.capabilities; const mr: MediaRequest = { kind: 'video', prompt: '', width: preset.width, height: preset.height, durationSec: c.sec ?? Math.max(cap.minDurationSec ?? 1, Math.min(cap.maxDurationSec ?? per, per)) }; c.estUsd = estimateUsd(c.adapter, mr); if (c.adapter.unit === 'credits') c.estCredits = estimateCredits(c.adapter, mr, this.hfSrc()); }
+        const fitted = this.fitClipsToCredits(scenes, beats.length, preset, req);
+        if (fitted) scenes.splice(0, scenes.length, ...fitted);
         out.push(...scenes);
         out.push(this.d.media.ffmpeg ? { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'Assembled locally with FFmpeg', estUsd: 0 } : { kind: 'video', slot: 'video', deliverable: dlv, source: 'assemble', adapter: null, missing: [], reason: 'SKIP FFmpeg is not installed, so clips cannot be joined into one video', estUsd: 0 });
       }

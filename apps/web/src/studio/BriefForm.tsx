@@ -44,7 +44,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
   const [place, setPlace] = useState(PLACES[0].id);
   const [duration, setDuration] = useState(15); const [goal, setGoal] = useState(''); const [audience, setAudience] = useState('');
   const [voiceOn, setVoiceOn] = useState(true); const [voice, setVoice] = useState('');
-  const [ideas, setIdeas] = useState('20'); const [budget, setBudget] = useState(''); const [creditCap, setCreditCap] = useState(''); const [useOwn, setUseOwn] = useState(true); const [fewer, setFewer] = useState(false);
+  const [ideas, setIdeas] = useState('20'); const [budget, setBudget] = useState(''); const [creditCap, setCreditCap] = useState(''); const [useOwn, setUseOwn] = useState(true); const [fewer, setFewer] = useState(false); const [fit, setFit] = useState(true);
   const [photos, setPhotos] = useState<string[]>([]); const [owned, setOwned] = useState(false);
   const [music, setMusic] = useState(''); const [extra, setExtra] = useState<string[]>([]);
   const [media, setMedia] = useState<MediaAssetDto[]>([]);
@@ -77,7 +77,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
     brief: isUgc ? ugcBrief(ugcBody(), ugc.notes) : brief.trim(), platform: pl.platform, preset, deliverables: dlv, durationSec: duration, goal: goal.trim() || null, audience: audience.trim() || null,
     products: isUgc ? [ugc.productName.trim()].filter(Boolean) : [], idempotencyKey: key.current,
     conceptCount: n, budgetUsd: bud, creditCap: cc, useBrandAssets: useOwn, referenceAssetIds: isUgc ? [] : photos, musicAssetId: music || null, extraPresets: extra,
-    shots: fewer ? 'fewer' : 'per_beat', ...(spoken && voice ? { voice } : {}), ...(isUgc ? { ugc: ugcBody() } : { mode, ...(theme ? { theme } : {}) }),
+    shots: fewer ? 'fewer' : 'per_beat', fitToCredits: fit, ...(spoken && voice ? { voice } : {}), ...(isUgc ? { ugc: ugcBody() } : { mode, ...(theme ? { theme } : {}) }),
   } as CreativeRequest);
   // Check keys and tools as soon as the choices change, and again right before starting.
   const check = async () => { const r = await studio.preflight(brandId, { ...body(), brief: briefOk || isUgc ? body().brief : 'Preflight check for this project' }); setPf(r); return r; };
@@ -85,7 +85,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
     if (isUgc && missingUgc) { setPf(null); return; }
     const t = setTimeout(() => { void check().catch(() => setPf(null)); }, 250); return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [brandId, preset, dlv.join(','), duration, bud, music, fewer, pfTick, mode, theme, photos.join(','), isUgc ? `${ugc.style}|${ugc.presenter}|${ugc.photos.join(',')}|${missingUgc ?? ''}|${media.filter((m) => m.rightsConfirmed).length}` : '']);
+  }, [brandId, preset, dlv.join(','), duration, bud, music, fewer, fit, pfTick, mode, theme, photos.join(','), isUgc ? `${ugc.style}|${ugc.presenter}|${ugc.photos.join(',')}|${missingUgc ?? ''}|${media.filter((m) => m.rightsConfirmed).length}` : '']);
 
   const go = async () => {
     setBusy(true); setErr(null);
@@ -172,6 +172,7 @@ export function BriefForm({ brandId, onCreated, onCancel, compact, initialMode =
             <Field label="Higgsfield credit cap (optional)" hint="Most subscription credits this video may use. It pauses and asks you before going over."><input type="number" min={1} step="1" value={creditCap} onChange={(e) => setCreditCap(e.target.value)} placeholder="No cap" /></Field>
           </div>
           <label className="ugc-check"><input type="checkbox" checked={fewer} onChange={(e) => setFewer(e.target.checked)} /><span>Fewer, longer shots<small>Cheaper, but less variety. By default each beat of the script gets its own shot.</small></span></label>
+          <label className="ugc-check"><input type="checkbox" checked={fit} onChange={(e) => setFit(e.target.checked)} /><span>Fit to my Higgsfield credits<small>If the video would cost more credits than you have, make as many 5-second clips as your credits cover and reuse them across the whole script. The full voice-over is kept. You see the clips and credits before you approve.</small></span></label>
           <label className="ugc-check"><input type="checkbox" checked={useOwn} onChange={(e) => setUseOwn(e.target.checked)} /><span>Use my own photos and clips first<small>{ownCount} with confirmed rights. Free, and only what is missing is generated.</small></span></label>
           <Field label="Background music" hint={tracks.length ? 'Only tracks you confirmed the rights to are listed.' : 'Upload a track in Library and confirm you hold the rights to use it.'}>
             <select value={music} onChange={(e) => setMusic(e.target.value)} disabled={!tracks.length}><option value="">No music</option>{tracks.map((m) => <option key={m.id} value={m.id}>{m.filename}</option>)}</select></Field>

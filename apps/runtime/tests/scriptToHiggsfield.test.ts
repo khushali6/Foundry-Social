@@ -55,4 +55,35 @@ describe('from script to Higgsfield', () => {
     expect(first.prompt).toMatch(/Phone alarm buzzes/); // the beat's own visual is in the prompt
     if (process.env.TRACE) (await import('node:fs')).writeFileSync(process.env.TRACE, JSON.stringify({ winner: p.script!.beats, plan: plan.map((x) => ({ slot: x.slot, sec: x.sec, credits: x.estCredits })), sentToHiggsfield: rec.calls }, null, 2));
   });
+
+  it('fits to credits: fewer 5-second clips spread over every beat, fixed at approval, and blocked without the option', async () => {
+    const rec = new Recorder(); rec.status.credits = 80; // 4 clips x 4 s x 7 credits = 112 > 80
+    const gen = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null; hf: () => HfVideoSource }; const prev = gen.keyOf;
+    gen.keyOf = (k) => (k === 'HIGGSFIELD_CLI' ? 'k' : prev(k)); gen.hf = () => rec;
+    (h.f.intel.studio as unknown as { d: { hf: () => HfVideoSource } }).d.hf = () => rec;
+    (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
+    const b = h.f.brands.create({ name: 'Lumen & Leaf', domain: 'lumen.test', category: 'skincare', tone: 'calm, warm', products: ['Glow Serum'] } as never);
+    const base = { brief: 'Show the Glow Serum fitting into busy mornings.', platform: 'instagram', preset: 'instagram_story', deliverables: ['video'], durationSec: 15, shots: 'per_beat', mode: 'idea' };
+    const blocked = await h.f.intel.studio.preflightLive(b.id, base as never);
+    expect(blocked.ok).toBe(false); expect(blocked.checks.find((c) => c.id === 'credits')?.status).toBe('missing');
+    const fits = await h.f.intel.studio.preflightLive(b.id, { ...base, fitToCredits: true } as never);
+    expect(fits.ok).toBe(true); expect(fits.estCredits).toBe(70); // 2 x 5 s x 7
+    h.script.on('refine', J({ core: 'Glow Serum fits into busy mornings', must_keep: ['Glow Serum'], versions: [V('Before the bus', 'Glow Serum in the minute before the bus'), V('Two minutes', 'A real-time routine'), V('Ten steps', 'One step, not ten'), V('Founder', 'Why I made it'), V('Spill', 'A spill, then calm')] }))
+      .on('mira', script('one'), script('two'), script('three'))
+      .on('compare', J({ ranking: ['A', 'B', 'C'], why: { A: 'Clear deadline' } }), J({ ranking: ['A', 'C', 'B'], why: { A: 'Clear deadline' } }))
+      .on('ava', J({ verdict: 'approve', issues: [] }));
+    const p0 = h.f.intel.studio.create(b.id, { ...base, fitToCredits: true, creditFit: { clips: 8, sec: 15 } } as never);
+    expect(p0.request.creditFit).toBeUndefined(); // only Ovelle sets it, at approval
+    await h.f.intel.jobs.drain(20_000);
+    const p = h.f.intel.studio.get(b.id, p0.id); expect(p.status).toBe('awaiting_approval');
+    const plan = h.f.intel.studio.productionPlan(p.request, b.id, p.script as never).filter((x) => x.slot.startsWith('clip-'));
+    expect(plan.map((x) => [x.slot, x.sec, x.estCredits, x.beats])).toEqual([['clip-1', 5, 35, [0, 1]], ['clip-2', 5, 35, [2, 3]]]);
+    expect(plan[0].reason).toMatch(/Fitted to your credits: 2 × 5s clips instead of 4/);
+    h.f.intel.studio.decide(b.id, p.id, 'approve');
+    const approved = h.f.intel.studio.get(b.id, p.id); expect(approved.request.creditFit).toEqual({ clips: 2, sec: 5 });
+    rec.status.credits = 40; // credits drop as clips are made: the approved plan must not shrink
+    expect(h.f.intel.studio.productionPlan(approved.request, b.id, approved.script as never).filter((x) => x.slot.startsWith('clip-')).map((x) => x.slot)).toEqual(['clip-1', 'clip-2']);
+    await h.f.intel.jobs.drain(30_000);
+    expect(rec.calls[0]).toMatchObject({ durationSec: 5, maxCredits: 35 });
+  });
 });

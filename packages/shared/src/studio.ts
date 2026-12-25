@@ -42,6 +42,10 @@ export const creativeRequestSchema = z.object({
   voice: z.string().trim().max(64).optional(),
   /** per_beat = one shot per script beat (more cuts); fewer = fewer, longer shots (cheaper). Unset = the original clip count. */
   shots: z.enum(['per_beat', 'fewer']).optional(),
+  /** When the clips would cost more Higgsfield credits than the account has: make as many 5-second clips as the credits cover and reuse them across the whole script (the full voice-over is kept). */
+  fitToCredits: z.boolean().optional(),
+  /** Set by Ovelle when the owner approves a project with fitToCredits: the clip count and length fixed for production, so the plan cannot change as credits are spent. Ignored on create. */
+  creditFit: z.object({ clips: z.number().int().min(1).max(8), sec: z.number().int().min(1).max(15) }).nullish(),
   /** Client-supplied key so a double-click or retried request cannot create two projects. */
   idempotencyKey: z.string().max(80).optional(),
 }).superRefine((r, ctx) => { if (r.theme && r.ugc) ctx.addIssue({ code: 'custom', path: ['theme'], message: 'A product video in a UGC style cannot also have a theme. Choose one.' });
