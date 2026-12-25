@@ -477,6 +477,14 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
 
 ---
 
+## When an AI model is rate-limited
+
+- Every AI call goes through a chain: the model you picked for the job, the agent's model, your default, your fallbacks, and then every other model you added that can write (guard, speech and embedding models are never used to write). Spending caps apply to each call.
+- A short limit ("try again in 8s") is waited out on the same model. A long one (more than 30 s, such as a per-day limit) pauses only that model for as long as the provider says and moves the call to the next model at once. The provider's other models keep working.
+- A per-minute or per-day `429` is a rate limit, not an empty account, even when the message links to a billing page (Groq does). Only real quota or credit errors pause the whole provider.
+- If every model in the chain is rate-limited at once, the project waits (15 s to 5 min, as the provider asks) and resumes by itself, up to 5 times, from where it stopped: research already done, stored ideas and judgements are reused. The project shows `waiting · every AI model is rate-limited, resuming in …`. After 5 waits it fails, and **Retry** still carries on from the same point. If it stopped during the three-script comparison, the three scripts are written again.
+- Tip for free tiers: add two or three models (for example several Groq models, each has its own limits, and a local Ollama model) so a limit on one does not stop the work.
+
 ## Status reference
 
 | Status | Meaning |

@@ -88,6 +88,8 @@ export function estimateCredits(a: MediaAdapter, req: MediaRequest, hf?: HfVideo
 const creditSum = (xs: PlanSlot[]) => { const c = xs.filter((x) => x.source === 'generate' && x.adapter?.unit === 'credits'); if (!c.length) return null; return c.some((x) => x.estCredits == null) ? null : +c.reduce((a, x) => a + (x.estCredits ?? 0), 0).toFixed(2); };
 /** Steps that set up the Higgsfield CLI on the owner's computer (there is no key to paste). */
 export const MAX_ITERATIONS = 3;
+/** Times a project waits out an all-models rate limit and resumes by itself before it is marked failed. */
+export const MAX_AUTO_RESUMES = 5;
 const STEP_LABELS: [RegExp, string][] = [[/^research\./, 'Research (Noah)'], [/^studio\.ideation\.refine/, 'Your idea, sharpened (Mira)'], [/^studio\.ideation/, 'Ideas (Mira)'], [/^studio\.judge\.scripts/, 'Comparing scripts (Ava)'], [/^studio\.judge/, 'Judging ideas (Ava)'], [/^studio\.hooks/, 'Opening lines (Mira)'],
   [/^studio\.scripting/, 'Script (Mira)'], [/^studio\.critique/, 'Critique (Ava)'], [/^studio\.vision/, 'Vision check (Ava)'], [/^studio\.edit/, 'Your edits (Mira)'], [/^comments\./, 'Comment analysis (Noah)']];
 const stepLabel = (purpose: string) => STEP_LABELS.find(([re]) => re.test(purpose))?.[1] ?? purpose.replace(/[._]/g, ' ');
@@ -488,7 +490,7 @@ export class CreativeStudio {
   }
 
   /* ───────── plan job: gather → wide ideas → judge → develop → script → critique ───────── */
-  async plan(p: { projectId: string; revision?: { comment: string }; resume?: boolean; retry?: boolean }, ctx: JobCtx) {
+  async plan(p: { projectId: string; revision?: { comment: string }; resume?: boolean; retry?: boolean; autoResume?: number; researched?: boolean }, ctx: JobCtx) {
     const r0 = this.row(p.projectId); if (!r0) return { missing: true };
     if (['cancelled', 'completed', 'rejected'].includes(r0.status)) return { skipped: r0.status };
     if (r0.job_id && ctx.job?.id && r0.job_id !== ctx.job.id) return { stale: true }; // a newer job owns this project now
@@ -496,7 +498,7 @@ export class CreativeStudio {
     const cp = ctx.checkpoint<PlanCheckpoint>() ?? {};
     try {
       // 0. "Research it for me": fresh, cited research on this brief when what we know is old or thin (never invented when search fails).
-      if (req.mode === 'research' && !cp.researched && !p.revision) {
+      if (req.mode === 'research' && !cp.researched && !p.revision && !p.researched) { // an automatic resume does not search again
         await this.researchBrief(p.projectId, brand, req, wf, ctx);
         cp.researched = true; delete cp.pack; ctx.saveCheckpoint(cp); ctx.heartbeat();
       }
@@ -529,6 +531,17 @@ export class CreativeStudio {
       const cap = this.capOf(e);
       if (cap) { for (const a of ['noah', 'mira', 'ava']) this.d.crew.idle(a); return this.pauseForBudget(p.projectId, { ...cap, ...this.capNumbers(p.projectId, cap.scope) }, { kind: 'studio.plan', payload: { projectId: p.projectId, ...(p.revision ? { revision: p.revision } : {}) } }); }
       const fe = e instanceof OvelleError ? e : null;
+      // Every model was rate-limited or paused for now: wait and carry on from this step by itself (stored research, ideas and
+      // judgements are reused), a few times, instead of failing the project. Anything else still fails and can be retried.
+      const n = p.autoResume ?? 0;
+      if (fe && (fe.kind === 'rate_limit' || fe.kind === 'circuit_open') && n < MAX_AUTO_RESUMES && !p.revision) {
+        const waitMs = Math.min(5 * 60_000, Math.max(15_000, fe.retryAfterMs ?? 30_000)); const secs = Math.ceil(waitMs / 1000);
+        const job = this.d.jobs.enqueue({ kind: 'studio.plan', brandId: r0.brand_id, payload: { projectId: p.projectId, retry: true, autoResume: n + 1, researched: p.researched || !!cp.researched || req.mode !== 'research' }, idempotencyKey: `studio:${p.projectId}:auto-resume:${n + 1}:${ctx.job?.id ?? newId('r')}`, maxAttempts: 2, timeoutMs: 20 * 60_000, delayMs: waitMs });
+        this.set(p.projectId, { status: 'queued', stage: `waiting · every AI model is rate-limited, resuming in ${secs}s (${n + 1}/${MAX_AUTO_RESUMES})`, error: null, job_id: job.id });
+        this.d.crew.say(wf, 'mira', 'ava', 'info', `All our AI models are rate-limited right now (${fe.message.slice(0, 160)}). Pausing ${secs}s, then carrying on from where we stopped.`);
+        for (const a of ['noah', 'mira', 'ava']) this.d.crew.idle(a);
+        return { waiting: secs, autoResume: n + 1 };
+      }
       const msg = fe?.kind === 'no_model' || fe?.kind === 'invalid_json' ? e instanceof Error ? e.message : String(e) : `${fe?.kind ? `${fe.kind}: ` : ''}${(e as Error).message}`.slice(0, 600);
       this.set(p.projectId, { status: 'failed', stage: null, error: msg, completed_at: nowIso() });
       this.d.crew.say(wf, 'mira', 'ava', 'escalation', `“${r0.title}” stopped: ${msg}`);

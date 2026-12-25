@@ -10,8 +10,18 @@ export function parseRetryAfter(h: string | null): number | undefined {
   return Number.isNaN(d) ? undefined : Math.max(0, d - Date.now());
 }
 
+/** "Please try again in 7.66s" / "in 1m2.5s" / "in 450ms" (Groq, OpenAI) when there is no Retry-After header. */
+export function retryAfterFromBody(body: string): number | undefined {
+  const m = /try again in\s+(?:(\d+)h)?\s*(?:(\d+)m(?!s))?\s*(?:(\d+(?:\.\d+)?)s)?\s*(?:(\d+(?:\.\d+)?)ms)?/i.exec(body);
+  if (!m || !(m[1] || m[2] || m[3] || m[4])) return undefined;
+  return Math.round(((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 + Number(m[4] ?? 0));
+}
+
 export function classifyHttp(status: number, body: string): FailureKind {
-  const b = body.toLowerCase();
+  // Links are not evidence: Groq's per-minute 429 ends with "Upgrade … console.groq.com/settings/billing".
+  const b = body.toLowerCase().replace(/https?:\/\/\S+/g, ' ');
+  // A per-minute/hour/day limit clears by itself: wait or switch models, do not pause the whole provider as if it were out of credits.
+  if (status === 429 && /rate limit|requests per|tokens per|\b(?:tpm|rpm|tpd|rpd|itpm|otpm)\b|try again in/.test(b) && !/insufficient_quota|exceeded your current quota|credit balance|out of credits/.test(b)) return 'rate_limit';
   // Quota/credit exhaustion is not a rate limit: backing off and retrying cannot succeed (and multiplies cost across agents).
   const quota = /insufficient_quota|quota exceeded|exceeded your current quota|credit balance|insufficient (?:credits|balance|funds)|out of credits|billing|payment required|requires more credits/.test(b);
   if (status === 402 || (quota && (status === 429 || status === 400 || status === 403))) return 'quota';
@@ -43,7 +53,7 @@ export async function httpJson(url: string, init: RequestInit & { timeoutMs?: nu
   if (!res.ok) {
     const kind = classifyHttp(res.status, text);
     const hint = redact(text.slice(0, 400), init.secrets);
-    throw new OvelleError(kind, `HTTP ${res.status}: ${hint}`, { status: res.status, retryAfterMs: parseRetryAfter(res.headers.get('retry-after')), detail: hint });
+    throw new OvelleError(kind, `HTTP ${res.status}: ${hint}`, { status: res.status, retryAfterMs: parseRetryAfter(res.headers.get('retry-after')) ?? (kind === 'rate_limit' ? retryAfterFromBody(text) : undefined), detail: hint });
   }
   try { return { status: res.status, json: text ? JSON.parse(text) : {}, headers: res.headers }; }
   catch { throw new OvelleError('invalid_response', `Provider returned non-JSON: ${redact(text.slice(0, 200), init.secrets)}`); }

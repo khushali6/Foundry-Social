@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, hang, type Harness } from './helpers.js';
 import { CircuitBreaker, Limiter, RetryBudget } from '../src/providers/limits.js';
-import { classifyHttp } from '../src/providers/http.js';
+import { classifyHttp, retryAfterFromBody } from '../src/providers/http.js';
 import { OvelleError } from '../src/errors.js';
 import { createApp } from '../src/api/server.js';
 
@@ -13,6 +13,11 @@ describe('error taxonomy', () => {
     expect(classifyHttp(429, '{"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}')).toBe('quota');
     expect(classifyHttp(400, '{"error":{"message":"Your credit balance is too low to access the API"}}')).toBe('quota');
     expect(classifyHttp(429, '{"error":"Too many requests"}')).toBe('rate_limit');
+    // Groq's real per-minute 429 links to its billing page: that is a rate limit, not an empty account.
+    const groq = '{"error":{"message":"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_x` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6512, Requested 2911. Please try again in 10.82s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing","type":"tokens","code":"rate_limit_exceeded"}}';
+    expect(classifyHttp(429, groq)).toBe('rate_limit');
+    expect(classifyHttp(429, groq.replace('tokens per minute (TPM)', 'tokens per day (TPD)'))).toBe('rate_limit');
+    expect(retryAfterFromBody(groq)).toBe(10820); expect(retryAfterFromBody('Please try again in 7m54.2s.')).toBe(474200); expect(retryAfterFromBody('try again in 450ms')).toBe(450); expect(retryAfterFromBody('no hint')).toBeUndefined();
     expect(new OvelleError('quota', 'x').retryable).toBe(false);
     expect(new OvelleError('refusal', 'x').retryable).toBe(false);
   });
@@ -111,6 +116,18 @@ describe('ModelGateway hardening', () => {
     expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('3') })).text).toBe('back');
   });
 
+  it('a long rate-limit wait pauses only that model and moves the call to the next model at once', async () => {
+    const m2 = h.f.providers.createModelConfig({ providerId: h.providerId, model: 'mock-b' }); // same provider, its own limits
+    let sentA = 0; h.mock.handler = async (req) => { if (req.model === 'mock-model') { sentA++; throw new OvelleError('rate_limit', 'HTTP 429: tokens per day', { retryAfterMs: 20 * 60_000 }); } return `from ${req.model}`; };
+    const t0 = Date.now();
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('1') })).text).toBe('from mock-b');
+    expect(Date.now() - t0).toBeLessThan(5_000); expect(sentA).toBe(1); // no 20-minute sleep, no retries on the limited model
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('2') })).text).toBe('from mock-b');
+    expect(sentA).toBe(1); // the limited model is skipped while it waits
+    expect(h.f.gateway.status().find((s) => s.providerId === h.providerId)?.breaker.state).toBe('closed'); // the provider itself is fine
+    expect(m2.id).toBeTruthy();
+  });
+
   it('falls back to another provider when the first one is tripped', async () => {
     const p2 = h.f.providers.create({ kind: 'mock', name: 'Mock 2' });
     const m2 = h.f.providers.createModelConfig({ providerId: p2.id, model: 'mock-b' });
@@ -164,8 +181,13 @@ describe('per-job default models', () => {
     const strong = h.f.providers.createModelConfig({ providerId: h.providerId, model: 'strong-model' });
     h.f.settings.patch({ jobModelDefaults: { critique: strong.id } } as never);
     expect(h.f.gateway.chainFor('ava', undefined, 'studio.critique')).toEqual([strong.id, h.modelId]);
-    expect(h.f.gateway.chainFor('ava', undefined, 'studio.ideation')).toEqual([h.modelId]); // unset job → normal chain
+    expect(h.f.gateway.chainFor('ava', undefined, 'studio.ideation')).toEqual([h.modelId, strong.id]); // unset job → normal chain, then every other writer as a last resort
     expect(h.f.gateway.chainFor('ava', [h.modelId], 'studio.critique')).toEqual([h.modelId]); // an explicit override still wins
+  });
+  it('adds every other model that can write as a last resort, never a guard, speech or embedding model', () => {
+    const groq2 = h.f.providers.createModelConfig({ providerId: h.providerId, model: 'llama-3.3-70b-versatile' });
+    for (const m of ['meta-llama/llama-prompt-guard-2-86m', 'whisper-large-v3', 'playai-tts', 'text-embedding-3-small']) h.f.providers.createModelConfig({ providerId: h.providerId, model: m });
+    expect(h.f.gateway.chainFor('noah')).toEqual([h.modelId, groq2.id]);
   });
 });
 
