@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+/**
+ * Live end-to-end test of the studio video flow against a running Ovelle (npm start / npm run dev).
+ *
+ *   node scripts/live-test.mjs              # both projects (research, then idea)
+ *   node scripts/live-test.mjs --only A     # just one
+ *   node scripts/live-test.mjs --voice-only # skip Higgsfield video: research, scripts and voice-over only
+ *
+ * What it does: finds (or creates) the Lumen & Leaf brand, checks Higgsfield, runs preflight, starts each project,
+ * prints every status change (watch the same thing in My AI Team), and STOPS at "Approve production" to ask you in the
+ * terminal. Nothing paid is approved without your "y". A project whose estimate would push the run over the $5 total,
+ * or over the Higgsfield credits you have, is not offered for approval. After production it saves the final mp4, three
+ * frames, ffprobe/loudnorm numbers and a report under live-test/ (git-ignored). It never publishes anything.
+ * Env: OVELLE_URL (default http://127.0.0.1:4777), LIVE_TEST_CAP_USD (default 5).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import readline from 'node:readline/promises';
+
+const BASE = (process.env.OVELLE_URL ?? 'http://127.0.0.1:4777').replace(/\/$/, '');
+const CAP_USD = Number(process.env.LIVE_TEST_CAP_USD ?? 5);
+const args = process.argv.slice(2);
+const ONLY = args.includes('--only') ? String(args[args.indexOf('--only') + 1] ?? '').toUpperCase() : null;
+let VOICE_ONLY = args.includes('--voice-only');
+const RUN = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const OUT = path.resolve('live-test'); fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
+const log = (...m) => console.log(`[${new Date().toLocaleTimeString()}]`, ...m);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+
+async function api(method, p, body) {
+  const res = await fetch(BASE + p, { method, headers: { 'content-type': 'application/json', 'x-ovelle-request': '1' }, body: body ? JSON.stringify(body) : undefined });
+  const text = await res.text(); let j; try { j = text ? JSON.parse(text) : null; } catch { j = text; }
+  if (!res.ok) { const msg = j?.error?.message ?? j?.message ?? text; const e = new Error(`${method} ${p} → ${res.status}: ${msg}`); e.body = j; throw e; }
+  return j;
+}
+const chosen = (p) => { const c = (p.concepts ?? []).find((x) => x.id === p.script?.conceptId); return p.script ? `${c?.title ?? 'untitled'} — "${p.script.beats?.[0]?.voiceover ?? ''}"` : '(none yet)'; };
+const have = (cmd) => { try { execFileSync(cmd, ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } };
+
+const PROJECTS = {
+  A: { label: 'A-research', mode: 'research', voice: 'XrExE9yKIg1WjnnlVkGX',
+    brief: 'Sparkling cold-brew tea in cans (Lumen & Leaf) as a zero-sugar afternoon drink for people who want something slower than a third coffee' },
+  B: { label: 'B-idea', mode: 'idea', voice: 'EXAVITQu4vr4xnSDxMaL',
+    brief: '3pm slump at a desk: someone opens a can of Jasmine Dusk instead of a third coffee, and the room slows down' },
+};
+const request = (p, voiceOnly, budgetUsd, creditCap) => ({
+  mode: p.mode, brief: p.brief, platform: 'tiktok', preset: 'tiktok_vertical',
+  deliverables: voiceOnly ? ['voiceover'] : ['video', 'voiceover'], durationSec: 15, voice: p.voice,
+  ...(voiceOnly ? {} : { shots: 'fewer' }), budgetUsd, ...(creditCap ? { creditCap } : {}), idempotencyKey: `live-test-${RUN}-${p.label}`,
+});
+
+const ledger = { usd: 0, credits: 0, creditsStart: null };
+const report = { run: RUN, base: BASE, capUsd: CAP_USD, projects: [], failures: [] };
+
+async function brand() {
+  const { brands } = await api('GET', '/api/brands');
+  const found = brands.find((b) => /lumen/i.test(b.name) && b.status !== 'archived');
+  if (found) { log(`Brand: ${found.name} (${found.id})`); return found; }
+  const b = await api('POST', '/api/brands', { name: 'Lumen & Leaf', domain: 'lumen-and-leaf.vercel.app',
+    description: 'Sparkling cold-brew tea in 330 ml cans: whole-leaf tea cold brewed for 14 hours, zero sugar, 10-12 calories, 20-30 mg caffeine, lightly carbonated. Not kombucha, not fermented.',
+    audience: 'People who want a slower, low-sugar afternoon or evening drink', tone: 'Calm, unhurried, minimalist, lightly poetic',
+    products: ['Jasmine Dusk', 'Yuzu Morning', 'Smoked Oolong', 'The Mixed Box'] });
+  log(`Brand created: ${b.name} (${b.id})`); return b;
+}
+
+async function higgsfield() {
+  const st = await api('POST', '/api/studio/higgsfield/check');
+  log(`Higgsfield: ${st.state ?? '?'} · plan ${st.plan ?? '?'} · credits ${st.credits ?? '?'}`);
+  return st;
+}
+
+async function preflight(b, req) {
+  const pf = await api('POST', `/api/studio/${b.id}/preflight`, req);
+  for (const c of pf.checks ?? []) log(`  preflight ${c.status.padEnd(7)} ${c.label}: ${c.detail}`);
+  log(`  preflight estimate: $${(pf.estUsd ?? 0).toFixed(2)}${pf.estCredits != null ? ` · ≈${Math.ceil(pf.estCredits)} Higgsfield credits (you have ${pf.credits ?? '?'})` : ''}`);
+  return pf;
+}
+
+async function waitFor(b, id, until) {
+  let last = '';
+  for (;;) {
+    const p = await api('GET', `/api/studio/${b.id}/projects/${id}`);
+    const key = `${p.status}|${p.stage ?? ''}|${(p.assets ?? []).map((a) => a.status).join(',')}`;
+    if (key !== last) { last = key; log(`  ${p.status}${p.stage ? ` · ${p.stage}` : ''}${p.assets?.length ? ` · assets: ${p.assets.map((a) => `${a.meta?.slot ?? a.kind}=${a.status}`).join(' ')}` : ''}${p.error ? ` · ERROR: ${p.error}` : ''}`); }
+    if (until(p)) return p;
+    if (['paused_budget', 'paused_confirm'].includes(p.status)) log('  Paused at a spending cap. Decide in the app (Create → Projects); this script keeps watching.');
+    await sleep(4000);
+  }
+}
+
+function measure(file) {
+  const m = {};
+  try { m.ffprobe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height', '-of', 'json', file]).toString()); } catch (e) { m.ffprobeError = String(e.message).slice(0, 300); }
+  try {
+    const err = execFileSync('ffmpeg', ['-hide_banner', '-i', file, '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], { stdio: ['ignore', 'ignore', 'pipe'] }).toString();
+    const s = err.lastIndexOf('{'); m.loudnorm = JSON.parse(err.slice(s, err.indexOf('}', s) + 1));
+  } catch (e) {
+    const err = e.stderr?.toString() ?? ''; const s = err.lastIndexOf('{');
+    if (s >= 0) { try { m.loudnorm = JSON.parse(err.slice(s, err.indexOf('}', s) + 1)); } catch { m.loudnormError = 'unreadable'; } } else m.loudnormError = String(e.message).slice(0, 300);
+  }
+  const dur = Number(m.ffprobe?.format?.duration ?? 0); m.frames = [];
+  if (dur > 0) for (const [i, t] of [0.15, 0.5, 0.85].entries()) {
+    const f = path.join(OUT, 'frames', `${path.basename(file, '.mp4')}-${i + 1}.jpg`);
+    try { execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String((dur * t).toFixed(2)), '-i', file, '-frames:v', '1', f]); m.frames.push(f); } catch { /* frame is optional */ }
+  }
+  return m;
+}
+
+async function runProject(b, key) {
+  const p = PROJECTS[key]; const rec = { key, label: p.label, voiceOnly: VOICE_ONLY };
+  report.projects.push(rec);
+  log(`\n━━ Project ${p.label} (${p.mode}) ━━`);
+  const hf = VOICE_ONLY ? null : await higgsfield();
+  const credits = hf?.credits ?? null; if (ledger.creditsStart == null) ledger.creditsStart = credits;
+  const leftUsd = Math.max(0, CAP_USD - ledger.usd);
+  if (leftUsd < 0.25) { rec.skipped = `Only $${leftUsd.toFixed(2)} of the $${CAP_USD} cap left`; log(`  Skipped: ${rec.skipped}`); return; }
+  const budget = Math.min(2.5, Math.floor(leftUsd * 100) / 100);
+  let req = request(p, VOICE_ONLY, budget, credits ?? undefined);
+  let pf = await preflight(b, req);
+  if (!pf.ok && !VOICE_ONLY) {
+    const onlyCredits = (pf.checks ?? []).filter((c) => c.status === 'missing').every((c) => c.id === 'credits');
+    if (!onlyCredits) throw new Error('Preflight says something other than credits is missing (see above). Fix it in Settings → Providers and run again.');
+    const ans = (await rl.question(`  Not enough Higgsfield credits for video. Run this project as research + scripts + voice-over only (no video)? [y/N] `)).trim().toLowerCase();
+    if (ans !== 'y') { rec.skipped = 'Not enough Higgsfield credits; owner chose not to run voice-only'; return; }
+    rec.voiceOnly = true; req = request(p, true, budget); pf = await preflight(b, req);
+  }
+  if (!pf.ok) throw new Error('Preflight still blocks this project (see above).');
+  rec.request = req; rec.preflight = { estUsd: pf.estUsd, estCredits: pf.estCredits ?? null, credits: pf.credits ?? null };
+
+  const created = await api('POST', `/api/studio/${b.id}/projects`, req);
+  rec.id = created.id; log(`  Started project ${created.id}. Watch it in My AI Team or Create → Projects.`);
+  let proj = await waitFor(b, created.id, (x) => ['awaiting_approval', 'completed', 'failed', 'cancelled', 'rejected'].includes(x.status));
+  if (proj.status !== 'awaiting_approval') { rec.final = proj.status; rec.error = proj.error; report.failures.push(`${p.label}: ${proj.status} before approval: ${proj.error ?? ''}`); return proj; }
+
+  // Approval: re-estimate with the real script, check the run-wide caps, then ask.
+  const plan = await api('GET', `/api/studio/${b.id}/projects/${created.id}/plan`);
+  const pf2 = await preflight(b, proj.request);
+  const estUsd = plan.reduce((s, x) => s + (x.estUsd ?? 0), 0); const estCredits = pf2.estCredits ?? 0;
+  rec.approvalPlan = plan; rec.approvalEstimate = { estUsd, estCredits, spentBeforeApproval: proj.spentUsd };
+  log('  Approval plan:'); for (const x of plan) log(`    ${x.slot.padEnd(12)} ${x.kind.padEnd(6)} ${x.source.padEnd(9)} ${x.provider?.label ?? '-'}  $${(x.estUsd ?? 0).toFixed(3)}${x.missing?.length ? `  MISSING ${x.missing.join(',')}` : ''}`);
+  log(`  Chosen script: ${chosen(proj)}`);
+  const runUsd = ledger.usd + proj.spentUsd + estUsd;
+  const problems = [];
+  if (runUsd > CAP_USD) problems.push(`run total would be about $${runUsd.toFixed(2)}, over the $${CAP_USD} cap`);
+  if (credits != null && estCredits > credits) problems.push(`needs about ${Math.ceil(estCredits)} credits, you have ${credits}`);
+  if (problems.length) { log(`  NOT offering approval: ${problems.join('; ')}. The project stays waiting in the app.`); rec.final = 'left_awaiting_approval'; rec.notApproved = problems; return proj; }
+  const ans = (await rl.question(`  Approve production? About $${estUsd.toFixed(2)} media${estCredits ? ` + ≈${Math.ceil(estCredits)} Higgsfield credits` : ''} (run total ≈ $${runUsd.toFixed(2)} of $${CAP_USD}). [y/N] `)).trim().toLowerCase();
+  if (ans !== 'y') { log('  Not approved. It stays waiting in the app.'); rec.final = 'left_awaiting_approval'; ledger.usd += proj.spentUsd; return proj; }
+  await api('POST', `/api/studio/${b.id}/projects/${created.id}/decision`, { decision: 'approve', comment: 'Approved by the owner during the live test' });
+  log('  Approved. Production, assembly and QA running…');
+  proj = await waitFor(b, created.id, (x) => ['completed', 'failed', 'cancelled', 'rejected'].includes(x.status));
+  rec.final = proj.status; rec.error = proj.error; ledger.usd += proj.spentUsd ?? 0;
+  if (proj.status !== 'completed') report.failures.push(`${p.label}: ${proj.status}: ${proj.error ?? ''}`);
+  for (const a of proj.assets ?? []) if (a.status === 'failed' || a.error) report.failures.push(`${p.label} asset ${a.meta?.slot ?? a.kind} (${a.provider ?? '?'}): ${a.error ?? a.status}`);
+
+  const final = (proj.assets ?? []).find((a) => a.provider === 'ffmpeg' && a.model === 'assembly' && a.status === 'ready');
+  if (final?.url) {
+    const file = path.join(OUT, `${RUN}-${p.label}.mp4`);
+    const res = await fetch(BASE + final.url); fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    rec.mp4 = file; rec.assemblyNotes = final.meta?.notes ?? []; rec.captions = final.meta?.captions ?? null; rec.timing = final.meta?.timing ?? null;
+    if (have('ffprobe') && have('ffmpeg')) rec.measure = measure(file); else rec.measure = { error: 'ffmpeg/ffprobe not on PATH' };
+    log(`  Saved ${file}`);
+  } else {
+    const audio = (proj.assets ?? []).find((a) => a.kind === 'audio' && a.status === 'ready');
+    if (audio?.url) { const file = path.join(OUT, `${RUN}-${p.label}-voiceover.mp3`); const res = await fetch(BASE + audio.url); fs.writeFileSync(file, Buffer.from(await res.arrayBuffer())); rec.voiceoverFile = file; log(`  Saved voice-over ${file}`); }
+  }
+  return proj;
+}
+
+function writeReport(projects) {
+  const lines = [`# Ovelle live test ${RUN}`, '', `Server: ${BASE} · cap $${CAP_USD}`, ''];
+  for (const rec of report.projects) {
+    const p = projects[rec.key] ?? {};
+    lines.push(`## Project ${rec.label}${rec.voiceOnly ? ' (voice-over only, no video)' : ''}`, '');
+    if (rec.skipped) { lines.push(`Skipped: ${rec.skipped}`, ''); continue; }
+    lines.push(`- Status: **${rec.final ?? p.status ?? '?'}**${rec.error ? ` · error: ${rec.error}` : ''}`);
+    lines.push(`- Preflight: $${(rec.preflight?.estUsd ?? 0).toFixed(2)}${rec.preflight?.estCredits != null ? `, ≈${Math.ceil(rec.preflight.estCredits)} credits` : ''}`);
+    if (rec.approvalEstimate) lines.push(`- Approval estimate: $${rec.approvalEstimate.estUsd.toFixed(2)} media, ≈${Math.ceil(rec.approvalEstimate.estCredits ?? 0)} credits`);
+    lines.push(`- Spent (project): $${(p.spentUsd ?? 0).toFixed(4)}${p.report?.spendUsd != null ? ` · report spendUsd $${p.report.spendUsd.toFixed(4)}` : ''}`);
+    lines.push(`- Chosen script: ${chosen(p)}`, `- Scripts compared: ${(p.scripts ?? []).length}`);
+    lines.push(`- Assets: ${(p.assets ?? []).map((a) => `${a.meta?.slot ?? a.kind} ${a.status}${a.provider ? ` (${a.provider})` : ''}${a.error ? ` — ${a.error}` : ''}`).join('; ') || 'none'}`);
+    if (rec.mp4) {
+      const s = rec.measure?.ffprobe?.streams?.find((x) => x.codec_type === 'video');
+      lines.push(`- MP4: ${rec.mp4} · ${Number(rec.measure?.ffprobe?.format?.duration ?? 0).toFixed(2)}s · ${s ? `${s.width}x${s.height}` : '?'}`);
+      lines.push(`- Loudness: ${rec.measure?.loudnorm ? `${rec.measure.loudnorm.input_i} LUFS integrated, true peak ${rec.measure.loudnorm.input_tp} dBTP` : rec.measure?.loudnormError ?? '?'}`);
+      lines.push(`- Captions: ${rec.captions ?? '?'} · timing: ${JSON.stringify(rec.timing)}`, `- Assembly notes: ${(rec.assemblyNotes ?? []).join(' | ') || 'none'}`);
+      lines.push(`- Frames: ${(rec.measure?.frames ?? []).join(', ')}`);
+    }
+    if (rec.voiceoverFile) lines.push(`- Voice-over: ${rec.voiceoverFile}`);
+    lines.push('');
+  }
+  lines.push('## Failures', '', ...(report.failures.length ? report.failures.map((f) => `- ${f}`) : ['- none']), '');
+  lines.push(`## Spend`, '', `- Run total (projects): $${ledger.usd.toFixed(4)} of $${CAP_USD}`, `- Higgsfield credits at start: ${ledger.creditsStart ?? '?'} · now: ${report.creditsEnd ?? '?'}`, `- Ledger before: ${JSON.stringify(report.spendBefore?.byKind ?? [])}`, `- Ledger after: ${JSON.stringify(report.spendAfter?.byKind ?? [])}`, '');
+  fs.writeFileSync(path.join(OUT, `report-${RUN}.md`), lines.join('\n'));
+  fs.writeFileSync(path.join(OUT, `report-${RUN}.json`), JSON.stringify({ ...report, full: projects }, null, 2));
+  log(`\nReport: ${path.join(OUT, `report-${RUN}.md`)} (full detail in report-${RUN}.json)`);
+}
+
+(async () => {
+  const projects = {};
+  try {
+    log(`Ovelle at ${BASE}`); await api('GET', '/api/brands');
+    report.spendBefore = await api('GET', '/api/spend').catch(() => null);
+    const b = await brand();
+    for (const key of ONLY ? [ONLY] : ['A', 'B']) {
+      try { const p = await runProject(b, key); if (p?.id) projects[key] = await api('GET', `/api/studio/${b.id}/projects/${p.id}`); }
+      catch (e) { report.failures.push(`${PROJECTS[key]?.label ?? key}: ${e.message}`); log(`  FAILED: ${e.message}`); }
+    }
+    report.spendAfter = await api('GET', '/api/spend').catch(() => null);
+    if (!VOICE_ONLY) report.creditsEnd = (await api('POST', '/api/studio/higgsfield/check').catch(() => ({}))).credits ?? null;
+  } catch (e) { report.failures.push(e.message); log(`FAILED: ${e.message}`); }
+  writeReport(projects); rl.close();
+})();
