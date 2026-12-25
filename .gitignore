@@ -10,3 +10,6 @@ data/
 coverage
 *.log
 .vercel
+
+# live test output (videos, frames, reports)
+live-test/
