@@ -35,3 +35,9 @@ export function autoOrder(models: MC[], tier: Tier, opts: { vision?: boolean } =
   const why = tier === 'cheap' ? `cheapest configured model (${first.model}${priceOf(first) === 0 ? ', local and free' : ''})` : tier === 'best' ? `strongest configured model by list price (${first.model}) — price is used as a proxy for capability` : `mid-priced model (${first.model})`;
   return { ids: order.map((m) => m.id), why };
 }
+
+/** Models that cannot write scripts (safety classifiers, speech, embeddings, image/video, tool-only agents): never used as a writer. */
+export const NOT_A_WRITER = /guard|whisper|tts|playai|orpheus|embed|moderation|dall-e|gpt-image|imagen|veo|compound|allam|rerank|clip\b/i;
+/** Rough writing strength for ordering discovered models (lower is better). A list of known names, not a benchmark; unknown names go last. */
+const WRITER_ORDER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /kimi-k2/i, /qwen3-32b|qwen-?3[:-]?32b/i, /llama-4-maverick/i, /deepseek-r1|deepseek-v3/i, /llama-4-scout/i, /qwen2\.5[:-]?(72|32)b|qwen2\.5-coder[:-]?32b/i, /gpt-oss-20b/i, /gemma2?-?9b|gemma3[:-]?(12|27)b/i, /qwen2\.5[:-]?(14|7)b|qwen3[:-]?(14|8)b/i, /llama-3\.1-8b|llama3\.[12]/i, /mistral|phi/i];
+export function writerRank(model: string): number { const i = WRITER_ORDER.findIndex((re) => re.test(model)); return i < 0 ? WRITER_ORDER.length : i; }

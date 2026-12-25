@@ -27,6 +27,6 @@ export function registerXrayRoutes(app: Express, f: Ovelle) {
   app.get('/api/xray/:b/:id/card.svg', wrap((req, res) => { res.setHeader('content-type', 'image/svg+xml'); res.send(xraySvg(report(req), { anonymous: anon(req) })); }));
 
   app.get('/api/local-ai', wrap(() => f.localAi.status()));
-  app.post('/api/local-ai/connect', wrap((req) => { const b = z.object({ model: z.string().min(1).max(120), makeDefault: z.boolean().optional() }).safeParse(req.body); if (!b.success) throw new OvelleError('bad_request', 'Say which model to use'); return f.localAi.connect(b.data.model, b.data.makeDefault); }));
+  app.post('/api/local-ai/connect', wrap((req) => { const b = z.object({ model: z.string().min(1).max(120), makeDefault: z.boolean().optional() }).safeParse(req.body); if (!b.success) throw new OvelleError('bad_request', 'Say which model to use'); return f.localAi.connect(b.data.model, b.data.makeDefault).then(async (st) => { const p = f.providers.list().find((x) => x.kind === 'ollama'); if (p) await f.discovery.discover(p.id).catch(() => undefined); return st; }); })); // the other installed models join the chain too
   app.post('/api/local-ai/pull', wrap((req) => { const b = z.object({ model: z.string().min(1).max(120) }).safeParse(req.body); if (!b.success) throw new OvelleError('bad_request', 'Say which model to download'); return f.localAi.startPull(b.data.model); }));
 }
