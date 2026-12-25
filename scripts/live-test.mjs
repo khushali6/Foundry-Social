@@ -11,6 +11,8 @@
  * terminal. Nothing paid is approved without your "y". A project whose estimate would push the run over the $5 total,
  * or over the Higgsfield credits you have, is not offered for approval. After production it saves the final mp4, three
  * frames, ffprobe/loudnorm numbers and a report under live-test/ (git-ignored). It never publishes anything.
+ * Video uses fitToCredits: if the clips would cost more Higgsfield credits than you have, Ovelle plans as many 5-second clips as
+ * the credits cover and reuses them across the whole script (the approval shows it).
  * Env: OVELLE_URL (default http://127.0.0.1:4777), LIVE_TEST_CAP_USD (default 5).
  */
 import fs from 'node:fs';
@@ -47,7 +49,7 @@ const PROJECTS = {
 const request = (p, voiceOnly, budgetUsd, creditCap) => ({
   mode: p.mode, brief: p.brief, platform: 'tiktok', preset: 'tiktok_vertical',
   deliverables: voiceOnly ? ['voiceover'] : ['video', 'voiceover'], durationSec: 15, voice: p.voice,
-  ...(voiceOnly ? {} : { shots: 'fewer' }), budgetUsd, ...(creditCap ? { creditCap } : {}), idempotencyKey: `live-test-${RUN}-${p.label}`,
+  ...(voiceOnly ? {} : { shots: 'per_beat', fitToCredits: true }), budgetUsd, ...(creditCap ? { creditCap } : {}), idempotencyKey: `live-test-${RUN}-${p.label}`,
 });
 
 const ledger = { usd: 0, credits: 0, creditsStart: null };
