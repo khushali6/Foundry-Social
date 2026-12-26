@@ -567,3 +567,12 @@ Media cost figures are **estimates**. Higgsfield is counted in credits from its 
 - Publishing needs a public https URL for the media. Ovelle doesn't host files publicly.
 - Ideas are only as grounded as the research. With no research run, they rest on the brand profile alone, and the report says so.
 - A voice-over that is still too long after 3 rounds is listed on the approval card. Use **Request changes** ("cut the voice-over to 45 words") or **Edit** before approving.
+
+## Video quality safeguards (from the first live video)
+
+- **Same person in every shot.** The look bible names one concrete person (hair, skin, build) for the whole post, and later clips are made from a frame of clip-1. If clip-1 is not ready, the later clips wait (not made, not charged); Retry parts makes them together.
+- **No replayed footage.** A clip that covers more time than it lasts is slowed a little (at most 1.5×) and then holds its last frame; it never loops back to its start.
+- **No long silent ending.** Without music, the video ends about 1.5 s after the last word. The script check also flags a voice-over that covers less than 70 % of the length, so the writer adds a closing line.
+- **Captions without libass.** If FFmpeg has no subtitles filter, captions are drawn with drawtext (set `OVELLE_CAPTION_FONT` to a .ttf if no system font is found). If neither works, preflight and the assembly notes say so.
+- **Measured loudness.** The final file is measured; if it is more than 1 LU off −14 LUFS, the gain is corrected, and the measured value is reported.
+- **Real product, real label.** Research keeps up to 4 product photos from the brand's own website in the media library, marked *not confirmed*. In the brief (Product photos) the owner confirms them with one click, or uploads their own. Confirmed product photos are sent as references and the prompt asks for the label to be copied exactly; without any, the prompt keeps labels out of focus instead of inventing text. Nothing unconfirmed is ever sent to a provider.

@@ -283,6 +283,14 @@ async function approveAndFinish(b, id, rec, p, credits, proj) {
   if (runUsd > CAP_USD) problems.push(`run total would be about $${runUsd.toFixed(2)}, over the $${CAP_USD} cap`);
   if (credits != null && estCredits > credits) problems.push(`needs about ${Math.ceil(estCredits)} credits, you have ${credits}`);
   if (problems.length) { log(`  NOT offering approval: ${problems.join('; ')}. The project stays waiting in the app.`); rec.final = 'left_awaiting_approval'; rec.notApproved = problems; return proj; }
+  // Product photos research found on the brand's website: the owner decides whether they may be sent as references (as in the app).
+  const site = (await api('GET', `/api/intel/${b.id}/media`).catch(() => [])).filter((m) => m.origin === 'website' && !m.rightsConfirmed);
+  if (site.length) {
+    log(`  Research found ${site.length} product photo(s) on the brand's website: ${site.map((m) => `${m.filename} (${BASE}/api/intel/${b.id}/media/${m.id}/file)`).join(', ')}`);
+    const ok = YES ? 'n' : (await rl.question('  Are these photos of your own product, and may they be sent to Higgsfield as references so the label is copied? [y/N] ')).trim().toLowerCase();
+    if (ok === 'y') { for (const m of site) await api('PATCH', `/api/intel/${b.id}/media/${m.id}`, { rightsConfirmed: true }); log('  Confirmed: they guide the product shots.'); rec.productPhotos = site.map((m) => m.filename); }
+    else log('  Not confirmed: the product shots keep any label out of focus instead.');
+  }
   const ans = (await rl.question(`  Approve production? About $${estUsd.toFixed(2)} media${estCredits ? ` + ≈${Math.ceil(estCredits)} Higgsfield credits` : ''} (run total ≈ $${runUsd.toFixed(2)} of $${CAP_USD}). [y/N] `)).trim().toLowerCase();
   if (ans !== 'y') { log('  Not approved. It stays waiting in the app.'); rec.final = 'left_awaiting_approval'; ledger.usd += proj.spentUsd; return proj; }
   await api('POST', `/api/studio/${b.id}/projects/${id}/decision`, { decision: 'approve', comment: 'Approved by the owner during the live test' });

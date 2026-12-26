@@ -250,6 +250,10 @@ export class CreativeStudio {
     }
     if (req.deliverables.includes('video') && !this.d.media.ffmpeg) checks.push({ id: 'ffmpeg', label: 'FFmpeg (joins clips, adds voice-over and captions)', status: 'missing', detail: 'FFmpeg is not installed on this computer. Install it (macOS: brew install ffmpeg), then restart Ovelle.' });
     else if (!this.d.media.ffmpeg && need.length) checks.push({ id: 'ffmpeg', label: 'FFmpeg (exact placement sizes)', status: 'warn', detail: "FFmpeg is not installed, so generated media keeps the provider's size instead of being cropped to the exact placement. Install it (macOS: brew install ffmpeg)." });
+    if (req.deliverables.includes('video') && !req.ugc && !(req.referenceAssetIds?.length) && req.useBrandAssets !== false && !this.confirmedProductPhotos(brandId, 1).length) {
+      const n = this.unconfirmedSitePhotos(brandId);
+      checks.push({ id: 'product_photos', label: 'Product photos', status: 'warn', detail: n ? `${n} photo${n > 1 ? 's' : ''} of your product ${n > 1 ? 'were' : 'was'} found on your website. Confirm ${n > 1 ? 'they show' : 'it shows'} your product (Product photos in the brief) so the video copies your real label instead of inventing one.` : 'No product photo yet, so the video cannot copy your real label. Add photos of your product (Product photos in the brief); research also looks for them on your website.' });
+    }
     if (req.ugc) { try { this.productPhotos(brandId, req, true); const small = this.smallPhotos(brandId, req); checks.push({ id: 'product', label: 'Product photos', status: small.length ? 'warn' : 'ok', detail: `${req.ugc.productAssetIds.length} photo(s) of ${req.ugc.productName}, sent to the provider as references.${small.length ? ` ${small.join(', ')} ${small.length > 1 ? 'are' : 'is'} under ${MIN_PRODUCT_SIDE}px on the short side and may look soft in the video; a sharper photo gives better results.` : ''}` }); } catch (e) { checks.push({ id: 'product', label: 'Product photos', status: 'missing', detail: (e as Error).message }); } }
     if (req.musicAssetId) { try { const a = this.d.media.asset(brandId, req.musicAssetId); if (!a.rightsConfirmed) checks.push({ id: 'music', label: 'Music', status: 'warn', detail: `“${a.filename}” is not marked as rights-confirmed, so it will not be used.` }); } catch { checks.push({ id: 'music', label: 'Music', status: 'warn', detail: 'The chosen music file was not found.' }); } }
     const plan = this.productionPlan(req, brandId, null);
@@ -961,6 +965,15 @@ export class CreativeStudio {
    * The owner's product photos for a UGC project, in the owner's order. With `strict` (on create) a photo that is missing, not an image
    * or not confirmed as the owner's own is an error: the photos are sent to the image/video provider as references.
    */
+  /** The owner's confirmed product photos (uploaded, or found on the brand's website and confirmed), website ones first, newest first. */
+  confirmedProductPhotos(brandId: string, max = 2): { id: string; filename: string; path: string; mime: string }[] {
+    const rows = this.d.db.prepare("SELECT id, filename, path, mime, origin, tags FROM media_assets WHERE brand_id=? AND rights_confirmed=1 AND mime IN ('image/jpeg','image/png','image/webp') ORDER BY CASE origin WHEN 'website' THEN 0 ELSE 1 END, created_at DESC").all(brandId) as { id: string; filename: string; path: string; mime: string; tags: string | null }[];
+    return rows.filter((r) => safeJson<string[]>(r.tags, []).includes('product') && fs.existsSync(r.path)).slice(0, max).map(({ id, filename, path: p, mime }) => ({ id, filename, path: p, mime }));
+  }
+  /** Product photos found on the brand's website that the owner has not confirmed yet. */
+  unconfirmedSitePhotos(brandId: string): number {
+    return (this.d.db.prepare("SELECT COUNT(*) n FROM media_assets WHERE brand_id=? AND origin='website' AND rights_confirmed=0").get(brandId) as { n: number }).n;
+  }
   productPhotos(brandId: string, req: CreativeRequest, strict = false): { id: string; filename: string; path: string; mime: string }[] {
     if (!req.ugc) return [];
     const out: { id: string; filename: string; path: string; mime: string }[] = [];
@@ -1084,6 +1097,12 @@ export class CreativeStudio {
     // UGC: the owner's product photos go first, so a provider that takes fewer references still sees the product.
     const products = this.productPhotos(brand.id, req); const productIds = new Set(products.map((x) => x.id));
     const refs = [...products.map((x) => ({ path: x.path, mime: x.mime })), ...(req.referenceAssetIds ?? []).filter((id) => !productIds.has(id)).map((id) => { try { const x = this.d.media.asset(brand.id, id); return x.mime.startsWith('image/') ? { path: x.path, mime: x.mime } : null; } catch { return null; } }).filter((x): x is { path: string; mime: string } => !!x)].slice(0, 4);
+    // No photos picked in the brief: the owner's confirmed product photos (uploaded or from the website) guide the product shots, so
+    // the real product and label are copied rather than invented. Never unconfirmed ones.
+    const autoProducts = !products.length && !(req.referenceAssetIds?.length) && req.useBrandAssets !== false ? this.confirmedProductPhotos(brand.id) : [];
+    refs.push(...autoProducts.map((x) => ({ path: x.path, mime: x.mime })));
+    const productRefs = products.length + autoProducts.length + (req.referenceAssetIds?.length ?? 0);
+    if (autoProducts.length) this.d.crew.say(wf, 'leo', 'mira', 'info', `Using your product photo${autoProducts.length > 1 ? 's' : ''} ${autoProducts.map((x) => `“${x.filename}”`).join(', ')} as reference so the product looks like the real one`);
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
     if (!p.resume && plan0Visual(req)) this.d.crew.say(wf, 'leo', 'mira', 'info', `Look for every shot of this post — ${this.look(brand, req, concept, p.projectId, script).summary}.`);
     // Credits: read the balance and Higgsfield's cost table first, so the plan below compares like with like against the approval.
@@ -1157,6 +1176,19 @@ export class CreativeStudio {
           else if (!(p.confirmUncertain ?? []).includes(item.slot)) { this.d.spend.settle(prior.id, 'unknown'); upd(id, { status: 'pending' }); this.d.crew.idle('leo'); return this.pauseForUncertain(p.projectId, item.slot, prior); }
           else this.d.spend.settle(prior.id, 'unknown', { note: `${item.slot}: may have been charged; the owner chose to generate again` });
         }
+        // One shot per beat: later clips are made from a frame of the first so the same person and place appear. If an earlier clip is
+        // not ready (live test: clip-1's job id was lost, clip-2 went ahead without it and showed a different person), wait instead
+        // of paying for a clip that will not match. Nothing is charged; "Retry parts" makes them together.
+        const clipNo = (x: string) => Number(x.match(/^clip-(\d+)$/)?.[1] ?? NaN);
+        if (!resume && item.kind === 'video' && req.shots === 'per_beat' && item.adapter.capabilities.references && this.d.media.ffmpeg && clipNo(item.slot) > 1) {
+          const before = plan.filter((x) => x.source === 'generate' && clipNo(x.slot) < clipNo(item.slot)).map((x) => x.slot);
+          const notReady = before.filter((x) => assetRow(x)?.status !== 'ready');
+          if (notReady.length && !(await anchorFrame(item.slot))) {
+            upd(id, { status: 'skipped', error: `Waiting for ${notReady[0]}: this shot is made from a frame of it so the same person and place appear. Not charged — Retry parts makes them together.` });
+            this.d.crew.say(wf, 'leo', 'mira', 'info', `${item.slot}: waiting for ${notReady[0]} so the same person appears (not made, not charged)`);
+            continue;
+          }
+        }
         while (true) {
           let reservation: string; let approvedCredits: number | null = null;
           if (resume) reservation = resume.reservation;
@@ -1180,6 +1212,7 @@ export class CreativeStudio {
           upd(id, { status: 'generating', provider: item.adapter.id, error: null, prompt });
           const anchorRef = item.kind === 'video' && req.shots === 'per_beat' && item.adapter.capabilities.references ? await anchorFrame(item.slot) : null;
           const refList = item.kind !== 'audio' && item.adapter.capabilities.references ? [...[...refs, ...(keyVisual() ? [keyVisual()!] : [])].slice(0, anchorRef ? 3 : 4), ...(anchorRef ? [anchorRef] : [])] : [];
+          if (item.kind !== 'audio' && !prompt.includes('label')) prompt = `${prompt} ${productRefs && refList.length ? 'The product is the one in the reference photo: copy its shape, colours and label exactly; if the label cannot be copied exactly, keep it turned away or out of focus.' : 'Do not write readable words on packaging or labels: keep any label turned away or softly out of focus.'}`.slice(0, 4000);
           if (anchorRef && !prompt.includes('frame from the first shot')) prompt = `${prompt} The last reference image is a frame from the first shot of this video: keep the same person, place, light and colours, and change only what this shot describes.`.slice(0, 3900);
           let res; let submitted = !!resume?.requestId;
           try {

@@ -71,7 +71,7 @@ describe.skipIf(!hasFfmpeg)('assembly with real word timings', () => {
     const beats = [beat(0, 3, 'one two three'), beat(3, 6, 'four five six')];
     const words = [{ w: 'one', t0: 0.1, t1: 0.5 }, { w: 'two', t0: 0.6, t1: 1 }, { w: 'three', t0: 1.1, t1: 1.6 }, { w: 'four', t0: 2.5, t1: 3 }, { w: 'five', t0: 3.1, t1: 3.6 }, { w: 'six', t0: 3.7, t1: 4.5 }];
     const res = await assemble({ scenes: [{ file: a, kind: 'video' }, { file: b, kind: 'video' }], beats, width: 360, height: 640, durationSec: 6, voiceover: vo, words, sceneOfBeat: [0, 1], out: path.join(dir, 'out.mp4') });
-    expect(res.notes).toEqual(expect.arrayContaining(['Cuts and captions follow the real word timings of the voice-over', 'Loudness normalised to −14 LUFS (the level the platforms play at)']));
+    expect(res.notes).toEqual(expect.arrayContaining(['Cuts and captions follow the real word timings of the voice-over'])); expect(res.notes.join(' ')).toMatch(/Loudness measured at -1[345]\.\d LUFS/);
     expect(res.timing[1].t0).toBeCloseTo(2.42, 1); // the second beat starts at its first word, not at the scripted 3 s
     expect(res.captions[1]).toMatchObject({ text: 'four five six' });
     expect(res.durationSec).toBeGreaterThan(4.5);

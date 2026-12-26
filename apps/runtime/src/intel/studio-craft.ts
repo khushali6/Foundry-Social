@@ -358,6 +358,8 @@ export function ruleCheck(s: { durationSec: number | null; beats: Beat[]; captio
     if (!s.beats.length) out.push({ severity: 'blocker', area: 'timing', detail: 'The script has no timed beats', fix: 'Write beats with start/end seconds', source: 'rule' });
     else {
       if (Math.abs(end - s.durationSec) > Math.max(1, s.durationSec * 0.1)) out.push({ severity: 'major', area: 'timing', detail: `Beats end at ${end}s but the brief asks for ${s.durationSec}s`, fix: `Re-time the beats to finish at ${s.durationSec}s`, source: 'rule' });
+      // Too little speech leaves the end of the video silent (live test: 23 words ≈ 9 s for 15 s; the video closed on 3 s of silence).
+      if (req.deliverables?.includes('voiceover') && words(vo) > 0 && speech < s.durationSec * 0.7) out.push({ severity: 'major', area: 'timing', detail: `Voice-over is only ${words(vo)} words ≈ ${speech.toFixed(1)}s for a ${s.durationSec}s video, so the last ${(s.durationSec - speech).toFixed(0)}s would be silent`, fix: `Add about ${Math.ceil(s.durationSec * 0.8 * WORDS_PER_SEC) - words(vo)} words, for example a closing line with the call to action on the last beat`, source: 'rule' });
       if (speech > s.durationSec * 1.05) out.push({ severity: 'major', area: 'timing', detail: `Voice-over is ${words(vo)} words ≈ ${speech.toFixed(1)}s at ${WORDS_PER_SEC} words/s — longer than ${s.durationSec}s`, fix: `Cut to about ${Math.floor(s.durationSec * WORDS_PER_SEC)} words`, source: 'rule' });
       s.beats.forEach((b, i) => { if (b.t1 <= b.t0 || (i > 0 && b.t0 < s.beats[i - 1].t1 - 0.01)) out.push({ severity: 'major', area: 'timing', detail: `Beat ${i + 1} (${b.t0}–${b.t1}s) overlaps or runs backwards`, fix: 'Make beats consecutive', source: 'rule' }); });
     }

@@ -94,7 +94,7 @@ describe('look bible', () => {
     expect(lookBible({ projectId: 'cp_9', brand, req: req(), concept: { visual: 'a rainy commute', tone: 'calm' }, scriptText: 'soft morning light' }).light).toMatch(/overcast/);
     const l = lookBible({ projectId: 'cp_9', brand, req: req(), concept: { visual: 'A rainy commute, coffee at the bus stop', tone: 'calm' } });
     expect(l.light).toBe('soft overcast daylight');
-    expect(l.person).toMatch(/same ordinary-looking person in every shot, in their (early|mid|late) 20s|in their early 30s/);
+    expect(l.person).toMatch(/same person in every shot: a (woman|man) with .*, in their (early|mid|late) 20s|in their early 30s/);
     expect(l.person).toMatch(/exactly two arms and two hands/);
     const p = lookPrompt(l, 'video'); expect(p).toMatch(/35mm/); expect(p).toMatch(/filmed, not generated/);
     expect(lookPrompt(l, 'image')).toMatch(/A photograph on a 35mm-equivalent lens/);

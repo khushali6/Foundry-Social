@@ -54,16 +54,17 @@ describe('from script to Higgsfield', () => {
     expect(first.aspectRatio).toBe('9:16'); expect(first.durationSec).toBe(4); expect(first.maxCredits).toBe(28);
     expect(first.prompt).toMatch(/Light: soft early-morning daylight/); expect(first.prompt).not.toMatch(/evening/); // the script says morning, so the look must too
     expect(first.prompt).toMatch(/Phone alarm buzzes/); // the beat's own visual is in the prompt
+    expect(first.prompt).toMatch(/Do not write readable words on packaging/); expect(first.references).toBe(0); // no product photo: no invented label text
     if (process.env.TRACE) (await import('node:fs')).writeFileSync(process.env.TRACE, JSON.stringify({ winner: p.script!.beats, plan: plan.map((x) => ({ slot: x.slot, sec: x.sec, credits: x.estCredits })), sentToHiggsfield: rec.calls }, null, 2));
   });
 
   it('a clip that Higgsfield started but whose job id was lost is found in the account and picked up, not paid for again', async () => {
     const JOBS = ['job-1', 'job-2', 'job-3', 'job-4', 'job-5', 'job-6'];
     class Lost extends Recorder {
-      lost = true; resumed: (string | null)[] = []; asked: string[][] = [];
+      lost = true; lostCalls = 0; resumed: (string | null)[] = []; asked: string[][] = [];
       async findJob(_from: number, _to: number, exclude: string[] = []) { this.asked.push(exclude); return JOBS.find((x) => !exclude.includes(x)) ?? null; }
       override async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, s: AbortSignal | undefined, o: { maxCredits?: number | null; resumeId?: string | null } = {}) {
-        if (this.lost) throw new OvelleError('invalid_response', 'Higgsfield accepted the video request but did not say which job it started (it may have been charged)');
+        if (this.lost) { this.lostCalls++; throw new OvelleError('invalid_response', 'Higgsfield accepted the video request but did not say which job it started (it may have been charged)'); }
         this.resumed.push(o.resumeId ?? null); return super.video(req, s, o);
       }
     }
@@ -82,11 +83,36 @@ describe('from script to Higgsfield', () => {
     const p1 = h.f.intel.studio.get(b.id, p0.id); expect(p1.error ?? p1.status).toBe('awaiting_approval');
     h.f.intel.studio.decide(b.id, p0.id, 'approve'); await h.f.intel.jobs.drain(30_000);
     const clips = () => h.f.intel.studio.get(b.id, p0.id).assets.filter((a) => String(a.meta.slot).startsWith('clip-'));
-    const n = clips().length; expect(n).toBeGreaterThanOrEqual(1); expect(clips().every((a) => a.status === 'failed')).toBe(true);
+    const n = clips().length; expect(n).toBeGreaterThanOrEqual(2);
+    // only clip-1 was sent; the later clips waited for it (same person) and were not made or charged
+    expect(rec.lostCalls).toBe(1); expect(clips().find((a) => a.meta.slot === 'clip-1')!.status).toBe('failed');
+    for (const a of clips().filter((x) => x.meta.slot !== 'clip-1')) { expect(a.status).toBe('skipped'); expect(a.error).toMatch(/Waiting for clip-1.*Not charged/); }
     // the retry finds each lost job in the account instead of starting (and paying for) a new one
     rec.lost = false; h.f.intel.studio.retryParts(b.id, p0.id); h.f.intel.studio.decide(b.id, p0.id, 'approve'); await h.f.intel.jobs.drain(30_000);
-    expect(rec.resumed).toEqual(JOBS.slice(0, n)); // each clip picked up its own job, none started afresh
-    expect(rec.asked[0]).toEqual([]); if (n > 1) expect(rec.asked[1]).toContain('job-1'); // a job already taken is never reused
+    expect(rec.resumed[0]).toBe('job-1'); expect(rec.asked[0]).toEqual([]); // clip-1 picked up its job instead of starting (and paying for) a new one
+    expect(rec.resumed.slice(1).every((x) => x === null)).toBe(true); // nothing else was lost, so nothing else is looked up
+  });
+
+  it('a confirmed product photo (uploaded or from the website) is sent as a reference and the label is copied, not invented', async () => {
+    const rec = new Recorder();
+    const gen = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null; hf: () => HfVideoSource }; const prev = gen.keyOf;
+    gen.keyOf = (k) => (k === 'HIGGSFIELD_CLI' ? 'k' : prev(k)); gen.hf = () => rec;
+    (h.f.intel.studio as unknown as { d: { hf: () => HfVideoSource } }).d.hf = () => rec;
+    (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
+    const b = h.f.brands.create({ name: 'Lumen & Leaf', domain: 'lumen.test', category: 'tea', tone: 'calm, warm', products: ['Jasmine Dusk'] } as never);
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(64)]);
+    const site = h.f.intel.media.upload(b.id, { filename: 'Jasmine Dusk can.png', mime: 'image/png', data: png, origin: 'website', tags: ['product', 'from website'] }).asset;
+    const base = { brief: 'A calm afternoon with Jasmine Dusk.', platform: 'tiktok', preset: 'tiktok_vertical', deliverables: ['video'], durationSec: 15, shots: 'per_beat', mode: 'idea' };
+    expect((await h.f.intel.studio.preflightLive(b.id, base as never)).checks.find((c) => c.id === 'product_photos')?.detail).toMatch(/1 photo of your product was found on your website. Confirm/);
+    h.f.intel.media.setRights(b.id, site.id, { rightsConfirmed: true });
+    expect((await h.f.intel.studio.preflightLive(b.id, base as never)).checks.find((c) => c.id === 'product_photos')).toBeUndefined();
+    h.script.on('refine', J({ core: 'Jasmine Dusk calms the afternoon', must_keep: ['Jasmine Dusk'], versions: [V('Before the bus', 'A calm minute'), V('Two minutes', 'A real-time pause'), V('Ten steps', 'One step, not ten')] }))
+      .on('mira', script('one'), script('two'), script('three'))
+      .on('compare', J({ ranking: ['A', 'B', 'C'], why: { A: 'Clear' } }), J({ ranking: ['A', 'C', 'B'], why: { A: 'Clear' } }))
+      .on('ava', J({ verdict: 'approve', issues: [] }));
+    const p0 = h.f.intel.studio.create(b.id, base as never); await h.f.intel.jobs.drain(20_000);
+    h.f.intel.studio.decide(b.id, p0.id, 'approve'); await h.f.intel.jobs.drain(30_000);
+    expect(rec.calls[0].references).toBeGreaterThanOrEqual(1); expect(rec.calls[0].prompt).toMatch(/copy its shape, colours and label exactly/);
   });
 
   it('fits to credits: fewer 5-second clips spread over every beat, fixed at approval, and blocked without the option', async () => {
