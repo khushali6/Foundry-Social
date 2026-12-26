@@ -40,7 +40,7 @@ export interface MediaProviderInfo { id: string; label: string; kind: MediaKind;
  * - onSubmitted: called with the provider's job id the moment it is known, so it can be stored before we wait for the result.
  * - resumeId: a job id stored by an interrupted run; the adapter polls that job instead of submitting (and paying for) a new one.
  */
-export interface GenerateOpts { idempotencyKey?: string; resumeId?: string | null; onSubmitted?: (providerRequestId: string) => void; /** Credits the owner approved for this call; a provider billed in credits refuses to start when its own price is higher. */ maxCredits?: number | null; /** The Higgsfield source for this user (local connector or hosted sign-in); set by MediaGenerator. */ hf?: HfVideoSource }
+export interface GenerateOpts { idempotencyKey?: string; resumeId?: string | null; onSubmitted?: (providerRequestId: string) => void; /** Credits the owner approved for this call; a provider billed in credits refuses to start when its own price is higher. */ maxCredits?: number | null; /** The Higgsfield source for this user (local connector or hosted sign-in); set by MediaGenerator. */ hf?: HfVideoSource; /** Job ids already belonging to other clips (never taken as this clip's job). */ exclude?: string[] }
 
 export interface MediaAdapter {
   id: string; label: string; kind: MediaKind; envKey: string; capabilities: MediaCapabilities;
@@ -197,7 +197,7 @@ const higgsfieldVideo: MediaAdapter = {
   estCredits(req, hf) { return (hf ?? higgsfieldCli).cachedCost(clipLen(req.durationSec), closestAspect(req.width ?? 1080, req.height ?? 1920, this.capabilities.aspectRatios!)); },
   async generate(req, _key, signal, opts) {
     const aspectRatio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!); const durationSec = clipLen(req.durationSec);
-    const { url, jobId } = await (opts?.hf ?? higgsfieldCli).video({ prompt: req.prompt.slice(0, 4000) || 'A calm product shot', durationSec, aspectRatio, references: opts?.resumeId ? [] : (req.references ?? []).map((r) => r.path) }, signal, { resumeId: opts?.resumeId, onSubmitted: opts?.onSubmitted, maxCredits: opts?.maxCredits });
+    const { url, jobId } = await (opts?.hf ?? higgsfieldCli).video({ prompt: req.prompt.slice(0, 4000) || 'A calm product shot', durationSec, aspectRatio, references: opts?.resumeId ? [] : (req.references ?? []).map((r) => r.path) }, signal, { resumeId: opts?.resumeId, onSubmitted: opts?.onSubmitted, maxCredits: opts?.maxCredits, exclude: opts?.exclude });
     const viaHosted = !!opts?.hf && opts.hf !== higgsfieldCli;
     const bytes = await safeDownload(url, signal, {}, 'the Higgsfield video'); // public https links only; no credentials are sent
     return { bytes, mime: 'video/mp4', ext: 'mp4', model: viaHosted ? 'higgsfield-auto' : HF_VIDEO_MODEL(), durationSec, meta: { aspectRatio, requestId: jobId, references: req.references?.length ?? 0, via: viaHosted ? 'higgsfield-mcp' : 'higgsfield-cli', ...(viaHosted && req.references?.length ? { referencesNotSent: req.references.length } : {}) } };

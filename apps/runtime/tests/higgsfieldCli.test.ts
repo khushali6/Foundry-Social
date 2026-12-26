@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HiggsfieldCli, allowedFixes, bundledCli, cliEnv, findCli, findJobId, findVideoUrl, parseWorkspaces, signInUrlFrom, type HfProc, type HfRun } from '../src/media/higgsfieldCli.js';
+import { HiggsfieldCli, allowedFixes, jobsBetween, bundledCli, cliEnv, findCli, findJobId, findVideoUrl, parseWorkspaces, signInUrlFrom, type HfProc, type HfRun } from '../src/media/higgsfieldCli.js';
 import { createApp } from '../src/api/server.js';
 import { MEDIA_ADAPTERS } from '../src/media/generation.js';
 import { makeHarness, type Harness } from './helpers.js';
@@ -63,6 +63,25 @@ describe('Higgsfield CLI (your subscription)', () => {
     expect(sent).toEqual(['seedance_2_0 --resolution=1080p', 'seedance_2_0_mini --resolution=1080p', 'seedance_2_0_mini --resolution=720p']);
     await cli.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined);
     expect(sent.at(-1)).toBe('seedance_2_0_mini --resolution=720p'); expect(sent).toHaveLength(4); // remembered
+  });
+
+  it('reads a job id from list-shaped, numeric or text replies', () => {
+    expect(findJobId({ job_ids: ['abc-123'] })).toBe('abc-123');
+    expect(findJobId({ jobs: [{ id: 42001 }] })).toBe('42001');
+    expect(findJobId(null, 'Created job 3f2a9c1e-1b2c-4d5e-8f90-123456789abc, waiting…')).toBe('3f2a9c1e-1b2c-4d5e-8f90-123456789abc');
+    expect(findJobId({ status: 'queued' }, 'ok')).toBeNull();
+  });
+
+  it('a create reply without a job id is matched to the job in the account list instead of being lost', async () => {
+    const now = Date.now();
+    const list = { items: [{ id: 'old-1', model: 'seedance_2_0_mini', created_at: new Date(now - 3600_000).toISOString() }, { id: 'taken-1', model: 'seedance_2_0_mini', created_at: new Date(now).toISOString() }, { id: 'new-2', model: 'seedance_2_0_mini', created_at: new Date(now + 1000).toISOString() }] };
+    expect(jobsBetween(list, now - 60_000, now + 60_000).map((x) => x.id)).toEqual(['taken-1', 'new-2']);
+    const { cli } = fakeCli({ 'model get': ok(MODEL), 'account status': ok({ credits: 1 }), 'generate create': ok({ status: 'queued' }), 'generate list': ok(list),
+      'generate wait': ok({ status: 'completed', video: { url: 'https://cdn.example.com/c.mp4' } }) });
+    const got: string[] = [];
+    const r = await cli.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined, { exclude: ['taken-1'], onSubmitted: (id) => got.push(id) });
+    expect(r.jobId).toBe('new-2'); expect(got).toEqual(['new-2']);
+    expect(await cli.findJob(now - 60_000, now + 60_000, ['taken-1', 'new-2'])).toBeNull();
   });
 
   it('reads allowed values from a refusal', () => {
