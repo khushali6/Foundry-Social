@@ -125,8 +125,8 @@ export class Intel {
   start() {
     this.jobs.start();
     // Watchdog: a project whose job died (crash past its retries, killed process) is marked failed with a Retry path, never left "producing".
-    try { this.studio.recoverStuck(); } catch { /* never block startup */ }
-    this.stuckTimer = setInterval(() => { try { this.studio.recoverStuck(); } catch { /* next round */ } }, 2 * 60_000); this.stuckTimer.unref();
+    try { this.studio.recoverStuck(); this.research.recoverOrphans(); } catch { /* never block startup */ }
+    this.stuckTimer = setInterval(() => { try { this.studio.recoverStuck(); this.research.recoverOrphans(); } catch { /* next round */ } }, 2 * 60_000); this.stuckTimer.unref();
     this.d.bus.subscribe((e) => { if (e.type === 'job.updated' && ['dead', 'failed', 'cancelled'].includes(String((e.payload as { status?: string }).status)) && String((e.payload as { kind?: string }).kind).startsWith('studio.')) setImmediate(() => { try { this.studio.recoverStuck(); } catch { /* next round */ } }); });
     // Keep metrics of authorized accounts fresh (every 6 h) so the learning loop sees post-publication performance.
     this.timer = setInterval(() => {

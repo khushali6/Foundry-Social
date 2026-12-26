@@ -420,6 +420,16 @@ describe('workspace data for the redesigned pages', () => {
     const again = await h.f.intel.research.briefScan(brand.id, 'slow chocolate moments', 'Research for a video', { signal: new AbortController().signal, heartbeat: () => undefined });
     expect(again.stages.map((x) => x.key)).toEqual(['market', 'competitor_identification', 'trends']); // the site is not read twice
   });
+  it('a video job that times out mid-research leaves no run "running", so the brand can still be deleted', async () => {
+    h.f.intel.hasModel = () => false; const brand = mkBrand(); const ctrl = new AbortController();
+    h.f.search.override = { search: async () => { ctrl.abort(new Error('Job timed out after 1200s')); throw new Error('aborted'); } };
+    await h.f.intel.research.briefScan(brand.id, 'slow chocolate', 'Research for a video', { signal: ctrl.signal, heartbeat: () => undefined }).catch(() => undefined);
+    expect(h.f.intel.research.list(brand.id).map((r) => r.status)).not.toContain('running');
+    // a run orphaned by a crash (no live job) is closed by the sweep
+    const r = h.f.intel.research.start(brand.id, { inline: true, stages: ['market'] } as never);
+    expect(h.f.intel.research.recoverOrphans()).toBe(1); expect(h.f.intel.research.get(r.id).status).toBe('failed');
+    expect(() => h.f.brands.remove(brand.id)).not.toThrow();
+  });
   it('compares the brand with chosen competitors from grounded facts, and serves media with range support', async () => {
     h.f.intel.hasModel = () => false; const brand = mkBrand(); h.f.intel.competitors.upsert(brand.id, { name: 'Rivalbar', domain: `localhost:${port}`, status: 'confirmed', source: 'user' });
     h.f.intel.research.start(brand.id); await h.f.intel.jobs.drain(30_000);
