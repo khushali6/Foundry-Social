@@ -316,6 +316,17 @@ describe('recovery: a finished project can re-make only what failed', () => {
     for (const a of slides) { expect(a).toMatchObject({ status: 'ready', width: 1080, height: 1350 }); expect(a.qa?.ok).toBe(true); }
     expect(prov.calls).toHaveLength(3);
   });
+  it('retrying the same failed part twice asks for a fresh approval each time (the decided one is not reused)', async () => {
+    const b = mkBrand();
+    const broken = provider('broken-img', async () => { throw new OvelleError('bad_request', 'Prompt rejected by the provider'); }); use(broken);
+    const p = await toApproval(b); h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
+    const first = h.f.intel.studio.retryParts(b.id, p.id); h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
+    expect(h.f.intel.studio.get(b.id, p.id).assets.find((a) => a.meta.slot === 'image')!.status).toBe('failed'); // still failing
+    const second = h.f.intel.studio.retryParts(b.id, p.id); // same plan as the first retry
+    expect(second.approvalId).not.toBe(first.approvalId); expect(h.f.approvals.get(second.approvalId!).status).toBe('pending');
+    expect(() => h.f.intel.studio.decide(b.id, p.id, 'approve')).not.toThrow(); await run();
+    expect(broken.calls).toHaveLength(3); // made once, then once per approved retry
+  });
   it('retries a failed part with another provider after approval, keeping everything else; declining keeps the project as it was', async () => {
     const b = mkBrand();
     const broken = provider('broken-img', async () => { throw new OvelleError('bad_request', 'Prompt rejected by the provider'); });
