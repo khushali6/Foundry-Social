@@ -134,9 +134,21 @@ export function encodePng(w: number, h: number, rgba: Uint8Array): Buffer {
 }
 
 /** One caption (lines split by \n) as a PNG: white bold text on a rounded, half-transparent dark box. */
+/** Look-alikes for characters a font often lacks. Hyphen variants always map to "-": some fonts give U+2011 an empty glyph, which
+ * drew "flambé‑ing" and "cold‑brew" with a gap (live test). */
+const SAME: Record<string, string> = { '\u2010': '-', '\u2011': '-', '\u2012': '-' };
+const LOOKALIKE: Record<string, string> = { '\u2013': '-', '\u2014': '-', '\u2015': '-', '\u2212': '-', '\u2018': "'", '\u2019': "'", '\u201A': "'", '\u201C': '"', '\u201D': '"', '\u201E': '"', '\u2026': '...', '\u00A0': ' ', '\u2009': ' ', '\u202F': ' ', '\u2007': ' ' };
+/** Glyphs for one character: itself; else a look-alike; else the letter without its accent; else nothing (never the empty-box glyph). */
+export function glyphsFor(font: TtFont, ch: string): number[] {
+  if (SAME[ch]) return [...SAME[ch]].map((c) => font.glyphOf(c.codePointAt(0)!));
+  const g = font.glyphOf(ch.codePointAt(0)!); if (g) return [g];
+  const alt = LOOKALIKE[ch] ?? ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  if (alt && alt !== ch) { const gs = [...alt].map((c) => font.glyphOf(c.codePointAt(0)!)); if (gs.every(Boolean)) return gs; }
+  return ch.trim() ? [] : [font.glyphOf(32)];
+}
 export function captionPng(font: TtFont, text: string, sizePx: number): { png: Buffer; width: number; height: number } {
   const scale = sizePx / font.unitsPerEm; const lineH = Math.round((font.ascender - font.descender) * scale * 1.12);
-  const pad = Math.round(sizePx * 0.4); const lines = text.split('\n').map((l) => [...l].map((ch) => font.glyphOf(ch.codePointAt(0)!)));
+  const pad = Math.round(sizePx * 0.4); const lines = text.split('\n').map((l) => [...l].flatMap((ch) => glyphsFor(font, ch)));
   const widths = lines.map((gs) => gs.reduce((s, g) => s + font.advance(g) * scale, 0));
   const W = Math.ceil(Math.max(1, ...widths) + pad * 2), H = lineH * lines.length + pad * 2;
   const polys: { x: number; y: number }[][] = [];

@@ -82,6 +82,14 @@ describe('attention checklist', () => {
 });
 
 describe('look bible', () => {
+  it('a role the idea depends on decides the outfit; otherwise the outfit is the project\'s own', () => {
+    const chef = lookBible({ projectId: 'cp_1', brand, req: req(), concept: { title: 'Chef\'s Sparkling Brew', visual: 'A cooking-show parody', tone: 'deadpan' } });
+    expect(chef.person).toContain("a chef's white double-breasted jacket");
+    const byScript = lookBible({ projectId: 'cp_1', brand, req: req(), concept: { title: 'Case closed' }, scriptText: 'A detective holds the can up to the light' });
+    expect(byScript.person).toContain("a detective's trench coat");
+    const plain = lookBible({ projectId: 'cp_1', brand, req: req(), concept: { title: 'The 3PM Wall', visual: 'A tired worker at a desk' } });
+    expect(plain.person).not.toMatch(/chef|robe|trench|lab coat/);
+  });
   it('is the same for every shot of one project and differs between projects', () => {
     const a1 = lookBible({ projectId: 'cp_1', brand, req: req(), concept: null }); const a2 = lookBible({ projectId: 'cp_1', brand, req: req(), concept: null });
     expect(a1).toEqual(a2);

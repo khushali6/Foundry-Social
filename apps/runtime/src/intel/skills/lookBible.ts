@@ -43,6 +43,24 @@ export function ageFor(text: string): string | null {
   return null;
 }
 
+/** A role the idea depends on decides the outfit (a cooking-show parody needs a chef). With a random outfit the live test's chef came out
+ * as a man in a grey sweatshirt in a home kitchen, and the joke was gone. */
+const ROLES: [RegExp, string][] = [
+  [/\b(chefs?|cooking show|cooking-show)\b/i, "a chef's white double-breasted jacket"],
+  [/\b(judges?|courtroom)\b/i, "a judge's black robe"],
+  [/\b(detectives?|investigators?|crime scene|autopsy)\b/i, 'a detective\'s trench coat'],
+  [/\b(scientists?|lab coat|laboratory)\b/i, 'a white lab coat and safety glasses'],
+  [/\b(doctors?|surgeons?|nurses?)\b/i, 'medical scrubs'],
+  [/\b(news ?anchors?|newsreaders?|reporters?)\b/i, 'a sharp blazer, like a TV news anchor'],
+  [/\b(baristas?)\b/i, "a barista's apron"],
+  [/\b(waiters?|sommeliers?|butlers?)\b/i, 'a waiter\'s black waistcoat and white shirt'],
+  [/\b(astronauts?)\b/i, 'an astronaut suit'],
+  [/\b(referees?)\b/i, "a referee's striped shirt"],
+  [/\b(coach|personal trainer|gym trainer)\b/i, 'sportswear with a whistle'],
+  [/\b(magicians?)\b/i, "a magician's black suit"],
+];
+export function roleOutfit(text: string): string | null { return ROLES.find(([rx]) => rx.test(text))?.[1] ?? null; }
+
 export function lookBible(i: { projectId: string; brand: BrandDto; req: CreativeRequest; concept: { tone?: string; visual?: string; title?: string } | null; hasReferences?: boolean; /** The script's own shot descriptions: a light named there is used when the concept names none. */ scriptText?: string }): LookBible {
   const n = seed(i.projectId); const ugc = i.req.ugc ?? null; const text = `${i.concept?.visual ?? ''} ${i.concept?.tone ?? ''} ${i.concept?.title ?? ''}`;
   const light = LIGHTS.find(([rx]) => rx.test(text))?.[1] ?? LIGHTS.find(([rx]) => rx.test(i.scriptText ?? ''))?.[1] ?? pick(SEED_LIGHTS, n, 1);
@@ -57,8 +75,8 @@ export function lookBible(i: { projectId: string; brand: BrandDto; req: Creative
   const age = ageFor(`${i.req.audience ?? ''} ${i.brand.audience ?? ''}`);
   let person: string | null = null;
   if (ugc?.presenter === 'hands') person = `The same pair of hands in every shot: ${pick(HANDS, n, 2)}; exactly two hands with five fingers each.`;
-  else if (ugc?.presenter !== 'product') person = `If a person appears, it is the same person in every shot: ${pick(IDENTITY, n, 4)}${age ? `, ${age}` : ''}, wearing ${pick(WARDROBE, n, 3)} — never a different person, gender or hairstyle from shot to shot; real skin texture with pores and fine lines, natural flyaway hair, no beauty smoothing; exactly two arms and two hands, five fingers each.`;
-  const realism = 'Make it look filmed, not generated: ordinary lived-in surroundings with a little everyday clutter, believable slightly imperfect framing, physically consistent shadows and reflections, real material textures; no glow, no lens flares, no HDR halo, no waxy or plastic-looking skin, nothing floating, no perfect symmetry.';
+  else if (ugc?.presenter !== 'product') person = `If a person appears, it is the same person in every shot: ${pick(IDENTITY, n, 4)}${age ? `, ${age}` : ''}, wearing ${roleOutfit(`${text} ${i.scriptText ?? ''}`) ?? pick(WARDROBE, n, 3)} — never a different person, gender or hairstyle from shot to shot; real skin texture with pores and fine lines, natural flyaway hair, no beauty smoothing; exactly two arms and two hands, five fingers each.`;
+  const realism = 'Make it look filmed, not generated: the setting each shot describes, real and lived-in, with a little everyday clutter, believable slightly imperfect framing, physically consistent shadows and reflections, real material textures; no glow, no lens flares, no HDR halo, no waxy or plastic-looking skin, nothing floating, no perfect symmetry.';
   const locks = `Keep across every shot of this post: the same ${ugc ? 'room, ' : ''}light (${light}), palette and camera${person ? ', and the same person' : ''}.${ugc ? ` The product looks identical in every shot; any label text is spelled exactly as on the real product.` : ''}`;
   const summary = [`light: ${light}`, phone ? 'camera: handheld phone' : 'camera: handheld 35mm', person ? (ugc?.presenter === 'hands' ? 'same hands every shot' : `same person every shot${age ? ` (${age})` : ''}`) : 'no people'].join(' · ');
   return { light, camera, palette, person, realism, locks, summary };

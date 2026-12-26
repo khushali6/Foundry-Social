@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { assemble, captionChunks, captionFont, drawtextCaptions, ffmpegFilters, measureLoudness, measureLufs, MAX_SILENT_TAIL, retime, useFfmpegFilters, wrapLine } from '../src/media/assembly.js';
-import { captionPng, loadFont } from '../src/media/captionImage.js';
+import { captionPng, glyphsFor, loadFont, type TtFont } from '../src/media/captionImage.js';
 
 /** The fixes from the first live video: no replayed footage, no long silent ending, captions without libass, measured loudness. */
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -61,6 +61,15 @@ describe('assembly quality', () => {
     const m = (await measureLoudness(out))!;
     expect(m.tp).toBeLessThanOrEqual(-0.9); expect(Math.abs(m.i + 14)).toBeLessThanOrEqual(1.2); expect(r.truePeakDb).toBeLessThanOrEqual(-0.9);
     fs.rmSync(d, { recursive: true, force: true });
+  });
+
+  it('caption characters the font lacks are drawn as look-alikes, never as a gap', () => {
+    // A font with ASCII only, plus an empty glyph for U+2011 (the non-breaking hyphen that drew "flambé‑ing" as "flamb ing").
+    const font = { glyphOf: (cp: number) => (cp < 128 ? cp : cp === 0x2011 ? 999 : 0) } as unknown as TtFont;
+    const text = (t: string) => [...t].flatMap((ch) => glyphsFor(font, ch)).map((g) => String.fromCodePoint(g)).join('');
+    expect(text('cold‑brew, 14‑hour')).toBe('cold-brew, 14-hour');
+    expect(text('flambé… “tea”')).toBe('flambe... "tea"');
+    expect(text('a\u00A0b ☕')).toBe('a b '); // no-break space → space; a symbol the font lacks → nothing, not a box
   });
 
   it.skipIf(!hasFfmpeg || !captionFont())('without subtitles or drawtext (Homebrew FFmpeg on a Mac), captions are drawn as images and still burned in', async () => {

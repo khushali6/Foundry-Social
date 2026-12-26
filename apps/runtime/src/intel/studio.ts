@@ -1147,7 +1147,15 @@ export class CreativeStudio {
       if (!autoProducts.length) return Object.assign([] as typeof autoProducts, { named: [] as string[] });
       const n = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
       const text = n((beats?.length ? beats.map((k) => script.beats[k]) : script.beats).filter(Boolean).map((bt) => `${bt.visual ?? ''} ${bt.voiceover ?? ''} ${bt.onScreen ?? ''}`).join(' '));
-      const named = brand.products.filter((p) => p.trim().length > 2 && text.includes(n(p)));
+      let named = brand.products.filter((p) => p.trim().length > 2 && text.includes(n(p)));
+      // A shot that names no product shows the one the script is about (most mentioned), not simply the first photo: in the live test
+      // a Smoked Oolong video showed the white Jasmine Dusk can in every shot whose lines did not say "Smoked Oolong".
+      if (!named.length && beats?.length) {
+        const all = n([...script.beats.map((bt) => `${bt.visual ?? ''} ${bt.voiceover ?? ''} ${bt.onScreen ?? ''}`), script.caption ?? ''].join(' '));
+        const count = (p: string) => all.split(n(p)).length - 1;
+        const top = brand.products.filter((p) => p.trim().length > 2 && count(p) > 0).sort((a, b) => count(b) - count(a))[0];
+        if (top) named = [top];
+      }
       if (!named.length) return Object.assign(autoProducts.slice(0, 2), { named });
       return Object.assign(autoProducts.filter((x) => named.some((p) => n(`${x.filename} ${x.tags.join(' ')}`).includes(n(p)))).slice(0, 2), { named });
     };

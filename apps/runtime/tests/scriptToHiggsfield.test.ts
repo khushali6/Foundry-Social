@@ -136,6 +136,27 @@ describe('from script to Higgsfield', () => {
     expect(first.prompt).toMatch(/copy its shape, colours and label exactly/);
   });
 
+  it('a shot whose lines name no product shows the product the script is about, not the first photo (live test: white can in a Smoked Oolong video)', async () => {
+    const rec = new Recorder();
+    const gen = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null; hf: () => HfVideoSource }; const prev = gen.keyOf;
+    gen.keyOf = (k) => (k === 'HIGGSFIELD_CLI' ? 'k' : prev(k)); gen.hf = () => rec;
+    (h.f.intel.studio as unknown as { d: { hf: () => HfVideoSource } }).d.hf = () => rec;
+    (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
+    const b = h.f.brands.create({ name: 'Lumen & Leaf', domain: 'lumen.test', category: 'tea', tone: 'calm, warm', products: ['Jasmine Dusk', 'Smoked Oolong'] } as never);
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(64)]);
+    const up = (filename: string) => { const a = h.f.intel.media.upload(b.id, { filename, mime: 'image/png', data: Buffer.concat([png, Buffer.from(filename)]), origin: 'website', tags: ['product', 'from website'] }).asset; h.f.intel.media.setRights(b.id, a.id, { rightsConfirmed: true }); return a; };
+    const jas = up('can-jasmine-dusk.1j55.png'); const oolong = up('can-smoked-oolong.9k2a.png');
+    const beats = [[0, 4, 'A tired office worker at a desk, a can beside the keyboard', 'Can a sip replace that third coffee?', ''], [4, 8, 'Hand lifts the Smoked Oolong can', 'Smoked Oolong is lightly smoked.', ''], [8, 12, 'He leans back and exhales', 'That sigh becomes release.', ''], [12, 15, 'The can in a relaxed hand', 'Take a slow sip.', '']];
+    const sc = J({ beats: beats.map(([t0, t1, visual, voiceover, on_screen]) => ({ t0, t1, visual, voiceover, on_screen })), caption: 'Smoked Oolong for the 3 PM slump.', hashtags: ['#tea'], cta: 'Try it', image_prompt: 'A tea can' });
+    h.script.on('refine', J({ core: 'Calm in a can', must_keep: ['Lumen & Leaf'], versions: [V('Morning', 'A bright start'), V('Evening', 'A slow end'), V('Day', 'All day')] }))
+      .on('mira', sc, sc, sc).on('compare', J({ ranking: ['A', 'B', 'C'], why: { A: 'Clear' } }), J({ ranking: ['A', 'C', 'B'], why: { A: 'Clear' } })).on('ava', J({ verdict: 'approve', issues: [] }));
+    const p0 = h.f.intel.studio.create(b.id, { brief: 'Calm in a can.', platform: 'tiktok', preset: 'tiktok_vertical', deliverables: ['video'], durationSec: 15, shots: 'per_beat', mode: 'idea' } as never); await h.f.intel.jobs.drain(20_000);
+    h.f.intel.studio.decide(b.id, p0.id, 'approve'); await h.f.intel.jobs.drain(30_000);
+    const first = rec.calls[0];
+    expect(first.refPaths).toContain(oolong.path); expect(first.refPaths).not.toContain(jas.path);
+    expect(rec.calls.every((c) => !c.refPaths.includes(jas.path))).toBe(true);
+  });
+
   it('fits to credits: fewer 5-second clips spread over every beat, fixed at approval, and blocked without the option', async () => {
     const rec = new Recorder(); rec.status.credits = 80; // 4 clips x 4 s x 7 credits = 112 > 80
     const gen = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null; hf: () => HfVideoSource }; const prev = gen.keyOf;
