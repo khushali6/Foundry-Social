@@ -365,7 +365,16 @@ export class CreativeStudio {
       if (decision !== 'request_changes') throw new OvelleError('bad_request', 'Switching concept needs “request changes” so a new script can be written and reviewed first');
       this.d.db.prepare('UPDATE creative_projects SET selected_concept_id=? WHERE id=?').run(conceptId, id);
     }
-    this.d.approvals.resolve(p.approvalId, decision, comment ?? (conceptId ? `Use concept “${p.concepts.find((x) => x.id === conceptId)!.title}” instead` : undefined));
+    let approvalId = p.approvalId;
+    const cur = this.d.approvals.get(approvalId);
+    if (!cur || cur.status !== 'pending') {
+      // Waiting on an approval that was already decided (a project stuck by the reused-approval bug): open a fresh one for the same
+      // plan, with the same caps and checks, and record the owner's decision on it.
+      const pa = cur?.proposedAction as { restage?: string[] | null } | undefined;
+      this.requestApproval(id, this.d.brands.require(brandId), p.request, { restage: pa?.restage ?? undefined, note: 'Asked again: the earlier approval for this plan had already been decided.' });
+      approvalId = this.get(brandId, id).approvalId!;
+    }
+    this.d.approvals.resolve(approvalId, decision, comment ?? (conceptId ? `Use concept “${p.concepts.find((x) => x.id === conceptId)!.title}” instead` : undefined));
     return this.get(brandId, id);
   }
 

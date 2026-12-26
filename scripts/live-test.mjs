@@ -320,8 +320,8 @@ function writeReport(projects) {
     const b = await brand();
     if (RETRY_PARTS) { // re-make only the failed parts of the latest finished project (finished parts are kept and not paid again)
       const list = await api('GET', `/api/studio/${b.id}/projects`); const arr = Array.isArray(list) ? list : list.projects ?? [];
-      const target = arr.filter((x) => x.status === 'completed').sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)))[0];
-      if (!target) throw new Error('No finished project to retry parts of.');
+      const target = arr.filter((x) => ['completed', 'awaiting_approval'].includes(x.status)).sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)))[0];
+      if (!target) throw new Error('No finished or waiting project to retry parts of.');
       const full = await api('GET', `/api/studio/${b.id}/projects/${target.id}`);
       const bad = (full.assets ?? []).filter((a) => ['failed', 'missing_key', 'skipped'].includes(a.status));
       log(`Retry parts of ${target.id}: ${bad.map((a) => `${a.meta?.slot ?? a.kind} (${a.status})`).join(', ') || 'nothing failed'}`);
@@ -329,7 +329,8 @@ function writeReport(projects) {
       const key = (full.request?.mode === 'idea') ? 'B' : 'A'; const p = PROJECTS[key]; const rec = { key, label: `${p.label}-retry`, id: target.id }; report.projects.push(rec);
       const hf = await higgsfield(); const credits = hf?.credits ?? null; if (ledger.creditsStart == null) ledger.creditsStart = credits;
       ledger.usd += full.spentUsd ?? 0; // already spent on this project counts toward the cap
-      await api('POST', `/api/studio/${b.id}/projects/${target.id}/retry-parts`, {});
+      if (full.status === 'completed') await api('POST', `/api/studio/${b.id}/projects/${target.id}/retry-parts`, {});
+      else log('  It is already waiting for your approval: going straight to it.');
       const proj = await waitFor(b, target.id, (x) => ['awaiting_approval', 'completed', 'failed', 'cancelled', 'rejected'].includes(x.status), 0);
       if (proj.status === 'awaiting_approval') { ledger.usd -= proj.spentUsd ?? 0; await approveAndFinish(b, target.id, rec, p, credits, proj); }
       else log(`  Retry did not reach approval: ${proj.status} ${proj.error ?? ''}`);
