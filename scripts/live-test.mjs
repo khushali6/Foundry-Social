@@ -27,7 +27,7 @@ const CAP_USD = Number(process.env.LIVE_TEST_CAP_USD ?? 5);
 const args = process.argv.slice(2);
 const ONLY = args.includes('--only') ? String(args[args.indexOf('--only') + 1] ?? '').toUpperCase() : null;
 let VOICE_ONLY = args.includes('--voice-only');
-const FRESH = args.includes('--fresh'); const YES = args.includes('--yes');
+const FRESH = args.includes('--fresh'); const YES = args.includes('--yes'); const RETRY_PARTS = args.includes('--retry-parts');
 const RUN = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = path.resolve('live-test'); fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
 const log = (...m) => console.log(`[${new Date().toLocaleTimeString()}]`, ...m);
@@ -232,10 +232,15 @@ async function runProject(b, key) {
   const created = await api('POST', `/api/studio/${b.id}/projects`, req);
   rec.id = created.id; log(`  Started project ${created.id}. Watch it in My AI Team or Create → Projects.`);
   let proj = await waitFor(b, created.id, (x, retrying) => !retrying && ['awaiting_approval', 'completed', 'failed', 'cancelled', 'rejected'].includes(x.status) || ['awaiting_approval', 'completed', 'cancelled', 'rejected'].includes(x.status));
-  if (proj.status !== 'awaiting_approval') { await diagnose(b, created.id, `stopped: ${proj.status}`); rec.final = proj.status; rec.error = proj.error; report.failures.push(`${p.label}: ${proj.status} before approval: ${proj.error ?? ''}`); return proj; }
+  return approveAndFinish(b, created.id, rec, p, credits, proj);
+}
+
+/** From a project waiting for approval: check the caps, ask the owner, produce, then save and measure what came out. */
+async function approveAndFinish(b, id, rec, p, credits, proj) {
+  if (proj.status !== 'awaiting_approval') { await diagnose(b, id, `stopped: ${proj.status}`); rec.final = proj.status; rec.error = proj.error; report.failures.push(`${p.label}: ${proj.status} before approval: ${proj.error ?? ''}`); return proj; }
 
   // Approval: re-estimate with the real script, check the run-wide caps, then ask.
-  const plan = await api('GET', `/api/studio/${b.id}/projects/${created.id}/plan`);
+  const plan = await api('GET', `/api/studio/${b.id}/projects/${id}/plan`);
   const pf2 = await preflight(b, proj.request);
   const estUsd = plan.reduce((s, x) => s + (x.estUsd ?? 0), 0); const estCredits = pf2.estCredits ?? 0;
   rec.approvalPlan = plan; rec.approvalEstimate = { estUsd, estCredits, spentBeforeApproval: proj.spentUsd };
@@ -248,11 +253,11 @@ async function runProject(b, key) {
   if (problems.length) { log(`  NOT offering approval: ${problems.join('; ')}. The project stays waiting in the app.`); rec.final = 'left_awaiting_approval'; rec.notApproved = problems; return proj; }
   const ans = (await rl.question(`  Approve production? About $${estUsd.toFixed(2)} media${estCredits ? ` + ≈${Math.ceil(estCredits)} Higgsfield credits` : ''} (run total ≈ $${runUsd.toFixed(2)} of $${CAP_USD}). [y/N] `)).trim().toLowerCase();
   if (ans !== 'y') { log('  Not approved. It stays waiting in the app.'); rec.final = 'left_awaiting_approval'; ledger.usd += proj.spentUsd; return proj; }
-  await api('POST', `/api/studio/${b.id}/projects/${created.id}/decision`, { decision: 'approve', comment: 'Approved by the owner during the live test' });
+  await api('POST', `/api/studio/${b.id}/projects/${id}/decision`, { decision: 'approve', comment: 'Approved by the owner during the live test' });
   log('  Approved. Production, assembly and QA running…');
-  proj = await waitFor(b, created.id, (x, retrying) => !retrying && ['completed', 'failed', 'cancelled', 'rejected'].includes(x.status) || ['completed', 'cancelled', 'rejected'].includes(x.status));
+  proj = await waitFor(b, id, (x, retrying) => !retrying && ['completed', 'failed', 'cancelled', 'rejected'].includes(x.status) || ['completed', 'cancelled', 'rejected'].includes(x.status));
   rec.final = proj.status; rec.error = proj.error; ledger.usd += proj.spentUsd ?? 0;
-  if (proj.status !== 'completed') { await diagnose(b, created.id, `stopped: ${proj.status}`); } else await diagnose(b, created.id, 'finished');
+  if (proj.status !== 'completed') { await diagnose(b, id, `stopped: ${proj.status}`); } else await diagnose(b, id, 'finished');
   if (proj.status !== 'completed') report.failures.push(`${p.label}: ${proj.status}: ${proj.error ?? ''}`);
   for (const a of proj.assets ?? []) if (a.status === 'failed' || a.error) report.failures.push(`${p.label} asset ${a.meta?.slot ?? a.kind} (${a.provider ?? '?'}): ${a.error ?? a.status}`);
 
@@ -313,7 +318,24 @@ function writeReport(projects) {
     report.spendBefore = await api('GET', '/api/spend').catch(() => null);
     if (FRESH) await freshStart();
     const b = await brand();
-    for (const key of ONLY ? [ONLY] : ['A', 'B']) {
+    if (RETRY_PARTS) { // re-make only the failed parts of the latest finished project (finished parts are kept and not paid again)
+      const list = await api('GET', `/api/studio/${b.id}/projects`); const arr = Array.isArray(list) ? list : list.projects ?? [];
+      const target = arr.filter((x) => x.status === 'completed').sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)))[0];
+      if (!target) throw new Error('No finished project to retry parts of.');
+      const full = await api('GET', `/api/studio/${b.id}/projects/${target.id}`);
+      const bad = (full.assets ?? []).filter((a) => ['failed', 'missing_key', 'skipped'].includes(a.status));
+      log(`Retry parts of ${target.id}: ${bad.map((a) => `${a.meta?.slot ?? a.kind} (${a.status})`).join(', ') || 'nothing failed'}`);
+      if (!bad.length) throw new Error('Nothing to retry: every part finished.');
+      const key = (full.request?.mode === 'idea') ? 'B' : 'A'; const p = PROJECTS[key]; const rec = { key, label: `${p.label}-retry`, id: target.id }; report.projects.push(rec);
+      const hf = await higgsfield(); const credits = hf?.credits ?? null; if (ledger.creditsStart == null) ledger.creditsStart = credits;
+      ledger.usd += full.spentUsd ?? 0; // already spent on this project counts toward the cap
+      await api('POST', `/api/studio/${b.id}/projects/${target.id}/retry-parts`, {});
+      const proj = await waitFor(b, target.id, (x) => ['awaiting_approval', 'completed', 'failed', 'cancelled', 'rejected'].includes(x.status), 0);
+      if (proj.status === 'awaiting_approval') { ledger.usd -= proj.spentUsd ?? 0; await approveAndFinish(b, target.id, rec, p, credits, proj); }
+      else log(`  Retry did not reach approval: ${proj.status} ${proj.error ?? ''}`);
+      projects[key] = await api('GET', `/api/studio/${b.id}/projects/${target.id}`);
+    }
+    for (const key of RETRY_PARTS ? [] : ONLY ? [ONLY] : ['A', 'B']) {
       try { const p = await runProject(b, key); if (p?.id) projects[key] = await api('GET', `/api/studio/${b.id}/projects/${p.id}`); }
       catch (e) { report.failures.push(`${PROJECTS[key]?.label ?? key}: ${e.message}`); log(`  FAILED: ${e.message}`); }
     }
