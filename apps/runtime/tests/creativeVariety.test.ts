@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrandDto, CreativeRequest } from '@ovelle/shared';
-import { consistencyCheck } from '../src/intel/skills/consistency.js';
+import { alignAttributes, consistencyCheck } from '../src/intel/skills/consistency.js';
 import { DEVICES, freshDevices, recentDevices } from '../src/intel/skills/creativeDevices.js';
 import { deviceRules, ruleCheck, scoreConcepts, surpriseOf, type CraftCtx } from '../src/intel/studio-craft.js';
 
@@ -30,6 +30,12 @@ describe('scripts stay true to the brief', () => {
       beat(4, 8, 'A hand cracks open a cold can of Yuzu Morning, condensation on the can', 'Crack open a Yuzu Morning.'),
       beat(8, 15, 'She pours it over ice in a tall glass and the fizz rises', 'Zero sugar, cold brewed, and the afternoon is back on.')] };
     expect(consistencyCheck(ok, req, brand, [])).toEqual([]);
+  });
+  it('the facts\' wording is put back where the script contradicts it, and nothing else changes', () => {
+    expect(alignAttributes('A crisp, low-sugar sparkle. Less sugar, more calm.', req, brand, [])).toEqual({ text: 'A crisp, zero sugar sparkle. Zero sugar, more calm.', changed: ['“low sugar” → “zero sugar”'] });
+    expect(alignAttributes('Zero sugar, cold brewed.', req, brand, []).changed).toEqual([]);
+    const noFacts = { ...req, brief: 'A video about tea' } as CreativeRequest; const plain = { ...brand, positioning: 'Tea' } as BrandDto;
+    expect(alignAttributes('Low sugar tea.', noFacts, plain, []).changed).toEqual([]); // no facts to align with: left for the critic
   });
   it('a claim that is nowhere in the brief, the brand or the research is flagged', () => {
     const s = { caption: 'Caffeine-free calm.', beats: [beat(0, 15, 'A glass over ice', 'Caffeine free and calm, all afternoon.')] };

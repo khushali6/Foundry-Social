@@ -86,3 +86,26 @@ export function consistencyCheck(s: { beats: Beat[]; caption: string; hashtags?:
 export const CONSISTENCY_RULES = `- Stay true to the facts: state product attributes (sugar, calories, caffeine, alcohol, vegan, organic…) exactly as the brief or evidence words them ("zero sugar" never becomes "low sugar"), or leave them out.
 - Keep the setting the brief names: if it says afternoon, the scenes and lines are in the afternoon (a flavour name like "Morning" is not a time of day).
 - Show the product the way it is really used or served (a cold canned drink is never steaming, in a teacup or a mug).`;
+
+/**
+ * Put the facts' wording back where the script contradicts it ("low-sugar" → "zero sugar" when the facts only say zero sugar).
+ * Deterministic: used on the last critique round, when the writer has not fixed it after being told. Returns the text and what changed.
+ */
+export function alignAttributes(text: string, req: CreativeRequest, brand: BrandDto, evidence: string[]): { text: string; changed: string[] } {
+  const names = [brand.name, ...brand.products, ...(req.products ?? [])].filter((x) => x && x.trim().length > 1).map((x) => norm(x).trim());
+  const facts = names.reduce((acc, n) => acc.split(` ${n} `).join(' '), norm([req.brief, req.goal ?? '', brand.positioning ?? '', brand.description ?? '', brand.values ?? '', brand.category ?? '', ...evidence].join(' . ')));
+  let out = text; const changed: string[] = [];
+  for (const g of ATTRIBUTES) {
+    const inFacts = g.variants.filter((v) => v.re.test(facts)); if (inFacts.length !== 1) continue;
+    for (const v of g.variants.filter((x) => x !== inFacts[0])) {
+      const alts = v.re.source.trim().replace(/^\(|\)$/g, '').split('|').map((a) => a.trim().replace(/ /g, '[\\s\\-‐-―]+'));
+      const raw = new RegExp(`\\b(?:${alts.join('|')})\\b`, 'gi');
+      if (raw.test(out)) {
+        const to = inFacts[0].label; // capitalised where it starts a sentence or the text
+        out = out.replace(raw, (_m: string, at: number, all: string) => (/(^|[.!?]\s+)$/.test(all.slice(0, at)) ? to[0].toUpperCase() + to.slice(1) : to));
+        changed.push(`“${v.label}” → “${to}”`);
+      }
+    }
+  }
+  return { text: out, changed: [...new Set(changed)] };
+}

@@ -285,7 +285,12 @@ async function approveAndFinish(b, id, rec, p, credits, proj) {
   log(`  Ideas: ${ideas.length} kept, ${dropped.length} dropped`);
   for (const c of ideas.slice(0, 6)) log(`    ${c.status === 'selected' ? '★' : '·'} ${c.title} [${c.archetype}${c.device ? ` · ${c.device}` : ''}]${c.twist ? ` twist: ${c.twist}` : ''}`);
   const last = (proj.iterations ?? []).at(-1); const open = (last?.issues ?? []).filter((x) => x.severity !== 'minor');
-  if (open.length) { log(`  ⚠ Still open after ${proj.iterations.length} critique round(s):`); for (const x of open.slice(0, 8)) log(`    [${x.severity}] ${x.area}: ${x.detail}`); log('  Consider answering N and pressing Request changes in the app, or adding a Groq key for a stronger writer.'); }
+  if (open.length) { log(`  ⚠ Still open after ${proj.iterations.length} critique round(s):`); for (const x of open.slice(0, 8)) log(`    [${x.severity}] ${x.area}: ${x.detail}`); log('  Consider answering N and pressing Request changes in the app.'); }
+  const blockedClaims = (proj.claims ?? []).filter((c) => !c.supported);
+  if (blockedClaims.length) { // production refuses unsupported claims, so approving would only end in "rejected"
+    log(`  NOT offering approval: ${blockedClaims.length} unsupported claim(s) are still in the script (${blockedClaims.map((c) => `“${String(c.sentence).slice(0, 60)}”`).join('; ')}). Nothing was spent. Edit the script in the app (Create → Projects) or start a new project.`);
+    rec.final = 'blocked_claims'; rec.notApproved = blockedClaims.map((c) => c.sentence); return proj;
+  }
   const runUsd = ledger.usd + proj.spentUsd + estUsd;
   const problems = [];
   if (runUsd > CAP_USD) problems.push(`run total would be about $${runUsd.toFixed(2)}, over the $${CAP_USD} cap`);

@@ -120,6 +120,19 @@ describe('creative studio', () => {
     expect(h.f.intel.studio.get(b.id, p.id)).toMatchObject({ status: 'rejected', error: expect.stringContaining('iteration limit') });
   });
 
+  it('an invented discount the writer keeps re-adding is removed on the last round, so the owner gets a script production accepts', async () => {
+    const b = mkBrand();
+    const sneaky = J({ beats: [{ t0: 0, t1: 0, visual: 'Serum bottle on linen', voiceover: '', on_screen: 'Calm mornings. Subscribe and save 10% today.' }], caption: 'Meet the Glow Serum. Subscribe and save 10% on your first order.', hashtags: ['#skincare'], cta: 'Shop now', image_prompt: 'Serum bottle' });
+    h.script.on('ideas', concepts(['A', 'B', 'C'])).persist('mira', sneaky).persist('ava', revise('The hook is generic'));
+    const p0 = start(b); await run();
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(p.status).toBe('awaiting_approval'); expect(p.iterations).toHaveLength(3);
+    expect(p.script!.caption).toBe('Meet the Glow Serum.'); expect(p.script!.beats[0].onScreen).toBe('Calm mornings.');
+    expect(p.claims.filter((c) => !c.supported)).toEqual([]); // nothing left that would block production
+    h.f.intel.studio.decide(b.id, p.id, 'approve');
+    expect(h.f.intel.studio.get(b.id, p.id).status).not.toBe('rejected');
+  });
+
   it('a weak first round of ideas (one flat mood piece) is followed by a second round, and both are judged together', async () => {
     const b = mkBrand();
     const mood = J({ concepts: [{ title: 'The Calming Routine', angle: 'Chaos at work, then peace is just a sip away', hook: 'In the chaos…', archetype: 'storytelling', tone: 'calm', visual: 'serene outdoor setting', evidence: ['F1'] }] });

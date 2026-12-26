@@ -1,3 +1,4 @@
+import { alignAttributes } from './skills/consistency.js';
 import { createHash } from 'node:crypto';
 import { conflicts, imageSizeOfFile, isStale, MIN_PRODUCT_SIDE } from '../services/care.js';
 import fs from 'node:fs';
@@ -786,7 +787,10 @@ export class CreativeStudio {
         : `Revision ${n}: ${[ownerNote ? `owner — ${ownerNote}` : null, ...pendingIssues.filter((x) => x.severity !== 'minor').slice(0, 3).map((x) => `${x.area} — ${x.detail}`)].filter(Boolean).join('; ')}`;
       this.set(projectId, { status: 'scripting', stage: `script v${n}` });
       this.d.crew.work('mira', wf, 'working', n === 1 ? `Writing the script · ${concept.title}` : `Revising script (v${n})`);
-      const draft = n === 1 && firstDraft ? firstDraft : await writeScriptDraft(craft, concept, n, n === 1 || (switched && !prev) || switched ? null : prev ? { previous: this.draftOf(prev), issues: pendingIssues, ownerNote } : null);
+      let draft = n === 1 && firstDraft ? firstDraft : await writeScriptDraft(craft, concept, n, n === 1 || (switched && !prev) || switched ? null : prev ? { previous: this.draftOf(prev), issues: pendingIssues, ownerNote } : null);
+      // Last round: what the writer kept getting wrong after being told is fixed here, deterministically (live test: an invented
+      // "subscribe and save 10%" came back in every rewrite and blocked production after the owner approved).
+      if (n >= MAX_ITERATIONS) { const f = this.fixClaims(draft, req, brand, craft); if (f.changed.length) { draft = f.draft; this.d.crew.say(wf, 'mira', 'ava', 'info', `Last round: ${f.changed.join('; ')}`.slice(0, 600)); } }
       const script = this.saveScript(projectId, concept.id, n, req.durationSec ?? null, draft, 'critique');
       ctx.heartbeat(); this.d.crew.idle('mira');
       this.set(projectId, { status: 'critiquing', stage: `critique v${n}` });
@@ -802,6 +806,24 @@ export class CreativeStudio {
     }
     // Limit reached: the owner sees the unresolved issues on the approval card rather than another silent loop.
     this.d.crew.say(wf, 'mira', 'ava', 'info', `We hit the ${MAX_ITERATIONS}-iteration limit. Sending the latest version to the owner with the open issues listed.`);
+  }
+
+  /** Remove the sentences that carry an unsupported claim, and put the facts' wording back for contradicted attributes. */
+  private fixClaims(draft: ScriptDraft, req: CreativeRequest, brand: BrandDto, craft: CraftCtx): { draft: ScriptDraft; changed: string[] } {
+    const evidence = craft.pack.evidence.map((e) => e.label);
+    const bad = ruleCheck({ durationSec: req.durationSec ?? null, ...draft }, req, brand, evidence, { competitors: craft.competitors }).claims.filter((c) => !c.supported);
+    const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
+    const badSet = bad.map((c) => flat(c.sentence)).filter((x) => x.length > 3); const changed: string[] = [];
+    const clean = (t: string) => {
+      if (!t) return t;
+      const parts = t.match(/[^.!?]+[.!?]*\s*/g) ?? [t];
+      const kept = parts.filter((p) => { const f = flat(p); const drop = !!f && badSet.some((b) => f.includes(b) || b.includes(f)); if (drop) changed.push(`removed “${p.trim().slice(0, 80)}” (unsupported claim)`); return !drop; });
+      let out = kept.join('').trim();
+      const al = alignAttributes(out, req, brand, evidence); if (al.changed.length) { out = al.text; changed.push(...al.changed); }
+      return out;
+    };
+    const next: ScriptDraft = { ...draft, beats: draft.beats.map((b) => ({ ...b, voiceover: clean(b.voiceover), onScreen: clean(b.onScreen) })), caption: clean(draft.caption), cta: clean(draft.cta) };
+    return { draft: next, changed: [...new Set(changed)] };
   }
 
   /**
