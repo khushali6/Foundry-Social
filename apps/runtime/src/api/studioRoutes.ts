@@ -64,6 +64,7 @@ export function registerStudioRoutes(app: Express, f: Ovelle) {
     catch (e) { if (e instanceof z.ZodError) throw new OvelleError('bad_request', e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')); throw e; }
   }));
   app.get('/api/studio/:b/projects/:id', wrap((req) => S().get(brand(req), P(req, 'id'))));
+  app.get('/api/studio/:b/projects/:id/ledger', wrap((req) => { const p = S().get(brand(req), P(req, 'id')); return f.spend.forProject(p.id); }));
   app.get('/api/studio/:b/projects/:id/runlog', wrap((req) => S().runLog(brand(req), P(req, 'id'))));
   app.get('/api/studio/:b/projects/:id/plan', wrap((req) => { const b = brand(req); const p = S().get(b, P(req, 'id')); return S().productionPlan(p.request, b, p.script).map((x) => ({ kind: x.kind, slot: x.slot, source: x.source, estUsd: x.estUsd, brandAsset: x.brandAsset ? { id: x.brandAsset.id, filename: x.brandAsset.filename } : null, provider: x.adapter ? { id: x.adapter.id, label: x.adapter.label, estCostUsd: x.adapter.estCostUsd } : null, missing: x.missing, reason: x.reason })); }));
   app.post('/api/studio/:b/projects/:id/edit', wrap((req) => {
