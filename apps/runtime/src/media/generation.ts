@@ -197,10 +197,10 @@ const higgsfieldVideo: MediaAdapter = {
   estCredits(req, hf) { return (hf ?? higgsfieldCli).cachedCost(clipLen(req.durationSec), closestAspect(req.width ?? 1080, req.height ?? 1920, this.capabilities.aspectRatios!)); },
   async generate(req, _key, signal, opts) {
     const aspectRatio = closestAspect(req.width, req.height, this.capabilities.aspectRatios!); const durationSec = clipLen(req.durationSec);
-    const { url, jobId } = await (opts?.hf ?? higgsfieldCli).video({ prompt: req.prompt.slice(0, 4000) || 'A calm product shot', durationSec, aspectRatio, references: opts?.resumeId ? [] : (req.references ?? []).map((r) => r.path) }, signal, { resumeId: opts?.resumeId, onSubmitted: opts?.onSubmitted, maxCredits: opts?.maxCredits, exclude: opts?.exclude });
+    const { url, jobId, credits } = await (opts?.hf ?? higgsfieldCli).video({ prompt: req.prompt.slice(0, 4000) || 'A calm product shot', durationSec, aspectRatio, references: opts?.resumeId ? [] : (req.references ?? []).map((r) => r.path) }, signal, { resumeId: opts?.resumeId, onSubmitted: opts?.onSubmitted, maxCredits: opts?.maxCredits, exclude: opts?.exclude });
     const viaHosted = !!opts?.hf && opts.hf !== higgsfieldCli;
     const bytes = await safeDownload(url, signal, {}, 'the Higgsfield video'); // public https links only; no credentials are sent
-    return { bytes, mime: 'video/mp4', ext: 'mp4', model: viaHosted ? 'higgsfield-auto' : HF_VIDEO_MODEL(), durationSec, meta: { aspectRatio, requestId: jobId, references: req.references?.length ?? 0, via: viaHosted ? 'higgsfield-mcp' : 'higgsfield-cli', ...(viaHosted && req.references?.length ? { referencesNotSent: req.references.length } : {}) } };
+    return { bytes, mime: 'video/mp4', ext: 'mp4', model: viaHosted ? 'higgsfield-auto' : HF_VIDEO_MODEL(), durationSec, meta: { aspectRatio, requestId: jobId, ...(credits != null ? { credits } : {}), references: req.references?.length ?? 0, via: viaHosted ? 'higgsfield-mcp' : 'higgsfield-cli', ...(viaHosted && req.references?.length ? { referencesNotSent: req.references.length } : {}) } };
   },
 };
 

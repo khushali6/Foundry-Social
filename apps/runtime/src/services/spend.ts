@@ -72,8 +72,9 @@ export class SpendService {
       return { id };
     })();
   }
-  settle(id: string, status: Exclude<LedgerStatus, 'reserved'>, o: { requestId?: string | null; note?: string } = {}) {
-    this.db.prepare('UPDATE spend_ledger SET status=?, request_id=COALESCE(?,request_id), note=COALESCE(?,note), updated_at=? WHERE id=?').run(status, o.requestId ?? null, o.note ?? null, nowIso(), id);
+  settle(id: string, status: Exclude<LedgerStatus, 'reserved'>, o: { requestId?: string | null; note?: string; credits?: number | null } = {}) {
+    const cr = o.credits != null && Number.isFinite(o.credits) && o.credits >= 0 ? o.credits : null; // the real credit cost, when the provider told us
+    this.db.prepare('UPDATE spend_ledger SET status=?, request_id=COALESCE(?,request_id), note=COALESCE(?,note), credits=COALESCE(?,credits), updated_at=? WHERE id=?').run(status, o.requestId ?? null, o.note ?? null, cr, nowIso(), id);
   }
   /** Store the provider's job id on a reservation as soon as it is known (used to resume instead of paying again). */
   attachRequest(id: string, requestId: string) { this.db.prepare('UPDATE spend_ledger SET request_id=?, updated_at=? WHERE id=?').run(requestId, nowIso(), id); }

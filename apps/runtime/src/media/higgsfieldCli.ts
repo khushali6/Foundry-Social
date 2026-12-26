@@ -457,7 +457,7 @@ export class HiggsfieldCli implements HfVideoSource {
    * Make one clip: create the job (its id is handed to `onSubmitted` at once, so a crash resumes this job instead of paying again),
    * wait for it, and return the result URL. A resumed job skips the create step.
    */
-  async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null; exclude?: string[] } = {}): Promise<{ url: string; jobId: string }> {
+  async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null; exclude?: string[] } = {}): Promise<{ url: string; jobId: string; credits?: number }> {
     let id = opts.resumeId ?? null;
     const submitAt = Date.now();
     if (!id) {
@@ -502,7 +502,11 @@ export class HiggsfieldCli implements HfVideoSource {
     if (!url) { const g = await this.run(['generate', 'get', id, '--json'], { signal, timeoutMs: 60_000 }); if (g.code === 0) { j = parseJson(g.stdout); url = findVideoUrl(j); } }
     if (!url) throw new OvelleError('invalid_response', `Higgsfield job ${id} finished without a video link`);
     void this.refresh(); // balance changed
-    return { url, jobId: id };
+    // What this clip really cost: from the job if Higgsfield says, else the price of the model it ran on (live test: Mini charged 5
+    // credits while the ledger kept the 60 estimated for Seedance 2.0).
+    const said = findNumber(j, /^(credits?_?(used|spent|cost|charged)?|cost_credits)$/i);
+    const credits = said != null && said >= 0 ? said : this.cachedCost(req.durationSec, req.aspectRatio);
+    return { url, jobId: id, credits: credits ?? undefined };
   }
 }
 
@@ -517,7 +521,7 @@ export interface HfVideoSource {
   warmCosts(): Promise<void>;
   /** Optional: find a job that started in a time window (to pick up a clip whose job id was lost). */
   findJob?(from: number, to: number, exclude?: string[], model?: string, signal?: AbortSignal): Promise<string | null>;
-  video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts?: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null; exclude?: string[] }): Promise<{ url: string; jobId: string }>;
+  video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts?: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null; exclude?: string[] }): Promise<{ url: string; jobId: string; credits?: number }>;
 }
 
 /** One per process (the CLI's sign-in belongs to the computer, not to an Ovelle account). */
