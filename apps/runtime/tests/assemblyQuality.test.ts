@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { assemble, captionFont, drawtextCaptions, ffmpegFilters, measureLoudness, measureLufs, MAX_SILENT_TAIL, retime, useFfmpegFilters, wrapLine } from '../src/media/assembly.js';
+import { assemble, captionChunks, captionFont, drawtextCaptions, ffmpegFilters, measureLoudness, measureLufs, MAX_SILENT_TAIL, retime, useFfmpegFilters, wrapLine } from '../src/media/assembly.js';
 import { captionPng, loadFont } from '../src/media/captionImage.js';
 
 /** The fixes from the first live video: no replayed footage, no long silent ending, captions without libass, measured loudness. */
@@ -14,6 +14,15 @@ const ff = (args: string[]) => execFileSync('ffmpeg', ['-hide_banner', '-logleve
 const colourAt = (file: string, t: number) => { const b = execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']); return [b[0], b[1], b[2]]; };
 
 describe('assembly quality', () => {
+  it('caption cues follow phrases: a short line stays whole, no lone last word, no cue ending on "for" or "a"', () => {
+    const cues = (t: string, max = 6) => captionChunks(t.split(' '), max).map(([a, z]) => t.split(' ').slice(a, z).join(' '));
+    expect(cues('A floral and crisp blend for a soothing night.')).toEqual(['A floral and crisp blend for a soothing night.']);
+    expect(cues('Light and refreshing, a perfect evening sip.')).toEqual(['Light and refreshing, a perfect evening sip.']);
+    const long = cues('As the sun sets over the city, unwind with a cold can of Jasmine Dusk and let the day go.');
+    expect(long.length).toBeGreaterThan(1); for (const c of long) { expect(c.split(' ').length).toBeGreaterThan(1); expect(c).not.toMatch(/\b(for|a|the|with|and|of)$/i); }
+    expect(long[0]).toMatch(/,$/); // breaks at the comma
+  });
+
   it('a short voice-over without music ends the video soon after the last word; music may carry it longer', () => {
     const beats = [{ t0: 0, t1: 5, visual: '', voiceover: 'a', onScreen: '' }, { t0: 5, t1: 15, visual: '', voiceover: '', onScreen: '' }];
     expect(retime(beats, 15, 8.96).at(-1)!.t1).toBeCloseTo(8.96 + MAX_SILENT_TAIL, 1); // live test: was 12 s with 3 s of silence

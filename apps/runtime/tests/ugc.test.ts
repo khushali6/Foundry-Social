@@ -155,7 +155,7 @@ describe('UGC product videos', () => {
 
   it('uses shorter caption chunks for UGC captions', () => {
     const beats = [{ t0: 0, t1: 4, visual: '', voiceover: 'one two three four five six seven eight', onScreen: '' }];
-    expect(captionsFor(beats, [{ t0: 0, t1: 4 }]).map((c) => c.text)).toEqual(['one two three four five six', 'seven eight']);
+    expect(captionsFor(beats, [{ t0: 0, t1: 4 }]).map((c) => c.text)).toEqual(['one two three four five six seven eight']); // fits two caption lines: one cue
     expect(captionsFor(beats, [{ t0: 0, t1: 4 }], 4).map((c) => c.text)).toEqual(['one two three four', 'five six seven eight']);
   });
 });

@@ -40,8 +40,8 @@ describe('word timings', () => {
     // words that do not line up with the script → null (the estimate is used instead)
     expect(syncToWords(beats, words.slice(1), 1, 9)).toBeNull();
     const caps = captionsFromWords(beats, t, words, 1, 2);
-    expect(caps.map((c) => c.text)).toEqual(['one two', 'three', 'four five']);
-    expect(caps[0].t0).toBeCloseTo(0.1, 2); expect(caps[0].t1).toBeCloseTo(0.9, 2); expect(caps[2].t0).toBe(6);
+    expect(caps.map((c) => c.text)).toEqual(['one two three', 'four five']); // a short line stays whole: no lone "three"
+    expect(caps[0].t0).toBeCloseTo(0.1, 2); expect(caps[0].t1).toBeGreaterThan(0.9); expect(caps[0].t1).toBeLessThanOrEqual(t[0].t1); expect(caps[1].t0).toBe(6);
   });
 });
 

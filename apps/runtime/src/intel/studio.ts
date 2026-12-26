@@ -1119,12 +1119,12 @@ export class CreativeStudio {
     /** The confirmed product photos for one shot: the photo of the product the shot names (live test: one can per beat, but the same
      * two photos went to every clip), none if it names a product without a photo (so another product's label is not copied), else up to two. */
     const productPhotosFor = (beats?: number[]) => {
-      if (!autoProducts.length) return [];
+      if (!autoProducts.length) return Object.assign([] as typeof autoProducts, { named: [] as string[] });
       const n = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
       const text = n((beats?.length ? beats.map((k) => script.beats[k]) : script.beats).filter(Boolean).map((bt) => `${bt.visual ?? ''} ${bt.voiceover ?? ''} ${bt.onScreen ?? ''}`).join(' '));
       const named = brand.products.filter((p) => p.trim().length > 2 && text.includes(n(p)));
-      if (!named.length) return autoProducts.slice(0, 2);
-      return autoProducts.filter((x) => named.some((p) => n(`${x.filename} ${x.tags.join(' ')}`).includes(n(p)))).slice(0, 2);
+      if (!named.length) return Object.assign(autoProducts.slice(0, 2), { named });
+      return Object.assign(autoProducts.filter((x) => named.some((p) => n(`${x.filename} ${x.tags.join(' ')}`).includes(n(p)))).slice(0, 2), { named });
     };
     if (autoProducts.length) this.d.crew.say(wf, 'leo', 'mira', 'info', `Using your confirmed product photo${autoProducts.length > 1 ? 's' : ''} as reference, the matching one for each shot, so the product looks like the real one`);
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
@@ -1235,7 +1235,11 @@ export class CreativeStudio {
           }
           upd(id, { status: 'generating', provider: item.adapter.id, error: null, prompt });
           const anchorRef = item.kind === 'video' && req.shots === 'per_beat' && item.adapter.capabilities.references ? await anchorFrame(item.slot) : null;
-          const shotProducts = item.kind !== 'audio' ? productPhotosFor(item.beats ?? (item.beat != null ? [item.beat] : undefined)).map((x) => ({ path: x.path, mime: x.mime })) : [];
+          const shotPicked = item.kind !== 'audio' ? productPhotosFor(item.beats ?? (item.beat != null ? [item.beat] : undefined)) : Object.assign([] as typeof autoProducts, { named: [] as string[] });
+          const shotProducts = shotPicked.map((x) => ({ path: x.path, mime: x.mime }));
+          // Later clips start from a frame of clip-1, whose product then carried into every shot (live test: the white Jasmine Dusk can
+          // in the Yuzu Morning and Smoked Oolong shots). Name this shot's product and where its look comes from.
+          if (shotProducts.length && shotPicked.named.length && anchorRef && !prompt.includes('not the one in the frame from the first shot')) prompt = `${prompt} The product in this shot is ${shotPicked.named.join(' and ')}: take its can colour, label and artwork from its product photo, not the one in the frame from the first shot.`.slice(0, 4000);
           const productRefs = explicitRefs + shotProducts.length;
           const refList = item.kind !== 'audio' && item.adapter.capabilities.references ? [...[...refs, ...shotProducts, ...(keyVisual() ? [keyVisual()!] : [])].slice(0, anchorRef ? 3 : 4), ...(anchorRef ? [anchorRef] : [])] : [];
           if (item.kind !== 'audio' && !prompt.includes('label')) prompt = `${prompt} ${productRefs && refList.length ? 'The product is the one in the reference photo: copy its shape, colours and label exactly; if the label cannot be copied exactly, keep it turned away or out of focus.' : 'Do not write readable words on packaging or labels: keep any label turned away or softly out of focus.'}`.slice(0, 4000);

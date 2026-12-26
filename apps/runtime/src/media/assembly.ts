@@ -118,6 +118,26 @@ export function syncToWords(beats: Beat[], words: { t0: number; t1: number }[], 
   return out;
 }
 /** Captions on the real word times: each beat's spoken words in chunks, shown from the first word of a chunk to the next chunk. */
+const WEAK_END = new Set(['a', 'an', 'the', 'and', 'or', 'but', 'for', 'of', 'to', 'with', 'in', 'on', 'at', 'by', 'your', 'my', 'our', 'their', 'its', 'is', 'are', 'that', 'this']);
+/**
+ * Split a spoken line into caption cues as [start, end) word ranges. A line that fits two caption lines stays whole; a longer one is
+ * split into balanced cues at punctuation where possible, never ending a cue on "for", "a", "the"… and never leaving one word alone
+ * (live test: "A floral and crisp blend for" / "a soothing night." and "Light and refreshing, a perfect evening" / "sip.").
+ */
+export function captionChunks(tokens: string[], max = 6): [number, number][] {
+  const n = tokens.length; if (!n) return [];
+  if (n <= max + 3 && tokens.join(' ').length <= 48) return [[0, n]];
+  const k = Math.ceil(n / (max + 1)); const cuts: number[] = [];
+  for (let i = 1; i < k; i++) {
+    const target = Math.round((n * i) / k); let best = target; let bestScore = -Infinity;
+    for (let p = Math.max((cuts.at(-1) ?? 0) + 2, target - 2); p <= Math.min(n - 2, target + 2); p++) {
+      const last = tokens[p - 1]; const score = (/[,.;:!?—]$/.test(last) ? 3 : 0) - (WEAK_END.has(last.toLowerCase().replace(/[^a-z']/g, '')) ? 4 : 0) - Math.abs(p - target);
+      if (score > bestScore) { bestScore = score; best = p; }
+    }
+    cuts.push(best);
+  }
+  const edges = [0, ...cuts, n]; return edges.slice(0, -1).map((a, i) => [a, edges[i + 1]] as [number, number]);
+}
 export function captionsFromWords(beats: Beat[], timing: { t0: number; t1: number }[], words: { w: string; t0: number; t1: number }[], tempo: number, chunk = 6): Caption[] {
   const out: Caption[] = []; let idx = 0;
   beats.forEach((b, k) => {
@@ -126,9 +146,9 @@ export function captionsFromWords(beats: Beat[], timing: { t0: number; t1: numbe
     if (text) { out.push({ t0: b0, t1: b1, text }); return; }
     if (!mine.length) return;
     const tokens = b.voiceover.trim().split(/\s+/).filter(Boolean);
-    for (let j = 0; j < mine.length; j += chunk) {
-      const s0 = Math.max(b0, mine[j].t0 / tempo); const next = mine[j + chunk]; const e = next ? next.t0 / tempo : Math.min(b1, mine[Math.min(mine.length, j + chunk) - 1].t1 / tempo + 0.3);
-      out.push({ t0: +s0.toFixed(2), t1: +Math.max(s0 + 0.3, e).toFixed(2), text: tokens.slice(j, j + chunk).join(' ') });
+    for (const [j, z] of captionChunks(tokens.slice(0, mine.length), chunk)) {
+      const s0 = Math.max(b0, mine[j].t0 / tempo); const next = mine[z]; const e = next ? next.t0 / tempo : Math.min(b1, mine[z - 1].t1 / tempo + 0.3);
+      out.push({ t0: +s0.toFixed(2), t1: +Math.max(s0 + 0.3, e).toFixed(2), text: tokens.slice(j, z === mine.length ? tokens.length : z).join(' ') });
     }
   });
   return out;
@@ -140,7 +160,7 @@ export function captionsFor(beats: Beat[], timing: { t0: number; t1: number }[],
     const { t0, t1 } = timing[i]; const text = (b.onScreen || '').trim();
     if (text) { out.push({ t0, t1, text }); return; }
     const words = (b.voiceover || '').trim().split(/\s+/).filter(Boolean); if (!words.length) return;
-    const chunks: string[] = []; for (let k = 0; k < words.length; k += chunk) chunks.push(words.slice(k, k + chunk).join(' '));
+    const chunks = captionChunks(words, chunk).map(([a, z]) => words.slice(a, z).join(' '));
     const d = (t1 - t0) / chunks.length; chunks.forEach((c, j) => out.push({ t0: +(t0 + j * d).toFixed(2), t1: +(t0 + (j + 1) * d).toFixed(2), text: c }));
   });
   return out;
