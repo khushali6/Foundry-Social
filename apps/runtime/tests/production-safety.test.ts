@@ -326,6 +326,11 @@ describe('recovery: a finished project can re-make only what failed', () => {
     expect(second.approvalId).not.toBe(first.approvalId); expect(h.f.approvals.get(second.approvalId!).status).toBe('pending');
     expect(() => h.f.intel.studio.decide(b.id, p.id, 'approve')).not.toThrow(); await run();
     expect(broken.calls).toHaveLength(3); // made once, then once per approved retry
+    // a project already stuck by the old bug (waiting on a decided approval) is released by the owner's next decision
+    const decidedId = second.approvalId!;
+    h.f.db.prepare("UPDATE creative_projects SET status='awaiting_approval', stage='approval', approval_id=? WHERE id=?").run(decidedId, p.id);
+    expect(() => h.f.intel.studio.decide(b.id, p.id, 'approve')).not.toThrow(); await run();
+    expect(h.f.intel.studio.get(b.id, p.id).status).toBe('completed'); expect(broken.calls).toHaveLength(4);
   });
   it('retries a failed part with another provider after approval, keeping everything else; declining keeps the project as it was', async () => {
     const b = mkBrand();
