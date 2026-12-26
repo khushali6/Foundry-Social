@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HiggsfieldCli, bundledCli, cliEnv, findCli, findJobId, findVideoUrl, parseWorkspaces, signInUrlFrom, type HfProc, type HfRun } from '../src/media/higgsfieldCli.js';
+import { HiggsfieldCli, allowedFixes, bundledCli, cliEnv, findCli, findJobId, findVideoUrl, parseWorkspaces, signInUrlFrom, type HfProc, type HfRun } from '../src/media/higgsfieldCli.js';
 import { createApp } from '../src/api/server.js';
 import { MEDIA_ADAPTERS } from '../src/media/generation.js';
 import { makeHarness, type Harness } from './helpers.js';
@@ -51,6 +51,24 @@ describe('Higgsfield CLI (your subscription)', () => {
       'generate wait': ok({ status: 'completed', video: { url: 'https://cdn.example.com/b.mp4' } }) });
     expect((await cli.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined)).jobId).toBe('job-2');
     expect(created).toEqual(['seedance_2_0', 'seedance_2_0_mini']);
+  });
+
+  it('a refused value (1080p on Seedance Mini) is replaced by the best allowed one and the clip is sent again, once', async () => {
+    const sent: string[] = [];
+    const bad = { stdout: '', stderr: 'Error: Invalid values: resolution=1080p (allowed: 480p,720p) Hint: Run: hf model get seedance_2_0_mini', code: 1 };
+    const { cli } = fakeCli({ 'model get': ok(MODEL), 'account status': ok({ credits: 1 }),
+      'generate create': (a) => { const r = a.find((x) => x.startsWith('--resolution='))!; sent.push(`${a[2]} ${r}`); return a[2] === 'seedance_2_0' ? { stdout: '', stderr: 'Error: "Pro" or "Ultimate" plan required', code: 1 } : r === '--resolution=1080p' ? bad : ok({ id: 'job-3' }); },
+      'generate wait': ok({ status: 'completed', video: { url: 'https://cdn.example.com/c.mp4' } }) });
+    expect((await cli.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined)).jobId).toBe('job-3');
+    expect(sent).toEqual(['seedance_2_0 --resolution=1080p', 'seedance_2_0_mini --resolution=1080p', 'seedance_2_0_mini --resolution=720p']);
+    await cli.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined);
+    expect(sent.at(-1)).toBe('seedance_2_0_mini --resolution=720p'); expect(sent).toHaveLength(4); // remembered
+  });
+
+  it('reads allowed values from a refusal', () => {
+    expect(allowedFixes('Error: Invalid values: resolution=1080p (allowed: 480p,720p)')).toEqual({ resolution: '720p' });
+    expect(allowedFixes('Invalid values: duration=15 (allowed: 5,10), resolution=4k (allowed: 720p,1080p)')).toEqual({ duration: '10', resolution: '1080p' });
+    expect(allowedFixes('Error: something else')).toEqual({});
   });
 
   it('a pinned model is never swapped: its plan refusal is reported as is', async () => {

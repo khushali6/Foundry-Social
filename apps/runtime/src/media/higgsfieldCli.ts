@@ -42,6 +42,22 @@ export const HF_PINNED_MODEL = () => process.env.OVELLE_HIGGSFIELD_VIDEO_MODEL?.
  * next one is tried. Seedance 2.0 needed Pro for the owner's Basic account in the live test.
  */
 export const HF_MODEL_CANDIDATES = ['seedance_2_0', 'seedance_2_0_mini', 'kling_4_0_flash', 'kling3_0_turbo', 'kling2_6', 'wan2_6', 'minimax_hailuo', 'veo3_1_lite', 'grok_video_v15_lite', 'muse_video_2_0'];
+/**
+ * Values a model rejected and what it allows, from a refusal such as
+ * `Error: Invalid values: resolution=1080p (allowed: 480p,720p)` (Seedance 2.0 Mini, live test). Returns the value to use instead
+ * for each parameter: for numbers and resolutions the largest allowed value not above the one asked (else the smallest), otherwise
+ * the first allowed value.
+ */
+export function allowedFixes(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of text.matchAll(/([A-Za-z_][\w-]*)=([^\s(,]+)\s*\(allowed:\s*([^)]+)\)/g)) {
+    const allowed = m[3].split(',').map((x) => x.trim()).filter(Boolean); if (!allowed.length || allowed.includes(m[2])) continue;
+    const px = (v: string) => { const r = v.match(/^(\d+(?:\.\d+)?)(p|k|s)?$/i); return r ? Number(r[1]) * (/k/i.test(r[2] ?? '') ? 1000 : 1) : NaN; }; // 720p, 4k, 10, 10s
+    const res = allowed.filter((v) => !Number.isNaN(px(v))).sort((a, b) => px(b) - px(a));
+    out[m[1]] = res.length && !Number.isNaN(px(m[2])) ? (res.find((v) => px(v) <= px(m[2])) ?? res.at(-1)!) : allowed[0];
+  }
+  return out;
+}
 /** A refusal because the account's plan does not include the model. */
 export const PLAN_REFUSAL = /plan required|upgrade (?:your|to)|not available (?:on|for) your plan|requires? (?:a )?(?:pro|ultimate|higher) plan/i;
 /** Kept for callers that only need a name; the live choice is HiggsfieldCli.model(). */
@@ -209,6 +225,15 @@ export class HiggsfieldCli implements HfVideoSource {
   status: HfStatus = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false };
   private costs = new Map<string, { at: number; credits: number }>();
   private params: { at: number; model: string; names: Set<string> } | null = null;
+  /** Per model: parameter values it told us to use instead (learned from free refusals), e.g. resolution 720p for Seedance Mini. */
+  private fixes = new Map<string, Record<string, string>>();
+  /** Learn allowed values from a refusal; true when something changed, so the request is worth sending again. */
+  private learnFixes(model: string, text: string): boolean {
+    const f = allowedFixes(text); if (!Object.keys(f).length) return false;
+    const cur = this.fixes.get(model) ?? {}; const next = { ...cur, ...f };
+    if (JSON.stringify(next) === JSON.stringify(cur)) return false;
+    this.fixes.set(model, next); return true;
+  }
   /** Models this account's plan refused (learned, free of charge); skipped until sign-out. */
   private planBlocked = new Set<string>();
   /** The model in use: the pinned one, else the best candidate the plan has not refused. */
@@ -225,7 +250,7 @@ export class HiggsfieldCli implements HfVideoSource {
   private warming: Promise<void> | null = null;
 
   /** Back to a fresh, unchecked state (tests, and after the owner signs out). */
-  forget() { this.status = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false }; this.costs.clear(); this.params = null; this.planBlocked.clear(); this.found = undefined; this.login?.kill(); this.login = null; this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null }; }
+  forget() { this.status = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false }; this.costs.clear(); this.params = null; this.planBlocked.clear(); this.fixes.clear(); this.found = undefined; this.login?.kill(); this.login = null; this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null }; }
   path(): string | null { if (this.bin) return this.bin; if (this.found === undefined) this.found = this.locate(); return this.found; }
   /** The "key" the media generator asks for: a marker when the CLI is installed and signed in (Ovelle never holds the real token). */
   readyToken(): string | null { return !this.hosted() && this.status.state === 'ready' && this.path() ? 'higgsfield-cli' : null; }
@@ -352,16 +377,17 @@ export class HiggsfieldCli implements HfVideoSource {
     const a = pick('aspect_ratio', 'aspectRatio', 'ratio'); if (a) out.push(`--${a}=${req.aspectRatio}`);
     const res = names.size ? pick('resolution', 'quality') : null; if (res) out.push(`--${res}=${HF_RESOLUTION()}`);
     const audio = names.size ? pick('generate_audio', 'audio', 'with_audio', 'sound') : null; if (audio) out.push(`--${audio}=false`); // voice and music are added during assembly
-    return out;
+    const fix = this.fixes.get(this.model()) ?? {};
+    return out.map((x) => { const k = x.match(/^--([^=]+)=/)?.[1]; return k && k !== 'prompt' && fix[k] != null ? `--${k}=${fix[k]}` : x; });
   }
 
   /** Credits one clip of this length would cost (`generate cost`, free). Cached for an hour. */
   async cost(durationSec: number, aspectRatio = '9:16', signal?: AbortSignal): Promise<number | null> {
-    for (let i = 0; i <= HF_MODEL_CANDIDATES.length; i++) {
-      const model = this.model(); const k = `${model}:${HF_RESOLUTION()}:${durationSec}:${aspectRatio}`; const hit = this.costs.get(k);
+    for (let i = 0; i <= HF_MODEL_CANDIDATES.length * 2; i++) {
+      const model = this.model(); const k = `${model}:${HF_RESOLUTION()}:${JSON.stringify(this.fixes.get(model) ?? {})}:${durationSec}:${aspectRatio}`; const hit = this.costs.get(k);
       if (hit && Date.now() - hit.at < 3600_000) return hit.credits;
       const r = await this.run(['generate', 'cost', model, ...(await this.videoFlags({ prompt: 'A calm product shot', durationSec, aspectRatio }, signal)), '--json'], { signal, timeoutMs: 30_000 });
-      if (r.code !== 0) { if (PLAN_REFUSAL.test(`${r.stderr}\n${r.stdout}`) && this.blockForPlan(model)) continue; return null; }
+      if (r.code !== 0) { const t = `${r.stderr}\n${r.stdout}`; if ((PLAN_REFUSAL.test(t) && this.blockForPlan(model)) || this.learnFixes(model, t)) continue; return null; }
       const credits = findNumber(parseJson(r.stdout), /credit|cost|price|amount|total/i);
       if (credits == null || credits < 0) return null;
       this.costs.set(k, { at: Date.now(), credits }); return credits;
@@ -369,7 +395,7 @@ export class HiggsfieldCli implements HfVideoSource {
     return null;
   }
   /** Cached estimate only (no CLI call): used by synchronous plan building. */
-  cachedCost(durationSec: number, aspectRatio = '9:16'): number | null { return this.costs.get(`${this.model()}:${HF_RESOLUTION()}:${durationSec}:${aspectRatio}`)?.credits ?? null; }
+  cachedCost(durationSec: number, aspectRatio = '9:16'): number | null { return this.costs.get(`${this.model()}:${HF_RESOLUTION()}:${JSON.stringify(this.fixes.get(this.model()) ?? {})}:${durationSec}:${aspectRatio}`)?.credits ?? null; }
   async warmCosts(durations: number[] = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
     if (this.warming) return this.warming;
     this.warming = (async () => { for (const d of durations) { if (this.status.state !== 'ready') break; try { await this.cost(d); } catch { /* estimates are best effort */ } } })().finally(() => { this.warming = null; });
@@ -384,7 +410,7 @@ export class HiggsfieldCli implements HfVideoSource {
     let id = opts.resumeId ?? null;
     if (!id) {
       let r: Awaited<ReturnType<HiggsfieldCli['run']>> | null = null;
-      for (let i = 0; i <= HF_MODEL_CANDIDATES.length; i++) {
+      for (let i = 0; i <= HF_MODEL_CANDIDATES.length * 2; i++) {
         const model = this.model();
         // The owner approved a number of credits for this clip: never send a request that Higgsfield prices above it (this also
         // covers a switch to another model after a plan refusal).
@@ -398,6 +424,7 @@ export class HiggsfieldCli implements HfVideoSource {
         r = await this.run(['generate', 'create', model, ...flags, ...refs, '--json'], { signal, timeoutMs: 5 * 60_000 });
         if (r.code === -2) throw new OvelleError('cancelled', 'Cancelled');
         if (r.code !== 0 && PLAN_REFUSAL.test(`${r.stderr}\n${r.stdout}`) && this.blockForPlan(model)) continue; // refused before anything ran: free
+        if (r.code !== 0 && this.learnFixes(model, `${r.stderr}\n${r.stdout}`)) continue; // a value the model does not allow (e.g. 1080p): use an allowed one
         break;
       }
       if (!r) throw new OvelleError('bad_request', 'No Higgsfield video model was tried');
