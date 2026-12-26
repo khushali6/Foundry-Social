@@ -34,7 +34,18 @@ export type HfRunner = (bin: string, args: string[], o: { signal?: AbortSignal; 
 
 export const HF_INSTALL = 'npm install -g @higgsfield/cli';
 export const HF_LOGIN = 'higgsfield auth login';
-export const HF_VIDEO_MODEL = () => process.env.OVELLE_HIGGSFIELD_VIDEO_MODEL?.trim() || 'seedance_2_0';
+/** The video model the owner pinned (OVELLE_HIGGSFIELD_VIDEO_MODEL), or null to let Ovelle choose one the plan allows. */
+export const HF_PINNED_MODEL = () => process.env.OVELLE_HIGGSFIELD_VIDEO_MODEL?.trim() || null;
+/**
+ * Text/image-to-video models to try, best first. Higgsfield does not say which plan a model needs (`model list` has no plan field),
+ * but it refuses a model the plan does not include at once and free of charge ("\"Pro\" or \"Ultimate\" plan required"), so the
+ * next one is tried. Seedance 2.0 needed Pro for the owner's Basic account in the live test.
+ */
+export const HF_MODEL_CANDIDATES = ['seedance_2_0', 'seedance_2_0_mini', 'kling_4_0_flash', 'kling3_0_turbo', 'kling2_6', 'wan2_6', 'minimax_hailuo', 'veo3_1_lite', 'grok_video_v15_lite', 'muse_video_2_0'];
+/** A refusal because the account's plan does not include the model. */
+export const PLAN_REFUSAL = /plan required|upgrade (?:your|to)|not available (?:on|for) your plan|requires? (?:a )?(?:pro|ultimate|higher) plan/i;
+/** Kept for callers that only need a name; the live choice is HiggsfieldCli.model(). */
+export const HF_VIDEO_MODEL = () => HF_PINNED_MODEL() ?? higgsfieldCli.model();
 /** Clip resolution sent to Higgsfield (credits scale with it). OVELLE_HIGGSFIELD_RESOLUTION = 480p | 720p | 1080p; anything else means 1080p. */
 export const HF_RESOLUTION = () => { const v = process.env.OVELLE_HIGGSFIELD_RESOLUTION?.trim().toLowerCase(); return v && /^(480p|720p|1080p)$/.test(v) ? v : '1080p'; };
 
@@ -197,12 +208,24 @@ export class HiggsfieldCli implements HfVideoSource {
   hosted = () => process.env.OVELLE_MULTI_USER === '1';
   status: HfStatus = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false };
   private costs = new Map<string, { at: number; credits: number }>();
-  private params: { at: number; names: Set<string> } | null = null;
+  private params: { at: number; model: string; names: Set<string> } | null = null;
+  /** Models this account's plan refused (learned, free of charge); skipped until sign-out. */
+  private planBlocked = new Set<string>();
+  /** The model in use: the pinned one, else the best candidate the plan has not refused. */
+  model(): string { return HF_PINNED_MODEL() ?? HF_MODEL_CANDIDATES.find((m) => !this.planBlocked.has(m)) ?? HF_MODEL_CANDIDATES.at(-1)!; }
+  /** Models the plan refused so far (for status and preflight). */
+  refusedModels(): string[] { return [...this.planBlocked]; }
+  /** Note a plan refusal and move on to the next model; false when the model is pinned or nothing is left to try. */
+  private blockForPlan(model: string): boolean {
+    if (HF_PINNED_MODEL()) return false;
+    this.planBlocked.add(model); this.params = null;
+    return HF_MODEL_CANDIDATES.some((m) => !this.planBlocked.has(m));
+  }
   private refreshing: Promise<HfStatus> | null = null;
   private warming: Promise<void> | null = null;
 
   /** Back to a fresh, unchecked state (tests, and after the owner signs out). */
-  forget() { this.status = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false }; this.costs.clear(); this.params = null; this.found = undefined; this.login?.kill(); this.login = null; this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null }; }
+  forget() { this.status = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false }; this.costs.clear(); this.params = null; this.planBlocked.clear(); this.found = undefined; this.login?.kill(); this.login = null; this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null }; }
   path(): string | null { if (this.bin) return this.bin; if (this.found === undefined) this.found = this.locate(); return this.found; }
   /** The "key" the media generator asks for: a marker when the CLI is installed and signed in (Ovelle never holds the real token). */
   readyToken(): string | null { return !this.hosted() && this.status.state === 'ready' && this.path() ? 'higgsfield-cli' : null; }
@@ -230,7 +253,7 @@ export class HiggsfieldCli implements HfVideoSource {
       }
       const j = parseJson(r.stdout);
       const credits = findNumber(j, /credit|balance/i, /used|spent|limit_used/i);
-      const plan = findString(j, /^(plan|plan_name|plan_type|planType|subscription|subscription_plan|tier)$/i); // CLI 1.2.2 says plan_type
+      const plan = findString(j, /^(plan|plan_name|plan_type|planType|subscription|subscription_plan|subscription_plan_type|tier)$/i); // workspace list says plan_type, account status subscription_plan_type
       this.status = { state: 'ready', detail: `Signed in${plan ? `, ${plan} plan` : ''}${credits != null ? `, ${Math.floor(credits)} credits left` : ''}.`, plan, credits, checkedAt: at, installed };
       void this.warmCosts(); // estimates for the usual clip lengths, so plans and approvals can show credits without waiting
       return this.status;
@@ -308,16 +331,17 @@ export class HiggsfieldCli implements HfVideoSource {
     this.cancel();
     const r = await this.run(['auth', 'logout'], { timeoutMs: 30_000 });
     if (r.code !== 0 && r.code !== -4) throw cliError(r, 'sign-out');
-    this.costs.clear(); this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null };
+    this.costs.clear(); this.planBlocked.clear(); this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null };
     return this.refresh();
   }
 
   /** Parameters the video model accepts (learned once from `model get`), so only supported flags are sent. */
   async modelParams(signal?: AbortSignal): Promise<Set<string>> {
-    if (this.params && Date.now() - this.params.at < 6 * 3600_000) return this.params.names;
-    const r = await this.run(['model', 'get', HF_VIDEO_MODEL(), '--json'], { signal, timeoutMs: 30_000 });
+    const model = this.model();
+    if (this.params && this.params.model === model && Date.now() - this.params.at < 6 * 3600_000) return this.params.names;
+    const r = await this.run(['model', 'get', model, '--json'], { signal, timeoutMs: 30_000 });
     const names = r.code === 0 ? paramNames(parseJson(r.stdout)) : new Set<string>();
-    this.params = { at: Date.now(), names }; return names;
+    this.params = { at: Date.now(), model, names }; return names;
   }
   /** `--name=value` flags for a clip, using the model's own parameter names when known (falls back to Seedance's documented names). */
   async videoFlags(req: { prompt: string; durationSec: number; aspectRatio: string }, signal?: AbortSignal): Promise<string[]> {
@@ -333,16 +357,19 @@ export class HiggsfieldCli implements HfVideoSource {
 
   /** Credits one clip of this length would cost (`generate cost`, free). Cached for an hour. */
   async cost(durationSec: number, aspectRatio = '9:16', signal?: AbortSignal): Promise<number | null> {
-    const k = `${HF_VIDEO_MODEL()}:${HF_RESOLUTION()}:${durationSec}:${aspectRatio}`; const hit = this.costs.get(k);
-    if (hit && Date.now() - hit.at < 3600_000) return hit.credits;
-    const r = await this.run(['generate', 'cost', HF_VIDEO_MODEL(), ...(await this.videoFlags({ prompt: 'A calm product shot', durationSec, aspectRatio }, signal)), '--json'], { signal, timeoutMs: 30_000 });
-    if (r.code !== 0) return null;
-    const credits = findNumber(parseJson(r.stdout), /credit|cost|price|amount|total/i);
-    if (credits == null || credits < 0) return null;
-    this.costs.set(k, { at: Date.now(), credits }); return credits;
+    for (let i = 0; i <= HF_MODEL_CANDIDATES.length; i++) {
+      const model = this.model(); const k = `${model}:${HF_RESOLUTION()}:${durationSec}:${aspectRatio}`; const hit = this.costs.get(k);
+      if (hit && Date.now() - hit.at < 3600_000) return hit.credits;
+      const r = await this.run(['generate', 'cost', model, ...(await this.videoFlags({ prompt: 'A calm product shot', durationSec, aspectRatio }, signal)), '--json'], { signal, timeoutMs: 30_000 });
+      if (r.code !== 0) { if (PLAN_REFUSAL.test(`${r.stderr}\n${r.stdout}`) && this.blockForPlan(model)) continue; return null; }
+      const credits = findNumber(parseJson(r.stdout), /credit|cost|price|amount|total/i);
+      if (credits == null || credits < 0) return null;
+      this.costs.set(k, { at: Date.now(), credits }); return credits;
+    }
+    return null;
   }
   /** Cached estimate only (no CLI call): used by synchronous plan building. */
-  cachedCost(durationSec: number, aspectRatio = '9:16'): number | null { return this.costs.get(`${HF_VIDEO_MODEL()}:${HF_RESOLUTION()}:${durationSec}:${aspectRatio}`)?.credits ?? null; }
+  cachedCost(durationSec: number, aspectRatio = '9:16'): number | null { return this.costs.get(`${this.model()}:${HF_RESOLUTION()}:${durationSec}:${aspectRatio}`)?.credits ?? null; }
   async warmCosts(durations: number[] = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
     if (this.warming) return this.warming;
     this.warming = (async () => { for (const d of durations) { if (this.status.state !== 'ready') break; try { await this.cost(d); } catch { /* estimates are best effort */ } } })().finally(() => { this.warming = null; });
@@ -356,10 +383,24 @@ export class HiggsfieldCli implements HfVideoSource {
   async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null } = {}): Promise<{ url: string; jobId: string }> {
     let id = opts.resumeId ?? null;
     if (!id) {
-      const flags = await this.videoFlags(req, signal);
-      const refs = req.references.slice(0, 9).flatMap((p) => [`--image-references=${p}`]);
-      const r = await this.run(['generate', 'create', HF_VIDEO_MODEL(), ...flags, ...refs, '--json'], { signal, timeoutMs: 5 * 60_000 });
-      if (r.code === -2) throw new OvelleError('cancelled', 'Cancelled');
+      let r: Awaited<ReturnType<HiggsfieldCli['run']>> | null = null;
+      for (let i = 0; i <= HF_MODEL_CANDIDATES.length; i++) {
+        const model = this.model();
+        // The owner approved a number of credits for this clip: never send a request that Higgsfield prices above it (this also
+        // covers a switch to another model after a plan refusal).
+        if (opts.maxCredits != null) {
+          const est = await this.cost(req.durationSec, req.aspectRatio, signal);
+          if (this.model() !== model) continue; // the cost check itself learned of a plan refusal: start again with the next model
+          if (est != null && est > opts.maxCredits + 0.01) throw new OvelleError('bad_request', `Higgsfield prices this clip at ${Math.ceil(est)} credits on ${model}, more than the ${Math.floor(opts.maxCredits)} you approved. Nothing was sent; approve again to continue.`);
+        }
+        const flags = await this.videoFlags(req, signal); const names = await this.modelParams(signal);
+        const refs = !names.size || model.startsWith('seedance') || [...names].some((n) => /image/i.test(n)) ? req.references.slice(0, 9).flatMap((p) => [`--image-references=${p}`]) : [];
+        r = await this.run(['generate', 'create', model, ...flags, ...refs, '--json'], { signal, timeoutMs: 5 * 60_000 });
+        if (r.code === -2) throw new OvelleError('cancelled', 'Cancelled');
+        if (r.code !== 0 && PLAN_REFUSAL.test(`${r.stderr}\n${r.stdout}`) && this.blockForPlan(model)) continue; // refused before anything ran: free
+        break;
+      }
+      if (!r) throw new OvelleError('bad_request', 'No Higgsfield video model was tried');
       if (r.code !== 0) throw cliError(r, 'video');
       id = findJobId(parseJson(r.stdout));
       if (!id) throw new OvelleError('invalid_response', 'Higgsfield accepted the video request but did not say which job it started (it may have been charged)');
