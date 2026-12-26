@@ -1195,7 +1195,7 @@ export class CreativeStudio {
             break;
           }
           attempts++; resume = null;
-          this.d.spend.settle(reservation, 'charged');
+          this.d.spend.settle(reservation, 'charged', { credits: typeof res.meta?.credits === 'number' ? res.meta.credits : null, note: `${item.slot}: made` });
           upd(id, { status: 'ready', model: res.model, path: res.file, mime: res.mime, width: res.width ?? null, height: res.height ?? null, duration_sec: res.durationSec ?? null, bytes: res.bytes, attempts, error: null, meta: { ...res.meta, fitted: res.fitted, preset: req.preset, references: refList.length, estUsd: item.estUsd } });
           ctx.heartbeat();
           if (item.kind === 'audio') break;

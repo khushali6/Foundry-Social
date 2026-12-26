@@ -84,6 +84,13 @@ describe('Higgsfield CLI (your subscription)', () => {
     expect(await cli.findJob(now - 60_000, now + 60_000, ['taken-1', 'new-2'])).toBeNull();
   });
 
+  it('reports what a clip really cost: from the job, else the price of the model it ran on', async () => {
+    const mk = (wait: object) => fakeCli({ 'model get': ok(MODEL), 'account status': ok({ credits: 1 }), 'generate create': ok({ id: 'job-c1' }), 'generate cost': ok({ credits: 5 }), 'generate wait': ok(wait) }).cli;
+    expect((await mk({ status: 'completed', credits_used: 4, video: { url: 'https://cdn.example.com/c.mp4' } }).video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined)).credits).toBe(4);
+    const c = mk({ status: 'completed', video: { url: 'https://cdn.example.com/c.mp4' } }); await c.cost(5);
+    expect((await c.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined)).credits).toBe(5);
+  });
+
   it('reads allowed values from a refusal', () => {
     expect(allowedFixes('Error: Invalid values: resolution=1080p (allowed: 480p,720p)')).toEqual({ resolution: '720p' });
     expect(allowedFixes('Invalid values: duration=15 (allowed: 5,10), resolution=4k (allowed: 720p,1080p)')).toEqual({ duration: '10', resolution: '1080p' });

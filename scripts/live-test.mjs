@@ -19,7 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
 
 const BASE = (process.env.OVELLE_URL ?? 'http://127.0.0.1:4777').replace(/\/$/, '');
@@ -187,12 +187,10 @@ async function waitFor(b, id, until, retries = 3) {
 function measure(file) {
   const m = {};
   try { m.ffprobe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height', '-of', 'json', file]).toString()); } catch (e) { m.ffprobeError = String(e.message).slice(0, 300); }
-  try {
-    const err = execFileSync('ffmpeg', ['-hide_banner', '-i', file, '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], { stdio: ['ignore', 'ignore', 'pipe'] }).toString();
-    const s = err.lastIndexOf('{'); m.loudnorm = JSON.parse(err.slice(s, err.indexOf('}', s) + 1));
-  } catch (e) {
-    const err = e.stderr?.toString() ?? ''; const s = err.lastIndexOf('{');
-    if (s >= 0) { try { m.loudnorm = JSON.parse(err.slice(s, err.indexOf('}', s) + 1)); } catch { m.loudnormError = 'unreadable'; } } else m.loudnormError = String(e.message).slice(0, 300);
+  { // loudnorm prints its JSON on stderr
+    const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], { encoding: 'utf8' });
+    const err = r.stderr ?? ''; const s = err.lastIndexOf('{');
+    if (s >= 0) { try { m.loudnorm = JSON.parse(err.slice(s, err.indexOf('}', s) + 1)); } catch { m.loudnormError = 'unreadable'; } } else m.loudnormError = (r.error?.message ?? err.slice(-300)) || 'no output';
   }
   const dur = Number(m.ffprobe?.format?.duration ?? 0); m.frames = [];
   if (dur > 0) for (const [i, t] of [0.15, 0.5, 0.85].entries()) {
@@ -218,7 +216,7 @@ async function collect(b, id, rec, p, proj) {
   // what the report needs, printed so it can be pasted back
   const full = await api('GET', `/api/studio/${b.id}/projects/${id}`).catch(() => proj);
   log('  -- result --');
-  log(`  script: ${full.script?.title ?? '?'} v${full.script?.iteration ?? '?'}`);
+  log(`  script: ${full.script?.title ?? full.concepts?.find((c) => c.status === 'selected')?.title ?? '?'} v${full.script?.iteration ?? '?'} · caption: ${String(full.script?.caption ?? '').slice(0, 160)}`);
   for (const bt of full.script?.beats ?? []) log(`    ${bt.t0}-${bt.t1}s  VO: ${String(bt.voiceover ?? '').slice(0, 110)}  |  shot: ${String(bt.visual ?? '').slice(0, 90)}`);
   if (full.scripts?.length) log(`  scripts compared: ${full.scripts.map((x) => `${x.title ?? x.id}${x.id === full.script?.id ? ' (chosen)' : ''}`).join(' / ')}`);
   for (const a of full.assets ?? []) log(`  asset ${a.meta?.slot ?? a.kind}: ${a.status} ${a.provider ?? ''} ${a.width ?? ''}x${a.height ?? ''} ${a.durationSec ? Number(a.durationSec).toFixed(2) + 's' : ''}${a.status !== 'ready' && a.error ? ' - ' + a.error : ''}`);
