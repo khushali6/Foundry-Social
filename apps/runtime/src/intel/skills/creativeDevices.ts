@@ -42,4 +42,4 @@ export function freshDevices(recent: (string | null | undefined)[], n = 8): Devi
 export const recentDevices = (past: { device?: string | null }[], n = 6) => [...new Set(past.map((p) => deviceOf(p.device)?.id).filter((x): x is string => !!x))].slice(0, n);
 
 /** A plain mood piece (pretty shots, a slogan, no turn) is not an idea: these words with no twist give it away. */
-export const MOOD_ONLY = /\b(unwind|relax(?:ing)?|enjoy(?:ing)? (?:the|a|your) moment|moment of calm|serene|tranquil|vibes?|aesthetic|savou?r)\b/i;
+export const MOOD_ONLY = /\b(unwind\w*|relax\w*|enjoy(?:ing)? (?:the|a|your) moment|moments? of (?:calm|peace)|peace(?:ful)?|seren\w*|tranquil\w*|vibes?|aesthetic|savou?r\w*|embrace\w*|soothing|a sip away)\b/i;

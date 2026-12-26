@@ -184,7 +184,23 @@ Return JSON {"concepts":[{"title":"","angle":"one sentence: the idea","hook":"th
   const out = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'mira', 'studio.ideation.wide', sys, user);
   const raw = listOf(out, 'concepts', ['title', 'hook', 'angle']).slice(0, Math.max(n, 8) + 4);
   if (!raw.length) throw new OvelleError('invalid_response', 'The ideation model returned no concepts');
-  return scoreConcepts(ctx, raw);
+  const first = scoreConcepts(ctx, raw);
+  // Too few usable ideas, or only flat ones (live test: one idea survived, a "chaos → peace in a sip" mood piece, so nothing was
+  // judged or compared): ask once more, saying what was wrong, and judge both sets together.
+  const why = weakSet(first); if (!why) return first;
+  const note = `SECOND ROUND. ${why} What went wrong in the first round:\n${first.map((c) => `- “${c.title}”: ${c.status === 'rejected' ? `rejected (${c.reason})` : `kept, surprise ${Math.round((c.score.lines.find((l) => l.key === 'surprise')?.value ?? 0) * 100)}/100`}`).join('\n')}\nWrite ${n} NEW concepts, unlike those: each with a device from the list and a real twist or joke. No calm/peace/unwind mood pieces.`;
+  try {
+    const again = await ask<{ concepts?: Record<string, unknown>[] }>(ctx, 'mira', 'studio.ideation.wide', sys, `${user}\n\n${note}`);
+    const raw2 = listOf(again, 'concepts', ['title', 'hook', 'angle']).slice(0, Math.max(n, 8) + 4);
+    return raw2.length ? scoreConcepts(ctx, [...raw, ...raw2]) : first;
+  } catch (e) { if (ctx.signal.aborted) throw e; return first; }
+}
+/** Why a set of ideas is too weak to go on with (fewer than 3 kept, or none with a real turn), or null when it is fine. */
+export function weakSet(set: RoughConcept[]): string | null {
+  const kept = set.filter((c) => c.status === 'candidate');
+  if (kept.length < 3) return `Only ${kept.length} of ${set.length} ideas passed the checks, so there is nothing to choose from.`;
+  if (!kept.some((c) => (c.score.lines.find((l) => l.key === 'surprise')?.value ?? 0) >= 0.5)) return 'None of the ideas has a real twist or joke: they are mood pieces.';
+  return null;
 }
 
 /** Deterministic scoring and filtering of raw model concepts (exported for tests and the evaluator). */

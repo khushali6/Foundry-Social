@@ -56,6 +56,7 @@ describe('ideas are different, funny or surprising', () => {
     const mood = surpriseOf({ device: null, twist: '', text: 'Golden hour calm: unwind with a can at sunset', visual: 'slow pans' }, []);
     const twist = surpriseOf({ device: 'misdirection', twist: 'The nature documentary about a rare creature turns out to be about an office worker at 3pm', text: 'x', visual: 'y' }, ['deadpan']);
     const stale = surpriseOf({ device: 'deadpan', twist: 'The intern is actually the CEO all along, revealed at the end', text: 'x', visual: 'y' }, ['deadpan']);
+    expect(surpriseOf({ device: null, twist: '', text: 'The Calming Routine: in the chaos, peace is just a sip away', visual: 'Savor the peace, embrace tranquility' }, []).value).toBeLessThan(0.2); // third live script
     expect(mood.value).toBeLessThan(0.2); expect(twist.value).toBe(1); expect(stale.value).toBeLessThan(twist.value);
   });
   it('a set keeps at most two ideas per device, and a mood piece ranks below an idea with a turn', () => {

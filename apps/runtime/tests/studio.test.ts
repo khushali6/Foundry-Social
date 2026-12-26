@@ -120,6 +120,22 @@ describe('creative studio', () => {
     expect(h.f.intel.studio.get(b.id, p.id)).toMatchObject({ status: 'rejected', error: expect.stringContaining('iteration limit') });
   });
 
+  it('a weak first round of ideas (one flat mood piece) is followed by a second round, and both are judged together', async () => {
+    const b = mkBrand();
+    const mood = J({ concepts: [{ title: 'The Calming Routine', angle: 'Chaos at work, then peace is just a sip away', hook: 'In the chaos…', archetype: 'storytelling', tone: 'calm', visual: 'serene outdoor setting', evidence: ['F1'] }] });
+    const twisty = J({ concepts: [
+      { title: 'Nature documentary: the 3pm office worker', angle: 'A hushed narrator follows a rare creature through the office', hook: 'Here, in its natural habitat, the office worker stirs.', archetype: 'humor_skit', device: 'misdirection', twist: 'The rare creature turns out to be the narrator himself, caught mid-sip', tone: 'deadpan', visual: 'office', evidence: ['F1'] },
+      { title: 'The serum that judged me', angle: 'The bottle comments on every skipped step of my routine', hook: 'My serum has opinions.', archetype: 'trend_riff', device: 'personification', twist: 'At the end the bottle admits it skipped its own morning routine too', tone: 'playful', visual: 'bathroom shelf', evidence: ['F1'] },
+      { title: 'Three layers, then none', angle: 'Layer after layer gets absurd until one drop replaces them all', hook: 'Layer one. Layer two. Layer eleven.', archetype: 'myth_bust', device: 'escalation', twist: 'The final layer is a towel over the whole shelf, and one drop of serum', tone: 'funny', visual: 'mirror', evidence: ['F1'] }] });
+    h.script.on('ideas', mood, twisty).persist('rubric', J({ scores: [] })).persist('mira', script(15, 30)).persist('ava', approve);
+    const p0 = start(b); await run();
+    const p = h.f.intel.studio.get(b.id, p0.id);
+    expect(h.script.counts.get('ideas')).toBe(2); // asked again because the first set was too weak
+    expect(p.concepts.map((c) => c.title)).toEqual(expect.arrayContaining(['The Calming Routine', 'Nature documentary: the 3pm office worker']));
+    const winner = p.concepts.find((c) => c.status === 'selected')!;
+    expect(winner.title).not.toBe('The Calming Routine'); expect(winner.device).toBeTruthy(); expect(winner.twist).toBeTruthy();
+  });
+
   it('rejects near-duplicate ideas across projects and restricted topics, and records why', async () => {
     const b = mkBrand();
     h.script.on('ideas', concepts(['Slow Sunday ritual', 'Myth busting layers', 'Sixty second routine'])).persist('mira', script(0, 0)).persist('ava', approve);

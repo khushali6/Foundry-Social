@@ -279,6 +279,13 @@ async function approveAndFinish(b, id, rec, p, credits, proj) {
   rec.approvalPlan = plan; rec.approvalEstimate = { estUsd, estCredits, spentBeforeApproval: proj.spentUsd };
   log('  Approval plan:'); for (const x of plan) log(`    ${x.slot.padEnd(12)} ${x.kind.padEnd(6)} ${x.source.padEnd(9)} ${x.provider?.label ?? '-'}  $${(x.estUsd ?? 0).toFixed(3)}${x.missing?.length ? `  MISSING ${x.missing.join(',')}` : ''}`);
   log(`  Chosen script: ${chosen(proj)}`);
+  // What was considered, and what the critic could not fix: the owner decides with this in front of them.
+  const ideas = (proj.concepts ?? []).filter((c) => c.status !== 'rejected');
+  const dropped = (proj.concepts ?? []).filter((c) => c.status === 'rejected');
+  log(`  Ideas: ${ideas.length} kept, ${dropped.length} dropped`);
+  for (const c of ideas.slice(0, 6)) log(`    ${c.status === 'selected' ? '★' : '·'} ${c.title} [${c.archetype}${c.device ? ` · ${c.device}` : ''}]${c.twist ? ` twist: ${c.twist}` : ''}`);
+  const last = (proj.iterations ?? []).at(-1); const open = (last?.issues ?? []).filter((x) => x.severity !== 'minor');
+  if (open.length) { log(`  ⚠ Still open after ${proj.iterations.length} critique round(s):`); for (const x of open.slice(0, 8)) log(`    [${x.severity}] ${x.area}: ${x.detail}`); log('  Consider answering N and pressing Request changes in the app, or adding a Groq key for a stronger writer.'); }
   const runUsd = ledger.usd + proj.spentUsd + estUsd;
   const problems = [];
   if (runUsd > CAP_USD) problems.push(`run total would be about $${runUsd.toFixed(2)}, over the $${CAP_USD} cap`);
