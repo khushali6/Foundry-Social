@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, hang, type Harness } from './helpers.js';
 import { CircuitBreaker, Limiter, RetryBudget } from '../src/providers/limits.js';
 import { classifyHttp, retryAfterFromBody } from '../src/providers/http.js';
+import { baseModel, paramsB } from '../src/providers/gateway.js';
 import { OvelleError } from '../src/errors.js';
 import { createApp } from '../src/api/server.js';
 
@@ -142,6 +143,26 @@ describe('ModelGateway hardening', () => {
   it('the last model in the chain still gets its normal retries on a timeout', async () => {
     let sent = 0; h.mock.handler = async () => { sent++; if (sent === 1) throw new OvelleError('timeout', 'slow'); return 'ok'; };
     expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('x') })).text).toBe('ok'); expect(sent).toBe(2);
+  });
+
+  it('a slow local model rests with its other-context copy, and a smaller local model answers instead of everything stopping', async () => {
+    const pv = h.f.providers as unknown as { adapters: Map<string, unknown> }; pv.adapters.set('ollama', pv.adapters.get('mock'));
+    const ol = h.f.providers.create({ kind: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434' } as never);
+    const big = h.f.providers.createModelConfig({ providerId: ol.id, model: 'qwen2.5-coder:32b' });
+    h.f.providers.createModelConfig({ providerId: ol.id, model: 'qwen2.5-coder:32b-128k' });
+    h.f.providers.createModelConfig({ providerId: ol.id, model: 'llama3.1:8b' });
+    h.f.providers.createModelConfig({ providerId: ol.id, model: 'qwen2.5:14b' });
+    h.f.providers.removeModelConfig(h.modelId); h.f.settings.patch({ defaultModelConfigId: big.id, fallbackModelConfigIds: [] });
+    const sent: string[] = []; h.mock.handler = async (req) => { sent.push(req.model); if (/32b/.test(req.model)) throw new OvelleError('timeout', 'No answer within 180s'); return `from ${req.model}`; };
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('1') })).text).toBe('from qwen2.5:14b'); // largest remaining local model
+    expect(sent).toEqual(['qwen2.5-coder:32b', 'qwen2.5:14b']); // the -128k copy is the same slow model: skipped
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('2') })).text).toBe('from qwen2.5:14b');
+    expect(sent.filter((m) => /32b/.test(m))).toHaveLength(1); // still resting
+  });
+
+  it('model tags: same model with another context size, and parameter count', () => {
+    expect(baseModel('qwen2.5-coder:32b-128k')).toBe('qwen2.5-coder:32b'); expect(baseModel('llama3.1:8b')).toBe('llama3.1:8b');
+    expect(paramsB('qwen2.5:14b')).toBe(14); expect(paramsB('mistral:latest')).toBeNull(); expect(paramsB('qwen2.5-coder:32b-128k')).toBe(32);
   });
 
   it('falls back to another provider when the first one is tripped', async () => {

@@ -45,6 +45,12 @@ interface Inflight { promise: Promise<CallResult>; subscribers: number; controll
 export const LONG_WAIT_MS = 30_000;
 /** How long a model that timed out is skipped (when other models can answer instead). */
 export const SLOW_REST_MS = 10 * 60_000;
+/** A local model that timed out rests longer: the machine will not get faster in a few minutes. */
+export const LOCAL_SLOW_REST_MS = 30 * 60_000;
+/** The same model with another context size or tag suffix (qwen2.5-coder:32b-128k → qwen2.5-coder:32b). */
+export function baseModel(m: string) { return m.toLowerCase().replace(/-\d+k$/, '').replace(/-(?:instruct|q\d\w*)$/, ''); }
+/** Parameter count in billions from a local model tag (qwen2.5:14b → 14), or null. */
+export function paramsB(m: string): number | null { const x = m.match(/[:\-_](\d+(?:\.\d+)?)b\b/i); return x ? Number(x[1]) : null; }
 export { NOT_A_WRITER } from './routing.js';
 export function backoffDelay(attempt: number, p: RetryPolicy, retryAfterMs?: number): number {
   const exp = Math.min(p.maxDelayMs, p.baseDelayMs * 2 ** (attempt - 1));
@@ -104,7 +110,8 @@ export class ModelGateway {
     // Last resort: every other model the owner added that can write (not a guard, speech or embedding model), so one model's rate
     // limit or outage moves the work to the next instead of stopping it. Spending caps still apply to every call.
     const rest = this.providers.listModelConfigs().filter((m) => !ids.includes(m.id) && !NOT_A_WRITER.test(m.model)).map((m) => this.providers.getModelConfig(m.id)!).filter(Boolean)
-      .sort((a, b) => Number(a.kind === 'ollama') - Number(b.kind === 'ollama') || writerRank(a.model) - writerRank(b.model)).map((m) => m.id);
+      // cloud first; local models largest first (better writing), so after a big one times out the next smaller one answers
+      .sort((a, b) => Number(a.kind === 'ollama') - Number(b.kind === 'ollama') || (a.kind === 'ollama' && b.kind === 'ollama' ? (paramsB(b.model) ?? 7) - (paramsB(a.model) ?? 7) : 0) || writerRank(a.model) - writerRank(b.model)).map((m) => m.id);
     return [...new Set([...ids, ...rest])].filter((id) => this.providers.getModelConfig(id));
   }
   private limiter(providerId: string, kind: string) {
@@ -201,11 +208,13 @@ export class ModelGateway {
           if (fe.kind === 'circuit_open') { lastErr = fe; totalAttempts--; break; } // nothing was sent: go straight to the next model
           if (fe.kind === 'rate_limit' && (fe.retryAfterMs ?? 0) > LONG_WAIT_MS) { lastErr = fe; break; } // this model is paused for a while: try the next one now
           if (fe.kind === 'timeout' && mi < chain.length - 1) {
-            // A model that ran out of time once will likely do so again (a large local model on a laptop took ~3 min per call and
-            // never answered): rest it and use the next model now instead of retrying it. A local server rests as a whole, since
-            // its other models share the same machine.
-            lastErr = fe; const local = mc.kind === 'ollama';
-            this.breaker(local ? mc.providerId : `${mc.providerId}::${mc.model}`).pause('timeout', `${local ? 'Local models are' : `${mc.model} is`} too slow right now (no answer within the time limit); using other models for ${Math.round(SLOW_REST_MS / 60_000)} min`, SLOW_REST_MS, keyFingerprint(this.providers.connection(mc.providerId).apiKey));
+            // A model that ran out of time once will likely do so again (a 32B local model on a laptop took ~3 min per call and never
+            // answered): rest it, and its copies with another context size (qwen2.5-coder:32b-128k is the same model), and use the
+            // next model now. Other local models stay available: a smaller one is often fast enough.
+            lastErr = fe; const local = mc.kind === 'ollama'; const ms = local ? LOCAL_SLOW_REST_MS : SLOW_REST_MS;
+            const base = baseModel(mc.model); const fp = keyFingerprint(this.providers.connection(mc.providerId).apiKey);
+            const same = local ? this.providers.listModelConfigs().filter((m) => m.providerId === mc.providerId && baseModel(m.model) === base).map((m) => m.model) : [mc.model];
+            for (const m of new Set([mc.model, ...same])) this.breaker(`${mc.providerId}::${m}`).pause('timeout', `${base} is too slow right now (no answer within the time limit); using other models for ${Math.round(ms / 60_000)} min`, ms, fp);
             break;
           }
           lastErr = fe;
