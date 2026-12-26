@@ -143,6 +143,7 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
       </section>
       {p.status === 'paused_confirm' && <Banner kind="warn">Paused before paying twice: Ovelle stopped while a part was being made and can't tell whether that attempt was charged. Choose in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> whether to make it again or skip it — everything already made is kept.</Banner>}
       {broken.length > 0 && <RetryParts b={b} p={p} broken={broken} reload={reload} />}
+      {p.status === 'completed' && broken.length === 0 && p.assets.some((a) => a.meta.slot === 'video' && a.status === 'ready') && <Reassemble b={b} p={p} reload={reload} />}
       {p.status === 'paused_budget' && <Banner kind="warn">Paused at the budget cap. Answer the budget request in <a href="#" onClick={(e) => { e.preventDefault(); setTab('approvals'); }}>Approvals</a> to raise the cap and continue, or reject it to stop here — everything made so far is kept.</Banner>}
       {(p.claims.length > 0 || p.policy.length > 0) && <Checks claims={p.claims} policy={p.policy} />}
       {p.craft?.research && <ResearchCard r={p.craft.research} />}
@@ -507,6 +508,18 @@ function Schedule({ b, p }: { b: string; p: CreativeProjectDto }) {
           <Btn kind="primary" onClick={() => void go()} disabled={busy === 'sched'}>Create draft</Btn></div>
       </div>
     </Card>
+  );
+}
+
+/** Rebuild the finished video from the clips and voice-over already made (free, FFmpeg only; asks approval first). */
+function Reassemble({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: () => void }) {
+  const { busy, run } = useAct();
+  const go = () => run('reassemble', () => studio.reassemble(b, p.id), 'Approval requested: approve it to rebuild the video (free)').then(reload);
+  return (
+    <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
+      <small className="muted grow">Rebuild the final video from the clips and voice-over already made, with the latest captions, timing and sound level. Nothing is generated again or charged.</small>
+      <Btn small onClick={() => void go()} disabled={busy === 'reassemble'}>Rebuild video (free)</Btn>
+    </div>
   );
 }
 

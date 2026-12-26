@@ -379,8 +379,8 @@ export class ResearchEngine {
       if (have + saved >= MAX_SITE_IMAGES) break; sx.signal?.throwIfAborted();
       const got = await this.d.web.fetchImage(x.url, brand.id, sx.signal).catch(() => null); if (!got) continue;
       const size = imageSize(got.bytes); if (!size || Math.min(size.width, size.height) < 400) continue; // too small to guide a full-frame shot
-      const match = brand.products.find((p) => `${x.alt} ${x.url}`.toLowerCase().includes(normKey(p)));
-      const base = (x.alt || decodeURIComponent(new URL(x.url).pathname.split('/').pop() || 'product')).replace(/[^\w.\- ]+/g, ' ').trim().slice(0, 80) || 'product';
+      const flat = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `; const match = brand.products.find((p) => flat(`${x.alt} ${decodeURIComponent(x.url)}`).includes(flat(p)));
+      const base = (x.alt || decodeURIComponent(new URL(x.url).pathname.split('/').pop() || 'product').replace(/\.(jpe?g|png|webp|gif|avif)$/i, '')).replace(/[^\w.\- ]+/g, ' ').trim().slice(0, 80) || 'product';
       try {
         const r = this.d.media.upload(brand.id, { filename: `${base}.${got.mime.split('/')[1].replace('jpeg', 'jpg')}`, mime: got.mime, data: got.bytes, origin: 'website', tags: ['product', 'from website', ...(match ? [match] : [])] });
         if (r.asset.origin === 'website') saved++;

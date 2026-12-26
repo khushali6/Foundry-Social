@@ -332,6 +332,21 @@ export class CreativeStudio {
     this.requestApproval(id, brand, req, { restage: [...new Set([...slots, ...after])], note: `Retry the ${bad.length} part${bad.length === 1 ? '' : 's'} that didn't finish (${why}). Finished parts are kept and not paid for again.` });
     return this.get(brandId, id);
   }
+  /**
+   * Rebuild the finished video from the clips and voice-over already made (after an assembly fix: captions, loudness, timing).
+   * Only FFmpeg runs: nothing is generated or charged. It still goes through an approval, like every production step.
+   */
+  reassemble(brandId: string, id: string): CreativeProjectDto {
+    const p = this.get(brandId, id);
+    if (p.status !== 'completed') throw new OvelleError('bad_request', `Only a finished project can be rebuilt (this one is ${STATUS_WORDS[p.status] ?? p.status})`);
+    const plan = this.productionPlan(p.request, brandId, p.script); const slots = plan.filter((x) => x.source === 'assemble' || x.source === 'resize').map((x) => x.slot);
+    if (!slots.length) throw new OvelleError('bad_request', 'This project has no assembled video to rebuild');
+    const inputs = plan.filter((x) => x.source !== 'assemble' && x.source !== 'resize').map((x) => x.slot);
+    const notReady = p.assets.filter((a) => inputs.includes(String(a.meta.slot)) && a.status !== 'ready');
+    if (notReady.length) throw new OvelleError('bad_request', `Some parts are not ready (${notReady.map((a) => a.meta.slot).join(', ')}): use Retry failed parts first`);
+    this.requestApproval(id, this.d.brands.require(brandId), p.request, { restage: slots, note: 'Rebuild the final video from the clips and voice-over already made, with the current captions, timing and sound level. Nothing is generated again and nothing is charged.' });
+    return this.get(brandId, id);
+  }
   cancel(brandId: string, id: string): CreativeProjectDto {
     const p = this.get(brandId, id);
     if (['completed', 'failed', 'cancelled', 'rejected'].includes(p.status)) return p;
@@ -966,9 +981,9 @@ export class CreativeStudio {
    * or not confirmed as the owner's own is an error: the photos are sent to the image/video provider as references.
    */
   /** The owner's confirmed product photos (uploaded, or found on the brand's website and confirmed), website ones first, newest first. */
-  confirmedProductPhotos(brandId: string, max = 2): { id: string; filename: string; path: string; mime: string }[] {
+  confirmedProductPhotos(brandId: string, max = 2): { id: string; filename: string; path: string; mime: string; tags: string[] }[] {
     const rows = this.d.db.prepare("SELECT id, filename, path, mime, origin, tags FROM media_assets WHERE brand_id=? AND rights_confirmed=1 AND mime IN ('image/jpeg','image/png','image/webp') ORDER BY CASE origin WHEN 'website' THEN 0 ELSE 1 END, created_at DESC").all(brandId) as { id: string; filename: string; path: string; mime: string; tags: string | null }[];
-    return rows.filter((r) => safeJson<string[]>(r.tags, []).includes('product') && fs.existsSync(r.path)).slice(0, max).map(({ id, filename, path: p, mime }) => ({ id, filename, path: p, mime }));
+    return rows.filter((r) => safeJson<string[]>(r.tags, []).includes('product') && fs.existsSync(r.path)).slice(0, max).map(({ id, filename, path: p, mime, tags }) => ({ id, filename, path: p, mime, tags: safeJson<string[]>(tags, []) }));
   }
   /** Product photos found on the brand's website that the owner has not confirmed yet. */
   unconfirmedSitePhotos(brandId: string): number {
@@ -1099,10 +1114,19 @@ export class CreativeStudio {
     const refs = [...products.map((x) => ({ path: x.path, mime: x.mime })), ...(req.referenceAssetIds ?? []).filter((id) => !productIds.has(id)).map((id) => { try { const x = this.d.media.asset(brand.id, id); return x.mime.startsWith('image/') ? { path: x.path, mime: x.mime } : null; } catch { return null; } }).filter((x): x is { path: string; mime: string } => !!x)].slice(0, 4);
     // No photos picked in the brief: the owner's confirmed product photos (uploaded or from the website) guide the product shots, so
     // the real product and label are copied rather than invented. Never unconfirmed ones.
-    const autoProducts = !products.length && !(req.referenceAssetIds?.length) && req.useBrandAssets !== false ? this.confirmedProductPhotos(brand.id) : [];
-    refs.push(...autoProducts.map((x) => ({ path: x.path, mime: x.mime })));
-    const productRefs = products.length + autoProducts.length + (req.referenceAssetIds?.length ?? 0);
-    if (autoProducts.length) this.d.crew.say(wf, 'leo', 'mira', 'info', `Using your product photo${autoProducts.length > 1 ? 's' : ''} ${autoProducts.map((x) => `“${x.filename}”`).join(', ')} as reference so the product looks like the real one`);
+    const autoProducts = !products.length && !(req.referenceAssetIds?.length) && req.useBrandAssets !== false ? this.confirmedProductPhotos(brand.id, 12) : [];
+    const explicitRefs = products.length + (req.referenceAssetIds?.length ?? 0);
+    /** The confirmed product photos for one shot: the photo of the product the shot names (live test: one can per beat, but the same
+     * two photos went to every clip), none if it names a product without a photo (so another product's label is not copied), else up to two. */
+    const productPhotosFor = (beats?: number[]) => {
+      if (!autoProducts.length) return [];
+      const n = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+      const text = n((beats?.length ? beats.map((k) => script.beats[k]) : script.beats).filter(Boolean).map((bt) => `${bt.visual ?? ''} ${bt.voiceover ?? ''} ${bt.onScreen ?? ''}`).join(' '));
+      const named = brand.products.filter((p) => p.trim().length > 2 && text.includes(n(p)));
+      if (!named.length) return autoProducts.slice(0, 2);
+      return autoProducts.filter((x) => named.some((p) => n(`${x.filename} ${x.tags.join(' ')}`).includes(n(p)))).slice(0, 2);
+    };
+    if (autoProducts.length) this.d.crew.say(wf, 'leo', 'mira', 'info', `Using your confirmed product photo${autoProducts.length > 1 ? 's' : ''} as reference, the matching one for each shot, so the product looks like the real one`);
     this.d.crew.work('leo', wf, 'working', `Producing · ${r.title}`);
     if (!p.resume && plan0Visual(req)) this.d.crew.say(wf, 'leo', 'mira', 'info', `Look for every shot of this post — ${this.look(brand, req, concept, p.projectId, script).summary}.`);
     // Credits: read the balance and Higgsfield's cost table first, so the plan below compares like with like against the approval.
@@ -1211,7 +1235,9 @@ export class CreativeStudio {
           }
           upd(id, { status: 'generating', provider: item.adapter.id, error: null, prompt });
           const anchorRef = item.kind === 'video' && req.shots === 'per_beat' && item.adapter.capabilities.references ? await anchorFrame(item.slot) : null;
-          const refList = item.kind !== 'audio' && item.adapter.capabilities.references ? [...[...refs, ...(keyVisual() ? [keyVisual()!] : [])].slice(0, anchorRef ? 3 : 4), ...(anchorRef ? [anchorRef] : [])] : [];
+          const shotProducts = item.kind !== 'audio' ? productPhotosFor(item.beats ?? (item.beat != null ? [item.beat] : undefined)).map((x) => ({ path: x.path, mime: x.mime })) : [];
+          const productRefs = explicitRefs + shotProducts.length;
+          const refList = item.kind !== 'audio' && item.adapter.capabilities.references ? [...[...refs, ...shotProducts, ...(keyVisual() ? [keyVisual()!] : [])].slice(0, anchorRef ? 3 : 4), ...(anchorRef ? [anchorRef] : [])] : [];
           if (item.kind !== 'audio' && !prompt.includes('label')) prompt = `${prompt} ${productRefs && refList.length ? 'The product is the one in the reference photo: copy its shape, colours and label exactly; if the label cannot be copied exactly, keep it turned away or out of focus.' : 'Do not write readable words on packaging or labels: keep any label turned away or softly out of focus.'}`.slice(0, 4000);
           if (anchorRef && !prompt.includes('frame from the first shot')) prompt = `${prompt} The last reference image is a frame from the first shot of this video: keep the same person, place, light and colours, and change only what this shot describes.`.slice(0, 3900);
           let res; let submitted = !!resume?.requestId;

@@ -90,6 +90,8 @@ export function registerStudioRoutes(app: Express, f: Ovelle) {
     if (!b.success) throw new OvelleError('bad_request', 'providers must name a provider per kind (image, video, audio)');
     return S().retryParts(brand(req), P(req, 'id'), { providers: b.data.providers });
   }));
+  // Rebuild the final video from the parts already made (free: FFmpeg only); asks approval first.
+  app.post('/api/studio/:b/projects/:id/reassemble', wrap((req) => S().reassemble(brand(req), P(req, 'id'))));
   app.post('/api/studio/:b/projects/:id/use-script', wrap((req) => { const b = z.object({ conceptId: z.string().min(1).max(80) }).safeParse(req.body); if (!b.success) throw new OvelleError('bad_request', 'Choose one of the compared scripts'); return S().useCandidate(brand(req), P(req, 'id'), b.data.conceptId); }));
   app.post('/api/studio/:b/projects/:id/restore', wrap((req) => { const b = z.object({ scriptId: z.string().min(1).max(80) }).safeParse(req.body); if (!b.success) throw new OvelleError('bad_request', 'Choose a script version to restore'); return S().restoreScript(brand(req), P(req, 'id'), b.data.scriptId); }));
   app.post('/api/studio/:b/projects/:id/cancel', wrap((req) => S().cancel(brand(req), P(req, 'id'))));

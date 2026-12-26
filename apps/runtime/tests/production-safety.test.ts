@@ -316,6 +316,23 @@ describe('recovery: a finished project can re-make only what failed', () => {
     for (const a of slides) { expect(a).toMatchObject({ status: 'ready', width: 1080, height: 1350 }); expect(a.qa?.ok).toBe(true); }
     expect(prov.calls).toHaveLength(3);
   });
+  it.skipIf(!hasFfmpeg)('rebuilding a finished project re-runs only assembly and resizes, after approval, with nothing generated or charged again', async () => {
+    const b = mkBrand(); const prov = provider('img', ok); use(prov);
+    const p = await toApproval(b, { extraPresets: ['instagram_story'] }); h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
+    let got = h.f.intel.studio.get(b.id, p.id); expect(got.status).toBe('completed');
+    const resized = got.assets.filter((a) => String(a.meta.slot).includes('@')); expect(resized.length).toBeGreaterThan(0);
+    const before = ledger(p.id).length;
+    got = h.f.intel.studio.reassemble(b.id, p.id);
+    const appr = h.f.approvals.get(got.approvalId!); expect(appr.description).toMatch(/Nothing is generated again and nothing is charged/);
+    expect(JSON.stringify((appr.proposedAction as { restage: string[] }).restage)).not.toMatch(/"image"/); // the paid image is not in the plan
+    h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
+    got = h.f.intel.studio.get(b.id, p.id);
+    expect(got.status).toBe('completed'); expect(prov.calls).toHaveLength(1); expect(ledger(p.id)).toHaveLength(before);
+    expect(got.assets.filter((a) => String(a.meta.slot).includes('@')).every((a) => a.status === 'ready')).toBe(true);
+    // a project with nothing assembled has nothing to rebuild
+    const plain = await toApproval(b, { idempotencyKey: 'plain' }); h.f.intel.studio.decide(b.id, plain.id, 'approve'); await run();
+    expect(() => h.f.intel.studio.reassemble(b.id, plain.id)).toThrow(/no assembled video/);
+  });
   it('retrying the same failed part twice asks for a fresh approval each time (the decided one is not reused)', async () => {
     const b = mkBrand();
     const broken = provider('broken-img', async () => { throw new OvelleError('bad_request', 'Prompt rejected by the provider'); }); use(broken);

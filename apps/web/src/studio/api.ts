@@ -36,6 +36,7 @@ export const studio = {
   useScript: (b: string, id: string, conceptId: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/use-script`, 'POST', { conceptId }),
   retry: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/retry`, 'POST'),
   retryParts: (b: string, id: string, providers?: Partial<Record<'image' | 'video' | 'audio', string>>) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/retry-parts`, 'POST', { providers }),
+  reassemble: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/reassemble`, 'POST', {}),
   cancel: (b: string, id: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/cancel`, 'POST'),
   decide: (b: string, id: string, decision: 'approve' | 'reject' | 'request_changes', comment?: string, conceptId?: string) => req<CreativeProjectDto>(`/studio/${b}/projects/${id}/decision`, 'POST', { decision, comment, conceptId }),
   diversity: (b: string) => req<{ used: { archetype: string; n: number }[]; unused: string[] }>(`/studio/${b}/diversity`),

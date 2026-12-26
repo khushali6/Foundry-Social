@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { assemble, captionFont, drawtextCaptions, measureLufs, MAX_SILENT_TAIL, retime, wrapLine } from '../src/media/assembly.js';
+import { assemble, captionFont, drawtextCaptions, ffmpegFilters, measureLoudness, measureLufs, MAX_SILENT_TAIL, retime, useFfmpegFilters, wrapLine } from '../src/media/assembly.js';
+import { captionPng, loadFont } from '../src/media/captionImage.js';
 
 /** The fixes from the first live video: no replayed footage, no long silent ending, captions without libass, measured loudness. */
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -43,6 +44,30 @@ describe('assembly quality', () => {
     fs.rmSync(d, { recursive: true, force: true });
   });
 
+  it.skipIf(!hasFfmpeg)('a loud voice-over that peaks above 0 dBTP is brought under −1 dBTP at about −14 LUFS (live test: −13.0 LUFS, +0.23 dBTP)', async () => {
+    const d = tmp(); const vo = path.join(d, 'vo.wav'); const img = path.join(d, 'p.png'); const out = path.join(d, 'out.mp4');
+    ff(['-f', 'lavfi', '-i', 'anoisesrc=d=4:c=pink:a=0.9', '-af', 'volume=6dB', vo]); // hot, clipping-level input
+    ff(['-f', 'lavfi', '-i', 'color=gray:s=180x320', '-frames:v', '1', img]);
+    const r = await assemble({ scenes: [{ file: img, kind: 'image' }], beats: [{ t0: 0, t1: 4, visual: '', voiceover: 'one two three four', onScreen: '' }], width: 180, height: 320, durationSec: 4, voiceover: vo, captions: false, out } as never);
+    const m = (await measureLoudness(out))!;
+    expect(m.tp).toBeLessThanOrEqual(-0.9); expect(Math.abs(m.i + 14)).toBeLessThanOrEqual(1.2); expect(r.truePeakDb).toBeLessThanOrEqual(-0.9);
+    fs.rmSync(d, { recursive: true, force: true });
+  });
+
+  it.skipIf(!hasFfmpeg || !captionFont())('without subtitles or drawtext (Homebrew FFmpeg on a Mac), captions are drawn as images and still burned in', async () => {
+    const font = loadFont(captionFont()!); expect(font).not.toBeNull();
+    const cap = captionPng(font!, 'Find your calm\nCafé & tea', 40); expect(cap.png.subarray(1, 4).toString()).toBe('PNG'); expect(cap.width).toBeGreaterThan(150);
+    const d = tmp(); const img = path.join(d, 'p.png'); const out = path.join(d, 'out.mp4');
+    ff(['-f', 'lavfi', '-i', 'color=0x203040:s=360x640', '-frames:v', '1', img]);
+    const real = await ffmpegFilters(); useFfmpegFilters(new Set([...real].filter((x) => x !== 'subtitles' && x !== 'drawtext')));
+    try {
+      const r = await assemble({ scenes: [{ file: img, kind: 'image' }], beats: [{ t0: 0, t1: 2, visual: '', voiceover: 'Find your calm', onScreen: '' }, { t0: 2, t1: 4, visual: '', voiceover: 'Stay calm and focused', onScreen: '' }], width: 360, height: 640, durationSec: 4, captions: true, out } as never);
+      expect(r.notes.join(' ')).toMatch(/Captions burned in as images/);
+      const lit = (t: number) => { const b = execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-ss', String(t), '-i', out, '-frames:v', '1', '-vf', 'crop=360:200:0:360', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']); let n = 0; for (const v of b) if (v > 200) n++; return n; };
+      expect(lit(0.8)).toBeGreaterThan(200); expect(lit(3)).toBeGreaterThan(200); // white caption text where the captions sit
+    } finally { useFfmpegFilters(real); fs.rmSync(d, { recursive: true, force: true }); }
+  });
+
   it.skipIf(!hasFfmpeg)('loudness is measured on the final file and corrected to about −14 LUFS', async () => {
     const d = tmp(); const vo = path.join(d, 'vo.wav'); const img = path.join(d, 'p.png'); const out = path.join(d, 'out.mp4');
     ff(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=3', '-af', 'volume=-24dB', vo]);
@@ -50,7 +75,7 @@ describe('assembly quality', () => {
     const r = await assemble({ scenes: [{ file: img, kind: 'image' }], beats: [{ t0: 0, t1: 3, visual: '', voiceover: 'one two three', onScreen: '' }], width: 180, height: 320, durationSec: 3, voiceover: vo, captions: false, out } as never);
     expect(r.loudnessLufs).not.toBeNull(); expect(Math.abs(r.loudnessLufs! + 14)).toBeLessThanOrEqual(1.2);
     expect(Math.abs((await measureLufs(out))! + 14)).toBeLessThanOrEqual(1.2);
-    expect(r.notes.join(' ')).toMatch(/Loudness measured at -?1[3-5]\.\d LUFS/);
+    expect(r.notes.join(' ')).toMatch(/Loudness measured at -1[345]\.\d LUFS, peak -\d+\.\d dBTP/);
     fs.rmSync(d, { recursive: true, force: true });
   });
 });

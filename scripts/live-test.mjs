@@ -5,6 +5,7 @@
  *   node scripts/live-test.mjs              # both projects (research, then idea)
  *   node scripts/live-test.mjs --only A     # just one
  *   node scripts/live-test.mjs --voice-only # skip Higgsfield video: research, scripts and voice-over only
+ *   node scripts/live-test.mjs --rebuild    # rebuild the latest finished video from its clips and voice-over (free: FFmpeg only)
  *   node scripts/live-test.mjs --fresh      # first remove every "Lumen & Leaf" brand (its projects, briefs, ideas, research
  *                                           # memory), stopping anything still running, then start from scratch (asks first; --yes skips)
  *
@@ -27,7 +28,7 @@ const CAP_USD = Number(process.env.LIVE_TEST_CAP_USD ?? 5);
 const args = process.argv.slice(2);
 const ONLY = args.includes('--only') ? String(args[args.indexOf('--only') + 1] ?? '').toUpperCase() : null;
 let VOICE_ONLY = args.includes('--voice-only');
-const FRESH = args.includes('--fresh'); const YES = args.includes('--yes'); const RETRY_PARTS = args.includes('--retry-parts');
+const FRESH = args.includes('--fresh'); const YES = args.includes('--yes'); const RETRY_PARTS = args.includes('--retry-parts'); const REBUILD = args.includes('--rebuild');
 const RUN = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = path.resolve('live-test'); fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
 const log = (...m) => console.log(`[${new Date().toLocaleTimeString()}]`, ...m);
@@ -370,7 +371,28 @@ function writeReport(projects) {
       projects[key] = await api('GET', `/api/studio/${b.id}/projects/${target.id}`);
       }
     }
-    for (const key of RETRY_PARTS ? [] : ONLY ? [ONLY] : ['A', 'B']) {
+    if (REBUILD) { // rebuild the latest finished video from the parts already made: new captions, timing and loudness; nothing generated or charged
+      const list = await api('GET', `/api/studio/${b.id}/projects`); const arr = Array.isArray(list) ? list : list.projects ?? [];
+      const target = arr.filter((x) => x.status === 'completed').sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)))[0];
+      if (!target) throw new Error('No finished project to rebuild.');
+      const before = await api('GET', `/api/studio/${b.id}/projects/${target.id}`);
+      const key = before.request?.mode === 'idea' ? 'B' : 'A'; const p = PROJECTS[key]; const rec = { key, label: `${p.label}-rebuild`, id: target.id }; report.projects.push(rec);
+      log(`Rebuild ${target.id} (${before.title ?? ''}) from its finished clips and voice-over. Nothing is generated or charged.`);
+      await api('POST', `/api/studio/${b.id}/projects/${target.id}/reassemble`, {});
+      const waiting = await waitFor(b, target.id, (x) => ['awaiting_approval', 'completed', 'failed'].includes(x.status), 0);
+      if (waiting.status !== 'awaiting_approval') throw new Error(`Rebuild did not reach approval: ${waiting.status} ${waiting.error ?? ''}`);
+      const appr = await api('GET', '/api/approvals?status=pending').then((l) => (Array.isArray(l) ? l : l.approvals ?? []).find((x) => x.id === waiting.approvalId)).catch(() => null);
+      if (appr?.description) log(`  Approval: ${String(appr.description).slice(0, 300)}`);
+      const ok = YES ? 'y' : (await rl.question('  Approve the rebuild? It only runs FFmpeg on your computer ($0, 0 credits). [y/N] ')).trim().toLowerCase();
+      if (ok !== 'y') { log('  Not approved: the project stays waiting in the app.'); rec.final = 'left_awaiting_approval'; }
+      else {
+        await api('POST', `/api/studio/${b.id}/projects/${target.id}/decision`, { decision: 'approve' });
+        const done = await waitFor(b, target.id, (x) => ['completed', 'failed', 'cancelled'].includes(x.status), 0);
+        rec.final = done.status; log(`  ${done.status}${done.error ? ` · ${done.error}` : ''}`);
+        ledger.usd += done.spentUsd ?? 0; await collect(b, target.id, rec, p, done); projects[key] = done;
+      }
+    }
+    for (const key of RETRY_PARTS || REBUILD ? [] : ONLY ? [ONLY] : ['A', 'B']) {
       try { const p = await runProject(b, key); if (p?.id) projects[key] = await api('GET', `/api/studio/${b.id}/projects/${p.id}`); }
       catch (e) { report.failures.push(`${PROJECTS[key]?.label ?? key}: ${e.message}`); log(`  FAILED: ${e.message}`); }
     }

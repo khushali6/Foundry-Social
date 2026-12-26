@@ -1,5 +1,6 @@
 import { FFMPEG, withRender } from './renderGate.js';
 import { captionMarginV } from '../services/care.js';
+import { loadFont, captionPng } from './captionImage.js';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,6 +16,8 @@ import { probe } from './generation.js';
  */
 const run = (args: string[], cwd: string, signal?: AbortSignal) => withRender(() => new Promise<void>((resolve, reject) => execFile(FFMPEG[0], [...FFMPEG.slice(1), '-hide_banner', '-loglevel', 'error', '-y', ...args], { cwd, signal, timeout: 600_000, maxBuffer: 8 << 20 }, (e, _o, err) => (e ? reject(new OvelleError('server', `FFmpeg failed: ${String(err || e.message).slice(0, 400)}`)) : resolve()))));
 let filters: Set<string> | null = null;
+/** Tests: pretend FFmpeg has only these filters (null = ask FFmpeg again). */
+export function useFfmpegFilters(f: Set<string> | null): void { filters = f; }
 export function ffmpegFilters(): Promise<Set<string>> {
   if (filters) return Promise.resolve(filters);
   return new Promise((resolve) => execFile('ffmpeg', ['-hide_banner', '-filters'], { timeout: 20_000 }, (e, out) => { filters = new Set(e ? [] : out.split('\n').map((l) => l.trim().split(/\s+/)[1]).filter(Boolean)); resolve(filters); }));
@@ -22,15 +25,19 @@ export function ffmpegFilters(): Promise<Set<string>> {
 
 export const TARGET_LUFS = -14;
 /** Integrated loudness (LUFS) of a file, measured with loudnorm's analysis pass; null when it cannot be read. */
-export function measureLufs(file: string, signal?: AbortSignal): Promise<number | null> {
+/** Integrated loudness (LUFS) and true peak (dBTP) of a file, from FFmpeg's loudnorm analysis; null if it cannot be read. */
+export function measureLoudness(file: string, signal?: AbortSignal): Promise<{ i: number; tp: number } | null> {
   return new Promise((resolve) => {
     execFile('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-'], { timeout: 120_000, signal, maxBuffer: 8 << 20 }, (_e, _out, err) => {
       const t = String(err ?? ''); const a = t.lastIndexOf('{'); if (a < 0) return resolve(null);
-      try { const v = Number(JSON.parse(t.slice(a, t.indexOf('}', a) + 1)).input_i); resolve(Number.isFinite(v) ? v : null); } catch { resolve(null); }
+      try { const j = JSON.parse(t.slice(a, t.indexOf('}', a) + 1)); const v = Number(j.input_i), tp = Number(j.input_tp); resolve(Number.isFinite(v) ? { i: v, tp: Number.isFinite(tp) ? tp : 0 } : null); } catch { resolve(null); }
     });
   });
 }
-const FONT_CANDIDATES = ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/Library/Fonts/Arial Bold.ttf', '/System/Library/Fonts/Helvetica.ttc', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', 'C:\\Windows\\Fonts\\arialbd.ttf'];
+export async function measureLufs(file: string, signal?: AbortSignal): Promise<number | null> { return (await measureLoudness(file, signal))?.i ?? null; }
+/** The highest true peak allowed in the final file (platforms recommend −1 dBTP; above 0 it clips on playback). */
+export const MAX_TRUE_PEAK = -1;
+const FONT_CANDIDATES = ['/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/Library/Fonts/Arial Bold.ttf', '/System/Library/Fonts/Supplemental/Verdana Bold.ttf', '/System/Library/Fonts/Supplemental/Tahoma Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', '/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/Library/Fonts/Arial Bold.ttf', '/System/Library/Fonts/Helvetica.ttc', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', 'C:\\Windows\\Fonts\\arialbd.ttf'];
 let fontFound: string | null | undefined;
 /** A bold sans font file drawtext can use (OVELLE_CAPTION_FONT, else a common system font); null when none is found. */
 export function captionFont(): string | null {
@@ -61,7 +68,7 @@ export interface AssemblyInput { scenes: SceneInput[]; beats: Beat[]; width: num
   /** Time of every spoken word in the voice-over (ElevenLabs): cuts and captions follow the words instead of an estimate. */ words?: { w: string; t0: number; t1: number }[];
   /** Which scene plays under each beat (one shot per beat). -1 or missing = the round-robin default. */ sceneOfBeat?: number[];
   /** ugc: shorter caption chunks, larger type, placed higher (clear of the platform's own buttons and description). */ captionStyle?: 'standard' | 'ugc'; /** Where it will be posted: sets how far captions sit above the platform's own overlay. */ platform?: string; out: string; signal?: AbortSignal }
-export interface AssemblyResult { file: string; durationSec: number; width: number; height: number; timing: { t0: number; t1: number }[]; captions: Caption[]; notes: string[]; /** Integrated loudness of the final file, measured. */ loudnessLufs?: number | null }
+export interface AssemblyResult { file: string; durationSec: number; width: number; height: number; timing: { t0: number; t1: number }[]; captions: Caption[]; notes: string[]; /** Integrated loudness of the final file, measured. */ loudnessLufs?: number | null; truePeakDb?: number | null }
 
 /** Scene boundaries scaled so the video ends just after the voice-over (within −20 % / +15 % of the requested length, or longer when `fit`). */
 /** Seconds the picture may run on after the last spoken word when there is no music to carry it. */
@@ -183,7 +190,7 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
     await run(['-f', 'concat', '-safe', '0', '-i', 'list.txt', '-c', 'copy', 'video.mp4'], work, i.signal);
     const total = timing.at(-1)!.t1;
     // 2. Captions (burned in) when libass is available.
-    let vf = 'null'; let caps: Caption[] = [];
+    let vf = 'null'; let caps: Caption[] = []; let overlays: { file: string; t0: number; t1: number }[] = [];
     if (i.captions !== false) {
       const ugc = i.captionStyle === 'ugc'; caps = synced && i.words ? captionsFromWords(beats, timing, i.words, fit.tempo, ugc ? 4 : 6) : captionsFor(beats, timing, ugc ? 4 : 6);
       const f = await ffmpegFilters();
@@ -193,7 +200,13 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
         vf = drawtextCaptions(caps, W, H, ugc, captionFont()!, work);
         notes.push('Captions burned in with drawtext (this FFmpeg build has no libass)'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps));
       }
-      else if (caps.length) { notes.push('Captions not burned in: this FFmpeg build has neither the subtitles filter (libass) nor drawtext with a font. The caption file is kept; install an FFmpeg with libass or freetype to burn them in.'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps)); }
+      else if (caps.length && f.has('overlay') && captionFont() && loadFont(captionFont()!)) {
+        // Neither libass nor freetype (Homebrew's FFmpeg on a Mac, live test): draw each caption into a PNG and lay it over the video.
+        const font = loadFont(captionFont()!)!; const size = Math.round((W < H ? W : H) * (ugc ? 0.062 : 0.05));
+        overlays = caps.map((c, k) => { const file = `cap-${k}.png`; fs.writeFileSync(path.join(work, file), captionPng(font, wrapLine(c.text, W < H ? 26 : 40), size).png); return { file, t0: c.t0, t1: c.t1 }; });
+        notes.push('Captions burned in as images (this FFmpeg build has no text filters)'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps));
+      }
+      else if (caps.length) { notes.push('Captions not burned in: this FFmpeg build has neither the subtitles filter (libass) nor drawtext, and no TrueType font was found (set OVELLE_CAPTION_FONT to a .ttf file). The caption file is kept; install an FFmpeg with libass or freetype to burn them in.'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps)); }
     }
     // 3. Audio: voice-over, music ducked under it, or silence.
     const args = ['-i', 'video.mp4']; let amap: string[] = []; let fc = '';
@@ -203,22 +216,28 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
     // Loudness: normalised to −14 LUFS, the level TikTok, Reels and YouTube play at, so the video is neither quiet nor clipped.
     const canLoud = !!fc && (await ffmpegFilters()).has('loudnorm');
     if (canLoud) fc = fc.replace(/\[a\]$/, ',loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]');
-    const vfFull = vf === 'null' ? '[0:v]null[v]' : `[0:v]${vf}[v]`;
+    let vfFull = vf === 'null' ? '[0:v]null[v]' : `[0:v]${vf}[v]`;
+    if (overlays.length) {
+      const first = args.filter((a) => a === '-i').length; for (const o of overlays) args.push('-i', o.file);
+      vfFull = ['[0:v]null[c0]', ...overlays.map((o, k) => `[c${k}][${first + k}:v]overlay=x=(W-w)/2:y=H*0.72-h/2:eof_action=repeat:enable='between(t,${o.t0.toFixed(2)},${o.t1.toFixed(2)})'${k === overlays.length - 1 ? '[v]' : `[c${k + 1}]`}`)].join(';');
+    }
     await run([...args, '-filter_complex', fc ? `${vfFull};${fc}` : vfFull, '-map', '[v]', ...amap, '-t', total.toFixed(2), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', ...(amap.length ? ['-c:a', 'aac', '-b:a', '160k'] : []), '-movflags', '+faststart', 'final.mp4'], work, i.signal);
-    let loud: number | null = null;
+    let loud: number | null = null; let peak: number | null = null;
     if (canLoud) {
-      // One-pass loudnorm undershoots on short clips (live test: −15.8 LUFS reported as −14). Measure, and fix the gain if needed.
-      loud = await measureLufs(path.join(work, 'final.mp4'), i.signal);
-      if (loud != null && Math.abs(loud - TARGET_LUFS) > 1) {
-        const gain = Math.max(-12, Math.min(12, TARGET_LUFS - loud));
-        await run(['-i', 'final.mp4', '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.84`, '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', 'final2.mp4'], work, i.signal);
-        fs.renameSync(path.join(work, 'final2.mp4'), path.join(work, 'final.mp4')); loud = await measureLufs(path.join(work, 'final.mp4'), i.signal);
+      // One-pass loudnorm misses on short clips (live tests: −15.8 LUFS, then −13.0 LUFS with a +0.23 dBTP peak that clips).
+      // Measure, and correct the gain under a peak limiter (auto-level off) until it is within 0.5 LU and under −1 dBTP.
+      let m = await measureLoudness(path.join(work, 'final.mp4'), i.signal);
+      for (let pass = 0; m && pass < 2 && (Math.abs(m.i - TARGET_LUFS) > 0.5 || m.tp > MAX_TRUE_PEAK); pass++) {
+        const gain = Math.max(-12, Math.min(12, TARGET_LUFS - m.i));
+        await run(['-i', 'final.mp4', '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.79:level=disabled:attack=2:release=40`, '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', 'final2.mp4'], work, i.signal);
+        fs.renameSync(path.join(work, 'final2.mp4'), path.join(work, 'final.mp4')); m = await measureLoudness(path.join(work, 'final.mp4'), i.signal);
       }
-      notes.push(loud != null ? `Loudness measured at ${loud.toFixed(1)} LUFS (target −14, the level the platforms play at)` : 'Loudness normalised towards −14 LUFS (could not measure the result)');
+      loud = m?.i ?? null; peak = m?.tp ?? null;
+      notes.push(m ? `Loudness measured at ${m.i.toFixed(1)} LUFS, peak ${m.tp.toFixed(1)} dBTP (target −14 LUFS and under −1 dBTP, the level the platforms play at)` : 'Loudness normalised towards −14 LUFS (could not measure the result)');
     }
     fs.mkdirSync(path.dirname(i.out), { recursive: true }); fs.copyFileSync(path.join(work, 'final.mp4'), i.out);
     const p = await probe(i.out);
-    return { file: i.out, durationSec: p.durationSec ?? total, width: p.width ?? W, height: p.height ?? H, timing, captions: caps, notes, loudnessLufs: loud };
+    return { file: i.out, durationSec: p.durationSec ?? total, width: p.width ?? W, height: p.height ?? H, timing, captions: caps, notes, loudnessLufs: loud, truePeakDb: peak };
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
 }
 

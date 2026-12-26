@@ -18,11 +18,11 @@ const V = (t: string, a: string) => ({ title: t, angle: a, hook: 'Seven forty. T
 
 class Recorder implements HfVideoSource {
   status: HfStatus = { state: 'ready', detail: 'stand-in', plan: 'basic', credits: 120, checkedAt: 'now', installed: true };
-  calls: { prompt: string; durationSec: number; aspectRatio: string; references: number; maxCredits: number | null }[] = [];
+  calls: { prompt: string; durationSec: number; aspectRatio: string; references: number; refPaths: string[]; maxCredits: number | null }[] = [];
   hosted() { return false; } readyToken() { return 'stand-in'; } async refresh() { return this.status; }
   async cost(sec: number) { return sec * 7; } cachedCost(sec: number) { return sec * 7; } async warmCosts() { /* prices are fixed here */ }
   async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, _s: AbortSignal | undefined, o: { maxCredits?: number | null } = {}): Promise<{ url: string; jobId: string }> {
-    this.calls.push({ prompt: req.prompt, durationSec: req.durationSec, aspectRatio: req.aspectRatio, references: req.references.length, maxCredits: o.maxCredits ?? null });
+    this.calls.push({ prompt: req.prompt, durationSec: req.durationSec, aspectRatio: req.aspectRatio, references: req.references.length, refPaths: req.references, maxCredits: o.maxCredits ?? null });
     throw new OvelleError('server', 'stand-in Higgsfield: no video is made in this test (not charged)', { detail: 'not_charged' });
   }
 }
@@ -113,6 +113,27 @@ describe('from script to Higgsfield', () => {
     const p0 = h.f.intel.studio.create(b.id, base as never); await h.f.intel.jobs.drain(20_000);
     h.f.intel.studio.decide(b.id, p0.id, 'approve'); await h.f.intel.jobs.drain(30_000);
     expect(rec.calls[0].references).toBeGreaterThanOrEqual(1); expect(rec.calls[0].prompt).toMatch(/copy its shape, colours and label exactly/);
+  });
+
+  it('each shot gets the photo of the product it names, never another product\'s (live test: the same two photos went to every clip)', async () => {
+    const rec = new Recorder();
+    const gen = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null; hf: () => HfVideoSource }; const prev = gen.keyOf;
+    gen.keyOf = (k) => (k === 'HIGGSFIELD_CLI' ? 'k' : prev(k)); gen.hf = () => rec;
+    (h.f.intel.studio as unknown as { d: { hf: () => HfVideoSource } }).d.hf = () => rec;
+    (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
+    const b = h.f.brands.create({ name: 'Lumen & Leaf', domain: 'lumen.test', category: 'tea', tone: 'calm, warm', products: ['Jasmine Dusk', 'Yuzu Morning'] } as never);
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(64)]);
+    const up = (filename: string) => { const a = h.f.intel.media.upload(b.id, { filename, mime: 'image/png', data: Buffer.concat([png, Buffer.from(filename)]), origin: 'website', tags: ['product', 'from website'] }).asset; h.f.intel.media.setRights(b.id, a.id, { rightsConfirmed: true }); return a; };
+    const jas = up('can-jasmine-dusk.1j55.png'); const yuzu = up('can-yuzu-morning.3ej4.png');
+    const beats = [[0, 4, 'Close-up of a hand opening a cold can of Yuzu Morning in a bright kitchen', 'Bright mornings start here.', 'Yuzu Morning'], [4, 8, 'Pouring Jasmine Dusk into a glass at sunset', 'Evenings slow down.', ''], [8, 12, 'She sips by the window', 'Find your calm.', ''], [12, 15, 'The can on the sill', 'Lumen & Leaf.', 'Lumen & Leaf']];
+    const sc = J({ beats: beats.map(([t0, t1, visual, voiceover, on_screen]) => ({ t0, t1, visual, voiceover, on_screen })), caption: 'Calm in a can.', hashtags: ['#tea'], cta: 'Try it', image_prompt: 'A tea can' });
+    h.script.on('refine', J({ core: 'Calm in a can', must_keep: ['Lumen & Leaf'], versions: [V('Morning', 'A bright start'), V('Evening', 'A slow end'), V('Day', 'All day')] }))
+      .on('mira', sc, sc, sc).on('compare', J({ ranking: ['A', 'B', 'C'], why: { A: 'Clear' } }), J({ ranking: ['A', 'C', 'B'], why: { A: 'Clear' } })).on('ava', J({ verdict: 'approve', issues: [] }));
+    const p0 = h.f.intel.studio.create(b.id, { brief: 'Calm in a can.', platform: 'tiktok', preset: 'tiktok_vertical', deliverables: ['video'], durationSec: 15, shots: 'per_beat', mode: 'idea' } as never); await h.f.intel.jobs.drain(20_000);
+    h.f.intel.studio.decide(b.id, p0.id, 'approve'); await h.f.intel.jobs.drain(30_000);
+    const first = rec.calls[0]; expect(first.refPaths.length).toBeGreaterThanOrEqual(1);
+    expect(first.refPaths).toContain(yuzu.path); expect(first.refPaths).not.toContain(jas.path); // clip-1 shows Yuzu Morning, so only its photo
+    expect(first.prompt).toMatch(/copy its shape, colours and label exactly/);
   });
 
   it('fits to credits: fewer 5-second clips spread over every beat, fixed at approval, and blocked without the option', async () => {
