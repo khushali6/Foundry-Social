@@ -107,14 +107,54 @@ async function preflight(b, req) {
   return pf;
 }
 
-async function waitFor(b, id, until) {
-  let last = '';
+/** Where the time went: model calls per step (from the run log), and what research found or why it did not. */
+async function diagnose(b, id, why) {
+  const out = { why, steps: [], research: null };
+  try {
+    const rl = await api('GET', `/api/studio/${b.id}/projects/${id}/runlog`);
+    out.steps = (rl.steps ?? []).map((x) => ({ step: x.label, calls: x.calls, failed: x.failed, secs: Math.round((x.ms ?? 0) / 1000), avgSecs: x.calls ? +((x.ms ?? 0) / 1000 / x.calls).toFixed(1) : 0, models: x.models, first: x.firstAt, last: x.lastAt }));
+  } catch (e) { out.runlogError = e.message; }
+  try {
+    const p = await api('GET', `/api/studio/${b.id}/projects/${id}`); const r = p.craft?.research ?? null;
+    out.research = r ? { status: r.status, facts: r.facts, sources: r.sources, detail: r.detail, stages: (r.stages ?? []).map((x) => ({ stage: x.title ?? x.key, status: x.status, reason: x.reason ?? null })) } : null;
+    out.status = p.status; out.stage = p.stage; out.error = p.error;
+  } catch (e) { out.projectError = e.message; }
+  log(`  ── diagnosis (${why}) ──`);
+  if (out.research) {
+    log(`  research: ${out.research.status} · ${out.research.facts ?? 0} facts · ${out.research.sources ?? 0} sources`);
+    for (const x of out.research.stages) log(`    ${String(x.status).padEnd(10)} ${x.stage}${x.reason ? ` — ${String(x.reason).slice(0, 200)}` : ''}`);
+  }
+  if (out.steps.length) for (const x of out.steps) log(`    ${x.step.padEnd(32)} calls=${x.calls} failed=${x.failed} total=${x.secs}s avg=${x.avgSecs}s models=${x.models.join(',')}`);
+  else log('    no model calls recorded yet');
+  (diagnoses[id] ??= []).push(out);
+  return out;
+}
+const diagnoses = {};
+
+/** Watch a project until `until(p)`: prints every change, a short progress note every 2 minutes without one, and on failure shows
+ * the diagnosis and presses Retry (finished work is kept and not paid again), at most `retries` times. */
+async function waitFor(b, id, until, retries = 3) {
+  let last = ''; let changedAt = Date.now(); let noted = Date.now(); let tries = 0;
   for (;;) {
     const p = await api('GET', `/api/studio/${b.id}/projects/${id}`);
     const key = `${p.status}|${p.stage ?? ''}|${(p.assets ?? []).map((a) => a.status).join(',')}`;
-    if (key !== last) { last = key; log(`  ${p.status}${p.stage ? ` · ${p.stage}` : ''}${p.assets?.length ? ` · assets: ${p.assets.map((a) => `${a.meta?.slot ?? a.kind}=${a.status}`).join(' ')}` : ''}${p.error ? ` · ERROR: ${p.error}` : ''}`); }
+    if (key !== last) { last = key; changedAt = noted = Date.now(); log(`  ${p.status}${p.stage ? ` · ${p.stage}` : ''}${p.assets?.length ? ` · assets: ${p.assets.map((a) => `${a.meta?.slot ?? a.kind}=${a.status}`).join(' ')}` : ''}${p.error ? ` · ERROR: ${p.error}` : ''}`); }
+    if (p.status === 'failed' && tries < retries && !until(p, true)) {
+      await diagnose(b, id, `failed: ${String(p.error ?? '').slice(0, 120)}`);
+      tries++; log(`  Retrying automatically (${tries}/${retries}); what already finished is kept.`);
+      try { await api('POST', `/api/studio/${b.id}/projects/${id}/retry`); last = ''; } catch (e) { log(`  Retry refused: ${e.message}`); return p; }
+      await sleep(4000); continue;
+    }
     if (until(p)) return p;
     if (['paused_budget', 'paused_confirm'].includes(p.status)) log('  Paused at a spending cap. Decide in the app (Create → Projects); this script keeps watching.');
+    if (Date.now() - noted > 120_000) {
+      noted = Date.now();
+      try {
+        const rl = await api('GET', `/api/studio/${b.id}/projects/${id}/runlog`); const steps = rl.steps ?? [];
+        const cur = steps.slice().sort((x, y) => String(y.lastAt).localeCompare(String(x.lastAt)))[0];
+        log(`  …still ${p.status} after ${Math.round((Date.now() - changedAt) / 60000)} min${cur ? ` · latest step: ${cur.label}, ${cur.calls} calls (${cur.failed} failed), avg ${(cur.ms / 1000 / Math.max(1, cur.calls)).toFixed(0)}s, model ${cur.models.at(-1)}` : ' · no model calls yet'}`);
+      } catch { /* the note is optional */ }
+    }
     await sleep(4000);
   }
 }
@@ -160,8 +200,8 @@ async function runProject(b, key) {
 
   const created = await api('POST', `/api/studio/${b.id}/projects`, req);
   rec.id = created.id; log(`  Started project ${created.id}. Watch it in My AI Team or Create → Projects.`);
-  let proj = await waitFor(b, created.id, (x) => ['awaiting_approval', 'completed', 'failed', 'cancelled', 'rejected'].includes(x.status));
-  if (proj.status !== 'awaiting_approval') { rec.final = proj.status; rec.error = proj.error; report.failures.push(`${p.label}: ${proj.status} before approval: ${proj.error ?? ''}`); return proj; }
+  let proj = await waitFor(b, created.id, (x, retrying) => !retrying && ['awaiting_approval', 'completed', 'failed', 'cancelled', 'rejected'].includes(x.status) || ['awaiting_approval', 'completed', 'cancelled', 'rejected'].includes(x.status));
+  if (proj.status !== 'awaiting_approval') { await diagnose(b, created.id, `stopped: ${proj.status}`); rec.final = proj.status; rec.error = proj.error; report.failures.push(`${p.label}: ${proj.status} before approval: ${proj.error ?? ''}`); return proj; }
 
   // Approval: re-estimate with the real script, check the run-wide caps, then ask.
   const plan = await api('GET', `/api/studio/${b.id}/projects/${created.id}/plan`);
@@ -179,8 +219,9 @@ async function runProject(b, key) {
   if (ans !== 'y') { log('  Not approved. It stays waiting in the app.'); rec.final = 'left_awaiting_approval'; ledger.usd += proj.spentUsd; return proj; }
   await api('POST', `/api/studio/${b.id}/projects/${created.id}/decision`, { decision: 'approve', comment: 'Approved by the owner during the live test' });
   log('  Approved. Production, assembly and QA running…');
-  proj = await waitFor(b, created.id, (x) => ['completed', 'failed', 'cancelled', 'rejected'].includes(x.status));
+  proj = await waitFor(b, created.id, (x, retrying) => !retrying && ['completed', 'failed', 'cancelled', 'rejected'].includes(x.status) || ['completed', 'cancelled', 'rejected'].includes(x.status));
   rec.final = proj.status; rec.error = proj.error; ledger.usd += proj.spentUsd ?? 0;
+  if (proj.status !== 'completed') { await diagnose(b, created.id, `stopped: ${proj.status}`); } else await diagnose(b, created.id, 'finished');
   if (proj.status !== 'completed') report.failures.push(`${p.label}: ${proj.status}: ${proj.error ?? ''}`);
   for (const a of proj.assets ?? []) if (a.status === 'failed' || a.error) report.failures.push(`${p.label} asset ${a.meta?.slot ?? a.kind} (${a.provider ?? '?'}): ${a.error ?? a.status}`);
 
@@ -220,10 +261,17 @@ function writeReport(projects) {
     if (rec.voiceoverFile) lines.push(`- Voice-over: ${rec.voiceoverFile}`);
     lines.push('');
   }
+  lines.push('## Where the time went', '');
+  for (const [pid, list] of Object.entries(diagnoses)) {
+    const d = list.at(-1); lines.push(`### ${pid} (${d.why})`, '');
+    if (d.research) { lines.push(`- Research: ${d.research.status}, ${d.research.facts ?? 0} facts, ${d.research.sources ?? 0} sources`); for (const x of d.research.stages) lines.push(`  - ${x.status} · ${x.stage}${x.reason ? ` — ${x.reason}` : ''}`); }
+    for (const x of d.steps) lines.push(`- ${x.step}: ${x.calls} calls, ${x.failed} failed, ${x.secs}s total, avg ${x.avgSecs}s, ${x.models.join(', ')}`);
+    lines.push('');
+  }
   lines.push('## Failures', '', ...(report.failures.length ? report.failures.map((f) => `- ${f}`) : ['- none']), '');
   lines.push(`## Spend`, '', `- Run total (projects): $${ledger.usd.toFixed(4)} of $${CAP_USD}`, `- Higgsfield credits at start: ${ledger.creditsStart ?? '?'} · now: ${report.creditsEnd ?? '?'}`, `- Ledger before: ${JSON.stringify(report.spendBefore?.byKind ?? [])}`, `- Ledger after: ${JSON.stringify(report.spendAfter?.byKind ?? [])}`, '');
   fs.writeFileSync(path.join(OUT, `report-${RUN}.md`), lines.join('\n'));
-  fs.writeFileSync(path.join(OUT, `report-${RUN}.json`), JSON.stringify({ ...report, full: projects }, null, 2));
+  fs.writeFileSync(path.join(OUT, `report-${RUN}.json`), JSON.stringify({ ...report, diagnoses, full: projects }, null, 2));
   log(`\nReport: ${path.join(OUT, `report-${RUN}.md`)} (full detail in report-${RUN}.json)`);
 }
 
