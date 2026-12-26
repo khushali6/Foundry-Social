@@ -143,6 +143,11 @@ async function diagnose(b, id, why) {
   }
   if (out.steps.length) for (const x of out.steps) log(`    ${x.step.padEnd(32)} calls=${x.calls} failed=${x.failed} total=${x.secs}s avg=${x.avgSecs}s models=${x.models.join(',')}`);
   else log('    no model calls recorded yet');
+  try { // every asset that did not come out, with its real error
+    const p = await api('GET', `/api/studio/${b.id}/projects/${id}`);
+    out.assetErrors = (p.assets ?? []).filter((a) => a.status !== 'ready').map((a) => ({ slot: a.meta?.slot ?? a.kind, status: a.status, provider: a.provider, error: a.error }));
+    for (const a of out.assetErrors) log(`  asset ${a.slot}: ${a.status}${a.provider ? ` (${a.provider})` : ''}${a.error ? ` — ${String(a.error).slice(0, 400)}` : ''}`);
+  } catch { /* optional */ }
   out.paused = await pausedModels();
   if (out.paused.length) { log('  resting models:'); for (const x of out.paused) log(`    ${x.slice(0, 260)}`); }
   (diagnoses[id] ??= []).push(out);
