@@ -491,6 +491,8 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
 - If every model in the chain is rate-limited at once, the project waits (15 s to 5 min, as the provider asks) and resumes by itself, up to 5 times, from where it stopped: research already done, stored ideas and judgements are reused. The project shows `waiting · every AI model is rate-limited, resuming in …`. After 5 waits it fails, and **Retry** still carries on from the same point. If it stopped during the three-script comparison, the three scripts are written again.
 - **Models are found for you.** Give a Groq key or connect Ollama, and Ovelle lists that provider's models, keeps the ones that can write (guard, speech, embedding and tool-only models are left out), and adds the strongest few (up to 6) to the chain. This happens when you add the provider, when you change its key, when you connect Ollama, and each time Ovelle starts. If your default model cannot write (for example a prompt-guard model), the strongest writer becomes the default. Models you added yourself are never removed. Paid providers (OpenAI, Anthropic, Gemini, OpenRouter, other endpoints) are not filled in automatically, so nothing starts spending on its own: choose their models yourself. Each Groq model has its own limits, so several Groq models plus a local Ollama model give the most room.
 
+- A model that gives no answer within the time limit (for example a large local model on a laptop) is tried once, then rested for 10 minutes while the next model answers. A local Ollama server rests as a whole, since its models share one machine. The last model in the chain keeps its normal retries.
+
 ## Status reference
 
 | Status | Meaning |
