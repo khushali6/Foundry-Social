@@ -54,7 +54,7 @@ export class MediaService {
   asset(brandId: string, id: string): MediaAssetDto & { path: string } { const r = this.db.prepare('SELECT * FROM media_assets WHERE id=? AND brand_id=?').get(id, brandId) as Record<string, any> | undefined; if (!r) throw new OvelleError('missing_input', 'Media not found'); return { ...this.adto(r), path: r.path }; }
   assets(brandId: string): MediaAssetDto[] { return (this.db.prepare('SELECT * FROM media_assets WHERE brand_id=? ORDER BY created_at DESC').all(brandId) as Record<string, any>[]).map((r) => this.adto(r)); }
 
-  upload(brandId: string, i: { filename: string; mime: string; data: Buffer; contentItemId?: string | null; consentCloud?: boolean; rightsConfirmed?: boolean; tags?: string[] }): { asset: MediaAssetDto; analysisId: string | null } {
+  upload(brandId: string, i: { filename: string; mime: string; data: Buffer; contentItemId?: string | null; consentCloud?: boolean; rightsConfirmed?: boolean; tags?: string[]; /** 'upload' (default) or 'website' (found by research on the brand's own site). */ origin?: 'upload' | 'website' }): { asset: MediaAssetDto; analysisId: string | null } {
     const mime = i.mime.split(';')[0].trim().toLowerCase();
     if (!ALLOWED.test(mime)) throw new OvelleError('bad_request', `Unsupported media type ${mime}`);
     if (!i.data.length) throw new OvelleError('bad_request', 'Empty file');
@@ -68,7 +68,7 @@ export class MediaService {
     const id = newId('med'); const dir = path.join(this.dir, brandId); fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${id}.${EXT[mime] ?? 'bin'}`); fs.writeFileSync(file, i.data);
     const safeName = path.basename(i.filename).replace(/[^\w.\- ]+/g, '_').slice(0, 120) || `${id}.${EXT[mime]}`;
-    this.db.prepare('INSERT INTO media_assets (id,brand_id,content_item_id,filename,path,mime,bytes,sha256,origin,consent_cloud,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, brandId, i.contentItemId ?? null, safeName, file, mime, i.data.length, hash, 'upload', i.consentCloud ? 1 : 0, nowIso());
+    this.db.prepare('INSERT INTO media_assets (id,brand_id,content_item_id,filename,path,mime,bytes,sha256,origin,consent_cloud,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, brandId, i.contentItemId ?? null, safeName, file, mime, i.data.length, hash, i.origin ?? 'upload', i.consentCloud ? 1 : 0, nowIso());
     if (i.contentItemId) this.db.prepare('UPDATE content_items SET media_asset_id=? WHERE id=?').run(id, i.contentItemId);
     if (i.rightsConfirmed || i.tags?.length) this.setRights(brandId, id, { rightsConfirmed: i.rightsConfirmed, tags: i.tags });
     const analysisId = mime.startsWith('image/') ? null : this.enqueue(brandId, id);

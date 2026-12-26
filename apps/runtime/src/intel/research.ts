@@ -4,7 +4,8 @@ import type { DB } from '../db/database.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { JobCtx, JobQueue } from './jobs.js';
 import type { BudgetService } from './budget.js';
-import type { WebConnector, FetchedPage, ZernioConnector } from './connectors.js';
+import type { WebConnector, FetchedPage, PageImage, ZernioConnector } from './connectors.js';
+import { imageSize } from '../services/care.js';
 import type { EvidenceService } from './evidence.js';
 import type { FactExtractor } from './extract.js';
 import type { KnowledgeGraph } from './graph.js';
@@ -63,6 +64,9 @@ export interface ResearchDeps {
  * claim it produces is a fact with verbatim evidence. The run executes as a job (leases + checkpoints), so a restart resumes after
  * the last completed stage. Office animation is driven from the real stage transitions.
  */
+/** Product photos kept per brand from its own website. */
+export const MAX_SITE_IMAGES = 4;
+
 export class ResearchEngine {
   private fetches = new Map<string, number>(); private searches = new Map<string, number>();
   /** URL scheme for brand/competitor domains (tests serve fixture sites over plain http). */
@@ -326,7 +330,7 @@ export class ResearchEngine {
     }
     if (!got) return { status: 'failed', reason: `Could not fetch the official website (${lastErr || 'unreachable'})`, detail: { tried } };
     const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'official_website', subject: brand.name, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [brand.name, ...brand.products, 'founded', 'mission', 'product', 'range'], agentId: 'noah', workflowId: sx.wf, signal: sx.signal, max: 10 });
-    return { status: 'completed', detail: { url: got.source.url, via: got.page.via, facts: ex.facts.length, ungrounded: ex.ungrounded, method: ex.method, injectionSuspected: ex.injectionSuspected, links: got.page.links.slice(0, 400) } };
+    return { status: 'completed', detail: { url: got.source.url, via: got.page.via, facts: ex.facts.length, ungrounded: ex.ungrounded, method: ex.method, injectionSuspected: ex.injectionSuspected, links: got.page.links.slice(0, 400), images: (got.page.images ?? []).slice(0, 60) } };
   }
   /* 3 */ private async stProducts(sx: Sx): Promise<StageOut> {
     const { brand, run } = sx; const site = this.stageDetail(run.id, 'official_website');
@@ -337,9 +341,10 @@ export class ResearchEngine {
     const cand = [...new Set(map.urls)].filter((u) => { try { const x = new URL(u); return x.origin === origin && x.pathname.length > 1 && !PAGE_SKIP.test(u); } catch { return false; } })
       .map((u) => ({ u, s: (PAGE_HINT.test(u) ? 2 : 0) + (slugs.some((s) => u.toLowerCase().includes(s)) ? 3 : 0) - u.split('/').length * 0.1 })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, Math.max(2, Math.round(8 * this.mult(sx))));
     const fetched: string[] = []; const failed: string[] = []; let facts = 0; let ungrounded = 0;
+    const images: (PageImage & { page: string })[] = [...((site.images ?? []) as PageImage[]).map((x) => ({ ...x, page: site.url as string }))];
     for (const { u } of cand) {
       const got = await this.fetchPage(sx, u, 'official_site'); if (!got) { failed.push(u); continue; }
-      fetched.push(u);
+      fetched.push(u); for (const im of got.page.images ?? []) images.push({ ...im, page: u });
       const ex = await this.d.extractor.extract({ brandId: brand.id, runId: run.id, stage: 'products', subject: brand.name, source: got.source, text: this.d.evidence.sourceText(brand.id, got.source.id).text, focus: [...brand.products, 'flavour', 'flavor', 'range', 'variant', 'pack', 'new'], agentId: 'noah', workflowId: sx.wf, signal: sx.signal, max: 8 });
       facts += ex.facts.length; ungrounded += ex.ungrounded;
     }
@@ -348,7 +353,40 @@ export class ResearchEngine {
     for (const f of this.d.evidence.facts(brand.id, { stage: 'products', status: 'grounded' }).concat(this.d.evidence.facts(brand.id, { stage: 'official_website', status: 'grounded' })).filter((x) => x.predicate === 'offers_product' && x.method.startsWith('model:') && x.object.length <= 60)) {
       const pn = this.d.graph.upsertNode(brand.id, 'product', f.object, {}, f.confidence); this.d.graph.link(brand.id, bn.id, pn.id, 'offers', { ...this.prov(sx, 'products'), confidence: f.confidence, method: 'extracted', evidence: [f.id] });
     }
-    return { status: fetched.length || !cand.length ? 'completed' : 'failed', reason: !cand.length ? `No product pages identified among ${map.urls.length} discovered URLs` : !fetched.length ? 'All candidate product pages failed to load' : null, detail: { discovered: map.urls.length, via: map.via, fetched, failed, facts, ungrounded } };
+    const savedImages = await this.productImages(sx, images).catch(() => 0);
+    return { status: fetched.length || !cand.length ? 'completed' : 'failed', reason: !cand.length ? `No product pages identified among ${map.urls.length} discovered URLs` : !fetched.length ? 'All candidate product pages failed to load' : null, detail: { productImages: savedImages, discovered: map.urls.length, via: map.via, fetched, failed, facts, ungrounded } };
+  }
+  /**
+   * Product photos from the brand's own website, kept in the brand's media library so video shots can copy the real product (live
+   * test: the can's label came out as "Jasmling end-dusk"). Only images on the brand's own pages are considered, the ones that look
+   * like the product rank first, and small or non-photo files are skipped. They are NOT marked as the owner's own: nothing is sent to
+   * a video provider until the owner confirms them (Product photos in the brief).
+   */
+  private async productImages(sx: Sx, images: (PageImage & { page: string })[]): Promise<number> {
+    const { brand } = sx; if (!images.length) return 0;
+    const have = (this.d.db.prepare("SELECT COUNT(*) n FROM media_assets WHERE brand_id=? AND origin='website'").get(brand.id) as { n: number }).n;
+    if (have >= MAX_SITE_IMAGES) return 0;
+    const names = brand.products.map((p) => normKey(p)).filter((p) => p.length > 2);
+    const slugs = names.map((p) => p.replace(/ /g, '-'));
+    const score = (im: PageImage & { page: string }) => {
+      const t = `${im.alt} ${decodeURIComponent(im.url)}`.toLowerCase();
+      return (names.some((n) => t.includes(n)) || slugs.some((x) => t.includes(x)) ? 4 : 0) + (im.kind === 'og' ? (new URL(im.page).pathname.length > 1 ? 3 : 1) : 0)
+        + (/(product|can|bottle|pack|jar|tin|box|bag|flavou?r|shop|hero)/.test(t) ? 1 : 0) + (slugs.some((x) => im.page.toLowerCase().includes(x)) ? 1 : 0);
+    };
+    const seen = new Set<string>(); const cand = images.filter((x) => !seen.has(x.url) && (seen.add(x.url), true)).map((x) => ({ x, s: score(x) })).filter((c) => c.s > 0).sort((a, b) => b.s - a.s).slice(0, 10);
+    let saved = 0;
+    for (const { x } of cand) {
+      if (have + saved >= MAX_SITE_IMAGES) break; sx.signal?.throwIfAborted();
+      const got = await this.d.web.fetchImage(x.url, brand.id, sx.signal).catch(() => null); if (!got) continue;
+      const size = imageSize(got.bytes); if (!size || Math.min(size.width, size.height) < 400) continue; // too small to guide a full-frame shot
+      const match = brand.products.find((p) => `${x.alt} ${x.url}`.toLowerCase().includes(normKey(p)));
+      const base = (x.alt || decodeURIComponent(new URL(x.url).pathname.split('/').pop() || 'product')).replace(/[^\w.\- ]+/g, ' ').trim().slice(0, 80) || 'product';
+      try {
+        const r = this.d.media.upload(brand.id, { filename: `${base}.${got.mime.split('/')[1].replace('jpeg', 'jpg')}`, mime: got.mime, data: got.bytes, origin: 'website', tags: ['product', 'from website', ...(match ? [match] : [])] });
+        if (r.asset.origin === 'website') saved++;
+      } catch { /* not a readable image: skip */ }
+    }
+    return saved;
   }
   /* 4 */ private async stMarket(sx: Sx): Promise<StageOut> {
     const { brand, run } = sx; const cat = brand.category || brand.industry; const geo = this.opts(sx).geography || brand.geography || '';

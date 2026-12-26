@@ -20,17 +20,57 @@ export function ffmpegFilters(): Promise<Set<string>> {
   return new Promise((resolve) => execFile('ffmpeg', ['-hide_banner', '-filters'], { timeout: 20_000 }, (e, out) => { filters = new Set(e ? [] : out.split('\n').map((l) => l.trim().split(/\s+/)[1]).filter(Boolean)); resolve(filters); }));
 }
 
+export const TARGET_LUFS = -14;
+/** Integrated loudness (LUFS) of a file, measured with loudnorm's analysis pass; null when it cannot be read. */
+export function measureLufs(file: string, signal?: AbortSignal): Promise<number | null> {
+  return new Promise((resolve) => {
+    execFile('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-'], { timeout: 120_000, signal, maxBuffer: 8 << 20 }, (_e, _out, err) => {
+      const t = String(err ?? ''); const a = t.lastIndexOf('{'); if (a < 0) return resolve(null);
+      try { const v = Number(JSON.parse(t.slice(a, t.indexOf('}', a) + 1)).input_i); resolve(Number.isFinite(v) ? v : null); } catch { resolve(null); }
+    });
+  });
+}
+const FONT_CANDIDATES = ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/Library/Fonts/Arial Bold.ttf', '/System/Library/Fonts/Helvetica.ttc', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', 'C:\\Windows\\Fonts\\arialbd.ttf'];
+let fontFound: string | null | undefined;
+/** A bold sans font file drawtext can use (OVELLE_CAPTION_FONT, else a common system font); null when none is found. */
+export function captionFont(): string | null {
+  if (process.env.OVELLE_CAPTION_FONT) return fs.existsSync(process.env.OVELLE_CAPTION_FONT) ? process.env.OVELLE_CAPTION_FONT : null;
+  if (fontFound === undefined) fontFound = FONT_CANDIDATES.find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) ?? null;
+  return fontFound;
+}
+/** A drawtext filter chain showing each caption in its time window, white bold text on a dark box near the bottom. Text goes through files, so no escaping problems. */
+export function drawtextCaptions(caps: Caption[], W: number, H: number, ugc: boolean, font: string, work: string): string {
+  const size = Math.round((W < H ? W : H) * (ugc ? 0.062 : 0.05)); const esc = (p: string) => p.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+  return caps.map((c, k) => {
+    const file = path.join(work, `cap-${k}.txt`); fs.writeFileSync(file, wrapLine(c.text.replace(/[{}\\]/g, ''), W < H ? 26 : 40));
+    return `drawtext=fontfile='${esc(font)}':textfile='${esc(file)}':fontsize=${size}:fontcolor=white:line_spacing=${Math.round(size * 0.25)}:box=1:boxcolor=black@0.45:boxborderw=${Math.round(size * 0.35)}:x=(w-text_w)/2:y=h*0.72-text_h/2:enable='between(t,${c.t0.toFixed(2)},${c.t1.toFixed(2)})'`;
+  }).join(',');
+}
+/** Wrap a caption to at most `max` characters a line (two lines at most; the rest joins the second). */
+export function wrapLine(t: string, max: number): string {
+  const words = t.trim().split(/\s+/); const lines: string[] = [''];
+  for (const w of words) { const cur = lines[lines.length - 1]; if (cur && (cur + ' ' + w).length > max && lines.length < 2) lines.push(w); else lines[lines.length - 1] = cur ? `${cur} ${w}` : w; }
+  return lines.join('\n');
+}
+
 export interface SceneInput { file: string; kind: 'video' | 'image' }
+/** The most a clip is slowed to cover the beats it plays under (more looks like slow motion). */
+export const MAX_SLOW = 1.5;
 export interface Caption { t0: number; t1: number; text: string }
 export interface AssemblyInput { scenes: SceneInput[]; beats: Beat[]; width: number; height: number; durationSec: number; voiceover?: string | null; music?: string | null; captions?: boolean;
   /** Time of every spoken word in the voice-over (ElevenLabs): cuts and captions follow the words instead of an estimate. */ words?: { w: string; t0: number; t1: number }[];
   /** Which scene plays under each beat (one shot per beat). -1 or missing = the round-robin default. */ sceneOfBeat?: number[];
   /** ugc: shorter caption chunks, larger type, placed higher (clear of the platform's own buttons and description). */ captionStyle?: 'standard' | 'ugc'; /** Where it will be posted: sets how far captions sit above the platform's own overlay. */ platform?: string; out: string; signal?: AbortSignal }
-export interface AssemblyResult { file: string; durationSec: number; width: number; height: number; timing: { t0: number; t1: number }[]; captions: Caption[]; notes: string[] }
+export interface AssemblyResult { file: string; durationSec: number; width: number; height: number; timing: { t0: number; t1: number }[]; captions: Caption[]; notes: string[]; /** Integrated loudness of the final file, measured. */ loudnessLufs?: number | null }
 
 /** Scene boundaries scaled so the video ends just after the voice-over (within −20 % / +15 % of the requested length, or longer when `fit`). */
-export function retime(beats: Beat[], requested: number, voDur: number | null, fit = false): { t0: number; t1: number }[] {
-  const end = beats.at(-1)?.t1 || requested; const lo = Math.max(requested * 0.8, (voDur ?? 0) + 0.5);
+/** Seconds the picture may run on after the last spoken word when there is no music to carry it. */
+export const MAX_SILENT_TAIL = 1.5;
+export function retime(beats: Beat[], requested: number, voDur: number | null, fit = false, music = false): { t0: number; t1: number }[] {
+  const end = beats.at(-1)?.t1 || requested;
+  // Without music, a short voice-over ends the video soon after the last word (live test: 3 s of silence closed a 12 s video).
+  const floor = music || !voDur ? requested * 0.8 : Math.min(requested * 0.8, voDur + MAX_SILENT_TAIL);
+  const lo = Math.max(floor, (voDur ?? 0) + 0.5);
   const target = voDur ? (fit ? lo : Math.min(requested * 1.15, lo)) : requested;
   const k = target / end; return beats.map((b) => ({ t0: +(b.t0 * k).toFixed(2), t1: +(b.t1 * k).toFixed(2) }));
 }
@@ -109,12 +149,13 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
     const voDur = i.voiceover ? (await probe(i.voiceover)).durationSec ?? null : null;
     const beats = i.beats.length ? i.beats : [{ t0: 0, t1: i.durationSec, visual: '', voiceover: '', onScreen: '' }];
     const fit = fitVoice(i.durationSec, voDur);
-    const estimated = retime(beats, i.durationSec, fit.voDur, fit.extended);
+    const estimated = retime(beats, i.durationSec, fit.voDur, fit.extended, !!i.music);
     const synced = voDur && i.words?.length ? syncToWords(beats, i.words, fit.tempo, estimated.at(-1)!.t1) : null;
     const timing = synced ?? estimated;
     if (synced) notes.push('Cuts and captions follow the real word timings of the voice-over');
     else if (voDur) notes.push(`Scenes re-timed to the ${voDur.toFixed(1)}s voice-over`);
     if (fit.tempo > 1) notes.push(`Voice-over sped up ${Math.round((fit.tempo - 1) * 100)}% to fit`);
+    if (voDur && !i.music && !fit.extended && estimated.at(-1)!.t1 < i.durationSec * 0.8 - 0.01) notes.push(`The voice-over is ${voDur.toFixed(1)}s, so the video ends ${MAX_SILENT_TAIL}s after the last word (${estimated.at(-1)!.t1.toFixed(1)}s instead of ${i.durationSec}s) rather than running on in silence. Write a longer script, or add music, for the full length`);
     if (fit.extended) notes.push(`The voice-over is long, so the video runs ${timing.at(-1)!.t1.toFixed(1)}s instead of ${i.durationSec}s rather than cutting the speech off — shorten the script for an exact length`);
     const at = fit.tempo > 1 ? `,atempo=${fit.tempo}` : '';
     // 1. One normalised segment per scene (scenes reuse clips round-robin when there are fewer clips than scenes).
@@ -125,11 +166,15 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
       if (sc.kind === 'video' && i.sceneOfBeat) {
         // One shot per beat: a clip that covers two beats plays on from where it stopped, and a clip a little shorter than its beat is
         // slowed (up to 25 %) instead of jumping back to its first frame.
+        // It never loops back to its start (live test: the person walked to the door a second time after drinking): all the beats a
+        // clip covers share one gentle slow-down (≤ 1.5×), and if that is still not enough the last frame is held.
         if (!clipLen.has(si)) clipLen.set(si, (await probe(sc.file)).durationSec ?? d);
-        const len = clipLen.get(si)!; const from = used.get(si) ?? 0; const left = Math.max(0.1, len - from);
-        const slow = d > left && d / left <= 1.25 ? d / left : 1;
-        used.set(si, from + d / slow);
-        await run([...(from > 0 && from < len - 0.2 ? ['-ss', from.toFixed(2)] : []), '-stream_loop', '-1', '-i', sc.file, '-t', d.toFixed(2), '-vf', `${slow > 1 ? `setpts=${slow.toFixed(3)}*PTS,` : ''}${cover},fps=30,format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], work, i.signal);
+        const len = clipLen.get(si)!; const from = used.get(si) ?? 0;
+        const groupDur = timing.reduce((a, tt, kk) => a + ((i.sceneOfBeat?.[kk] ?? kk % i.scenes.length) === si ? Math.max(0.5, tt.t1 - tt.t0) : 0), 0);
+        const slow = Math.min(MAX_SLOW, Math.max(1, groupDur / Math.max(0.1, len)));
+        const srcUse = d / slow; used.set(si, from + srcUse);
+        const start = Math.min(from, Math.max(0, len - 0.1));
+        await run([...(start > 0 ? ['-ss', start.toFixed(3)] : []), '-i', sc.file, '-t', d.toFixed(2), '-vf', `${slow > 1.001 ? `setpts=${slow.toFixed(3)}*PTS,` : ''}${cover},fps=30,tpad=stop_mode=clone:stop_duration=${(d + 1).toFixed(2)},format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], work, i.signal);
       } else if (sc.kind === 'video') await run(['-stream_loop', '-1', '-i', sc.file, '-t', d.toFixed(2), '-vf', `${cover},fps=30,format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], work, i.signal);
       else { const frames = Math.round(d * 30); await run(['-loop', '1', '-i', sc.file, '-t', d.toFixed(2), '-vf', `${cover},zoompan=z='min(zoom+${(0.08 / frames).toFixed(5)},1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${W}x${H}:fps=30,format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], work, i.signal); }
       list.push(`file '${seg}'`);
@@ -143,7 +188,12 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
       const ugc = i.captionStyle === 'ugc'; caps = synced && i.words ? captionsFromWords(beats, timing, i.words, fit.tempo, ugc ? 4 : 6) : captionsFor(beats, timing, ugc ? 4 : 6);
       const f = await ffmpegFilters();
       if (caps.length && f.has('subtitles')) { fs.writeFileSync(path.join(work, 'captions.srt'), toSrt(caps)); /* libass scales styles to a 288-px-high canvas */ vf = `subtitles=captions.srt:force_style='FontName=DejaVu Sans,Fontsize=${ugc ? (W < H ? 14 : 16) : W < H ? 11 : 14},Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H64000000,BorderStyle=1,Outline=${ugc ? 2 : 1.5},Shadow=${ugc ? 1 : 0},Alignment=2,MarginL=${ugc ? 28 : 20},MarginR=${ugc ? 28 : 20},MarginV=${captionMarginV(i.platform, ugc, W < H)}'`; }
-      else if (caps.length) { notes.push('Captions not burned in: this FFmpeg build has no subtitles filter (libass). The caption file is kept.'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps)); }
+      else if (caps.length && f.has('drawtext') && captionFont()) {
+        // No libass (common in slim FFmpeg builds, e.g. on a Mac): draw the same captions with drawtext, one timed line each.
+        vf = drawtextCaptions(caps, W, H, ugc, captionFont()!, work);
+        notes.push('Captions burned in with drawtext (this FFmpeg build has no libass)'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps));
+      }
+      else if (caps.length) { notes.push('Captions not burned in: this FFmpeg build has neither the subtitles filter (libass) nor drawtext with a font. The caption file is kept; install an FFmpeg with libass or freetype to burn them in.'); fs.writeFileSync(`${i.out.replace(/\.mp4$/, '')}.srt`, toSrt(caps)); }
     }
     // 3. Audio: voice-over, music ducked under it, or silence.
     const args = ['-i', 'video.mp4']; let amap: string[] = []; let fc = '';
@@ -151,12 +201,24 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
     else if (i.voiceover) { args.push('-i', i.voiceover); fc = `[1:a]aresample=44100${at},apad[a]`; amap = ['-map', '[a]']; }
     else if (i.music) { args.push('-stream_loop', '-1', '-i', i.music); fc = `[1:a]aresample=44100,volume=0.8,afade=t=out:st=${Math.max(0, total - 1).toFixed(2)}:d=1[a]`; amap = ['-map', '[a]']; }
     // Loudness: normalised to −14 LUFS, the level TikTok, Reels and YouTube play at, so the video is neither quiet nor clipped.
-    if (fc && (await ffmpegFilters()).has('loudnorm')) { fc = fc.replace(/\[a\]$/, ',loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]'); notes.push('Loudness normalised to −14 LUFS (the level the platforms play at)'); }
+    const canLoud = !!fc && (await ffmpegFilters()).has('loudnorm');
+    if (canLoud) fc = fc.replace(/\[a\]$/, ',loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]');
     const vfFull = vf === 'null' ? '[0:v]null[v]' : `[0:v]${vf}[v]`;
     await run([...args, '-filter_complex', fc ? `${vfFull};${fc}` : vfFull, '-map', '[v]', ...amap, '-t', total.toFixed(2), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', ...(amap.length ? ['-c:a', 'aac', '-b:a', '160k'] : []), '-movflags', '+faststart', 'final.mp4'], work, i.signal);
+    let loud: number | null = null;
+    if (canLoud) {
+      // One-pass loudnorm undershoots on short clips (live test: −15.8 LUFS reported as −14). Measure, and fix the gain if needed.
+      loud = await measureLufs(path.join(work, 'final.mp4'), i.signal);
+      if (loud != null && Math.abs(loud - TARGET_LUFS) > 1) {
+        const gain = Math.max(-12, Math.min(12, TARGET_LUFS - loud));
+        await run(['-i', 'final.mp4', '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.84`, '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', 'final2.mp4'], work, i.signal);
+        fs.renameSync(path.join(work, 'final2.mp4'), path.join(work, 'final.mp4')); loud = await measureLufs(path.join(work, 'final.mp4'), i.signal);
+      }
+      notes.push(loud != null ? `Loudness measured at ${loud.toFixed(1)} LUFS (target −14, the level the platforms play at)` : 'Loudness normalised towards −14 LUFS (could not measure the result)');
+    }
     fs.mkdirSync(path.dirname(i.out), { recursive: true }); fs.copyFileSync(path.join(work, 'final.mp4'), i.out);
     const p = await probe(i.out);
-    return { file: i.out, durationSec: p.durationSec ?? total, width: p.width ?? W, height: p.height ?? H, timing, captions: caps, notes };
+    return { file: i.out, durationSec: p.durationSec ?? total, width: p.width ?? W, height: p.height ?? H, timing, captions: caps, notes, loudnessLufs: loud };
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
 }
 

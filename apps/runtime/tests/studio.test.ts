@@ -237,8 +237,8 @@ describe('creative studio', () => {
     await fakeHiggsfield(500);
     g.keyOf = (k) => (['GEMINI_API_KEY', 'HIGGSFIELD_CLI', 'ELEVENLABS_API_KEY'].includes(k) ? 'k' : null);
     const ok = h.f.intel.studio.preflight(b.id, req({ deliverables: ['video', 'voiceover'], preset: 'instagram_story', durationSec: 20 }));
-    expect(ok.checks.filter((c) => c.status !== 'ok')).toEqual([]);
-    expect(ok.checks.find((c) => c.id === 'audio')!.provider).toMatch(/ElevenLabs/);
+    expect(ok.checks.filter((c) => c.status !== 'ok').map((c) => [c.id, c.status])).toEqual([['product_photos', 'warn']]); // only the nudge to add product photos (does not block)
+    expect(ok.ok).toBe(true); expect(ok.checks.find((c) => c.id === 'audio')!.provider).toMatch(/ElevenLabs/);
     const clips = h.f.intel.studio.productionPlan(req({ deliverables: ['video'], preset: 'instagram_story', durationSec: 20 }), b.id).filter((x) => x.slot.startsWith('clip-'));
     expect(clips.map((x) => [x.estUsd, x.estCredits])).toEqual([[0, 30], [0, 30]]); // 2 × 10 s at 3 credits a second
     expect(ok).toMatchObject({ estCredits: 60, credits: 500 }); expect(ok.checks.find((c) => c.id === 'credits')!.detail).toMatch(/≈ 60 credits for 2 clips \(you have 500\)/);

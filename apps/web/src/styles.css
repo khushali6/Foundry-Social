@@ -853,6 +853,7 @@ h1, h2, .ig-concepts h2 { font-family: var(--font); font-weight: 500; letter-spa
 .ugc-tile:not(.on) img { opacity: 0.82; } .ugc-tile:hover img { opacity: 1; }
 .ugc-tile.on { border: 2px solid var(--washed-black); }
 .ugc-tile:focus-visible, .ugc-add:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ugc-badge.site { left: auto; right: 6px; background: rgba(20, 20, 20, 0.72); }
 .ugc-badge { position: absolute; top: 6px; left: 6px; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--hi); color: var(--white); font-size: 12px; font-weight: 500; display: inline-grid; place-items: center; }
 .ugc-check { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; line-height: 1.45; color: var(--text); cursor: pointer; }
 .ugc-check input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--washed-black); }

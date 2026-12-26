@@ -31,7 +31,7 @@ export function guardedLookup(allowPrivate: boolean) {
 }
 
 export interface SafeFetchOptions { allowPrivate?: boolean; timeoutMs?: number; maxBytes?: number; signal?: AbortSignal; headers?: Record<string, string>; method?: string; body?: string; maxRedirects?: number }
-export interface SafeFetchResult { url: string; status: number; contentType: string; body: string; truncated: boolean }
+export interface SafeFetchResult { url: string; status: number; contentType: string; body: string; truncated: boolean; /** The raw response bytes (for images). */ bytes?: Buffer }
 
 /**
  * Outbound fetch for agent tools. Blocks non-http(s) schemes and private/loopback/link-local targets. The IP check runs inside the
@@ -64,7 +64,8 @@ export async function safeFetch(rawUrl: string, o: SafeFetchOptions = {}): Promi
       if (res.body) {
         for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) { size += c.length; if (size > maxBytes) { truncated = true; chunks.push(c.slice(0, c.length - (size - maxBytes))); break; } chunks.push(c); }
       }
-      return { url: u.toString(), status: res.status, contentType: res.headers.get('content-type') ?? '', body: Buffer.concat(chunks).toString('utf8'), truncated };
+      const raw = Buffer.concat(chunks);
+      return { url: u.toString(), status: res.status, contentType: res.headers.get('content-type') ?? '', body: raw.toString('utf8'), truncated, bytes: raw };
     }
     throw new OvelleError('bad_request', 'Too many redirects');
   } finally { await agent.close().catch(() => undefined); }

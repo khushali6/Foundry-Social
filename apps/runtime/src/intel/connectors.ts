@@ -4,8 +4,31 @@ import { htmlToText, safeFetch, decodeEntities } from '../tools/safeFetch.js';
 import { OvelleError } from '../errors.js';
 import { redact } from '../security/redact.js';
 
-export interface FetchedPage { url: string; title: string; description: string; text: string; links: string[]; via: 'firecrawl' | 'direct'; status: number }
+export interface PageImage { url: string; alt: string; kind: 'og' | 'img' }
+export interface FetchedPage { url: string; title: string; description: string; text: string; links: string[]; via: 'firecrawl' | 'direct'; status: number; /** Images on the page (social preview first), for product reference photos. */ images?: PageImage[] }
 type FetchImpl = typeof fetch;
+
+/**
+ * Images in an HTML document: the social preview image (og:image / twitter:image) first, then <img> and <source> tags, resolved
+ * against the page URL. The largest srcset candidate is taken; SVGs, data URLs, icons, logos and tracking pixels are left out.
+ */
+export function extractImages(html: string, base: string, max = 60): PageImage[] {
+  const out: PageImage[] = []; const seen = new Set<string>();
+  const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i'))?.[1] ?? null;
+  const add = (raw: string | null, alt: string, kind: PageImage['kind']) => {
+    if (!raw || out.length >= max) return; let u: URL;
+    try { u = new URL(raw.trim().replace(/&amp;/g, '&'), base); } catch { return; }
+    if (!/^https?:$/.test(u.protocol) || /\.svg(\?|$)/i.test(u.pathname) || /(logo|icon|favicon|sprite|avatar|badge|pixel|spacer|blank|placeholder|payment|apple-touch)/i.test(u.pathname + u.search)) return;
+    u.hash = ''; const k = u.toString(); if (seen.has(k)) return; seen.add(k); out.push({ url: k, alt: alt.trim().slice(0, 160), kind });
+  };
+  for (const m of html.matchAll(/<meta\s[^>]*>/gi)) { const t = m[0]; if (/(property|name)\s*=\s*["'](og:image|og:image:url|og:image:secure_url|twitter:image)["']/i.test(t)) add(attr(t, 'content'), attr(html.match(/<meta\s[^>]*(og:image:alt|twitter:image:alt)[^>]*>/i)?.[0] ?? '', 'content') ?? '', 'og'); }
+  const largest = (set: string | null) => { if (!set) return null; const c = set.split(',').map((x) => x.trim().split(/\s+/)).filter((x) => x[0]); c.sort((a, b) => (parseFloat(b[1] ?? '0') || 0) - (parseFloat(a[1] ?? '0') || 0)); return c[0]?.[0] ?? null; };
+  for (const m of html.matchAll(/<(img|source)\s[^>]*>/gi)) {
+    const t = m[0]; const w = Number(attr(t, 'width') ?? NaN), h = Number(attr(t, 'height') ?? NaN); if ((w > 0 && w < 64) || (h > 0 && h < 64)) continue;
+    add(largest(attr(t, 'srcset') ?? attr(t, 'data-srcset')) ?? attr(t, 'data-src') ?? attr(t, 'src'), attr(t, 'alt') ?? '', 'img');
+  }
+  return out;
+}
 
 /** All links in an HTML document, resolved against its URL (http/https only, fragments stripped). */
 export function extractLinks(html: string, base: string, max = 400): string[] {
@@ -64,15 +87,24 @@ export class WebConnector {
         const j = await this.firecrawl('/v2/scrape', { url, formats: ['markdown', 'links'], onlyMainContent: true }, brandId, signal);
         const d = j?.data ?? {};
         return { url: d.metadata?.sourceURL ?? d.metadata?.url ?? url, title: String(d.metadata?.title ?? ''), description: String(d.metadata?.description ?? ''), text: String(d.markdown ?? '').slice(0, 300_000),
-          links: (Array.isArray(d.links) ? d.links : []).map((l: unknown) => (typeof l === 'string' ? l : (l as { url?: string })?.url)).filter(Boolean), via: 'firecrawl', status: Number(d.metadata?.statusCode ?? 200) };
+          links: (Array.isArray(d.links) ? d.links : []).map((l: unknown) => (typeof l === 'string' ? l : (l as { url?: string })?.url)).filter(Boolean), via: 'firecrawl', status: Number(d.metadata?.statusCode ?? 200),
+          images: [d.metadata?.ogImage, d.metadata?.['og:image']].flat().filter((x: unknown): x is string => typeof x === 'string' && /^https?:/.test(x)).slice(0, 2).map((url: string) => ({ url, alt: '', kind: 'og' as const })) };
       } catch (e) { if (e instanceof OvelleError && (e.kind === 'budget' || e.kind === 'auth')) throw e; /* fall through to a direct fetch on transient errors */ }
     }
     if (!(await this.robotsAllowed(url, signal))) throw new OvelleError('permission', `robots.txt disallows fetching ${url}`);
     this.budget.reserve('web_fetches', 1, brandId);
     const r = await safeFetch(url, { allowPrivate: this.allowPrivate, timeoutMs: 20_000, maxBytes: 3_000_000, signal, headers: { 'user-agent': 'OvelleResearch/1.0 (+local; respects robots.txt)', accept: 'text/html,application/xhtml+xml,text/plain;q=0.8' } });
     if (r.status >= 400) throw new OvelleError(r.status === 404 ? 'missing_input' : r.status >= 500 ? 'server' : 'bad_request', `HTTP ${r.status} for ${url}`);
-    if (/html|xml/i.test(r.contentType) || /^\s*</.test(r.body)) { const t = htmlToText(r.body); return { url: r.url, title: t.title, description: t.description, text: t.text.slice(0, 300_000), links: extractLinks(r.body, r.url), via: 'direct', status: r.status }; }
+    if (/html|xml/i.test(r.contentType) || /^\s*</.test(r.body)) { const t = htmlToText(r.body); return { url: r.url, title: t.title, description: t.description, text: t.text.slice(0, 300_000), links: extractLinks(r.body, r.url), images: extractImages(r.body, r.url), via: 'direct', status: r.status }; }
     return { url: r.url, title: '', description: '', text: r.body.slice(0, 300_000), links: [], via: 'direct', status: r.status };
+  }
+
+  /** Download one image (JPG, PNG or WebP, at most 10 MB) through the same guarded fetch as pages: public addresses only, counted as a web fetch. */
+  async fetchImage(url: string, brandId: string | null, signal?: AbortSignal): Promise<{ bytes: Buffer; mime: string } | null> {
+    this.budget.reserve('web_fetches', 1, brandId);
+    const r = await safeFetch(url, { allowPrivate: this.allowPrivate, timeoutMs: 20_000, maxBytes: 10_000_000, signal, headers: { 'user-agent': 'OvelleResearch/1.0 (+local; respects robots.txt)', accept: 'image/jpeg,image/png,image/webp;q=0.9' } }).catch(() => null);
+    if (!r || r.status >= 400 || r.truncated || !r.bytes?.length) return null;
+    const mime = r.contentType.split(';')[0].trim().toLowerCase(); return /^image\/(jpeg|png|webp)$/.test(mime) ? { bytes: r.bytes, mime } : null;
   }
 
   /** Discover a site's URLs: Firecrawl /v2/map when configured, else sitemap.xml + homepage links. */

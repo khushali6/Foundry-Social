@@ -204,7 +204,18 @@ function ProductPhotos({ brandId, media, value, onChange, owned, onOwned, onMedi
   const file = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false); const [err, setErr] = useState<string | null>(null);
   const images = media.filter((m) => m.mime.startsWith('image/'));
-  const tiles = [...value.map((id) => images.find((m) => m.id === id)).filter((m): m is MediaAssetDto => !!m), ...images.filter((m) => !value.includes(m.id))].slice(0, 8);
+  // Photos research found on the brand's own website come first: they are the likeliest real product shots.
+  const fromSite = (m: MediaAssetDto) => m.origin === 'website';
+  const site = images.filter(fromSite); const siteToConfirm = site.filter((m) => !m.rightsConfirmed);
+  const confirmedProduct = images.filter((m) => m.rightsConfirmed && (m.tags ?? []).includes('product'));
+  const rest = images.filter((m) => !value.includes(m.id)).sort((a, b) => Number(fromSite(b)) - Number(fromSite(a)));
+  const tiles = [...value.map((id) => images.find((m) => m.id === id)).filter((m): m is MediaAssetDto => !!m), ...rest].slice(0, 8);
+  const [confirming, setConfirming] = useState(false);
+  const confirmSite = async () => {
+    setConfirming(true); setErr(null);
+    try { for (const m of siteToConfirm) await studio.setRights(brandId, m.id, { rightsConfirmed: true }); await onMediaChanged(); }
+    catch (e) { setErr((e as Error).message); } finally { setConfirming(false); }
+  };
   const toggle = (id: string) => {
     if (value.includes(id)) { onChange(value.filter((x) => x !== id)); return; }
     if (value.length >= MAX_PHOTOS) { setErr(`Up to ${MAX_PHOTOS} photos. Remove one first.`); return; }
@@ -224,18 +235,24 @@ function ProductPhotos({ brandId, media, value, onChange, owned, onOwned, onMedi
     } catch (e) { setErr((e as Error).message); } finally { setUploading(false); if (file.current) file.current.value = ''; }
   };
   return (
-    <details className="advanced" open={value.length > 0}>
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Product photos (optional){value.length ? ` · ${value.length} chosen` : ''}</summary>
+    <details className="advanced" open={value.length > 0 || siteToConfirm.length > 0}>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Product photos (optional){value.length ? ` · ${value.length} chosen` : siteToConfirm.length ? ` · ${siteToConfirm.length} found on your website` : ''}</summary>
       <div className="stack" style={{ gap: 10, marginTop: 10 }}>
+        {siteToConfirm.length > 0 && (
+          <div className="banner" role="status">
+            <span className="grow">Research found {siteToConfirm.length} photo{siteToConfirm.length > 1 ? 's' : ''} of your product on your website (marked “Website”). Confirm {siteToConfirm.length > 1 ? 'they are' : 'it is'} your own product and the video copies your real packaging and label instead of inventing one.</span>
+            <button type="button" className="btn small" onClick={() => void confirmSite()} disabled={confirming}>{confirming ? 'Confirming…' : 'Yes, these are my product'}</button>
+          </div>)}
         <div className="ugc-photos" role="group" aria-label="Product photos">
           <button type="button" className="ugc-add" onClick={() => file.current?.click()} disabled={uploading || value.length >= MAX_PHOTOS}><I n="plus" size={20} /><span>{uploading ? 'Uploading…' : 'Add photos'}</span></button>
           {tiles.map((m) => { const k = value.indexOf(m.id); return (
             <button type="button" key={m.id} className={cx('ugc-tile', k >= 0 && 'on')} onClick={() => toggle(m.id)} aria-pressed={k >= 0} title={m.filename}>
               <img src={`/api/intel/${brandId}/media/${m.id}/file`} alt={m.filename} loading="lazy" />{k >= 0 && <span className="ugc-badge">{k + 1}</span>}
+              {fromSite(m) && <span className="ugc-badge site">{m.rightsConfirmed ? 'Website ✓' : 'Website'}</span>}
             </button>); })}
         </div>
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => void upload(e.target.files)} />
-        <small className="muted">So the product in the video looks like yours. Sharp photos from a couple of angles work best.</small>
+        <small className="muted">So the product in the video looks like yours. Sharp photos from a couple of angles work best.{!value.length && confirmedProduct.length > 0 ? ` If you pick none, your ${confirmedProduct.length > 1 ? `${Math.min(2, confirmedProduct.length)} confirmed product photos are` : 'confirmed product photo is'} used automatically.` : ''}</small>
         {value.length > 0 && <label className="ugc-check"><input type="checkbox" checked={owned} onChange={(e) => onOwned(e.target.checked)} /><span>These are photos of my own product, and they may be sent to my video provider as references.</span></label>}
         {err && <div className="banner bad" role="alert"><span className="grow">{err}</span></div>}
       </div>
