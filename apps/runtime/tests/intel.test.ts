@@ -410,6 +410,16 @@ describe('workspace data for the redesigned pages', () => {
     expect(h.f.intel.perf.series(brand.id, { platform: 'instagram', to: '2026-10-31' }).map((x) => x.views)).toEqual([400]);
     expect(h.f.intel.perf.summary(brand.id, { platform: 'tiktok' }).reported).toMatchObject({ views: 1, likes: 1 }); expect(h.f.intel.social.library(brand.id, { perf: 'above' }).total).toBeGreaterThanOrEqual(0);
   });
+  it('video research reads the brand\'s own site when search is blocked, and only until something from it is known', async () => {
+    h.f.intel.hasModel = () => false; const brand = mkBrand();
+    h.f.search.override = { search: async () => { throw new Error('Every search engine failed or is rate-limited'); } };
+    const first = await h.f.intel.research.briefScan(brand.id, 'slow chocolate moments', 'Research for a video', { signal: new AbortController().signal, heartbeat: () => undefined });
+    expect(first.stages.map((x) => x.key)).toEqual(['official_website', 'products', 'market', 'competitor_identification', 'trends']);
+    expect(first.stages.find((x) => x.key === 'official_website')?.status).toBe('completed');
+    expect(first.facts).toBeGreaterThan(0); // real, quoted facts from the site although every search failed
+    const again = await h.f.intel.research.briefScan(brand.id, 'slow chocolate moments', 'Research for a video', { signal: new AbortController().signal, heartbeat: () => undefined });
+    expect(again.stages.map((x) => x.key)).toEqual(['market', 'competitor_identification', 'trends']); // the site is not read twice
+  });
   it('compares the brand with chosen competitors from grounded facts, and serves media with range support', async () => {
     h.f.intel.hasModel = () => false; const brand = mkBrand(); h.f.intel.competitors.upsert(brand.id, { name: 'Rivalbar', domain: `localhost:${port}`, status: 'confirmed', source: 'user' });
     h.f.intel.research.start(brand.id); await h.f.intel.jobs.drain(30_000);

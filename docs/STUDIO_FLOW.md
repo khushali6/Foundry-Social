@@ -477,6 +477,12 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
 
 ---
 
+## When web search is blocked
+
+- Search tries engines in order: the one chosen in Settings → Tools, then any other you have set up (Brave or Tavily with a key, SearXNG with a URL), then free ones that need no key: DuckDuckGo, DuckDuckGo Lite, Wikipedia and Reddit. One that rate-limits or fails rests for a minute and the next answers. Results are real links from whichever engine answered.
+- If every engine fails, research says so (with each engine's reason) and nothing is made up. A Brave or Tavily key is the reliable fix.
+- "Research it for me" also reads the brand's own website first (no search needed) whenever nothing from it is known yet, so product facts are grounded even when every search engine is blocked.
+
 ## When an AI model is rate-limited
 
 - Every AI call goes through a chain: the model you picked for the job, the agent's model, your default, your fallbacks, and then every other model you added that can write (guard, speech and embedding models are never used to write). Spending caps apply to each call.
