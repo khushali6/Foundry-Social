@@ -147,12 +147,17 @@ export class ResearchEngine {
    * research run (listed under Research, every fact with its quoted source); nothing is invented when search or pages fail.
    */
   async briefScan(brandId: string, focus: string, objective: string, ctx: Pick<JobCtx, 'signal' | 'heartbeat'> & { workflowId?: string }): Promise<{ runId: string; status: string; stages: { key: string; title: string; status: string; reason: string | null }[]; facts: number; sources: number }> {
-    const run = this.start(brandId, { objective, focus, workflowId: ctx.workflowId, depth: 'quick', stages: ['market', 'competitor_identification', 'trends'], sources: { web: true, search: true, social: false }, inline: true });
+    // The brand's own site needs no search: read it first when nothing from it is known yet, so a blocked search still leaves real,
+    // quoted facts about the products (the live test had 0 facts while the site was one fetch away).
+    const brand = this.d.brands.require(brandId);
+    const ownSite = !!brand.domain && !(this.d.db.prepare("SELECT COUNT(*) n FROM facts WHERE brand_id=? AND stage='official_website' AND status='grounded'").get(brandId) as { n: number }).n;
+    const keys = [...(ownSite ? ['official_website', 'products'] : []), 'market', 'competitor_identification', 'trends'];
+    const run = this.start(brandId, { objective, focus, workflowId: ctx.workflowId, depth: 'quick', stages: keys, sources: { web: true, search: true, social: false }, inline: true });
     await this.execute({ runId: run.id }, { job: { id: `inline:${run.id}` } as JobCtx['job'], signal: ctx.signal, attempt: 1, checkpoint: () => null, saveCheckpoint: () => undefined, heartbeat: ctx.heartbeat });
     const fin = this.get(run.id);
     const facts = (this.d.db.prepare("SELECT COUNT(*) n FROM facts WHERE run_id=? AND status='grounded'").get(run.id) as { n: number }).n;
     const sources = (this.d.db.prepare("SELECT COUNT(*) n FROM sources WHERE run_id=? AND status='ok'").get(run.id) as { n: number }).n;
-    return { runId: run.id, status: fin.status, stages: fin.stages.filter((x) => ['market', 'competitor_identification', 'trends'].includes(x.key)).map((x) => ({ key: x.key, title: x.title, status: x.status, reason: x.reason })), facts, sources };
+    return { runId: run.id, status: fin.status, stages: fin.stages.filter((x) => keys.includes(x.key)).map((x) => ({ key: x.key, title: x.title, status: x.status, reason: x.reason })), facts, sources };
   }
   /** When this brand last finished a research run (any kind), for deciding whether a brief needs fresh research. */
   lastCompletedAt(brandId: string): string | null { return (this.d.db.prepare("SELECT ended_at FROM research_runs WHERE brand_id=? AND status IN ('completed','needs_input') ORDER BY ended_at DESC LIMIT 1").get(brandId) as { ended_at: string } | undefined)?.ended_at ?? null; }
