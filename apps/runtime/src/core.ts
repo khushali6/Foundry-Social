@@ -75,6 +75,7 @@ export class Ovelle {
     db.prepare('INSERT OR IGNORE INTO workspaces (id,name,owner_id,created_at) VALUES (?,?,?,?)').run(WORKSPACE_ID, 'My Office', OWNER_ID, now);
     this.bus = new EventBus(db);
     this.box = new SecretBox(cfg.dataDir, cfg.masterKey);
+    higgsfieldCli.useStateFile(path.join(cfg.dataDir, 'higgsfield-learned.json')); // models your plan refuses, allowed values
     this.audit = new AuditLog(db);
     // Hosted Connect Higgsfield: the signed-in user's own Higgsfield sign-in (encrypted, in this user's database). Idle on a personal install.
     this.hf = new HiggsfieldHosted(new HiggsfieldAccount(db, this.box, this.audit, opts.hfFetch), this.audit, () => (process.env.OVELLE_MULTI_USER === '1' ? process.env.OVELLE_PUBLIC_URL || null : null), opts.hfFetch);
