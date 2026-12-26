@@ -88,6 +88,20 @@ describe('from script to Higgsfield', () => {
     expect(rec.calls[0]).toMatchObject({ durationSec: 5, maxCredits: 35 });
   });
 
+  it('when the only models are resting because they are too slow, the wait says so and points to adding a cloud model', async () => {
+    const rec = new Recorder();
+    const gen = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null; hf: () => HfVideoSource }; const prev = gen.keyOf;
+    gen.keyOf = (k) => (k === 'HIGGSFIELD_CLI' ? 'k' : prev(k)); gen.hf = () => rec;
+    (h.f.intel.studio as unknown as { d: { hf: () => HfVideoSource } }).d.hf = () => rec;
+    (h.f.intel.media as unknown as { ffmpeg: boolean }).ffmpeg = true;
+    const b = h.f.brands.create({ name: 'Slow Co', domain: 'slow.test', category: 'tea', products: ['Leaf'] } as never);
+    h.script.on('refine', (() => { throw new OvelleError('circuit_open', 'Provider paused: Local models are too slow right now (no answer within the time limit); using other models for 10 min'); }) as never);
+    const p0 = h.f.intel.studio.create(b.id, { brief: 'Show Leaf in a slow afternoon.', platform: 'instagram', preset: 'instagram_story', deliverables: ['video'], durationSec: 15, shots: 'per_beat', mode: 'idea', fitToCredits: true } as never);
+    await h.f.intel.jobs.drain(20_000);
+    const w = h.f.intel.studio.get(b.id, p0.id);
+    expect(w.status).toBe('queued'); expect(w.stage).toMatch(/every AI model is resting \(local models are too slow; adding a cloud model such as Groq/); expect(w.stage).not.toMatch(/rate-limited/);
+  });
+
   it('when every model is rate-limited, waits and resumes from where it stopped instead of failing', async () => {
     const rec = new Recorder();
     const gen = h.f.intel.generator as unknown as { keyOf: (k: string) => string | null; hf: () => HfVideoSource }; const prev = gen.keyOf;

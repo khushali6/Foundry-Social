@@ -158,7 +158,7 @@ async function waitFor(b, id, until, retries = 3) {
     const p = await api('GET', `/api/studio/${b.id}/projects/${id}`);
     const key = `${p.status}|${p.stage ?? ''}|${(p.assets ?? []).map((a) => a.status).join(',')}`;
     if (key !== last) { last = key; changedAt = noted = Date.now(); log(`  ${p.status}${p.stage ? ` · ${p.stage}` : ''}${p.assets?.length ? ` · assets: ${p.assets.map((a) => `${a.meta?.slot ?? a.kind}=${a.status}`).join(' ')}` : ''}${p.error ? ` · ERROR: ${p.error}` : ''}`); }
-    if (/rate-limited/.test(p.stage ?? '') && waitShown !== p.stage) { waitShown = p.stage; for (const x of await pausedModels()) log(`    resting: ${x.slice(0, 260)}`); }
+    if (/rate-limited|resting/.test(p.stage ?? '') && waitShown !== p.stage) { waitShown = p.stage; for (const x of await pausedModels()) log(`    resting: ${x.slice(0, 260)}`); }
     if (p.status === 'failed' && tries < retries && !until(p, true)) {
       await diagnose(b, id, `failed: ${String(p.error ?? '').slice(0, 120)}`);
       tries++; log(`  Retrying automatically (${tries}/${retries}); what already finished is kept.`);
@@ -201,6 +201,12 @@ async function runProject(b, key) {
   const p = PROJECTS[key]; const rec = { key, label: p.label, voiceOnly: VOICE_ONLY };
   report.projects.push(rec);
   log(`\n━━ Project ${p.label} (${p.mode}) ━━`);
+  try { // which AI models Ovelle can use: a common surprise is that only a slow local model is left
+    const pv = await api('GET', '/api/providers'); const byP = {};
+    for (const m of pv.models ?? []) (byP[m.providerId] ??= []).push(m.model);
+    for (const x of pv.providers ?? []) log(`AI provider: ${x.name} (${x.kind}) · ${(byP[x.id] ?? []).length} model(s): ${(byP[x.id] ?? []).slice(0, 6).join(', ')}`);
+    if (!(pv.providers ?? []).some((x) => x.kind !== 'ollama' && x.kind !== 'elevenlabs' && (byP[x.id] ?? []).length)) log('  ⚠ No cloud AI model is set up, only local ones. On a laptop they are often too slow for research. Add your Groq key in Settings → Providers (models are found automatically).');
+  } catch (e) { log(`  (could not list AI providers: ${e.message})`); }
   const hf = VOICE_ONLY ? null : await higgsfield();
   const credits = hf?.credits ?? null; if (ledger.creditsStart == null) ledger.creditsStart = credits;
   const leftUsd = Math.max(0, CAP_USD - ledger.usd);
