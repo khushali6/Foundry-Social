@@ -5,6 +5,8 @@
  *   node scripts/live-test.mjs              # both projects (research, then idea)
  *   node scripts/live-test.mjs --only A     # just one
  *   node scripts/live-test.mjs --voice-only # skip Higgsfield video: research, scripts and voice-over only
+ *   node scripts/live-test.mjs --fresh      # first remove every "Lumen & Leaf" brand (its projects, briefs, ideas, research
+ *                                           # memory), stopping anything still running, then start from scratch (asks first; --yes skips)
  *
  * What it does: finds (or creates) the Lumen & Leaf brand, checks Higgsfield, runs preflight, starts each project,
  * prints every status change (watch the same thing in My AI Team), and STOPS at "Approve production" to ask you in the
@@ -25,6 +27,7 @@ const CAP_USD = Number(process.env.LIVE_TEST_CAP_USD ?? 5);
 const args = process.argv.slice(2);
 const ONLY = args.includes('--only') ? String(args[args.indexOf('--only') + 1] ?? '').toUpperCase() : null;
 let VOICE_ONLY = args.includes('--voice-only');
+const FRESH = args.includes('--fresh'); const YES = args.includes('--yes');
 const RUN = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = path.resolve('live-test'); fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
 const log = (...m) => console.log(`[${new Date().toLocaleTimeString()}]`, ...m);
@@ -54,6 +57,31 @@ const request = (p, voiceOnly, budgetUsd, creditCap) => ({
 
 const ledger = { usd: 0, credits: 0, creditsStart: null };
 const report = { run: RUN, base: BASE, capUsd: CAP_USD, projects: [], failures: [] };
+
+/** --fresh: stop and remove every Lumen & Leaf brand so nothing old (stuck jobs, earlier briefs, cached research) carries over. Other brands are not touched. */
+async function freshStart() {
+  const { brands } = await api('GET', '/api/brands');
+  const old = brands.filter((b) => /lumen/i.test(b.name));
+  if (!old.length) { log('Fresh start: no earlier Lumen & Leaf brand to remove.'); return; }
+  const projects = {};
+  for (const b of old) projects[b.id] = await api('GET', `/api/studio/${b.id}/projects`).catch(() => []);
+  const n = Object.values(projects).reduce((a, x) => a + (Array.isArray(x) ? x.length : 0), 0);
+  log(`Fresh start: found ${old.length} Lumen & Leaf brand(s) with ${n} project(s): ${old.map((b) => `${b.id}${b.status === 'archived' ? ' (archived)' : ''}`).join(', ')}`);
+  if (!YES) {
+    const ans = (await rl.question(`  Delete these brand(s) with their projects, briefs, ideas and research memory? Other brands are kept. Type "yes": `)).trim().toLowerCase();
+    if (ans !== 'yes') throw new Error('Fresh start cancelled: nothing was deleted.');
+  }
+  for (const b of old) {
+    for (const p of Array.isArray(projects[b.id]) ? projects[b.id] : []) {
+      if (!['completed', 'failed', 'cancelled', 'rejected'].includes(p.status)) { await api('POST', `/api/studio/${b.id}/projects/${p.id}/cancel`).catch((e) => log(`  could not cancel ${p.id}: ${e.message}`)); log(`  cancelled ${p.id} (was ${p.status})`); }
+    }
+    let gone = false;
+    for (let i = 0; i < 5 && !gone; i++) {
+      try { await api('DELETE', `/api/brands/${b.id}`); gone = true; log(`  deleted brand ${b.id}`); }
+      catch (e) { if (i < 4) await sleep(3000); else { log(`  could not delete ${b.id} (${e.message}); archiving it instead`); await api('PATCH', `/api/brands/${b.id}`, { status: 'archived' }).catch(() => undefined); } }
+    }
+  }
+}
 
 async function brand() {
   const { brands } = await api('GET', '/api/brands');
@@ -204,6 +232,7 @@ function writeReport(projects) {
   try {
     log(`Ovelle at ${BASE}`); await api('GET', '/api/brands');
     report.spendBefore = await api('GET', '/api/spend').catch(() => null);
+    if (FRESH) await freshStart();
     const b = await brand();
     for (const key of ONLY ? [ONLY] : ['A', 'B']) {
       try { const p = await runProject(b, key); if (p?.id) projects[key] = await api('GET', `/api/studio/${b.id}/projects/${p.id}`); }
