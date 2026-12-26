@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeHarness, hang, type Harness } from './helpers.js';
 import { CircuitBreaker, Limiter, RetryBudget } from '../src/providers/limits.js';
@@ -158,6 +159,27 @@ describe('ModelGateway hardening', () => {
     expect(sent).toEqual(['qwen2.5-coder:32b', 'qwen2.5:14b']); // the -128k copy is the same slow model: skipped
     expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('2') })).text).toBe('from qwen2.5:14b');
     expect(sent.filter((m) => /32b/.test(m))).toHaveLength(1); // still resting
+  });
+
+  it('a local model that ran out of time stays at the back of the chain after its rest and after a restart, until it answers again', async () => {
+    const pv = h.f.providers as unknown as { adapters: Map<string, unknown> }; pv.adapters.set('ollama', pv.adapters.get('mock'));
+    const ol = h.f.providers.create({ kind: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434' } as never);
+    const big = h.f.providers.createModelConfig({ providerId: ol.id, model: 'qwen2.5-coder:32b' });
+    const small = h.f.providers.createModelConfig({ providerId: ol.id, model: 'qwen2.5:14b' });
+    h.f.providers.removeModelConfig(h.modelId); h.f.settings.patch({ defaultModelConfigId: big.id, fallbackModelConfigIds: [] }); // the default chosen when Ollama was the only provider
+    const cloud = h.f.providers.create({ kind: 'mock', name: 'Cloud' }); const fast = h.f.providers.createModelConfig({ providerId: cloud.id, model: 'cloud-model' });
+    const file = path.join(h.dir, 'slow-models.json'); h.f.gateway.useSlowFile(file);
+    h.mock.handler = async (req) => { if (/32b/.test(req.model)) throw new OvelleError('timeout', 'No answer within 180s'); return `from ${req.model}`; };
+    await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('1') });
+    expect(h.f.gateway.chainFor('noah').at(-1)).toBe(big.id); expect(h.f.gateway.chainFor('noah')[0]).toBe(fast.id); // the cloud model now goes first
+    h.f.gateway.resetBreaker(ol.id); // the 30-minute rest is over
+    const again = new (h.f.gateway.constructor as never as new (...a: unknown[]) => typeof h.f.gateway)(...(['providers', 'agents', 'settings', 'usage', 'recovery', 'bus'].map((k) => (h.f.gateway as never)[k])));
+    again.useSlowFile(file); // a restart reads what it learned
+    expect(again.chainFor('noah').at(-1)).toBe(big.id); expect(again.chainFor('noah')).toContain(small.id);
+    // it answers in time again (e.g. a faster machine): back to its place
+    h.mock.handler = async (req) => `from ${req.model}`;
+    await again.call({ agentId: 'noah', purpose: 'b', messages: msgs('2'), modelChain: [big.id] });
+    expect(again.chainFor('noah')[0]).toBe(big.id);
   });
 
   it('model tags: same model with another context size, and parameter count', () => {

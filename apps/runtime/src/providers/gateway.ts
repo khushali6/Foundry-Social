@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import type { ChatMessage } from './types.js';
 import type { EventBus } from '../events/eventBus.js';
 import type { AgentStore } from '../agents/agentStore.js';
@@ -74,7 +75,15 @@ export function shrinkMessages(messages: ChatMessage[]): ChatMessage[] | null {
   return changed ? out : null;
 }
 
+/** How long a local model that ran out of time stays at the back of the chain (remembered across restarts). */
+export const SLOW_MEMORY_MS = 7 * 24 * 3600_000;
 export class ModelGateway {
+  /** Local models that ran out of time, by provider::base model → when. The 30-minute rest alone was not enough: runs an hour apart
+   * each waited ~2 minutes on qwen2.5-coder:32b again before the cloud model answered. */
+  private slow: Record<string, number> = {}; private slowFile: string | null = null;
+  useSlowFile(file: string): void { this.slowFile = file; try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object') this.slow = j; } catch { /* first run */ } }
+  private saveSlow() { if (this.slowFile) try { fs.writeFileSync(this.slowFile, JSON.stringify(this.slow)); } catch { /* best effort */ } }
+  private isSlow(mc: { providerId: string; model: string; kind?: string }) { const t = this.slow[`${mc.providerId}::${baseModel(mc.model)}`]; return !!t && Date.now() - t < SLOW_MEMORY_MS; }
   private limiters = new Map<string, Limiter>();
   private modelLimiters = new Map<string, Limiter>();
   private breakers = new Map<string, CircuitBreaker>();
@@ -112,7 +121,10 @@ export class ModelGateway {
     const rest = this.providers.listModelConfigs().filter((m) => !ids.includes(m.id) && !NOT_A_WRITER.test(m.model)).map((m) => this.providers.getModelConfig(m.id)!).filter(Boolean)
       // cloud first; local models largest first (better writing), so after a big one times out the next smaller one answers
       .sort((a, b) => Number(a.kind === 'ollama') - Number(b.kind === 'ollama') || (a.kind === 'ollama' && b.kind === 'ollama' ? (paramsB(b.model) ?? 7) - (paramsB(a.model) ?? 7) : 0) || writerRank(a.model) - writerRank(b.model)).map((m) => m.id);
-    return [...new Set([...ids, ...rest])].filter((id) => this.providers.getModelConfig(id));
+    const all = [...new Set([...ids, ...rest])].filter((id) => this.providers.getModelConfig(id));
+    // A local model that ran out of time recently goes to the back (still a last resort), as long as something else can answer.
+    const slow = all.filter((id) => this.isSlow(this.providers.getModelConfig(id)!));
+    return slow.length && slow.length < all.length ? [...all.filter((id) => !slow.includes(id)), ...slow] : all;
   }
   private limiter(providerId: string, kind: string) {
     const max = kind === 'ollama' ? 1 : this.settings.get().providerConcurrency;
@@ -201,6 +213,7 @@ export class ModelGateway {
           this.usage.assertWithinBudget(o);
           const res = await this.attempt(mc, messages, o, requestId, attempt);
           settle('succeeded', `Succeeded on ${mc.model} (attempt ${attempt})`);
+          if (this.isSlow(mc)) { delete this.slow[`${mc.providerId}::${baseModel(mc.model)}`]; this.saveSlow(); } // it answered in time again
           return { ...res, modelConfigId: mc.id, attempts: totalAttempts, requestId };
         } catch (e) {
           const fe = classifyUnknown(e); fe.opts.requestId = requestId;
@@ -214,6 +227,7 @@ export class ModelGateway {
             lastErr = fe; const local = mc.kind === 'ollama'; const ms = local ? LOCAL_SLOW_REST_MS : SLOW_REST_MS;
             const base = baseModel(mc.model); const fp = keyFingerprint(this.providers.connection(mc.providerId).apiKey);
             const same = local ? this.providers.listModelConfigs().filter((m) => m.providerId === mc.providerId && baseModel(m.model) === base).map((m) => m.model) : [mc.model];
+            if (local) { this.slow[`${mc.providerId}::${base}`] = Date.now(); this.saveSlow(); }
             for (const m of new Set([mc.model, ...same])) this.breaker(`${mc.providerId}::${m}`).pause('timeout', `${base} is too slow right now (no answer within the time limit); using other models for ${Math.round(ms / 60_000)} min`, ms, fp);
             break;
           }

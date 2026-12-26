@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BrandDto, CreativeRequest } from '@ovelle/shared';
 import { alignAttributes, consistencyCheck } from '../src/intel/skills/consistency.js';
+import { dropGreeting } from '../src/intel/skills/scriptCraft.js';
 import { DEVICES, freshDevices, recentDevices } from '../src/intel/skills/creativeDevices.js';
 import { deviceRules, ruleCheck, scoreConcepts, surpriseOf, type CraftCtx } from '../src/intel/studio-craft.js';
 
@@ -36,6 +37,12 @@ describe('scripts stay true to the brief', () => {
     expect(alignAttributes('Zero sugar, cold brewed.', req, brand, []).changed).toEqual([]);
     const noFacts = { ...req, brief: 'A video about tea' } as CreativeRequest; const plain = { ...brand, positioning: 'Tea' } as BrandDto;
     expect(alignAttributes('Low sugar tea.', noFacts, plain, []).changed).toEqual([]); // no facts to align with: left for the critic
+  });
+  it('a greeting is cut from the opening line when what follows still says something', () => {
+    expect(dropGreeting('Welcome back, today we’re flambé‑ing… a tea?')).toBe('Today we’re flambé‑ing… a tea?');
+    expect(dropGreeting('Hey guys! This can is lying to you.')).toBe('This can is lying to you.');
+    expect(dropGreeting('Welcome back!')).toBe('Welcome back!'); // nothing left: left for the writer
+    expect(dropGreeting('Welcomed by the fizz, the chef bows.')).toBe('Welcomed by the fizz, the chef bows.');
   });
   it('a claim that is nowhere in the brief, the brand or the research is flagged', () => {
     const s = { caption: 'Caffeine-free calm.', beats: [beat(0, 15, 'A glass over ice', 'Caffeine free and calm, all afternoon.')] };

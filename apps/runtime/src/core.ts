@@ -97,6 +97,7 @@ export class Ovelle {
     this.spend = new SpendService(db, this.settings); this.usage.spend = this.spend;
     this.recovery = new RecoveryService(db, this.bus, this.traces);
     this.gateway = new ModelGateway(this.providers, this.agents, this.settings, this.usage, this.recovery, this.bus, undefined, this.traces);
+    this.gateway.useSlowFile(path.join(cfg.dataDir, 'slow-models.json')); // local models that ran out of time go to the back of the chain for a week
     this.gateway.isKilled = () => this.security.isKilled();
     this.gateway.db = db;
     this.memory = new MemoryService(db, this.bus);

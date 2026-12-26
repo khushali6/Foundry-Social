@@ -1,4 +1,5 @@
 import { alignAttributes } from './skills/consistency.js';
+import { dropGreeting } from './skills/scriptCraft.js';
 import { createHash } from 'node:crypto';
 import { conflicts, imageSizeOfFile, isStale, MIN_PRODUCT_SIDE } from '../services/care.js';
 import fs from 'node:fs';
@@ -808,7 +809,8 @@ export class CreativeStudio {
     this.d.crew.say(wf, 'mira', 'ava', 'info', `We hit the ${MAX_ITERATIONS}-iteration limit. Sending the latest version to the owner with the open issues listed.`);
   }
 
-  /** Remove the sentences that carry an unsupported claim, and put the facts' wording back for contradicted attributes. */
+  /** Remove the sentences that carry an unsupported claim, put the facts' wording back for contradicted attributes, and cut a greeting
+   * from the opening line. */
   private fixClaims(draft: ScriptDraft, req: CreativeRequest, brand: BrandDto, craft: CraftCtx): { draft: ScriptDraft; changed: string[] } {
     const evidence = craft.pack.evidence.map((e) => e.label);
     const bad = ruleCheck({ durationSec: req.durationSec ?? null, ...draft }, req, brand, evidence, { competitors: craft.competitors }).claims.filter((c) => !c.supported);
@@ -822,7 +824,8 @@ export class CreativeStudio {
       const al = alignAttributes(out, req, brand, evidence); if (al.changed.length) { out = al.text; changed.push(...al.changed); }
       return out;
     };
-    const next: ScriptDraft = { ...draft, beats: draft.beats.map((b) => ({ ...b, voiceover: clean(b.voiceover), onScreen: clean(b.onScreen) })), caption: clean(draft.caption), cta: clean(draft.cta) };
+    const greet = (t: string, i: number) => { if (i) return t; const d = dropGreeting(t); if (d !== t) changed.push(`cut the warm-up from the opening line: “${t.slice(0, 60)}” → “${d.slice(0, 60)}”`); return d; };
+    const next: ScriptDraft = { ...draft, beats: draft.beats.map((b, i) => ({ ...b, voiceover: greet(clean(b.voiceover), i), onScreen: greet(clean(b.onScreen), i) })), caption: clean(draft.caption), cta: clean(draft.cta) };
     return { draft: next, changed: [...new Set(changed)] };
   }
 

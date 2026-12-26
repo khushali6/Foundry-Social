@@ -64,6 +64,15 @@ export function weakOpener(text: string): string | null {
   const first = norm(text).trim().replace(/^["“'\s]+/, '');
   return WEAK_OPENERS.find((p) => first.startsWith(p)) ?? null;
 }
+/** Greetings that can be cut without changing what is said ("Welcome back, today we're flambé-ing… a tea?" → "Today we're…"). */
+const GREETINGS = ['hey guys', 'hi guys', 'welcome back', 'hello everyone', "what's up", 'hi everyone', 'hey everyone', 'in this video'];
+export function dropGreeting(text: string): string {
+  const lead = /^[\s"“']*/.exec(text)![0]; const rest = text.slice(lead.length); const low = norm(rest);
+  const g = GREETINGS.find((p) => low.startsWith(p) && !/[a-z0-9]/.test(low[p.length] ?? '')); if (!g) return text;
+  const after = rest.slice(g.length).replace(/^(?:\s*(?:everyone|everybody|guys|friends|folks))?[\s,.!:;—–-]*/i, '');
+  if (spokenWords(after).length < 3) return text; // nothing left worth saying: leave it for the writer
+  return lead + after[0].toUpperCase() + after.slice(1);
+}
 export function sentences(text: string): string[] { return text.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').split(/[.!?]+/).map((x) => x.trim()).filter(Boolean); }
 export function hasCta(text: string, cta = ''): boolean {
   const low = norm(text); const c = norm(cta).split(/\s+/).filter((w) => w.length > 2).slice(0, 3);
