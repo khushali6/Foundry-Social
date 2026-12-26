@@ -1,3 +1,4 @@
+import { voWordRule } from '../src/intel/studio-craft.js';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
@@ -118,6 +119,18 @@ describe('creative studio', () => {
     // a fourth round is refused
     h.f.intel.studio.decide(b.id, p.id, 'request_changes', 'One more pass please');
     expect(h.f.intel.studio.get(b.id, p.id)).toMatchObject({ status: 'rejected', error: expect.stringContaining('iteration limit') });
+  });
+
+  it('ideation is told to use only the real product names', async () => {
+    const b = mkBrand(); const sys: string[] = [];
+    h.script.on('ideas', ((r: { messages: { content: string }[] }) => { sys.push(r.messages[0].content); return concepts(['A', 'B', 'C']); }) as never);
+    start(b); await run();
+    expect(sys[0]).toContain('never invent a product, flavour or brand name');
+  });
+
+  it('the writer gets a minimum voice-over length as well as a maximum when there is a voice-over', () => {
+    expect(voWordRule(15, true)).toBe('Voice-over must fit: at most 37 words in total, and at least 29 (the video ends when the voice stops, so a short voice-over makes a short video).');
+    expect(voWordRule(15, false)).toBe('Voice-over must fit: at most 37 words in total.');
   });
 
   it('an invented discount the writer keeps re-adding (and a greeting opener) are removed on the last round, so the owner gets a script production accepts', async () => {

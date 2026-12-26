@@ -22,6 +22,12 @@ import { CONSISTENCY_RULES, TWIST_SHOT_RULE, attributeInFacts, consistencyCheck 
  *   → script → critique (rules first, then the critic)
  */
 export const WORDS_PER_SEC = 2.5;
+/** The writer's word budget. A floor too when there is a voice-over: the video ends when the voice stops, and with only a ceiling the
+ * writer kept writing 22 words for 15 s (an 11.7 s video). */
+export function voWordRule(d: number, voiceover: boolean): string {
+  const max = Math.floor(d * WORDS_PER_SEC);
+  return `Voice-over must fit: at most ${max} words in total${voiceover ? `, and at least ${Math.ceil(d * WORDS_PER_SEC * 0.75)} (the video ends when the voice stops, so a short voice-over makes a short video)` : ''}.`;
+}
 export const CAPTION_LIMIT: Record<string, number> = { instagram: 2200, tiktok: 2200, linkedin: 3000, youtube: 5000 };
 export const HASHTAG_LIMIT: Record<string, number> = { instagram: 30, tiktok: 10, linkedin: 5, youtube: 15 };
 export const RISKY = /\b(guarantee[ds]?|will go viral|cures?|clinically proven|miracle|#1|number one|best in the world|risk-free|100% natural|overnight results)\b/i;
@@ -177,7 +183,8 @@ ${deviceRules(ctx)}
 Rules:
 ${req.ugc ? ugcIdeationRules(req) : req.theme ? themeIdeationRules(req) : `- Spread them across these archetypes (at most ${MAX_PER_ARCHETYPE} per archetype): ${ARCHETYPES.join(', ')}.${recentArch.length ? `\n- This brand recently used: ${recentArch.join(', ')}. Lean towards others unless the brief demands one.` : ''}`}
 - Ground each concept in the numbered evidence: cite the ids that support it in "evidence" (e.g. ["F2","F5"]). Cite nothing you are not using. If the evidence is empty or irrelevant, return an empty list for that concept — do not invent data, statistics, quotes, customers or results. A funny or surprising idea needs only the facts it actually uses.${ctx.refs.length ? '\n- If an owner reference inspired the structure, cite it in "references" (e.g. ["R1"]) — never copy its wording, characters or footage.' : ''}
-- Never promise reach, virality or results. Respect the brand's restrictions absolutely.${ctx.past.length ? `\n- Do NOT repeat these previous hooks or close variants: ${ctx.past.slice(0, 12).map((h) => `“${h.hook.slice(0, 80)}”`).join('; ')}` : ''}
+- Never promise reach, virality or results. Respect the brand's restrictions absolutely.
+- Name only the brand's real products (${[brand.name, ...brand.products].filter(Boolean).join(', ') || 'as given'}); never invent a product, flavour or brand name.${ctx.past.length ? `\n- Do NOT repeat these previous hooks or close variants: ${ctx.past.slice(0, 12).map((h) => `“${h.hook.slice(0, 80)}”`).join('; ')}` : ''}
 Return JSON {"concepts":[{"title":"","angle":"one sentence: the idea","hook":"the first line/first 2 seconds","archetype":"","device":"one id from the device list","twist":"one sentence: the turn the viewer does not see coming","tone":"","visual":"what we see","evidence":["F1"],"references":[]}]}`, ctx.addendum('ideation'));
   const user = [`${brandBlock(brand, req)}\n\nBRIEF: ${req.brief}\nGoal: ${req.goal ?? 'not stated'}\nPlatform: ${req.platform} · Placement: ${presetOf(req.preset)?.label} · Deliverables: ${req.deliverables.join(', ')}${req.durationSec ? ` · Duration: ${req.durationSec}s` : ''}`,
     pack.brandAssets.length ? `Brand assets on file: ${pack.brandAssets.join(', ')}` : '', extras(ctx, ['feedback', 'history', 'references']), evidenceSection(pack)].filter(Boolean).join('\n\n');
@@ -378,7 +385,7 @@ Return JSON {"concepts":[{"id":"S1","angle":"","visual":"","hooks":["opening 1",
 export async function writeScriptDraft(ctx: CraftCtx, concept: { title: string; angle: string; hook: string; visual: string; tone: string; archetype?: string; device?: string | null; twist?: string | null }, iteration: number, revise: { previous: ScriptDraft; issues: CritiqueIssue[]; ownerNote: string | null } | null): Promise<ScriptDraft> {
   const { req } = ctx; const d = req.durationSec ?? null;
   const sys = withAddendum(`You are Mira, Creative Director. Write the production script for ONE approved concept.
-- ${d ? `Total length EXACTLY ${d} seconds. Beats are consecutive with t0/t1 in seconds, first beat starts at 0, last ends at ${d}. Voice-over must fit: at most ${Math.floor(d * WORDS_PER_SEC)} words in total.` : 'This is a still/carousel post: use 1 beat per slide/frame (t0/t1 may be 0) and keep voiceover empty.'}
+- ${d ? `Total length EXACTLY ${d} seconds. Beats are consecutive with t0/t1 in seconds, first beat starts at 0, last ends at ${d}. ${voWordRule(d, !!req.deliverables?.includes('voiceover'))}` : 'This is a still/carousel post: use 1 beat per slide/frame (t0/t1 may be 0) and keep voiceover empty.'}
 - Open with the chosen hook in the first 2–3 seconds. Use only facts from the evidence list; no invented numbers, quotes, customers or results. No promises of reach or virality. Health, money and comparison claims only when the evidence states them.
 - Respect the brand restrictions absolutely. Caption ≤ ${CAPTION_LIMIT[req.platform] ?? 2200} characters; at most ${HASHTAG_LIMIT[req.platform] ?? 15} hashtags. Write in the brand's measured voice when one is given.
 - "image_prompt": a detailed prompt for an image/video model for the key visual (no logos or text rendering requested, no real people's likeness).
