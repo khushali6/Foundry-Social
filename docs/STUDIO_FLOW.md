@@ -486,6 +486,7 @@ Type something like *"make the hook punchier"* or *"shorten the voice-over"*.
 ## When your Higgsfield plan does not include a model
 
 - Higgsfield does not say which plan a model needs, but refuses one your plan lacks at once and free of charge ("Pro" or "Ultimate" plan required). Ovelle then tries the next model, best first: Seedance 2.0, Seedance 2.0 Mini, Kling 4.0 Flash, Kling 3.0 Turbo, Kling 2.6, Wan 2.6, MiniMax Hailuo, Veo 3.1 Lite, Grok Video 1.5 Lite, Muse Video 2.0. Refused models are remembered until you sign out.
+- If a model refuses a value (Seedance 2.0 Mini allows only 480p or 720p), Ovelle uses the best allowed value, remembers it for that model, and sends again. Clips are scaled to the final size during assembly.
 - Before each clip is sent, its price on the chosen model is checked against the credits you approved; a clip priced above them is not sent.
 - Pin a model with `OVELLE_HIGGSFIELD_VIDEO_MODEL` to turn this off (a pinned model's refusal is reported as is).
 
