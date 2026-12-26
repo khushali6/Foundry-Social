@@ -61,7 +61,7 @@ const report = { run: RUN, base: BASE, capUsd: CAP_USD, projects: [], failures: 
 /** --fresh: stop and remove every Lumen & Leaf brand so nothing old (stuck jobs, earlier briefs, cached research) carries over. Other brands are not touched. */
 async function freshStart() {
   const { brands } = await api('GET', '/api/brands');
-  const old = brands.filter((b) => /lumen/i.test(b.name));
+  const old = brands.filter((b) => /lumen/i.test(b.name) && b.status !== 'archived');
   if (!old.length) { log('Fresh start: no earlier Lumen & Leaf brand to remove.'); return; }
   const projects = {};
   for (const b of old) projects[b.id] = await api('GET', `/api/studio/${b.id}/projects`).catch(() => []);
@@ -75,10 +75,13 @@ async function freshStart() {
     for (const p of Array.isArray(projects[b.id]) ? projects[b.id] : []) {
       if (!['completed', 'failed', 'cancelled', 'rejected'].includes(p.status)) { await api('POST', `/api/studio/${b.id}/projects/${p.id}/cancel`).catch((e) => log(`  could not cancel ${p.id}: ${e.message}`)); log(`  cancelled ${p.id} (was ${p.status})`); }
     }
+    // A research run left "running" by an earlier timed-out job blocks deletion: cancel it first.
+    const runs = await api('GET', `/api/intel/${b.id}/research/runs`).catch(() => []);
+    for (const r of (Array.isArray(runs) ? runs : runs.runs ?? [])) if (['queued', 'running', 'paused'].includes(r.status)) { await api('POST', `/api/intel/${b.id}/research/runs/${r.id}/cancel`).catch((e) => log(`  could not stop research ${r.id}: ${e.message}`)); log(`  stopped research run ${r.id} (was ${r.status})`); }
     let gone = false;
     for (let i = 0; i < 5 && !gone; i++) {
       try { await api('DELETE', `/api/brands/${b.id}`); gone = true; log(`  deleted brand ${b.id}`); }
-      catch (e) { if (i < 4) await sleep(3000); else { log(`  could not delete ${b.id} (${e.message}); archiving it instead`); await api('PATCH', `/api/brands/${b.id}`, { status: 'archived' }).catch(() => undefined); } }
+      catch (e) { if (i < 4) await sleep(3000); else { log(`  could not delete ${b.id} (${e.message}); archiving and renaming it instead`); await api('PATCH', `/api/brands/${b.id}`, { status: 'archived', name: `${b.name} (old ${b.id.slice(-6)})` }).catch((x) => log(`  could not archive ${b.id}: ${x.message}`)); } }
     }
   }
 }

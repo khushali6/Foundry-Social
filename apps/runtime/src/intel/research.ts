@@ -118,6 +118,25 @@ export class ResearchEngine {
     const job = this.d.jobs.enqueue({ kind: 'research.run', brandId, payload: { runId: id }, idempotencyKey: `research:${id}:resume:${n}`, maxAttempts: 3, timeoutMs: 60 * 60_000 });
     this.setRun(id, { job_id: job.id }); this.wfSet(r, 'running'); this.emit(id); return this.get(id);
   }
+  /** Inline runs (inside a studio job) that are executing right now in this process. */
+  private liveInline = new Set<string>();
+  /** Mark a run that nothing is executing any more as failed, with its unfinished stages skipped. */
+  closeOrphan(id: string, why: string) {
+    this.setRun(id, { status: 'failed', error: why, ended_at: nowIso() });
+    for (const s of this.get(id).stages) if (s.status === 'running' || s.status === 'pending') this.setStage(id, s.key, { status: 'skipped', reason: why });
+    this.emit(id);
+  }
+  /** Runs left "running" with no live job (an inline run whose job died, or a crash): close them. */
+  recoverOrphans(): number {
+    const rows = this.d.db.prepare("SELECT id, job_id FROM research_runs WHERE status IN ('queued','running')").all() as { id: string; job_id: string | null }[];
+    let n = 0;
+    for (const r of rows) {
+      const inline = !r.job_id; // runs inside a studio job have no job of their own
+      if (inline ? this.liveInline.has(r.id) : ['queued', 'running'].includes(this.d.jobs.get(r.job_id!)?.status ?? '')) continue;
+      this.closeOrphan(r.id, inline ? 'Ended with the video job' : 'Its background job is no longer running'); n++;
+    }
+    return n;
+  }
   cancel(id: string, brandId: string) {
     const r = this.get(id, brandId); if (['completed', 'cancelled'].includes(r.status)) return r;
     this.setRun(id, { status: 'cancelled', ended_at: nowIso() }); if (r.jobId) { try { this.d.jobs.cancel(r.jobId); } catch { /* finished */ } }
@@ -153,7 +172,15 @@ export class ResearchEngine {
     const ownSite = !!brand.domain && !(this.d.db.prepare("SELECT COUNT(*) n FROM facts WHERE brand_id=? AND stage='official_website' AND status='grounded'").get(brandId) as { n: number }).n;
     const keys = [...(ownSite ? ['official_website', 'products'] : []), 'market', 'competitor_identification', 'trends'];
     const run = this.start(brandId, { objective, focus, workflowId: ctx.workflowId, depth: 'quick', stages: keys, sources: { web: true, search: true, social: false }, inline: true });
-    await this.execute({ runId: run.id }, { job: { id: `inline:${run.id}` } as JobCtx['job'], signal: ctx.signal, attempt: 1, checkpoint: () => null, saveCheckpoint: () => undefined, heartbeat: ctx.heartbeat });
+    this.liveInline.add(run.id);
+    try {
+      await this.execute({ runId: run.id }, { job: { id: `inline:${run.id}` } as JobCtx['job'], signal: ctx.signal, attempt: 1, checkpoint: () => null, saveCheckpoint: () => undefined, heartbeat: ctx.heartbeat });
+    } finally {
+      this.liveInline.delete(run.id);
+      // Runs inside the studio's job: if that job is stopped or times out, close the run so it never stays "running" (which
+      // blocked deleting the brand in the live test).
+      if (['queued', 'running'].includes(this.get(run.id).status)) this.closeOrphan(run.id, ctx.signal.aborted ? 'Stopped with the video job' : 'Ended with the video job');
+    }
     const fin = this.get(run.id);
     const facts = (this.d.db.prepare("SELECT COUNT(*) n FROM facts WHERE run_id=? AND status='grounded'").get(run.id) as { n: number }).n;
     const sources = (this.d.db.prepare("SELECT COUNT(*) n FROM sources WHERE run_id=? AND status='ok'").get(run.id) as { n: number }).n;
