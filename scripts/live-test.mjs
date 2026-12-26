@@ -202,6 +202,40 @@ function measure(file) {
   return m;
 }
 
+/** Save the final video (or the voice-over) to live-test/, measure it and print what the report needs. */
+async function collect(b, id, rec, p, proj) {
+  const final = (proj.assets ?? []).find((a) => a.provider === 'ffmpeg' && a.model === 'assembly' && a.status === 'ready');
+  if (final?.url) {
+    const file = path.join(OUT, `${RUN}-${p.label}.mp4`);
+    const res = await fetch(BASE + final.url); fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    rec.mp4 = file; rec.assemblyNotes = final.meta?.notes ?? []; rec.captions = final.meta?.captions ?? null; rec.timing = final.meta?.timing ?? null;
+    if (have('ffprobe') && have('ffmpeg')) rec.measure = measure(file); else rec.measure = { error: 'ffmpeg/ffprobe not on PATH' };
+    log(`  Saved ${file}`);
+  } else {
+    const audio = (proj.assets ?? []).find((a) => a.kind === 'audio' && a.status === 'ready');
+    if (audio?.url) { const file = path.join(OUT, `${RUN}-${p.label}-voiceover.mp3`); const res = await fetch(BASE + audio.url); fs.writeFileSync(file, Buffer.from(await res.arrayBuffer())); rec.voiceoverFile = file; log(`  Saved voice-over ${file}`); }
+  }
+  // what the report needs, printed so it can be pasted back
+  const full = await api('GET', `/api/studio/${b.id}/projects/${id}`).catch(() => proj);
+  log('  -- result --');
+  log(`  script: ${full.script?.title ?? '?'} v${full.script?.iteration ?? '?'}`);
+  for (const bt of full.script?.beats ?? []) log(`    ${bt.t0}-${bt.t1}s  VO: ${String(bt.voiceover ?? '').slice(0, 110)}  |  shot: ${String(bt.visual ?? '').slice(0, 90)}`);
+  if (full.scripts?.length) log(`  scripts compared: ${full.scripts.map((x) => `${x.title ?? x.id}${x.id === full.script?.id ? ' (chosen)' : ''}`).join(' / ')}`);
+  for (const a of full.assets ?? []) log(`  asset ${a.meta?.slot ?? a.kind}: ${a.status} ${a.provider ?? ''} ${a.width ?? ''}x${a.height ?? ''} ${a.durationSec ? Number(a.durationSec).toFixed(2) + 's' : ''}${a.status !== 'ready' && a.error ? ' - ' + a.error : ''}`);
+  if (rec.measure) {
+    const v = rec.measure.ffprobe?.streams?.find((x) => x.codec_type === 'video');
+    log(`  ffprobe: ${Number(rec.measure.ffprobe?.format?.duration ?? 0).toFixed(2)}s, ${v ? `${v.width}x${v.height}` : '?'}, audio ${rec.measure.ffprobe?.streams?.some((x) => x.codec_type === 'audio') ? 'yes' : 'no'}`);
+    log(`  loudnorm: ${rec.measure.loudnorm ? JSON.stringify(rec.measure.loudnorm) : rec.measure.loudnormError ?? rec.measure.error ?? '?'}`);
+    log(`  frames: ${(rec.measure.frames ?? []).join(' , ')}`);
+  }
+  if (rec.captions) log(`  captions: ${JSON.stringify(rec.captions).slice(0, 1500)}`);
+  if (rec.timing) log(`  word timing: ${JSON.stringify(rec.timing).slice(0, 1500)}`);
+  if (rec.assemblyNotes?.length) log(`  assembly notes: ${rec.assemblyNotes.join(' | ').slice(0, 800)}`);
+  const rows = await api('GET', `/api/studio/${b.id}/projects/${id}/ledger`).catch(() => []);
+  log(`  project spend: $${Number(full.spentUsd ?? 0).toFixed(3)}`);
+  for (const r of rows) log(`    ledger ${r.ts} ${r.slot ?? r.kind} ${r.provider} ${r.status} $${Number(r.estUsd ?? 0).toFixed(3)}${r.credits != null ? ` ${r.credits} credits` : ''}${r.requestId ? ' job ' + r.requestId : ''} ${r.note ?? ''}`);
+}
+
 async function runProject(b, key) {
   const p = PROJECTS[key]; const rec = { key, label: p.label, voiceOnly: VOICE_ONLY };
   report.projects.push(rec);
@@ -261,17 +295,7 @@ async function approveAndFinish(b, id, rec, p, credits, proj) {
   if (proj.status !== 'completed') report.failures.push(`${p.label}: ${proj.status}: ${proj.error ?? ''}`);
   for (const a of proj.assets ?? []) if (a.status === 'failed' || a.error) report.failures.push(`${p.label} asset ${a.meta?.slot ?? a.kind} (${a.provider ?? '?'}): ${a.error ?? a.status}`);
 
-  const final = (proj.assets ?? []).find((a) => a.provider === 'ffmpeg' && a.model === 'assembly' && a.status === 'ready');
-  if (final?.url) {
-    const file = path.join(OUT, `${RUN}-${p.label}.mp4`);
-    const res = await fetch(BASE + final.url); fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
-    rec.mp4 = file; rec.assemblyNotes = final.meta?.notes ?? []; rec.captions = final.meta?.captions ?? null; rec.timing = final.meta?.timing ?? null;
-    if (have('ffprobe') && have('ffmpeg')) rec.measure = measure(file); else rec.measure = { error: 'ffmpeg/ffprobe not on PATH' };
-    log(`  Saved ${file}`);
-  } else {
-    const audio = (proj.assets ?? []).find((a) => a.kind === 'audio' && a.status === 'ready');
-    if (audio?.url) { const file = path.join(OUT, `${RUN}-${p.label}-voiceover.mp3`); const res = await fetch(BASE + audio.url); fs.writeFileSync(file, Buffer.from(await res.arrayBuffer())); rec.voiceoverFile = file; log(`  Saved voice-over ${file}`); }
-  }
+  await collect(b, id, rec, p, proj);
   return proj;
 }
 
@@ -325,8 +349,11 @@ function writeReport(projects) {
       const full = await api('GET', `/api/studio/${b.id}/projects/${target.id}`);
       const bad = (full.assets ?? []).filter((a) => ['failed', 'missing_key', 'skipped'].includes(a.status));
       log(`Retry parts of ${target.id}: ${bad.map((a) => `${a.meta?.slot ?? a.kind} (${a.status})`).join(', ') || 'nothing failed'}`);
-      if (!bad.length) throw new Error('Nothing to retry: every part finished.');
       const key = (full.request?.mode === 'idea') ? 'B' : 'A'; const p = PROJECTS[key]; const rec = { key, label: `${p.label}-retry`, id: target.id }; report.projects.push(rec);
+      if (!bad.length && full.status === 'completed') { // already finished (approved in the app): just save and measure it
+        log('  Every part is finished: saving and measuring the final video.'); rec.final = 'completed'; ledger.usd += full.spentUsd ?? 0;
+        await collect(b, target.id, rec, p, full); projects[key] = full;
+      } else {
       const hf = await higgsfield(); const credits = hf?.credits ?? null; if (ledger.creditsStart == null) ledger.creditsStart = credits;
       ledger.usd += full.spentUsd ?? 0; // already spent on this project counts toward the cap
       if (full.status === 'completed') await api('POST', `/api/studio/${b.id}/projects/${target.id}/retry-parts`, {});
@@ -335,6 +362,7 @@ function writeReport(projects) {
       if (proj.status === 'awaiting_approval') { ledger.usd -= proj.spentUsd ?? 0; await approveAndFinish(b, target.id, rec, p, credits, proj); }
       else log(`  Retry did not reach approval: ${proj.status} ${proj.error ?? ''}`);
       projects[key] = await api('GET', `/api/studio/${b.id}/projects/${target.id}`);
+      }
     }
     for (const key of RETRY_PARTS ? [] : ONLY ? [ONLY] : ['A', 'B']) {
       try { const p = await runProject(b, key); if (p?.id) projects[key] = await api('GET', `/api/studio/${b.id}/projects/${p.id}`); }

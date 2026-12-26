@@ -352,6 +352,7 @@ describe('recovery: a finished project can re-make only what failed', () => {
     h.f.intel.studio.decide(b.id, p.id, 'approve'); await run();
     got = h.f.intel.studio.get(b.id, p.id);
     expect(got.status).toBe('completed'); expect(got.assets.find((a) => a.meta.slot === 'image')).toMatchObject({ status: 'ready', provider: 'good-img' });
+    expect(got.assets.find((a) => a.meta.slot === 'image')!.error ?? null).toBeNull(); // the earlier failure text is gone
     expect(broken.calls).toHaveLength(1); expect(good.calls).toHaveLength(1);
     expect(ledger(p.id).map((l) => [l.provider, l.status])).toEqual([['broken-img', 'released'], ['good-img', 'charged']]);
     expect(() => h.f.intel.studio.retryParts(b.id, p.id)).toThrow(/Nothing to retry/);

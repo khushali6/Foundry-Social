@@ -101,6 +101,10 @@ export class SpendService {
     }
     return null;
   }
+  /** Every ledger line of one project (read-only): what was reserved, charged, released or may have been charged, with credits. */
+  forProject(projectId: string) {
+    return this.db.prepare('SELECT ts, slot, kind, provider, status, est_usd estUsd, credits, attempt, request_id requestId, note FROM spend_ledger WHERE project_id=? ORDER BY ts').all(projectId);
+  }
   summary() {
     const s = this.settings.get(); const m = this.monthSpend();
     const byKind = this.db.prepare(`SELECT kind, provider, COUNT(*) n, ROUND(SUM(est_usd),4) usd FROM spend_ledger WHERE ts>=? AND ${COUNTS} GROUP BY kind, provider ORDER BY usd DESC`).all(monthStart()) as { kind: string; provider: string; n: number; usd: number }[];
