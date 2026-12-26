@@ -61,7 +61,7 @@ const report = { run: RUN, base: BASE, capUsd: CAP_USD, projects: [], failures: 
 /** --fresh: stop and remove every Lumen & Leaf brand so nothing old (stuck jobs, earlier briefs, cached research) carries over. Other brands are not touched. */
 async function freshStart() {
   const { brands } = await api('GET', '/api/brands');
-  const old = brands.filter((b) => /lumen/i.test(b.name) && b.status !== 'archived');
+  const old = brands.filter((b) => /lumen/i.test(b.name) && !/\(old [^)]*\)$/.test(b.name)); // archived ones too; renamed leftovers are skipped
   if (!old.length) { log('Fresh start: no earlier Lumen & Leaf brand to remove.'); return; }
   const projects = {};
   for (const b of old) projects[b.id] = await api('GET', `/api/studio/${b.id}/projects`).catch(() => []);
@@ -90,6 +90,8 @@ async function brand() {
   const { brands } = await api('GET', '/api/brands');
   const found = brands.find((b) => /lumen/i.test(b.name) && b.status !== 'archived');
   if (found) { log(`Brand: ${found.name} (${found.id})`); return found; }
+  // An archived brand can still hold the name: rename it out of the way first.
+  for (const x of brands.filter((x) => x.name === 'Lumen & Leaf' && x.status === 'archived')) await api('PATCH', `/api/brands/${x.id}`, { name: `Lumen & Leaf (old ${x.id.slice(-6)})` }).then(() => log(`  renamed archived brand ${x.id}`)).catch((e) => log(`  could not rename ${x.id}: ${e.message}`));
   const b = await api('POST', '/api/brands', { name: 'Lumen & Leaf', domain: 'lumen-and-leaf.vercel.app',
     description: 'Sparkling cold-brew tea in 330 ml cans: whole-leaf tea cold brewed for 14 hours, zero sugar, 10-12 calories, 20-30 mg caffeine, lightly carbonated. Not kombucha, not fermented.',
     audience: 'People who want a slower, low-sugar afternoon or evening drink', tone: 'Calm, unhurried, minimalist, lightly poetic',
