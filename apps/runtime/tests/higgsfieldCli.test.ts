@@ -90,6 +90,24 @@ describe('Higgsfield CLI (your subscription)', () => {
     expect(allowedFixes('Error: something else')).toEqual({});
   });
 
+  it('remembers refused models and allowed values across restarts, and skips Seedance 2.0 on a Basic plan before asking', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hf-learn-')); const file = path.join(dir, 'learned.json');
+    const a = fakeCli({ 'model get': ok(MODEL), 'account status': ok({ credits: 1 }),
+      'generate create': (x) => x[2] === 'seedance_2_0' ? { stdout: '', stderr: 'Error: "Pro" or "Ultimate" plan required', code: 1 } : x.includes('--resolution=1080p') ? { stdout: '', stderr: 'Invalid values: resolution=1080p (allowed: 480p,720p)', code: 1 } : ok({ id: 'job-j1' }),
+      'generate wait': ok({ status: 'completed', video: { url: 'https://cdn.example.com/c.mp4' } }) }).cli;
+    a.useStateFile(file); await a.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined);
+    const sent: string[] = [];
+    const b = fakeCli({ 'model get': ok(MODEL), 'account status': ok({ credits: 1 }), 'generate create': (x) => { sent.push(`${x[2]} ${x.find((y) => y.startsWith('--resolution='))}`); return ok({ id: 'job-j2' }); },
+      'generate wait': ok({ status: 'completed', video: { url: 'https://cdn.example.com/c.mp4' } }) }).cli;
+    b.useStateFile(file); // a restart: nothing is refused again
+    expect(b.model()).toBe('seedance_2_0_mini'); await b.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined);
+    expect(sent).toEqual(['seedance_2_0_mini --resolution=720p']);
+    const c = fakeCli({}).cli; c.useStateFile(null); expect(c.model()).toBe('seedance_2_0');
+    c.status = { ...c.status, plan: 'basic' }; expect(c.model()).toBe('seedance_2_0_mini'); // Higgsfield said Seedance 2.0 needs Pro or Ultimate
+    c.status = { ...c.status, plan: 'pro' }; expect(c.model()).toBe('seedance_2_0');
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   it('a pinned model is never swapped: its plan refusal is reported as is', async () => {
     process.env.OVELLE_HIGGSFIELD_VIDEO_MODEL = 'seedance_2_0';
     const { cli } = fakeCli({ 'model get': ok(MODEL), 'generate create': { stdout: '', stderr: 'Error: "Pro" or "Ultimate" plan required', code: 1 } });

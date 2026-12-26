@@ -58,6 +58,8 @@ export function allowedFixes(text: string): Record<string, string> {
   }
   return out;
 }
+/** Plans known not to include a model, from Higgsfield's own refusal (live test, Basic plan: `"Pro" or "Ultimate" plan required` for Seedance 2.0). Other plans are tried. */
+export const HF_PLAN_EXCLUDED: Record<string, string[]> = { seedance_2_0: ['basic', 'free'] };
 /** A refusal because the account's plan does not include the model. */
 export const PLAN_REFUSAL = /plan required|upgrade (?:your|to)|not available (?:on|for) your plan|requires? (?:a )?(?:pro|ultimate|higher) plan/i;
 /** Kept for callers that only need a name; the live choice is HiggsfieldCli.model(). */
@@ -253,25 +255,42 @@ export class HiggsfieldCli implements HfVideoSource {
     const f = allowedFixes(text); if (!Object.keys(f).length) return false;
     const cur = this.fixes.get(model) ?? {}; const next = { ...cur, ...f };
     if (JSON.stringify(next) === JSON.stringify(cur)) return false;
-    this.fixes.set(model, next); return true;
+    this.fixes.set(model, next); this.saveState(); return true;
+  }
+  /** Where what was learned (models the plan refuses, allowed values) is kept, so a restart does not price a refused model again. */
+  private stateFile: string | null = null;
+  useStateFile(file: string | null) {
+    this.stateFile = file; this.planBlocked.clear(); this.fixes.clear(); this.costs.clear();
+    if (!file) return;
+    try {
+      const j = JSON.parse(fs.readFileSync(file, 'utf8')) as { planBlocked?: unknown; fixes?: unknown };
+      for (const m of Array.isArray(j.planBlocked) ? j.planBlocked : []) if (typeof m === 'string' && HF_MODEL_CANDIDATES.includes(m)) this.planBlocked.add(m);
+      if (j.fixes && typeof j.fixes === 'object') for (const [m, v] of Object.entries(j.fixes as Record<string, unknown>)) if (v && typeof v === 'object') this.fixes.set(m, Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => typeof x === 'string')) as Record<string, string>);
+    } catch { /* nothing learned yet */ }
+  }
+  private saveState() {
+    if (!this.stateFile) return;
+    try { fs.writeFileSync(this.stateFile, JSON.stringify({ planBlocked: [...this.planBlocked], fixes: Object.fromEntries(this.fixes) }, null, 2)); } catch { /* best effort: it is relearned for free */ }
   }
   /** Models this account's plan refused (learned, free of charge); skipped until sign-out. */
   private planBlocked = new Set<string>();
   /** The model in use: the pinned one, else the best candidate the plan has not refused. */
-  model(): string { return HF_PINNED_MODEL() ?? HF_MODEL_CANDIDATES.find((m) => !this.planBlocked.has(m)) ?? HF_MODEL_CANDIDATES.at(-1)!; }
+  /** Known before any refusal: Higgsfield has refused this model to this plan before. */
+  private planExcludes(m: string): boolean { const plan = this.status.plan?.toLowerCase(); return !!plan && (HF_PLAN_EXCLUDED[m] ?? []).includes(plan); }
+  model(): string { return HF_PINNED_MODEL() ?? HF_MODEL_CANDIDATES.find((m) => !this.planBlocked.has(m) && !this.planExcludes(m)) ?? HF_MODEL_CANDIDATES.at(-1)!; }
   /** Models the plan refused so far (for status and preflight). */
   refusedModels(): string[] { return [...this.planBlocked]; }
   /** Note a plan refusal and move on to the next model; false when the model is pinned or nothing is left to try. */
   private blockForPlan(model: string): boolean {
     if (HF_PINNED_MODEL()) return false;
-    this.planBlocked.add(model); this.params = null;
+    this.planBlocked.add(model); this.params = null; this.saveState();
     return HF_MODEL_CANDIDATES.some((m) => !this.planBlocked.has(m));
   }
   private refreshing: Promise<HfStatus> | null = null;
   private warming: Promise<void> | null = null;
 
   /** Back to a fresh, unchecked state (tests, and after the owner signs out). */
-  forget() { this.status = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false }; this.costs.clear(); this.params = null; this.planBlocked.clear(); this.fixes.clear(); this.found = undefined; this.login?.kill(); this.login = null; this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null }; }
+  forget() { this.status = { state: 'unchecked', detail: 'Not checked yet', plan: null, credits: null, checkedAt: null, installed: false }; this.costs.clear(); this.params = null; this.planBlocked.clear(); this.fixes.clear(); this.saveState(); this.found = undefined; this.login?.kill(); this.login = null; this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null }; }
   path(): string | null { if (this.bin) return this.bin; if (this.found === undefined) this.found = this.locate(); return this.found; }
   /** The "key" the media generator asks for: a marker when the CLI is installed and signed in (Ovelle never holds the real token). */
   readyToken(): string | null { return !this.hosted() && this.status.state === 'ready' && this.path() ? 'higgsfield-cli' : null; }
@@ -377,7 +396,7 @@ export class HiggsfieldCli implements HfVideoSource {
     this.cancel();
     const r = await this.run(['auth', 'logout'], { timeoutMs: 30_000 });
     if (r.code !== 0 && r.code !== -4) throw cliError(r, 'sign-out');
-    this.costs.clear(); this.planBlocked.clear(); this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null };
+    this.costs.clear(); this.planBlocked.clear(); this.fixes.clear(); this.saveState(); this.connect = { step: 'idle', signInUrl: null, workspaces: [], error: null, startedAt: null };
     return this.refresh();
   }
 
