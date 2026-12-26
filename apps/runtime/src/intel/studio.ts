@@ -537,8 +537,11 @@ export class CreativeStudio {
       if (fe && (fe.kind === 'rate_limit' || fe.kind === 'circuit_open') && n < MAX_AUTO_RESUMES && !p.revision) {
         const waitMs = Math.min(5 * 60_000, Math.max(15_000, fe.retryAfterMs ?? 30_000)); const secs = Math.ceil(waitMs / 1000);
         const job = this.d.jobs.enqueue({ kind: 'studio.plan', brandId: r0.brand_id, payload: { projectId: p.projectId, retry: true, autoResume: n + 1, researched: p.researched || !!cp.researched || req.mode !== 'research' }, idempotencyKey: `studio:${p.projectId}:auto-resume:${n + 1}:${ctx.job?.id ?? newId('r')}`, maxAttempts: 2, timeoutMs: 20 * 60_000, delayMs: waitMs });
-        this.set(p.projectId, { status: 'queued', stage: `waiting · every AI model is rate-limited, resuming in ${secs}s (${n + 1}/${MAX_AUTO_RESUMES})`, error: null, job_id: job.id });
-        this.d.crew.say(wf, 'mira', 'ava', 'info', `All our AI models are rate-limited right now (${fe.message.slice(0, 160)}). Pausing ${secs}s, then carrying on from where we stopped.`);
+        // Say why in plain words: a slow local model resting is not a rate limit, and with no cloud model it will not get better by waiting.
+        const slow = /too slow/i.test(fe.message);
+        const why = slow ? 'every AI model is resting (local models are too slow; adding a cloud model such as Groq in Settings → Providers fixes this)' : 'every AI model is rate-limited';
+        this.set(p.projectId, { status: 'queued', stage: `waiting · ${why}, resuming in ${secs}s (${n + 1}/${MAX_AUTO_RESUMES})`, error: null, job_id: job.id });
+        this.d.crew.say(wf, 'mira', 'ava', 'info', `${slow ? 'Our only AI models are too slow right now' : 'All our AI models are rate-limited right now'} (${fe.message.slice(0, 160)}). Pausing ${secs}s, then carrying on from where we stopped.`);
         for (const a of ['noah', 'mira', 'ava']) this.d.crew.idle(a);
         return { waiting: secs, autoResume: n + 1 };
       }
