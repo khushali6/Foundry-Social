@@ -38,6 +38,7 @@ export const AI_TELLS = [
   "it's not just", "isn't just", 'more than just', 'the best part?', "here's the thing", 'picture this',
   'say goodbye to', 'say hello to', 'transform the way', 'embark', 'journey', 'realm', 'landscape',
   'great question', 'excellent question', "you're absolutely right",
+  "by the end you'll", 'by the end of this video', 'stay till the end', 'stay until the end', 'wait for it',
 ];
 /** "It's not a glow. It's a vibe." — the contrast template a phrase list cannot catch. */
 const NOT_X_ITS_Y = /\b(it's|it is|this is|that's|it was|this was|this isn't|it isn't|that isn't)\s+(not\s+)?(just\s+|only\s+)?(a |an |the )?[\w' -]{1,30}[.,;:\u2014\u2013-]+\s*(it's|it is|this is|that's|it was|this was)\b/;
@@ -104,7 +105,7 @@ export function scriptCraftRules(req: CreativeRequest, archetype?: string | null
   return `SCRIPT CRAFT (from TikTok, Google ABCD and creator research; these are craft habits, not promises of reach):
 - One viewer, one promise. Pick ONE structure that fits the concept: problem → agitate → solve; result first, then how; misconception first, then the truth; a question ladder (each answer raises the next question); or but/therefore (link beats with "but" and "so", never "and then").
 - Beat 1 (0–${hook} s) is the hook: the picture, the spoken line and the on-screen text all say the SAME thing, and the on-screen text (≤ 8 words) works with the sound off. Name the topic in the first line.
-- Right after the hook, foreshadow the payoff ("by the end you'll…", "here's what changed it") and give the first piece of value by about ${hook + 2} s.${fmt === 'ad' ? '\n- Show the product by 5 s and name it about two or three times in the video (Google ABCD: brand in the first five seconds).' : ''}
+- Right after the hook, hint that a payoff is coming, in this video's own words (never stock lines like "by the end you'll", "stay till the end" or "wait for it"), and give the first piece of value by about ${hook + 2} s.${fmt === 'ad' ? '\n- Show the product by 5 s and name it about two or three times in the video (Google ABCD: brand in the first five seconds).' : ''}
 - Every beat must change something — what we know, what we see or what we feel. A beat you could cut without losing anything gets cut.
 - Show, don't tell: the visual carries what the words don't need to say. Change the picture every 2–4 seconds; no beat longer than ${MAX_SHOT_SEC} s (one generated clip).
 - Write for the ear: sentences under 15 words, contractions, words a person would actually say out loud. Each beat holds at most its seconds × ${WPS} spoken words; on-screen text needs about ${CAPTION_S_PER_WORD} s a word to read.

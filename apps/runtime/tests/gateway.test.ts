@@ -182,6 +182,22 @@ describe('ModelGateway hardening', () => {
     expect(again.chainFor('noah')[0]).toBe(big.id);
   });
 
+  it('when the cloud model is rate-limited for a few seconds, the call waits for it instead of going to a local model', async () => {
+    const pv = h.f.providers as unknown as { adapters: Map<string, unknown> }; pv.adapters.set('ollama', pv.adapters.get('mock'));
+    const ol = h.f.providers.create({ kind: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434' } as never);
+    const local = h.f.providers.createModelConfig({ providerId: ol.id, model: 'qwen2.5:14b' });
+    h.f.settings.patch({ fallbackModelConfigIds: [local.id] });
+    let waited = false; const sent: string[] = []; h.mock.handler = async (req) => {
+      sent.push(req.model);
+      // every retry on the cloud model fails; only after the wait does it answer
+      if (req.model === 'mock-model' && !waited) throw new OvelleError('rate_limit', 'HTTP 429: tokens per minute', { retryAfterMs: 20 });
+      return `from ${req.model}`;
+    };
+    const onRetry = (i: { kind: string; model: string }) => { if (i.model === 'qwen2.5:14b') waited = true; }; // the wait before the local model
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('wait for the cloud model'), cache: false, onRetry })).text).toBe('from mock-model');
+    expect(sent).not.toContain('qwen2.5:14b');
+  });
+
   it('model tags: same model with another context size, and parameter count', () => {
     expect(baseModel('qwen2.5-coder:32b-128k')).toBe('qwen2.5-coder:32b'); expect(baseModel('llama3.1:8b')).toBe('llama3.1:8b');
     expect(paramsB('qwen2.5:14b')).toBe(14); expect(paramsB('mistral:latest')).toBeNull(); expect(paramsB('qwen2.5-coder:32b-128k')).toBe(32);

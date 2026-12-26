@@ -44,6 +44,9 @@ interface Inflight { promise: Promise<CallResult>; subscribers: number; controll
 
 /** A rate limit that asks for a longer wait than this moves the call to the next model instead of sleeping. */
 export const LONG_WAIT_MS = 30_000;
+/** When every cloud model is rate-limited for at most this long, the call waits for one instead of going to a (much weaker) local
+ * model. Live test: with Groq's free 8,000 tokens a minute, idea judging and scripts fell through to the laptop's qwen2.5:14b. */
+export const CLOUD_WAIT_MS = 60_000;
 /** How long a model that timed out is skipped (when other models can answer instead). */
 export const SLOW_REST_MS = 10 * 60_000;
 /** A local model that timed out rests longer: the machine will not get faster in a few minutes. */
@@ -204,8 +207,14 @@ export class ModelGateway {
     let totalAttempts = 0;
     const settle = (status: 'succeeded' | 'failed', detail?: string) => { if (pending) { this.recovery.finish(pending, status, detail); pending = null; } };
 
+    let cloudBackAt = Infinity; let waitedForCloud = false;
     for (let mi = 0; mi < chain.length; mi++) {
       const mc = this.providers.getModelConfig(chain[mi])!;
+      if (mc.kind === 'ollama' && !waitedForCloud && Number.isFinite(cloudBackAt) && cloudBackAt - Date.now() <= CLOUD_WAIT_MS) {
+        waitedForCloud = true; const ms = Math.max(0, cloudBackAt - Date.now()) + 250;
+        o.onRetry?.({ attempt: totalAttempts, kind: 'rate_limit', delayMs: ms, model: mc.model });
+        await sleep(ms, o.signal); mi = -1; continue; // start the chain again: the cloud model that comes back first answers
+      }
       let shrinks = 0; let invalidRetries = 0;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         totalAttempts++;
@@ -217,6 +226,7 @@ export class ModelGateway {
           return { ...res, modelConfigId: mc.id, attempts: totalAttempts, requestId };
         } catch (e) {
           const fe = classifyUnknown(e); fe.opts.requestId = requestId;
+          if (mc.kind !== 'ollama' && (fe.kind === 'rate_limit' || (fe.kind === 'circuit_open' && /rate_limit/.test(fe.message)))) cloudBackAt = Math.min(cloudBackAt, Date.now() + (fe.retryAfterMs ?? 0));
           if (fe.kind === 'cancelled' || fe.kind === 'budget') { settle('failed', fe.message); throw fe; }
           if (fe.kind === 'circuit_open') { lastErr = fe; totalAttempts--; break; } // nothing was sent: go straight to the next model
           if (fe.kind === 'rate_limit' && (fe.retryAfterMs ?? 0) > LONG_WAIT_MS) { lastErr = fe; break; } // this model is paused for a while: try the next one now

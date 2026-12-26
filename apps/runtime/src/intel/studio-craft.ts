@@ -280,6 +280,9 @@ export function surpriseOf(c: { device: string | null; twist: string; text: stri
 
 /* ───────── 2. rubric judge ───────── */
 export const RUBRIC = ['hook', 'originality', 'surprise', 'shareability', 'brand_fit', 'evidence', 'feasibility', 'audience'] as const;
+/** What makes people watch and share counts most; the safe criteria still count, so an off-brand or unfilmable idea cannot win.
+ * With equal weights a calm mood piece kept beating funnier ideas on brand fit, evidence and feasibility (live test, run 7). */
+export const RUBRIC_WEIGHTS: Record<string, number> = { hook: 1.5, originality: 1.5, surprise: 2, shareability: 1.5, brand_fit: 1, evidence: 0.5, feasibility: 1, audience: 1, faithful: 1.5 };
 export interface JudgeScore { score: number; why: string; rubric: Record<string, number> }
 export async function judgeConcepts(ctx: CraftCtx, cands: RoughConcept[], idea?: { core: string; mustKeep: string[] }): Promise<Map<string, JudgeScore>> {
   const sys = withAddendum(`You are Ava, the studio's critic, acting as RUBRIC JUDGE for a set of rough concepts. Score EVERY candidate from 1 to 10 on: hook (does the first line stop the scroll?), originality (not what every brand posts), surprise (is there a turn the viewer does not see coming, or a real laugh? a pretty mood montage with a slogan scores 1–3), shareability (would someone send it to a friend, comment or watch it twice?), brand_fit, evidence (is it grounded in the cited evidence?), feasibility (can it be made well as the requested deliverables?), audience (does it speak to their real pains and questions?)${idea ? ', faithful (is it still the OWNER\'S idea: same core and every must-keep point, even if sharper?)' : ''}.
@@ -292,8 +295,9 @@ Return JSON {"scores":[{"id":"C1","hook":0,"originality":0,"surprise":0,"shareab
   for (const s of listOf(out, 'scores', ['id', 'hook'])) {
     const id = String(s.id ?? '').trim().toUpperCase(); if (!ids.has(id)) continue;
     const rubric: Record<string, number> = {}; for (const k of idea ? [...RUBRIC, 'faithful'] : RUBRIC) { const v = Number(s[k]); if (Number.isFinite(v)) rubric[k] = Math.max(1, Math.min(10, v)); }
-    const vals = Object.values(rubric); if (!vals.length) continue;
-    m.set(id, { score: +(vals.reduce((a, b) => a + b, 0) / vals.length / 10).toFixed(3), why: String(s.why ?? '').slice(0, 300), rubric });
+    const keys = Object.keys(rubric); if (!keys.length) continue;
+    const w = (k: string) => RUBRIC_WEIGHTS[k] ?? 1;
+    m.set(id, { score: +(keys.reduce((a, k) => a + rubric[k] * w(k), 0) / keys.reduce((a, k) => a + w(k), 0) / 10).toFixed(3), why: String(s.why ?? '').slice(0, 300), rubric });
   }
   return m;
 }
@@ -467,7 +471,7 @@ export interface CompareResult { order: string[]; why: Record<string, string> }
  */
 export async function compareScripts(ctx: CraftCtx, cands: { id: string; title: string; draft: ScriptDraft; checks: string }[]): Promise<CompareResult> {
   const sys = withAddendum(`You are Ava, the studio's critic. You get ${cands.length} finished scripts for the same brief. Rank them from best to worst as short videos a real person would watch to the end and act on.
-Judge, in this order: does the first line stop a scroll for THIS audience; is every beat needed (would cutting one lose nothing?); is every claim backed by the evidence (count anything invented); can each shot actually be filmed or generated as written; does it sound like a person, not an ad; is the ending one clear action.
+Judge, in this order: does the first line stop a scroll for THIS audience; is it genuinely funny or surprising, with the twist or joke actually landing on screen (a calm mood montage with a slogan is the weakest kind of video, however polished); is every beat needed (would cutting one lose nothing?); is every claim backed by the evidence (count anything invented); can each shot actually be filmed or generated as written; does it sound like a person, not an ad; is the ending one clear action.
 Count real faults, quote them briefly. Ignore which script you read first. Do not reward promises of reach or virality.
 Return JSON {"ranking":["A","B"],"why":{"A":"one sentence: its strongest point and its worst fault"}}`, ctx.addendum('critique'));
   const body = cands.map((c) => `[${c.id}] ${c.title}\n${JSON.stringify({ beats: c.draft.beats.map((b) => ({ t: `${b.t0}-${b.t1}s`, visual: b.visual, voiceover: b.voiceover, on_screen: b.onScreen })), cta: c.draft.cta })}\nAutomatic checks: ${c.checks || 'no open issues'}`).join('\n\n');
