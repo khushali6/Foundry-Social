@@ -12,7 +12,7 @@ import { jaccard, tokens } from './text.js';
 import { findClaims, policyCheck } from './claims.js';
 import { hookStyle } from './history.js';
 import { DEVICES, MOOD_ONLY, deviceOf, freshDevices, recentDevices } from './skills/creativeDevices.js';
-import { CONSISTENCY_RULES, consistencyCheck } from './skills/consistency.js';
+import { CONSISTENCY_RULES, TWIST_SHOT_RULE, attributeInFacts, consistencyCheck } from './skills/consistency.js';
 
 /**
  * The studio's creative steps as functions of an explicit context — model calls plus transparent, deterministic scoring, with no
@@ -379,7 +379,7 @@ export async function writeScriptDraft(ctx: CraftCtx, concept: { title: string; 
 - Respect the brand restrictions absolutely. Caption ≤ ${CAPTION_LIMIT[req.platform] ?? 2200} characters; at most ${HASHTAG_LIMIT[req.platform] ?? 15} hashtags. Write in the brand's measured voice when one is given.
 - "image_prompt": a detailed prompt for an image/video model for the key visual (no logos or text rendering requested, no real people's likeness).
 ${scriptCraftRules(req, concept.archetype)}${req.ugc ? `\n${ugcScriptRules(req)}` : ''}${req.theme ? `\n${themeScriptRules(req)}` : ''}
-${CONSISTENCY_RULES}${deviceOf(concept.device) || concept.twist ? `\n- Execute the concept's device${deviceOf(concept.device) ? ` (${deviceOf(concept.device)!.label}: ${deviceOf(concept.device)!.how})` : ''}${concept.twist ? ` and land its twist (“${concept.twist}”) in the last one or two beats, set up but not given away earlier` : ''}. Keep it funny or surprising; do not flatten it into a mood montage with a slogan.` : ''}
+${CONSISTENCY_RULES}${concept.twist ? `\n${TWIST_SHOT_RULE}` : ''}${deviceOf(concept.device) || concept.twist ? `\n- Execute the concept's device${deviceOf(concept.device) ? ` (${deviceOf(concept.device)!.label}: ${deviceOf(concept.device)!.how})` : ''}${concept.twist ? ` and land its twist (“${concept.twist}”) in the last one or two beats, set up but not given away earlier` : ''}. Keep it funny or surprising; do not flatten it into a mood montage with a slogan.` : ''}
 Return JSON {"beats":[{"t0":0,"t1":0,"visual":"","voiceover":"","on_screen":""}],"caption":"","hashtags":["#tag"],"cta":"","image_prompt":""}`, ctx.addendum('scripting'));
   const user = [`${brandBlock(ctx.brand, req)}\n\nBRIEF: ${req.brief}\nPlatform: ${req.platform} · ${presetOf(req.preset)?.label}\nCONCEPT: ${concept.title} — ${concept.angle}\nHook: ${concept.hook}${concept.twist ? `\nTwist: ${concept.twist}` : ''}\nVisual direction: ${concept.visual}\nTone: ${concept.tone}`, extras(ctx, ['voice', 'feedback']), evidenceSection(ctx.pack),
     revise ? `REVISION ${iteration}. Previous script:\n${JSON.stringify({ beats: revise.previous.beats, caption: revise.previous.caption, hashtags: revise.previous.hashtags })}\nFix ALL of these:\n${revise.issues.map((x) => `- [${x.severity}] ${x.area}: ${x.detail} → ${x.fix}`).join('\n')}${revise.ownerNote ? `\nOwner's note: ${revise.ownerNote}` : ''}` : ''].filter(Boolean).join('\n\n');
@@ -452,6 +452,9 @@ Return JSON {"verdict":"approve|revise","issues":[{"severity":"blocker|major|min
     out = { issues: [{ severity: 'minor', area: 'review', detail: "Ava's written review could not be read this round, so only the automatic checks were applied.", fix: 'Read the script yourself before approving, or use a stronger model on Providers' }] };
   }
   const critic: CritiqueIssue[] = listOf(out, 'issues', ['detail', 'severity']).slice(0, 12).map((x) => ({ severity: (['blocker', 'major', 'minor'].includes(String(x.severity)) ? x.severity : 'minor') as CritiqueIssue['severity'], area: String(x.area ?? 'general').slice(0, 40), detail: String(x.detail ?? '').slice(0, 400), fix: String(x.fix ?? '').slice(0, 300), source: 'critic' as const })).filter((x) => x.detail);
+  // A claim the brief or the facts do state is not an invention: noted for the owner, not sent back for another rewrite.
+  const evidence = ctx.pack.evidence.map((e) => e.label);
+  for (const x of critic) { const a = x.severity !== 'minor' ? attributeInFacts(x.detail, ctx.req, ctx.brand, evidence) : null; if (a) { x.severity = 'minor'; x.detail = `Ava questioned “${a}”, but the brief or your facts state it. ${x.detail}`.slice(0, 400); } }
   const issues = [...rules.issues, ...critic];
   return { verdict: issues.some((x) => x.severity !== 'minor') ? 'revise' : 'approve', issues, claims: rules.claims };
 }

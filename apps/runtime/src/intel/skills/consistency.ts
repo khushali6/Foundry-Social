@@ -85,7 +85,22 @@ export function consistencyCheck(s: { beats: Beat[]; caption: string; hashtags?:
 /** The same rules, as lines for the script writer's prompt. */
 export const CONSISTENCY_RULES = `- Stay true to the facts: state product attributes (sugar, calories, caffeine, alcohol, vegan, organic…) exactly as the brief or evidence words them ("zero sugar" never becomes "low sugar"), or leave them out.
 - Keep the setting the brief names: if it says afternoon, the scenes and lines are in the afternoon (a flavour name like "Morning" is not a time of day).
-- Show the product the way it is really used or served (a cold canned drink is never steaming, in a teacup or a mug).`;
+- Never show the product in a way that contradicts the facts (a cold canned drink is never steaming, in a teacup or a mug). It does not have to be poured or drunk on camera: the shots serve the idea.`;
+
+/** The twist decides the shots: a beat that contradicts it (pouring a can the twist says is never opened) breaks the joke. */
+export const TWIST_SHOT_RULE = '- Act the twist out in the visuals and keep every shot consistent with it: if the twist is that the can is never opened, no beat opens, pours or sips it. No stock "pour into a glass" shot unless the idea needs one.';
+
+/**
+ * The critic sometimes calls an attribute "invented" that the brief or the facts state ("zero sugar" in a zero-sugar brief).
+ * Returns the stated attribute when the issue is only about that, so the false alarm does not use up a revision round.
+ */
+export function attributeInFacts(detail: string, req: CreativeRequest, brand: BrandDto, evidence: string[]): string | null {
+  if (!/not supported|unsupported|invent|never stat|not stat|no evidence|not in the (?:evidence|facts|brief)|not (?:backed|verified|confirmed)|doesn.t (?:say|state|mention)|does not (?:say|state|mention)/i.test(detail)) return null;
+  const said = norm(detail);
+  const facts = norm([req.brief, req.goal ?? '', brand.positioning ?? '', brand.description ?? '', brand.values ?? '', brand.category ?? '', ...evidence].join(' . '));
+  const hits = ATTRIBUTES.flatMap((g) => g.variants).filter((v) => v.re.test(said));
+  return hits.length === 1 && hits[0].re.test(facts) ? hits[0].label : null;
+}
 
 /**
  * Put the facts' wording back where the script contradicts it ("low-sugar" → "zero sugar" when the facts only say zero sugar).

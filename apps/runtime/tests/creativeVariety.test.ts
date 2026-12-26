@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrandDto, CreativeRequest } from '@ovelle/shared';
-import { alignAttributes, consistencyCheck } from '../src/intel/skills/consistency.js';
+import { alignAttributes, attributeInFacts, consistencyCheck } from '../src/intel/skills/consistency.js';
 import { dropGreeting } from '../src/intel/skills/scriptCraft.js';
 import { DEVICES, freshDevices, recentDevices } from '../src/intel/skills/creativeDevices.js';
 import { deviceRules, ruleCheck, scoreConcepts, surpriseOf, type CraftCtx } from '../src/intel/studio-craft.js';
@@ -37,6 +37,11 @@ describe('scripts stay true to the brief', () => {
     expect(alignAttributes('Zero sugar, cold brewed.', req, brand, []).changed).toEqual([]);
     const noFacts = { ...req, brief: 'A video about tea' } as CreativeRequest; const plain = { ...brand, positioning: 'Tea' } as BrandDto;
     expect(alignAttributes('Low sugar tea.', noFacts, plain, []).changed).toEqual([]); // no facts to align with: left for the critic
+  });
+  it('the critic calling a stated attribute "invented" is recognised as a false alarm; a real invention is not', () => {
+    expect(attributeInFacts('The script claims the drink is “zero‑sugar” (caption: “zero‑sugar pause”), but the provided evidence never states that Smoked Oolong is zero‑sugar.', req, brand, [])).toBe('zero sugar');
+    expect(attributeInFacts('The script says it is vegan, which the evidence never states.', req, brand, [])).toBeNull();
+    expect(attributeInFacts('The zero sugar line is clunky.', req, brand, [])).toBeNull(); // not a claim complaint
   });
   it('a greeting is cut from the opening line when what follows still says something', () => {
     expect(dropGreeting('Welcome back, today we’re flambé‑ing… a tea?')).toBe('Today we’re flambé‑ing… a tea?');
