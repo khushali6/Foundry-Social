@@ -128,6 +128,22 @@ describe('ModelGateway hardening', () => {
     expect(m2.id).toBeTruthy();
   });
 
+  it('a model that times out once is rested and the call moves to the next model, with no retries on the slow one', async () => {
+    const m2 = h.f.providers.createModelConfig({ providerId: h.providerId, model: 'mock-b' });
+    let sentA = 0; h.mock.handler = async (req) => { if (req.model === 'mock-model') { sentA++; throw new OvelleError('timeout', 'No answer within 180s'); } return `from ${req.model}`; };
+    const t0 = Date.now();
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('1') })).text).toBe('from mock-b');
+    expect(sentA).toBe(1); expect(Date.now() - t0).toBeLessThan(5_000); // one try, no backoff retries on the slow model
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('2') })).text).toBe('from mock-b');
+    expect(sentA).toBe(1); // still resting: later calls skip it without waiting
+    expect(m2.id).toBeTruthy();
+  });
+
+  it('the last model in the chain still gets its normal retries on a timeout', async () => {
+    let sent = 0; h.mock.handler = async () => { sent++; if (sent === 1) throw new OvelleError('timeout', 'slow'); return 'ok'; };
+    expect((await h.f.gateway.call({ agentId: 'noah', purpose: 'a', messages: msgs('x') })).text).toBe('ok'); expect(sent).toBe(2);
+  });
+
   it('falls back to another provider when the first one is tripped', async () => {
     const p2 = h.f.providers.create({ kind: 'mock', name: 'Mock 2' });
     const m2 = h.f.providers.createModelConfig({ providerId: p2.id, model: 'mock-b' });
