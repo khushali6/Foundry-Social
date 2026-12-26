@@ -146,9 +146,30 @@ export function findString(j: unknown, re: RegExp): string | null {
   walk(j, (k, v, d) => { if (typeof v === 'string' && v.trim() && re.test(k) && (!best || d < best.d)) best = { v: v.trim(), d }; });
   return best ? (best as { v: string }).v : null;
 }
-export function findJobId(j: unknown): string | null {
-  const id = findString(j, /^(job_?id|jobId|request_?id|requestId|generation_?id|id|uuid)$/i);
-  return id && /^[A-Za-z0-9_-]{3,128}$/.test(id) ? id : null;
+/**
+ * The job id in a `generate create` reply. The CLI can start several jobs per command, so the id may sit in a list (`job_ids`,
+ * `jobs: [{ id }]`) or be a number; in the live test a plain reader found none although Higgsfield had started (and charged) both
+ * jobs. Last resort: a UUID anywhere in the reply text.
+ */
+export function findJobId(j: unknown, raw = ''): string | null {
+  const KEY = /^(job_?ids?|jobIds?|request_?ids?|requestIds?|generation_?ids?|generationIds?|ids?|uuid|job_set_id)$/i;
+  let best: { v: string; d: number } | null = null;
+  walk(j, (k, v, d) => { const s = typeof v === 'number' && Number.isFinite(v) ? String(v) : typeof v === 'string' ? v.trim() : ''; if (s && KEY.test(k) && /^[A-Za-z0-9_-]{3,128}$/.test(s) && (!best || d < best.d)) best = { v: s, d }; });
+  if (best) return (best as { v: string }).v;
+  return raw.match(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i)?.[0] ?? null;
+}
+/** Jobs in a `generate list` reply that started within [from, to] (ms), oldest first: { id, at, text } where text is the job as JSON. */
+export function jobsBetween(j: unknown, from: number, to: number): { id: string; at: number; text: string }[] {
+  const out: { id: string; at: number; text: string }[] = []; const seen = new Set<string>();
+  const time = (v: unknown) => typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : typeof v === 'string' ? Date.parse(v) : NaN;
+  walk(j, (_k, v) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return; const o = v as Record<string, unknown>;
+    const idv = o.id ?? o.job_id ?? o.jobId ?? o.request_id ?? o.generation_id; const id = idv == null ? '' : String(idv);
+    const at = time(o.created_at ?? o.createdAt ?? o.created ?? o.started_at ?? o.timestamp ?? o.submitted_at);
+    if (!/^[A-Za-z0-9_-]{3,128}$/.test(id) || Number.isNaN(at) || seen.has(id)) return;
+    if (at >= from && at <= to) { seen.add(id); out.push({ id, at, text: JSON.stringify(o).slice(0, 2000) }); }
+  });
+  return out.sort((a, b) => a.at - b.at);
 }
 /** The result URL of a finished video job: a public https link, preferring video files and video/result fields. */
 export function findVideoUrl(j: unknown): string | null {
@@ -403,11 +424,23 @@ export class HiggsfieldCli implements HfVideoSource {
   }
 
   /**
+   * A job of this account that started between `from` and `to` (ms) and is not in `exclude`, from `generate list` (free, read-only):
+   * used to pick up a clip whose create reply carried no id. Prefers a job naming the model; null when none is found.
+   */
+  async findJob(from: number, to: number, exclude: string[] = [], model?: string, signal?: AbortSignal): Promise<string | null> {
+    const r = await this.run(['generate', 'list', '--json'], { signal, timeoutMs: 60_000 }).catch(() => null);
+    if (!r || r.code !== 0) return null;
+    const all = jobsBetween(parseJson(r.stdout), from, to).filter((x) => !exclude.includes(x.id));
+    const onModel = model ? all.filter((x) => x.text.includes(model)) : [];
+    return (onModel[0] ?? all[0])?.id ?? null;
+  }
+  /**
    * Make one clip: create the job (its id is handed to `onSubmitted` at once, so a crash resumes this job instead of paying again),
    * wait for it, and return the result URL. A resumed job skips the create step.
    */
-  async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null } = {}): Promise<{ url: string; jobId: string }> {
+  async video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null; exclude?: string[] } = {}): Promise<{ url: string; jobId: string }> {
     let id = opts.resumeId ?? null;
+    const submitAt = Date.now();
     if (!id) {
       let r: Awaited<ReturnType<HiggsfieldCli['run']>> | null = null;
       for (let i = 0; i <= HF_MODEL_CANDIDATES.length * 2; i++) {
@@ -429,8 +462,11 @@ export class HiggsfieldCli implements HfVideoSource {
       }
       if (!r) throw new OvelleError('bad_request', 'No Higgsfield video model was tried');
       if (r.code !== 0) throw cliError(r, 'video');
-      id = findJobId(parseJson(r.stdout));
-      if (!id) throw new OvelleError('invalid_response', 'Higgsfield accepted the video request but did not say which job it started (it may have been charged)');
+      id = findJobId(parseJson(r.stdout), r.stdout);
+      // No id in the reply: look the job up in the account's recent jobs (started in the last few minutes, on this model, not one
+      // another clip already took) instead of losing a job that is running and paid for.
+      if (!id) id = await this.findJob(submitAt - 60_000, Date.now() + 60_000, opts.exclude ?? [], this.model(), signal);
+      if (!id) throw new OvelleError('invalid_response', `Higgsfield accepted the video request but did not say which job it started (it may have been charged). Reply: ${redact(r.stdout.replace(/\s+/g, ' ').slice(0, 300))}`);
       opts.onSubmitted?.(id);
     }
     const w = await this.run(['generate', 'wait', id, '--timeout=20m', '--interval=5s', '--quiet', '--json'], { signal, timeoutMs: 21 * 60_000 });
@@ -460,7 +496,9 @@ export interface HfVideoSource {
   cost(durationSec: number, aspectRatio?: string, signal?: AbortSignal): Promise<number | null>;
   cachedCost(durationSec: number, aspectRatio?: string): number | null;
   warmCosts(): Promise<void>;
-  video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts?: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null }): Promise<{ url: string; jobId: string }>;
+  /** Optional: find a job that started in a time window (to pick up a clip whose job id was lost). */
+  findJob?(from: number, to: number, exclude?: string[], model?: string, signal?: AbortSignal): Promise<string | null>;
+  video(req: { prompt: string; durationSec: number; aspectRatio: string; references: string[] }, signal: AbortSignal | undefined, opts?: { resumeId?: string | null; onSubmitted?: (id: string) => void; maxCredits?: number | null; exclude?: string[] }): Promise<{ url: string; jobId: string }>;
 }
 
 /** One per process (the CLI's sign-in belongs to the computer, not to an Ovelle account). */

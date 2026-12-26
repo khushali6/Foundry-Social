@@ -1144,6 +1144,14 @@ export class CreativeStudio {
         // (no new charge). If not, we cannot know whether it was billed: ask the owner before paying again.
         let resume: { reservation: string; requestId: string } | null = null;
         const prior = this.d.spend.open(p.projectId, item.slot);
+        // An earlier attempt reached Higgsfield but its job id was lost (live test: both clips made and charged, ids not read). Look
+        // the job up in the account's recent jobs (free) and pick it up instead of asking to pay for it again.
+        if (prior && !prior.requestId && prior.provider === item.adapter.id && item.adapter.resumable && this.hfSrc().findJob) {
+          const ts = (this.d.db.prepare('SELECT ts FROM spend_ledger WHERE id=?').get(prior.id) as { ts: string }).ts; const at = Date.parse(ts);
+          const taken = (this.d.db.prepare('SELECT request_id FROM spend_ledger WHERE request_id IS NOT NULL AND provider=?').all(item.adapter.id) as { request_id: string }[]).map((r) => r.request_id);
+          const jid = await this.hfSrc().findJob!(at - 60_000, at + 10 * 60_000, taken, undefined, ctx.signal).catch(() => null);
+          if (jid) { this.d.spend.attachRequest(prior.id, jid); prior.requestId = jid; this.d.crew.say(wf, 'leo', 'mira', 'info', `${item.slot}: found the earlier ${item.adapter.label} job in your account; picking it up instead of paying again`); }
+        }
         if (prior) {
           if (prior.requestId && prior.provider === item.adapter.id && item.adapter.resumable) { resume = { reservation: prior.id, requestId: prior.requestId }; this.d.crew.say(wf, 'leo', 'mira', 'info', `${item.slot}: picking up the ${item.adapter.label} job that was already running (no new charge).`); }
           else if (!(p.confirmUncertain ?? []).includes(item.slot)) { this.d.spend.settle(prior.id, 'unknown'); upd(id, { status: 'pending' }); this.d.crew.idle('leo'); return this.pauseForUncertain(p.projectId, item.slot, prior); }
@@ -1176,7 +1184,7 @@ export class CreativeStudio {
           let res; let submitted = !!resume?.requestId;
           try {
             res = await this.d.generator.generate(item.adapter, { kind: item.kind, prompt, width: preset.width, height: preset.height, durationSec: item.kind === 'video' ? item.sec ?? clipSec(item.adapter) : req.durationSec ?? undefined, voice: item.kind === 'audio' ? req.voice : undefined, text: item.kind === 'audio' ? script.beats.map((b) => b.voiceover).filter(Boolean).join(' ') : undefined, references: refList.length ? refList : undefined }, outDir, `${item.slot}-${id}${attempts ? `-r${attempts}` : ''}`, ctx.signal,
-              { idempotencyKey: `foundry:${p.projectId}:${item.slot}:${attempts + 1}`, resumeId: resume?.requestId ?? null, maxCredits: item.adapter.unit === 'credits' ? approvedCredits : null, onSubmitted: (rid) => { submitted = true; this.d.spend.attachRequest(reservation, rid); } });
+              { idempotencyKey: `foundry:${p.projectId}:${item.slot}:${attempts + 1}`, resumeId: resume?.requestId ?? null, exclude: item.adapter.unit === 'credits' ? (this.d.db.prepare("SELECT request_id FROM spend_ledger WHERE request_id IS NOT NULL AND provider=?").all(item.adapter.id) as { request_id: string }[]).map((r) => r.request_id) : undefined, maxCredits: item.adapter.unit === 'credits' ? approvedCredits : null, onSubmitted: (rid) => { submitted = true; this.d.spend.attachRequest(reservation, rid); } });
           } catch (e) {
             // Interrupted (cancel or shutdown): the reservation stays open, with the provider job id if we have one, for the next run to settle.
             if (isAbort(e) || ctx.signal.aborted) { upd(id, { status: 'pending' }); throw e; }
