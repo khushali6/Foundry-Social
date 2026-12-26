@@ -112,6 +112,18 @@ async function preflight(b, req) {
   return pf;
 }
 
+/** Which providers / models are resting right now, and why (the provider's own words). */
+async function pausedModels() {
+  try {
+    const { providers } = await api('GET', '/api/gateway/status'); const out = [];
+    for (const p of providers ?? []) {
+      if (p.breaker?.state && p.breaker.state !== 'closed') out.push(`provider ${p.providerId}: ${p.breaker.state} until ${p.breaker.openUntil ?? '?'} · ${p.breaker.reason ?? p.breaker.kind ?? ''}`);
+      for (const m of p.models ?? []) out.push(`${m.model}: ${m.state} until ${m.openUntil ?? '?'} · ${m.reason ?? m.kind ?? ''}`);
+    }
+    return out;
+  } catch (e) { return [`(gateway status unavailable: ${e.message})`]; }
+}
+
 /** Where the time went: model calls per step (from the run log), and what research found or why it did not. */
 async function diagnose(b, id, why) {
   const out = { why, steps: [], research: null };
@@ -131,6 +143,8 @@ async function diagnose(b, id, why) {
   }
   if (out.steps.length) for (const x of out.steps) log(`    ${x.step.padEnd(32)} calls=${x.calls} failed=${x.failed} total=${x.secs}s avg=${x.avgSecs}s models=${x.models.join(',')}`);
   else log('    no model calls recorded yet');
+  out.paused = await pausedModels();
+  if (out.paused.length) { log('  resting models:'); for (const x of out.paused) log(`    ${x.slice(0, 260)}`); }
   (diagnoses[id] ??= []).push(out);
   return out;
 }
@@ -139,11 +153,12 @@ const diagnoses = {};
 /** Watch a project until `until(p)`: prints every change, a short progress note every 2 minutes without one, and on failure shows
  * the diagnosis and presses Retry (finished work is kept and not paid again), at most `retries` times. */
 async function waitFor(b, id, until, retries = 3) {
-  let last = ''; let changedAt = Date.now(); let noted = Date.now(); let tries = 0;
+  let last = ''; let changedAt = Date.now(); let noted = Date.now(); let tries = 0; let waitShown = null;
   for (;;) {
     const p = await api('GET', `/api/studio/${b.id}/projects/${id}`);
     const key = `${p.status}|${p.stage ?? ''}|${(p.assets ?? []).map((a) => a.status).join(',')}`;
     if (key !== last) { last = key; changedAt = noted = Date.now(); log(`  ${p.status}${p.stage ? ` · ${p.stage}` : ''}${p.assets?.length ? ` · assets: ${p.assets.map((a) => `${a.meta?.slot ?? a.kind}=${a.status}`).join(' ')}` : ''}${p.error ? ` · ERROR: ${p.error}` : ''}`); }
+    if (/rate-limited/.test(p.stage ?? '') && waitShown !== p.stage) { waitShown = p.stage; for (const x of await pausedModels()) log(`    resting: ${x.slice(0, 260)}`); }
     if (p.status === 'failed' && tries < retries && !until(p, true)) {
       await diagnose(b, id, `failed: ${String(p.error ?? '').slice(0, 120)}`);
       tries++; log(`  Retrying automatically (${tries}/${retries}); what already finished is kept.`);
