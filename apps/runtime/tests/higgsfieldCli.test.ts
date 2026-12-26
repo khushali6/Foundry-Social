@@ -27,6 +27,43 @@ describe('Higgsfield CLI (your subscription)', () => {
   const env = { ...process.env };
   afterEach(() => { process.env = { ...env }; });
 
+  it('a plan refusal moves to the next video model for free, checks its price against the approved credits, and is remembered', async () => {
+    const created: string[] = [];
+    const { cli, calls } = fakeCli({
+      'model get': ok(MODEL), 'account status': ok({ credits: 120, subscription_plan_type: 'basic' }),
+      'generate cost': (a) => a[2] === 'seedance_2_0' ? { stdout: '', stderr: 'Error: "Pro" or "Ultimate" plan required', code: 1 } : ok({ credits: a[2] === 'seedance_2_0_mini' ? 40 : 30 }),
+      'generate create': (a) => { created.push(a[2]); return ok({ id: 'job-1', status: 'queued' }); },
+      'generate wait': ok({ status: 'completed', video: { url: 'https://cdn.example.com/a.mp4' } }),
+    });
+    const out = await cli.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined, { maxCredits: 60 });
+    expect(out.jobId).toBe('job-1'); expect(created).toEqual(['seedance_2_0_mini']); // the refused model was never created
+    expect(cli.model()).toBe('seedance_2_0_mini'); expect(cli.refusedModels()).toEqual(['seedance_2_0']);
+    expect(calls.filter((c) => c.args.join(' ').startsWith('generate cost seedance_2_0 ')).length).toBe(1); // remembered: not asked again
+    // over the approved credits: nothing is sent
+    await expect(cli.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined, { maxCredits: 20 })).rejects.toThrow(/prices this clip at 40 credits.*more than the 20 you approved.*Nothing was sent/);
+    expect(created).toHaveLength(1);
+  });
+
+  it('a refusal at create time (no cost check) also falls through to the next model', async () => {
+    const created: string[] = [];
+    const { cli } = fakeCli({ 'model get': ok(MODEL), 'account status': ok({ credits: 1 }),
+      'generate create': (a) => { created.push(a[2]); return a[2] === 'seedance_2_0' ? { stdout: '', stderr: 'Error: "Pro" or "Ultimate" plan required', code: 1 } : ok({ id: 'job-2' }); },
+      'generate wait': ok({ status: 'completed', video: { url: 'https://cdn.example.com/b.mp4' } }) });
+    expect((await cli.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined)).jobId).toBe('job-2');
+    expect(created).toEqual(['seedance_2_0', 'seedance_2_0_mini']);
+  });
+
+  it('a pinned model is never swapped: its plan refusal is reported as is', async () => {
+    process.env.OVELLE_HIGGSFIELD_VIDEO_MODEL = 'seedance_2_0';
+    const { cli } = fakeCli({ 'model get': ok(MODEL), 'generate create': { stdout: '', stderr: 'Error: "Pro" or "Ultimate" plan required', code: 1 } });
+    await expect(cli.video({ prompt: 'p', durationSec: 5, aspectRatio: '9:16', references: [] }, undefined)).rejects.toThrow(/plan required/);
+  });
+
+  it('reads the plan from account status (subscription_plan_type)', async () => {
+    const { cli } = fakeCli({ 'account status': ok({ credits: 120, email: 'x', subscription_plan_type: 'basic' }), 'model get': ok(MODEL), 'generate cost': ok({ credits: 1 }) });
+    expect((await cli.refresh()).plan).toBe('basic');
+  });
+
   it('reads sign-in, plan and credits from `account status`, and warms the credit table', async () => {
     const { cli, calls } = fakeCli({ 'account status': ok({ email: 'x', plan: 'Creator', credits: 412.5 }), 'model get': ok(MODEL), 'generate cost': (a) => ok({ credits: Number(a.find((x) => x.startsWith('--duration='))!.split('=')[1]) * 3 }) });
     const st = await cli.refresh();
