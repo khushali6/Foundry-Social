@@ -102,7 +102,7 @@ describe('from script to Higgsfield', () => {
     const b = h.f.brands.create({ name: 'Lumen & Leaf', domain: 'lumen.test', category: 'tea', tone: 'calm, warm', products: ['Jasmine Dusk'] } as never);
     const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(64)]);
     const site = h.f.intel.media.upload(b.id, { filename: 'Jasmine Dusk can.png', mime: 'image/png', data: png, origin: 'website', tags: ['product', 'from website'] }).asset;
-    const base = { brief: 'A calm afternoon with Jasmine Dusk.', platform: 'tiktok', preset: 'tiktok_vertical', deliverables: ['video'], durationSec: 15, shots: 'per_beat', mode: 'idea' };
+    const base = { brief: 'A calm moment with Jasmine Dusk before the bus.', platform: 'tiktok', preset: 'tiktok_vertical', deliverables: ['video'], durationSec: 15, shots: 'per_beat', mode: 'idea' };
     expect((await h.f.intel.studio.preflightLive(b.id, base as never)).checks.find((c) => c.id === 'product_photos')?.detail).toMatch(/1 photo of your product was found on your website. Confirm/);
     h.f.intel.media.setRights(b.id, site.id, { rightsConfirmed: true });
     expect((await h.f.intel.studio.preflightLive(b.id, base as never)).checks.find((c) => c.id === 'product_photos')).toBeUndefined();

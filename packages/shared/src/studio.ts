@@ -62,6 +62,7 @@ export interface ConceptDto2 {
   score: { total: number; lines: ScoreLine[]; note: string }; novelty: { closest: string | null; similarity: number }; status: 'candidate' | 'shortlisted' | 'selected' | 'rejected'; rejectReason: string | null; createdAt: string;
   /** rough = one of the wide set; developed = shortlisted and expanded (angle, visual, 10 hooks). */
   stage: 'rough' | 'developed'; judge: { score: number; why: string; rubric: Record<string, number> } | null; hooks: HookOption[];
+  /** How the idea surprises (twist_ending, deadpan, misdirection…) and its unexpected turn. */ device?: string | null; twist?: string | null;
 }
 export interface Beat { t0: number; t1: number; visual: string; voiceover: string; onScreen: string }
 export interface ScriptDto { id: string; projectId: string; conceptId: string; iteration: number; durationSec: number | null; beats: Beat[]; caption: string; hashtags: string[]; cta: string; wordCount: number; estSpeechSec: number; imagePrompt: string; createdAt: string;

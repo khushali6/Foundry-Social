@@ -293,7 +293,7 @@ function Concepts({ p, selected }: { p: CreativeProjectDto; selected: ConceptDto
       {dev.length > 0 && (rough.length + rej.length) > 0 && <div style={{ marginTop: 12 }}>
         <Btn small kind="ghost" onClick={() => setShowRough((x) => !x)} aria-expanded={showRough}>{showRough ? 'Hide' : 'Show'} the other {rough.length + rej.length} rough ideas</Btn>
         {showRough && <table className="beats" style={{ marginTop: 8 }}><thead><tr><th>Idea</th><th>Archetype</th><th>Score</th><th>Status</th></tr></thead><tbody>
-          {[...rough, ...rej].map((c) => <tr key={c.id}><td><b style={{ fontWeight: 600 }}>{c.title}</b><br /><small className="muted">“{c.hook}”</small></td><td>{c.archetype.replace(/_/g, ' ')}</td><td>{c.status === 'rejected' ? '—' : Math.round(c.score.total)}{c.judge && <small className="muted" title={c.judge.why}> · judge {Math.round(c.judge.score * 100)}</small>}</td>
+          {[...rough, ...rej].map((c) => <tr key={c.id}><td><b style={{ fontWeight: 600 }}>{c.title}</b><br /><small className="muted">“{c.hook}”</small></td><td>{c.archetype.replace(/_/g, ' ')}{c.device ? <><br /><small className="muted">{c.device.replace(/_/g, ' ')}</small></> : null}</td><td>{c.status === 'rejected' ? '—' : Math.round(c.score.total)}{c.judge && <small className="muted" title={c.judge.why}> · judge {Math.round(c.judge.score * 100)}</small>}</td>
             <td>{c.status === 'rejected' ? <small style={{ color: 'var(--amber)' }}>{c.rejectReason}</small> : <small className="muted">not shortlisted</small>}</td></tr>)}</tbody></table>}
       </div>}
     </Card>
@@ -305,8 +305,9 @@ function Concept({ c }: { c: ConceptDto2 }) {
     <div className={`concept${c.status === 'selected' ? ' sel' : c.status === 'rejected' ? ' rej' : ''}`}>
       <div className="hstack" style={{ justifyContent: 'space-between', gap: 8 }}><h4>{c.title}</h4><b style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(c.score.total)}</b></div>
       <p className="hook">“{c.hook}”</p>
-      <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}><Tag>{c.archetype.replace(/_/g, ' ')}</Tag><Tag>{c.tone}</Tag>{c.status === 'selected' && <Tag color="#0f7a24">selected</Tag>}{c.status === 'rejected' && <Tag color="#6b7280">rejected</Tag>}</div>
+      <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}><Tag>{c.archetype.replace(/_/g, ' ')}</Tag>{c.device && <Tag color="#6d28d9">{c.device.replace(/_/g, ' ')}</Tag>}<Tag>{c.tone}</Tag>{c.status === 'selected' && <Tag color="#0f7a24">selected</Tag>}{c.status === 'rejected' && <Tag color="#6b7280">rejected</Tag>}</div>
       <small className="muted">{c.angle}</small>
+      {c.twist && <small><b style={{ fontWeight: 600 }}>Twist:</b> {c.twist}</small>}
       <div className="stack" style={{ gap: 4 }}>{c.score.lines.map((l) => <div key={l.key} className="scoreline" title={l.why}><span>{l.label}</span><span className="bar"><i style={{ width: `${Math.round(l.value * 100)}%` }} /></span><span>{Math.round(l.value * 100)}</span></div>)}</div>
       {c.novelty.closest && c.novelty.similarity >= 0.05 && <small className="muted">Closest earlier idea: “{c.novelty.closest}” ({Math.round(c.novelty.similarity * 100)}% overlap)</small>}
       {c.rejectReason && <small style={{ color: 'var(--amber)' }}>Rejected: {c.rejectReason}</small>}

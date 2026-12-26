@@ -541,4 +541,13 @@ CREATE TABLE higgsfield_account (
 );
 `,
   },
+  {
+    id: 18, name: 'concept_device',
+    sql: `
+-- How an idea surprises (a creative device such as twist_ending or deadpan) and its unexpected turn, so later projects of the
+-- brand can lean away from devices it used recently instead of making the same kind of video again.
+ALTER TABLE creative_concepts ADD COLUMN device TEXT;
+ALTER TABLE creative_concepts ADD COLUMN twist TEXT;
+`,
+  },
 ];

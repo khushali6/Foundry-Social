@@ -161,7 +161,7 @@ export class CreativeStudio {
     this.d.bus.emit({ type: 'studio.updated', payload: { projectId: id, brandId: r.brand_id } });
   }
   private row(id: string) { return this.d.db.prepare('SELECT * FROM creative_projects WHERE id=?').get(id) as Record<string, any> | undefined; }
-  private cdto(r: Record<string, any>): ConceptDto2 { return { id: r.id, projectId: r.project_id, title: r.title, angle: r.angle, hook: r.hook, archetype: r.archetype, tone: r.tone, visual: r.visual, evidence: safeJson(r.evidence, []), score: safeJson(r.score, { total: 0, lines: [], note: '' }), novelty: safeJson(r.novelty, { closest: null, similarity: 0 }), status: r.status, rejectReason: r.reject_reason, createdAt: r.created_at, stage: r.stage ?? 'developed', judge: safeJson(r.judge, null), hooks: safeJson(r.hooks, []) }; }
+  private cdto(r: Record<string, any>): ConceptDto2 { return { id: r.id, projectId: r.project_id, title: r.title, angle: r.angle, hook: r.hook, archetype: r.archetype, tone: r.tone, visual: r.visual, evidence: safeJson(r.evidence, []), score: safeJson(r.score, { total: 0, lines: [], note: '' }), novelty: safeJson(r.novelty, { closest: null, similarity: 0 }), status: r.status, rejectReason: r.reject_reason, createdAt: r.created_at, stage: r.stage ?? 'developed', judge: safeJson(r.judge, null), hooks: safeJson(r.hooks, []), device: r.device ?? null, twist: r.twist ?? null }; }
   private sdto(r: Record<string, any>): ScriptDto { return { id: r.id, projectId: r.project_id, conceptId: r.concept_id, iteration: r.iteration, durationSec: r.duration_sec, beats: safeJson(r.beats, []), caption: r.caption, hashtags: safeJson(r.hashtags, []), cta: r.cta, wordCount: r.word_count, estSpeechSec: r.est_speech_sec, imagePrompt: r.image_prompt, createdAt: r.created_at, origin: r.origin ?? 'critique' }; }
   private adto(r: Record<string, any>): AssetDto { return { id: r.id, kind: r.kind, status: r.status, provider: r.provider, model: r.model, width: r.width, height: r.height, durationSec: r.duration_sec, url: r.status === 'ready' ? `/api/studio/${r.brand_id}/assets/${r.id}/file` : null, error: r.error, qa: safeJson(r.qa, null), meta: { ...safeJson(r.meta, {}), slot: r.slot }, createdAt: r.created_at, attempts: r.attempts ?? 0, vision: safeJson(r.vision, null) }; }
 
@@ -513,8 +513,8 @@ export class CreativeStudio {
     };
   }
   private past(brandId: string, excludeProject: string | null) {
-    return (this.d.db.prepare("SELECT title, hook, archetype, fingerprint FROM creative_concepts WHERE brand_id=? AND project_id!=? AND status!='rejected' ORDER BY created_at DESC LIMIT 60").all(brandId, excludeProject ?? '') as { title: string; hook: string; archetype: string; fingerprint: string }[])
-      .map((r) => ({ title: r.title, hook: r.hook, archetype: r.archetype, fp: safeJson<string[]>(r.fingerprint, []) }));
+    return (this.d.db.prepare("SELECT title, hook, archetype, fingerprint, device FROM creative_concepts WHERE brand_id=? AND project_id!=? AND status!='rejected' ORDER BY CASE status WHEN 'selected' THEN 0 ELSE 1 END, created_at DESC LIMIT 60").all(brandId, excludeProject ?? '') as { title: string; hook: string; device: string | null; archetype: string; fingerprint: string }[])
+      .map((r) => ({ title: r.title, hook: r.hook, archetype: r.archetype, fp: safeJson<string[]>(r.fingerprint, []), device: r.device }));
   }
 
   /* ───────── plan job: gather → wide ideas → judge → develop → script → critique ───────── */
@@ -671,7 +671,7 @@ export class CreativeStudio {
     return rough;
   }
   private async ideate(projectId: string, brand: BrandDto, req: CreativeRequest, craft: CraftCtx, wf: string, ctx: JobCtx) {
-    const ins = this.d.db.prepare('INSERT INTO creative_concepts (id,project_id,brand_id,title,angle,hook,archetype,tone,visual,evidence,score,novelty,fingerprint,status,reject_reason,stage,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    const ins = this.d.db.prepare('INSERT INTO creative_concepts (id,project_id,brand_id,title,angle,hook,archetype,tone,visual,evidence,score,novelty,fingerprint,status,reject_reason,stage,created_at,device,twist) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     const stored = () => (this.d.db.prepare('SELECT * FROM creative_concepts WHERE project_id=? ORDER BY created_at, rowid').all(projectId) as Record<string, any>[]);
     // 2a. Wide pass: many rough ideas from a cheap model, filtered and scored by transparent rules.
     if (!stored().length) {
@@ -681,7 +681,7 @@ export class CreativeStudio {
       const rough = idea ? await this.refineOwnerIdea(projectId, brand, req, craft, wf) : await wideIdeas(craft, n);
       const ids = rough.map(() => newId('cpt'));
       if (idea) { const cur = this.row(projectId)!; const c0 = safeJson<ProjectCraft | null>(cur.craft, null); if (c0?.idea) this.setCraft(projectId, { idea: { ...c0.idea, versions: c0.idea.versions.map((v, i) => ({ ...v, conceptId: ids[i] ?? null })) } }); }
-      this.d.db.transaction(() => { for (const [k, c] of rough.entries()) ins.run(ids[k], projectId, brand.id, c.title, c.angle, c.hook, c.archetype, c.tone, c.visual, JSON.stringify(c.evidence), JSON.stringify(c.score), JSON.stringify(c.novelty), JSON.stringify(c.fp), c.status, c.reason, 'rough', nowIso()); })();
+      this.d.db.transaction(() => { for (const [k, c] of rough.entries()) ins.run(ids[k], projectId, brand.id, c.title, c.angle, c.hook, c.archetype, c.tone, c.visual, JSON.stringify(c.evidence), JSON.stringify(c.score), JSON.stringify(c.novelty), JSON.stringify(c.fp), c.status, c.reason, 'rough', nowIso(), c.device, c.twist || null); })();
       this.d.crew.idle('mira');
       const ok = rough.filter((c) => c.status === 'candidate').length;
       if (!idea) this.d.crew.say(wf, 'mira', 'ava', 'task_completed', `${rough.length} rough ideas; ${ok} survived the checks (${rough.length - ok} dropped: repeats, restricted topics, copies of references or ideas you turned down). Ava, can you judge them?`);
@@ -740,7 +740,7 @@ export class CreativeStudio {
     }
   }
   private asRough(r: Record<string, any>, localId: string): RoughConcept {
-    return { localId, title: r.title, angle: r.angle, hook: r.hook, archetype: r.archetype, tone: r.tone, visual: r.visual, evidence: safeJson(r.evidence, []), fp: safeJson(r.fingerprint, []), text: `${r.title} ${r.angle} ${r.hook}`, score: safeJson(r.score, { total: 0, lines: [], note: '' }), novelty: safeJson(r.novelty, { closest: null, similarity: 0 }), status: 'candidate', reason: null, invalidCites: 0 };
+    return { localId, title: r.title, angle: r.angle, hook: r.hook, archetype: r.archetype, device: r.device ?? null, twist: r.twist ?? '', tone: r.tone, visual: r.visual, evidence: safeJson(r.evidence, []), fp: safeJson(r.fingerprint, []), text: `${r.title} ${r.angle} ${r.hook}`, score: safeJson(r.score, { total: 0, lines: [], note: '' }), novelty: safeJson(r.novelty, { closest: null, similarity: 0 }), status: 'candidate', reason: null, invalidCites: 0 };
   }
   private select(projectId: string): ConceptDto2 {
     const r = this.row(projectId)!; const c = this.get(r.brand_id, projectId).concepts.filter((x) => x.status === 'shortlisted');
