@@ -87,9 +87,13 @@ export function HomeView() {
   return <HomeInner b={b} />;
 }
 
+/** What each teammate does, in one line, for the team strip on an idle Home page. */
+const TEAM_JOB: Record<string, string> = { noah: 'Reads your site and market, with a source for every fact.', mira: 'Pitches twelve ideas and writes the scripts.', ava: 'Checks each script against your facts and rules.', leo: 'Films the shots, records the voice-over and cuts.' };
+
 function HomeInner({ b }: { b: string }) {
   const setTab = useStore((s) => s.setTab); const brand = useStore((s) => s.brands.find((x) => x.id === b)); const approvals = useStore((s) => s.approvals);
   const presence = useStore((s) => s.presence); const agents = useStore((s) => s.agents); const start = useStore((s) => s.startBrief); const open = useStore((s) => s.openProject);
+  const order = useStore((s) => s.order);
   const x = useXray(b); const r = x.done?.report ?? null;
   const projects = useLoad(() => studio.projects(b).catch(() => [] as CreativeProjectDto[]), [b]);
   const learnings = useLoad(() => intel.learnings(b).catch(() => [] as LearningDto[]), [b]);
@@ -135,6 +139,12 @@ function HomeInner({ b }: { b: string }) {
                   <footer><span className="mono">{o.format}</span><Btn small onClick={() => start(`${o.title}\n\n${o.idea}\n\nFormat: ${o.format}\nWhy: ${o.why}\nBrand: ${r.brand.name} — ${r.brand.sells}`.slice(0, 3900))} aria-label={`Create: ${o.title}`}>Create</Btn></footer>
                 </article>))}</div>}
           </section>
+
+          {idle && order.length > 0 && <section className="hm-sec" aria-labelledby="hm-team">
+            <div className="hm-sec-h"><h2 id="hm-team">Your team</h2><button className="linkbtn" onClick={() => setTab('office')}>Open the office</button></div>
+            <ul className="hm-team">{order.map((id) => agents[id]).filter(Boolean).map((a) => (
+              <li key={a.id}><Avatar id={a.id} name={a.name} size={40} /><b>{a.name}</b><span className="muted">{TEAM_JOB[a.name.toLowerCase()] ?? a.role}</span></li>))}</ul>
+          </section>}
         </div>
 
         <aside className="hm-side" aria-label="Brand summary">

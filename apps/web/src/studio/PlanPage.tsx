@@ -32,7 +32,12 @@ function Inner({ b }: { b: string }) {
         </div>
       </Card>
       <section className="pl-list" aria-labelledby="pl-h"><h2 id="pl-h" className="pl-h">Plans</h2>
-        {plans.loading && !plans.data ? <Loading /> : !list.length ? <p className="hm-note">No plans yet. A plan lists one post per day; you approve it as a whole, then each post's script on its own.</p> : list.map((p) => <PlanCard key={p.id} b={b} p={p} reload={plans.reload} />)}
+        {plans.loading && !plans.data ? <Loading /> : !list.length ? <><p className="hm-note">No plans yet. A plan lists one post per day; you approve it as a whole, then each post's script on its own.</p>
+          <ol className="idea-steps pl-steps">
+            <li><span className="n">1</span><b>Mira drafts the week</b><p>One post per day, built from your X-Ray evidence and what worked before.</p></li>
+            <li><span className="n">2</span><b>You approve the plan</b><p>Once, as a whole. Change the days or the focus first if you like.</p></li>
+            <li><span className="n">3</span><b>Each script stops for you</b><p>Nothing is filmed or paid for until you approve that post’s script and cost.</p></li>
+          </ol></> : list.map((p) => <PlanCard key={p.id} b={b} p={p} reload={plans.reload} />)}
       </section>
       </div>
     </Page>

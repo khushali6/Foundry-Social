@@ -1413,3 +1413,61 @@ input[type='date']:focus-visible { outline: 2px solid var(--focus); outline-offs
 .idea-steps p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
 @media (max-width: 760px) { .idea-steps { grid-template-columns: 1fr; } }
 @media (prefers-reduced-transparency: reduce) { .canvas, .office-panel, .tabbar, .pl-list, .cs-rail { -webkit-backdrop-filter: none; backdrop-filter: none; background: #faf8f5; } }
+/* ══════════════════════════════════════════════════════════════════════
+   Sky pass (matches public/site): navy ink #0f1f35 on a soft sky, one warm accent (apricot #e07a52), no brown or gold.
+   One glass layer: the page sheet is the only frosted surface; the sidebar and top bar sit straight on a pale haze,
+   and cards on the sheet are near-solid white, set apart by a hairline and a soft shadow, not by more glass.
+   ══════════════════════════════════════════════════════════════════════ */
+:root {
+  --ivory: #eef3f8; --ivory-2: #e3eaf2; --paper: #f7f9fc; --navy: #0f1f35; --navy-2: #1b2b42;
+  --apricot: #e07a52; --sun: #e07a52; --coral: #e07a52; --amber-dot: #e07a52;
+  --slate: #3d4f66; --ash: #4f6079; --stone: #dbe4ee;
+  --bg: #e6eef6; --bg-side: transparent;
+  --surface: rgba(255, 255, 255, 0.9); --surface-2: rgba(15, 31, 53, 0.035); --surface-3: rgba(15, 31, 53, 0.05); --input: #ffffff;
+  --line: rgba(15, 31, 53, 0.08); --line-2: rgba(15, 31, 53, 0.13); --input-line: rgba(15, 31, 53, 0.14);
+  --text: #0f1f35; --text-2: #3d4f66; --text-3: #5d6d84; --hi: #0f1f35; --ink: #0f1f35;
+  --pri: #0f1f35; --pri-ink: #0f1f35; --pri-hover: #1b2b42; --focus: #0f1f35; --cyan: #2f5f96;
+  --mira: #e07a52; --noah: #4f86c6; --ava: #3aa18f; --leo: #6b7fa6;
+  --shadow-card: 0 1px 2px rgba(15, 31, 53, 0.04), 0 16px 32px -24px rgba(15, 31, 53, 0.3);
+  --shadow-pop: 0 1px 2px rgba(15, 31, 53, 0.06), 0 30px 60px -28px rgba(15, 31, 53, 0.45);
+}
+body, .backdrop { background: #cfdcea; }
+.backdrop img, .backdrop video { filter: saturate(1.12) brightness(1.05); }
+/* a pale haze over the sky so the sidebar and top bar read on it without their own glass */
+.backdrop::after { background: linear-gradient(90deg, rgba(240, 245, 251, 0.62) 0, rgba(240, 245, 251, 0.62) 240px, rgba(240, 245, 251, 0.3) 420px, rgba(240, 245, 251, 0.3) 100%); }
+.sidebar, .topbar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; }
+.sb-item { color: var(--text-2); } .sb-item:hover { background: rgba(255, 255, 255, 0.55); }
+.sb-item.on, .sb-item[aria-current='page'] { background: rgba(255, 255, 255, 0.85); color: var(--hi); box-shadow: 0 1px 2px rgba(15, 31, 53, 0.06); }
+/* the one glass sheet */
+.canvas { background: rgba(255, 255, 255, 0.56); -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 40px 80px -48px rgba(15, 31, 53, 0.45); }
+.canvas .card, .canvas .panel, .pl-list, .cs-rail, .idea-steps li { background: rgba(255, 255, 255, 0.9); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid rgba(15, 31, 53, 0.06); box-shadow: var(--shadow-card); }
+.card .card, .card .panel, .panel .card { background: var(--surface-2); border-color: transparent; box-shadow: none; }
+/* menus, dialogs and the search box are solid: nothing shows through text */
+.modal, .drawer, .menu, .toast, .palette { background: #ffffff; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid rgba(15, 31, 53, 0.08); box-shadow: var(--shadow-pop); }
+.palette-bg, .modal-bg { background: rgba(15, 31, 53, 0.28); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+/* buttons: navy pills */
+.btn:not(.primary):not(.danger):not(.ghost) { background: #ffffff; border-color: rgba(15, 31, 53, 0.12); }
+.btn:not(.primary):not(.danger):not(.ghost):hover:not(:disabled) { background: #f2f6fa; }
+.btn.primary, .btn.primary:hover:not(:disabled) { background: #0f1f35; border-color: #0f1f35; color: #ffffff; }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 12px 28px -14px rgba(15, 31, 53, 0.65); }
+.idea-steps .n { color: #ffffff; }
+.page-h h1, .page-h h2 { color: var(--hi); }
+:focus-visible { outline-color: #2f5f96; }
+/* tab bar and the phone drawer: solid enough to read, no beige */
+.tabbar { background: rgba(255, 255, 255, 0.86); border-top-color: rgba(15, 31, 53, 0.06); }
+@media (max-width: 900px) { .sidebar { background: rgba(247, 250, 253, 0.97); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); } .backdrop::after { background: rgba(240, 245, 251, 0.35); } }
+/* office side panel and camera bar on the haze */
+.office-panel { background: rgba(255, 255, 255, 0.86); border-left-color: rgba(15, 31, 53, 0.06); }
+.office-stage .hud-controls { background: rgba(255, 255, 255, 0.9); border-color: rgba(15, 31, 53, 0.08); }
+/* Settings rail: names only, no 01–07 numbering */
+.st-rail button { grid-template-columns: 1fr; }
+/* idle Home: the team, so the page is not half empty */
+.hm-team { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.hm-team li { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: var(--radius); background: rgba(255, 255, 255, 0.9); border: 1px solid rgba(15, 31, 53, 0.06); box-shadow: var(--shadow-card); }
+.hm-team li > :first-child { margin-bottom: 8px; }
+.hm-team b { font-size: 15px; font-weight: 600; color: var(--hi); }
+.hm-team span { font-size: 13px; line-height: 1.45; }
+@media (max-width: 1100px) { .hm-team { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pl-steps { margin-top: 16px; grid-template-columns: 1fr; }
+.pl-steps li { background: var(--surface-2); border-color: transparent; box-shadow: none; }
+@media (prefers-reduced-transparency: reduce) { .canvas { -webkit-backdrop-filter: none; backdrop-filter: none; background: #f7f9fc; } }

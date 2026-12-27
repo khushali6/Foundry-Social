@@ -102,15 +102,15 @@ function Foosball() {
 }
 
 /** Zone names lettered into the floor: readable from the default camera, quiet enough not to compete with the team. */
-function ZoneLabel({ label, x, z, color }: { label: string; x: number; z: number; color: string }) {
+function ZoneLabel({ label, x, z }: { label: string; x: number; z: number; color?: string }) {
   const { mat, w } = useMemo(() => {
-    const text = label.toUpperCase();
+    const text = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
     const tex = canvasTexture(1024, 128, (c, W, Hh) => {
-      c.clearRect(0, 0, W, Hh); c.font = '600 64px "Inter", "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillStyle = color; c.globalAlpha = 0.9; c.fillText(text.split('').join(String.fromCharCode(8202)), W / 2, Hh / 2);
+      c.clearRect(0, 0, W, Hh); c.font = '500 70px "Inter Tight Variable", "Inter Tight", "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#0f1f35'; c.fillText(text, W / 2, Hh / 2);
     });
-    return { mat: new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }), w: Math.min(3.4, 0.2 * text.length + 0.6) };
-  }, [label, color]);
+    return { mat: new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }), w: Math.min(3.4, 0.2 * text.length + 0.6) };
+  }, [label]);
   return <mesh position={[x, 0.012, z]} rotation={[-Math.PI / 2, 0, 0]} material={mat} renderOrder={1}><planeGeometry args={[w, w / 8]} /></mesh>;
 }
 

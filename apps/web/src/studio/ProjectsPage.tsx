@@ -24,7 +24,7 @@ const STATUS_LABEL: Record<ProjectStatus, string> = {
 const LIVE = new Set<ProjectStatus>(['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'producing', 'qa']);
 const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280' };
 const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history' };
-const POL: Record<PolicyFinding['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280', info: '#2a1a12' };
+const POL: Record<PolicyFinding['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280', info: '#0f1f35' };
 
 export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" sub="Short videos from research or your own idea. Nothing paid is made until you approve the plan and cost."><NeedBrand what="creative projects" /></Page>; }
 

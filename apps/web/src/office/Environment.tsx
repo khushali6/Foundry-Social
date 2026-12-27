@@ -112,8 +112,19 @@ function TaskBoard() {
   const draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
     const st = useStore.getState(); const list = Object.values(st.workflows).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const wf = list.find((x) => ['planning', 'running', 'paused', 'needs_attention'].includes(x.status)) ?? list[0];
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#1a1a1a'; ctx.font = '700 26px system-ui'; ctx.fillText('TASK BOARD', 24, 44);
-    if (!wf) { ctx.fillStyle = '#6d6868'; ctx.font = '500 22px system-ui'; ctx.fillText('Nothing planned yet', 24, 90); return; }
+    const F = '"Inter Tight Variable", "Inter Tight", system-ui';
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#0f1f35'; ctx.font = `600 28px ${F}`; ctx.fillText('Task board', 24, 46);
+    if (!wf) {
+      // no brief yet: the board shows who does what when one starts, not an empty sheet
+      ctx.fillStyle = '#5d6d84'; ctx.font = `500 20px ${F}`; ctx.fillText('When you run a brief', 24, 82);
+      [['Noah', 'Researches the brand', '#4f86c6'], ['Mira', 'Pitches twelve ideas', '#e07a52'], ['Ava', 'Checks every script', '#3aa18f'], ['Leo', 'Films and cuts', '#6b7fa6']].forEach(([n, t, c], i) => {
+        const y = 138 + i * 62; ctx.fillStyle = '#eef3f8'; ctx.beginPath(); ctx.roundRect(20, y - 34, w - 40, 50, 12); ctx.fill();
+        ctx.fillStyle = c; ctx.beginPath(); ctx.arc(46, y - 9, 9, 0, 7); ctx.fill();
+        ctx.fillStyle = '#0f1f35'; ctx.font = `600 22px ${F}`; ctx.fillText(n, 68, y - 1); const nw = ctx.measureText(n).width;
+        ctx.fillStyle = '#3d4f66'; ctx.font = `500 22px ${F}`; ctx.fillText(t, 80 + nw, y - 1);
+      });
+      return;
+    }
     wf.tasks.slice(0, 9).forEach((t, i) => { const y = 84 + i * 36; ctx.fillStyle = t.status === 'done' ? '#16a34a' : t.status === 'running' ? '#7c3aed' : t.status === 'failed' ? '#dc2626' : t.status === 'waiting_approval' ? '#d97706' : '#94a3b8'; ctx.beginPath(); ctx.arc(34, y - 7, 8, 0, 7); ctx.fill(); ctx.fillStyle = '#1e1b4b'; ctx.font = '500 20px system-ui'; ctx.fillText(`${st.agents[t.agentId]?.name ?? '?'} · ${t.title.length > 30 ? `${t.title.slice(0, 29)}…` : t.title}`, 54, y); });
   };
   const tex = useMemo(() => canvasTexture(640, 420, draw), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -139,8 +150,8 @@ function NeonSign() {
   const tex = useMemo(() => neonTexture(), []);
   const mat = useRef<THREE.MeshBasicMaterial>(null!);
   useEffect(() => { let live = true; void document.fonts?.load('700 120px "Inter Tight Variable"').then(() => { if (live) redrawNeon(tex); }); return () => { live = false; }; }, [tex]);
-  useFrame((s) => { if (mat.current) mat.current.opacity = 0.94 + Math.sin(s.clock.elapsedTime * 2.2) * 0.05; });
-  return <mesh position={[3.0, 3.4, W.z0 - 0.4]}><planeGeometry args={[6.2, 1.86]} /><meshBasicMaterial ref={mat} map={tex} transparent toneMapped={false} depthWrite={false} /></mesh>;
+  // mounted on the inside of the glass, below the top frame, so no post or rail crosses the letters
+  return <mesh position={[2.2, 2.95, W.z0 + 0.2]}><planeGeometry args={[4.4, 1.32]} /><meshBasicMaterial ref={mat} map={tex} transparent toneMapped={false} depthWrite={false} /></mesh>;
 }
 
 
@@ -185,7 +196,7 @@ function Furniture() {
       <Shelving p={[W.x0 + 0.2, 0, -2.2]} rotY={Math.PI / 2} w={1.9} h={2.3} seed={5} />
       {/* lounge */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-3.0, 0.008, sofaZ]} receiveShadow><circleGeometry args={[1.7, 64]} /><meshStandardMaterial map={(_rug ??= rugTexFn('#add3e5', '#d6e8f1'))} roughness={1} /></mesh>
-      <Khr name="GlamVelvetSofa" p={[LOUNGE_SOFA.x, 0, sofaZ]} rotY={Math.PI / 2} tint="#ffba09" />
+      <Khr name="GlamVelvetSofa" p={[LOUNGE_SOFA.x, 0, sofaZ]} rotY={Math.PI / 2} tint="#e07a52" />
       <RoundTable p={[-2.7, 0, sofaZ]} r={0.42} h={0.42} />
       <Khr name="SheenChair" p={[-1.7, 0, sofaZ - 0.9]} rotY={-Math.PI / 2 + 0.4} />
       <Khr name="SheenChair" p={[-1.7, 0, sofaZ + 0.9]} rotY={-Math.PI / 2 - 0.4} />

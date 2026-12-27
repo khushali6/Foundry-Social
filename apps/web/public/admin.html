@@ -4,12 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
-<meta name="theme-color" content="#f6f0e7" />
+<meta name="theme-color" content="#eef3f8" />
 <link rel="icon" type="image/svg+xml" href="/brand/ovelle-icon.svg">
 <title>Access · Ovelle</title>
 <style>
   @font-face{font-family:'Inter Tight';font-style:normal;font-weight:100 900;font-display:swap;src:url(/site/assets/fonts/inter-tight-latin-wght-normal.woff2) format('woff2')}
-  :root{--ivory:#f6f0e7;--ivory-2:#ece3d7;--paper:rgba(250,245,238,.62);--navy:#2a1a12;--ink-2:#5b4a3f;--ink-3:#6a594d;--line:rgba(42,26,18,.08);--bad:#b3402c;--ok:#4e7d49;--sans:'Inter Tight',system-ui,-apple-system,'Segoe UI',sans-serif}
+  :root{--ivory:#eef3f8;--ivory-2:#e3eaf2;--paper:rgba(255,255,255,.62);--navy:#0f1f35;--ink-2:#3d4f66;--ink-3:#4f6079;--line:rgba(15,31,53,.08);--bad:#b3402c;--ok:#4e7d49;--sans:'Inter Tight',system-ui,-apple-system,'Segoe UI',sans-serif}
   *{box-sizing:border-box}
   body{margin:0;background:var(--ivory);color:var(--navy);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
   main{max-width:980px;margin:0 auto;padding:32px 16px 64px}
@@ -35,13 +35,14 @@
   .id{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--ink-3)}
 
   /* theme: as the landing page. Cream and brown, Inter Tight, glass panes over a slow nature video */
-  body{background:#2f5d9a}
-  .bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#2f5d9a}
+  body{background:#cfdcea}
+  .bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#cfdcea}
   .bg video,.bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-  .bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,22,48,.28),rgba(8,22,48,.1) 50%,rgba(8,22,48,.3))}
-  .card,.stat,.wrap{background:rgba(250,245,238,.55)!important;-webkit-backdrop-filter:blur(22px) saturate(130%);backdrop-filter:blur(22px) saturate(130%);border-color:rgba(255,255,255,.55)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 20px 40px -30px rgba(40,30,20,.35)}
+  .bg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(240,245,251,.7),rgba(240,245,251,.35) 55%,rgba(240,245,251,.2))}
+  .bg video,.bg img{filter:saturate(1.12) brightness(1.05)}
+  .card,.stat,.wrap{background:rgba(255,255,255,.55)!important;-webkit-backdrop-filter:blur(22px) saturate(130%);backdrop-filter:blur(22px) saturate(130%);border-color:rgba(255,255,255,.55)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 20px 40px -30px rgba(15,31,53,.35)}
   h1{font-weight:400!important;letter-spacing:-.045em!important}
-  button.primary,.btn.primary,button[type=submit]{background:#3b2116!important;border-color:#3b2116!important;color:#f6ede2!important;border-radius:999px}
+  button.primary,.btn.primary,button[type=submit]{background:#0f1f35!important;border-color:#0f1f35!important;color:#ffffff!important;border-radius:999px}
   @media (prefers-reduced-motion:reduce){.bg video{display:none}}
 </style>
 </head>

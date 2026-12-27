@@ -36,17 +36,17 @@ export function SimpleSettingsView() {
         <p>AI model, brand, spending limit, backups and your data. {multi ? 'Your data is private to your account on this server' : 'Your data and keys are stored on this computer'}; a connected service receives only what each job needs.</p>
       </header>
       <div className="st-grid">
-        <nav className="st-rail" aria-label="Settings sections">{SECTIONS.map(([id, label, sub], i) => (
-          <button key={id} className={on === id ? 'on' : ''} aria-current={on === id ? 'true' : undefined} onClick={() => jump(id)}><span className="mono">{String(i + 1).padStart(2, '0')}</span><b>{label}</b><small>{sub}</small></button>))}</nav>
+        <nav className="st-rail" aria-label="Settings sections">{SECTIONS.map(([id, label, sub]) => (
+          <button key={id} className={on === id ? 'on' : ''} aria-current={on === id ? 'true' : undefined} onClick={() => jump(id)}><b>{label}</b><small>{sub}</small></button>))}</nav>
         <div className="st-body">
           <div id="st-ai" className="st-sec"><AiSection /></div>
           <div id="st-brand" className="st-sec"><BrandSection /></div>
           <div id="st-spend" className="st-sec"><SpendSection /></div>
           <div id="st-backup" className="st-sec"><BackupSection /></div>
-          <section id="st-data" className="st-sec stack sm"><h3 className="xr-subhead">5 · Your data</h3><YourData /></section>
-          <section id="st-help" className="st-sec stack sm"><h3 className="xr-subhead">6 · Help</h3><Help /></section>
+          <section id="st-data" className="st-sec stack sm"><h3 className="xr-subhead">Your data</h3><YourData /></section>
+          <section id="st-help" className="st-sec stack sm"><h3 className="xr-subhead">Help</h3><Help /></section>
           <section id="st-adv" className="st-sec stack sm">
-            <h3 className="xr-subhead">7 · Advanced</h3>
+            <h3 className="xr-subhead">Advanced</h3>
             <Card>
               <p className="muted" style={{ marginTop: 0 }}>Model per job, usage logs, permissions, agents, connections (Firecrawl, Zernio, media generators) and more. You don’t need any of it to use Ovelle.</p>
               <div className="hstack" style={{ flexWrap: 'wrap' }}><Btn small onClick={() => setTab('providers')}>Advanced AI settings</Btn><Btn small onClick={() => setTab('settings')}>All settings</Btn><Btn small onClick={() => setTab('env')}>Providers</Btn><Btn small kind="ghost" onClick={() => setSimple(false)}>Show all tools in the sidebar</Btn></div>
@@ -79,7 +79,7 @@ function AiSection() {
   };
   return (
     <section className="stack sm">
-      <h3 className="xr-subhead">1 · AI</h3>
+      <h3 className="xr-subhead">AI</h3>
       {cur && <Banner kind="ok">Your team writes with <b className="mono">{cur.model}</b>{cur.provider ? <> via {cur.provider}</> : null}.</Banner>}
       <LocalAiCard />
       <Card title="Already pay for an AI service?" right={!open && <Btn small onClick={() => setOpen(true)}>Use my key</Btn>}>
@@ -105,7 +105,7 @@ function BrandSection() {
   const save = async () => { if (!cur) return; setBusy(true); try { await api.updateBrand(cur.id, { name: name.trim(), domain: site.trim() || null, description: sells.trim() || null }); await useStore.getState().refreshBrands(); toast({ kind: 'success', title: 'Saved' }); } catch (e) { toast({ kind: 'error', title: 'Could not save', body: (e as Error).message }); } finally { setBusy(false); } };
   return (
     <section className="stack sm">
-      <h3 className="xr-subhead">2 · Your brand</h3>
+      <h3 className="xr-subhead">Your brand</h3>
       <Card right={<Btn small onClick={() => setAdding(true)}>Add another brand</Btn>} title={brands.length > 1 ? `${brands.length} brands — editing the one selected at the top` : 'Brand details'}>
         {!cur ? <p className="muted" style={{ margin: 0 }}>No brand yet. Add one with its website.</p> : <div className="stack">
           <div className="row2"><label className="field"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
@@ -125,7 +125,7 @@ function SpendSection() {
   const save = async () => { const v = cap.trim() ? Number(cap) : null; if (v !== null && !(v > 0)) return toast({ kind: 'warn', title: 'Enter an amount above 0, or leave it empty for no limit' }); try { await api.patchSettings({ monthlyBudgetUsd: v } as Partial<SettingsDto>); s.reload(); toast({ kind: 'success', title: v ? `Limit set to $${v} a month` : 'No monthly limit' }); } catch (e) { toast({ kind: 'error', title: 'Could not save', body: (e as Error).message }); } };
   return (
     <section className="stack sm">
-      <h3 className="xr-subhead">3 · Spending</h3>
+      <h3 className="xr-subhead">Spending</h3>
       <Card>
         <p style={{ marginTop: 0 }}>Ovelle, the Brand X-Ray and local AI cost nothing. Money is only spent if you connect a paid service and approve work that uses it — you are always asked first.</p>
         <div className="hstack" style={{ alignItems: 'flex-end' }}>
@@ -145,7 +145,7 @@ function BackupSection() {
   const backup = async () => { setBusy(true); try { await api.backup(); list.reload(); toast({ kind: 'success', title: 'Backup saved' }); } catch (e) { toast({ kind: 'error', title: 'Backup failed', body: (e as Error).message }); } finally { setBusy(false); } };
   return (
     <section className="stack sm">
-      <h3 className="xr-subhead">4 · Backup</h3>
+      <h3 className="xr-subhead">Backup</h3>
       <Card right={<Status color={last ? 'var(--teal)' : 'var(--amber)'}>{last ? `${list.data!.length} backup${list.data!.length === 1 ? '' : 's'}` : 'No backup yet'}</Status>}>
         <p style={{ marginTop: 0 }}>Saves your brands, reports and settings to a file in Ovelle’s <span className="mono">data/backups</span> folder.{last && when ? <> Latest: {ago(`${when[1]}T${when[2]}:${when[3]}:00Z`)}.</> : null}</p>
         <Btn small kind="primary" disabled={busy} onClick={() => void backup()}>{busy ? 'Backing up…' : 'Back up now'}</Btn>

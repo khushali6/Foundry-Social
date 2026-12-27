@@ -53,17 +53,17 @@ export function vendingTexture(): THREE.CanvasTexture {
   });
   t.anisotropy = 4; return t;
 }
-/** Wall wordmark: the Ovelle mark (four arcs of an O, the gold one stepping forward) plus "Ovelle", flat ink (no glow). Redrawn once the web font is available. */
+/** Wall wordmark: the Ovelle mark (four arcs of an O, the apricot one stepping forward) plus "Ovelle", flat navy ink (no glow). Redrawn once the web font is available. */
 function drawNeon(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.clearRect(0, 0, w, h);
   const cx = 170; const cy = h / 2; const k = 16.5; // 24-unit mark scaled to the wall
   const rot = (-14 * Math.PI) / 180; const gap = (15 * Math.PI) / 180; const q = Math.PI / 2;
   ctx.lineWidth = 2.8 * k; ctx.lineCap = 'round';
   for (let i = 0; i < 4; i++) {
-    const lift = i === 0 ? 1.5 * k : 0; ctx.strokeStyle = i === 0 ? '#ffba09' : '#1a1a1a';
+    const lift = i === 0 ? 1.5 * k : 0; ctx.strokeStyle = i === 0 ? '#e07a52' : '#0f1f35';
     ctx.beginPath(); ctx.ellipse(cx + lift, cy - lift, 6.2 * k, 8.3 * k, rot, -q + i * q + gap, i * q - gap); ctx.stroke();
   }
-  ctx.fillStyle = '#1a1a1a'; ctx.font = '700 230px "Inter Tight Variable", Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.fillStyle = '#0f1f35'; ctx.font = '600 230px "Inter Tight Variable", Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   ctx.fillText('Ovelle', 340, cy + 6);
 }
 export function neonTexture(w = 1536, h = 460): THREE.CanvasTexture { const t = canvasTexture(w, h, drawNeon); t.anisotropy = 8; return t; }

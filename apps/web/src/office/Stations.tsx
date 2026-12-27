@@ -17,7 +17,7 @@ import { STATUS_META } from './status';
  */
 type V3 = [number, number, number];
 const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
-const NAVY = '#2a1a12', SKY = '#6f97c4', MINT = '#f2c94c', APRICOT = '#d4612f', SUN = '#3b2116';
+const NAVY = '#0f1f35', SKY = '#6f97c4', MINT = '#f2c94c', APRICOT = '#d4612f', SUN = '#3b2116';
 /** Under reduced motion the stations hold still: status still shows through colour, but nothing loops. */
 const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const now = (clock: THREE.Clock) => (REDUCED ? 0 : clock.elapsedTime);
@@ -150,7 +150,7 @@ function LeoStation() {
       {[0, 2.1, 4.2].map((a) => <Leg key={a} p={[Math.sin(a) * 0.18, 0.62, Math.cos(a) * 0.18]} h={1.26} r={0.014} rot={[Math.cos(a) * 0.28, 0, -Math.sin(a) * 0.28]} />)}
       <group ref={head} position={[0, 1.3, 0]}>
         <mesh material={M('#1b2a3a', { roughness: 0.4, metalness: 0.3 })} castShadow><boxGeometry args={[0.22, 0.15, 0.13]} /></mesh>
-        <mesh position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]} material={M('#2a1a12', { roughness: 0.25, metalness: 0.6 })}><cylinderGeometry args={[0.055, 0.065, 0.12, 20]} /></mesh>
+        <mesh position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]} material={M('#0f1f35', { roughness: 0.25, metalness: 0.6 })}><cylinderGeometry args={[0.055, 0.065, 0.12, 20]} /></mesh>
         <mesh position={[0.07, 0.09, 0.0]}><sphereGeometry args={[0.018, 10, 8]} /><meshBasicMaterial ref={tally} color="#3a3f46" toneMapped={false} /></mesh>
       </group>
       {/* softbox */}

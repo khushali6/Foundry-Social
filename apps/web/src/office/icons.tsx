@@ -26,7 +26,7 @@ export const Icon: Record<string, () => JSX.Element> = {
   target: () => S(<><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" /></>),
 };
 const BADGE: Record<string, { icon: string; color: string }> = {
-  mira: { icon: 'sparkle', color: '#2a1a12' }, noah: { icon: 'doc', color: '#3f6a99' },
+  mira: { icon: 'sparkle', color: '#0f1f35' }, noah: { icon: 'doc', color: '#3f6a99' },
   ava: { icon: 'gear', color: '#16ca2e' }, leo: { icon: 'bars', color: '#ffa64d' },
 };
 export const badgeFor = (a: AgentDto) => BADGE[a.id] ?? { icon: 'person', color: a.appearance.accent };

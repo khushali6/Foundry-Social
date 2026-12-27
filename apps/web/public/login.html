@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="theme-color" content="#f6f0e7" />
+<meta name="theme-color" content="#eef3f8" />
 <link rel="icon" type="image/svg+xml" href="/brand/ovelle-icon.svg">
 <link rel="apple-touch-icon" href="/brand/ovelle-180.png">
 <title>Sign in · Ovelle</title>
 <style>
   /* Same tokens and self-hosted fonts as the landing page (site/index.html) and the app (src/styles.css). */
   @font-face{font-family:'Inter Tight';font-style:normal;font-weight:100 900;font-display:swap;src:url(/site/assets/fonts/inter-tight-latin-wght-normal.woff2) format('woff2')}
-  :root{--ivory:#f6f0e7;--ivory-2:#ece3d7;--paper:rgba(250,245,238,.62);--navy:#2a1a12;--ink-2:#5b4a3f;--ink-3:#6a594d;--line:rgba(42,26,18,.08);--line-2:rgba(42,26,18,.16);
-    --apricot:#d4612f;--sky:#6f97c4;--mint:#f2c94c;--sun:#3b2116;--bad:#b3402c;--ok:#4e7d49;
+  :root{--ivory:#eef3f8;--ivory-2:#e3eaf2;--paper:rgba(255,255,255,.62);--navy:#0f1f35;--ink-2:#3d4f66;--ink-3:#4f6079;--line:rgba(15,31,53,.08);--line-2:rgba(15,31,53,.16);
+    --apricot:#e07a52;--sky:#6f97c4;--mint:#e07a52;--sun:#0f1f35;--bad:#b3402c;--ok:#4e7d49;
     --serif:'Inter Tight',system-ui,sans-serif;--sans:'Inter Tight',system-ui,-apple-system,'Segoe UI',sans-serif;--ease:cubic-bezier(.22,1,.36,1)}
   *{box-sizing:border-box}
   body{margin:0;min-height:100svh;background:var(--ivory);color:var(--navy);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
@@ -36,23 +36,24 @@
   @media (prefers-reduced-motion:reduce){.rise{animation:none}}
 
   /* theme: as the landing page. Cream and brown, Inter Tight, glass panes over a slow nature video */
-  body{background:#2f5d9a}
-  .bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#2f5d9a}
+  body{background:#cfdcea}
+  .bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#cfdcea}
   .bg video,.bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-  .bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,22,48,.28),rgba(8,22,48,.1) 50%,rgba(8,22,48,.3))}
-  .card,.stat,.wrap{background:rgba(250,245,238,.55)!important;-webkit-backdrop-filter:blur(22px) saturate(130%);backdrop-filter:blur(22px) saturate(130%);border-color:rgba(255,255,255,.55)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 20px 40px -30px rgba(40,30,20,.35)}
+  .bg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(240,245,251,.7),rgba(240,245,251,.35) 55%,rgba(240,245,251,.2))}
+  .bg video,.bg img{filter:saturate(1.12) brightness(1.05)}
+  .card,.stat,.wrap{background:rgba(255,255,255,.55)!important;-webkit-backdrop-filter:blur(22px) saturate(130%);backdrop-filter:blur(22px) saturate(130%);border-color:rgba(255,255,255,.55)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 20px 40px -30px rgba(15,31,53,.35)}
   h1{font-weight:400!important;letter-spacing:-.045em!important}
-  button.primary,.btn.primary,button[type=submit]{background:#3b2116!important;border-color:#3b2116!important;color:#f6ede2!important;border-radius:999px}
+  button.primary,.btn.primary,button[type=submit]{background:#0f1f35!important;border-color:#0f1f35!important;color:#ffffff!important;border-radius:999px}
   @media (prefers-reduced-motion:reduce){.bg video{display:none}}
-  .page>section:not(.card){color:#fff;text-shadow:0 1px 16px rgba(20,12,8,.45)}
-  .page>section:not(.card) :is(h1 span,.lede,.fine,.more,.logo,p){color:rgba(255,255,255,.92)}
+  .page>section:not(.card){color:#0f1f35;text-shadow:none}
+  .page>section:not(.card) :is(h1 span,.lede,.fine,.more,.logo,p){color:#22324a}
 </style>
 </head>
 <body>
 <div class="bg" aria-hidden="true"><img src="/site/assets/bg/sky.webp" alt=""><video autoplay muted loop playsinline preload="auto" poster="/site/assets/bg/sky.webp" src="/site/assets/bg/sky.mp4"></video></div>
 <main class="page">
   <section>
-    <a class="logo" href="/site/" aria-label="About Ovelle"><i><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke-width="2.8" stroke-linecap="round"><path d="M13.12 2.33A6.2 8.3 -14 0 1 18.79 6.97" stroke="#ffba09"/><path d="M18.33 12.64A6.2 8.3 -14 0 1 15.5 19.39" stroke="#f6f0e7"/><path d="M12.38 20.17A6.2 8.3 -14 0 1 6.71 15.53" stroke="#f6f0e7"/><path d="M5.67 11.36A6.2 8.3 -14 0 1 8.5 4.61" stroke="#f6f0e7"/></g></svg></i>Ovelle</a>
+    <a class="logo" href="/site/" aria-label="About Ovelle"><i><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke-width="2.8" stroke-linecap="round"><path d="M13.12 2.33A6.2 8.3 -14 0 1 18.79 6.97" stroke="#e07a52"/><path d="M18.33 12.64A6.2 8.3 -14 0 1 15.5 19.39" stroke="#eef3f8"/><path d="M12.38 20.17A6.2 8.3 -14 0 1 6.71 15.53" stroke="#eef3f8"/><path d="M5.67 11.36A6.2 8.3 -14 0 1 8.5 4.61" stroke="#eef3f8"/></g></svg></i>Ovelle</a>
     <h1 class="rise">Sign in <span>to your studio.</span></h1>
     <p class="lede rise d1">Your own private workspace: your brand, your drafts and your AI team, kept apart from everyone else’s.</p>
     <div class="team rise d2" role="img" aria-label="Portraits of Mira, Noah, Ava and Leo"><span class="av" style="--i:0;--c:var(--apricot)"></span><span class="av" style="--i:1;--c:var(--sky)"></span><span class="av" style="--i:2;--c:var(--mint)"></span><span class="av" style="--i:3;--c:var(--sun)"></span></div>
@@ -74,7 +75,7 @@
     if (window.Clerk.user) { location.href = '/'; return; }
     const el = document.getElementById('signin'); el.innerHTML = '';
     window.Clerk.mountSignIn(el, { routing: 'hash', forceRedirectUrl: '/', signUpForceRedirectUrl: '/', appearance: {
-      variables: { colorPrimary: '#3b2116', colorText: '#2a1a12', colorTextSecondary: '#5b4a3f', colorBackground: '#faf5ee', colorInputBackground: '#ffffff', colorInputText: '#2a1a12', fontFamily: "'Inter Tight', system-ui, sans-serif", borderRadius: '12px' },
+      variables: { colorPrimary: '#0f1f35', colorText: '#0f1f35', colorTextSecondary: '#3d4f66', colorBackground: '#ffffff', colorInputBackground: '#ffffff', colorInputText: '#0f1f35', fontFamily: "'Inter Tight', system-ui, sans-serif", borderRadius: '12px' },
       elements: { card: { boxShadow: 'none', border: '0' }, rootBox: { width: '100%' } },
     } });
   } catch (e) {
