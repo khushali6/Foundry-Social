@@ -67,25 +67,21 @@ img{display:block;max-width:100%;height:auto}
 .stage.nogl::after{content:'';position:absolute;inset:0;background:radial-gradient(40% 40% at 25% 70%,rgba(10,42,156,.22),transparent 70%),radial-gradient(35% 35% at 70% 35%,rgba(200,16,26,.2),transparent 70%),radial-gradient(40% 40% at 80% 85%,rgba(231,185,76,.3),transparent 70%)}
 .say{position:absolute;inset:0;pointer-events:none;visibility:hidden}
 .say a,.say button{pointer-events:auto}
-.say .blk{position:absolute;max-width:min(36em,46vw)}
+.say .blk{position:absolute;left:var(--pad);top:19%;max-width:min(36em,40vw)}
 .ln{display:block;overflow:hidden;padding:.06em .08em .14em 0;margin-bottom:-.14em}
 .ln>span{display:block;will-change:transform}
 .say h1 .ln,.say h2 .ln,#team h2 .ln{white-space:nowrap}
 h1.hero{font-size:clamp(48px,7.2vw,132px)}
-.big{font-size:clamp(54px,12.2vw,220px)}
-.sub{display:inline-block;margin:.7em 0 .5em;padding:.55em .9em;border-radius:18px;font-size:clamp(18px,1.75vw,28px);line-height:1.25;max-width:22em}
+.big{font-size:clamp(54px,9.4vw,168px)}
+.who{display:inline-flex;align-items:center;gap:10px;margin:0 0 .9em;padding:5px 14px 5px 5px;border-radius:99px;font-size:16px}
+.who i{width:34px;height:34px;border-radius:50%;background:#e4d6cd url(assets/team-portraits.webp) no-repeat;background-size:400% 100%;background-position:calc(var(--i) * 100% / 3) 0;box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--c)}
+.who b{font-weight:900;letter-spacing:-.02em}
+.sub{display:inline-block;margin:.7em 0 .5em;padding:.55em .9em;border-radius:18px;font-size:clamp(17px,1.45vw,24px);line-height:1.3;max-width:20em}
+#s0 .blk{top:16%}
 .fade{will-change:opacity}
 .say .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:.4em}
 .tag{font-size:15px;padding:7px 13px;border-radius:99px}
 .c-cobalt{color:var(--cobalt)}.c-red{color:var(--red)}.c-ochre{color:var(--ochre)}.c-white{color:#fff}
-#s0 .blk{left:var(--pad);top:14%}
-#s1 .blk{left:41%;top:12%}
-#s2 .blk{left:var(--pad);top:12%}
-#s3 .blk{left:55%;top:52%}
-#s4 .blk{left:var(--pad);top:13%}
-#s5 .blk{left:56%;top:16%}
-#s6 .blk{left:var(--pad);top:12%}
-#s7 .blk{left:58%;top:54%}
 #s8 h2{position:absolute;left:var(--pad);right:calc(var(--pad) + 36px);top:11%;display:flex;justify-content:space-between;font-size:clamp(54px,11vw,200px)}
 #s8 .foot-l{position:absolute;left:var(--pad);bottom:36px;max-width:16em}
 #s8 .foot-l .sub{margin:0}
@@ -118,10 +114,12 @@ footer{padding:28px var(--pad) 40px;display:flex;justify-content:space-between;g
   .logo{font-size:29px}.logo img{width:26px;height:26px}
   .links{font-size:16px}.links .hide-s{display:none}
   .rail{right:4px;height:26vh}
-  .say .blk{left:20px!important;right:40px;top:88px!important;max-width:none}
+  .say .blk{left:20px;right:36px;top:84px;max-width:none}
+  .who{font-size:14px;margin-bottom:.6em}.who i{width:28px;height:28px}
+  .sub{font-size:16px}
+  .say .tags{display:none}
   h1.hero{font-size:min(14.4vw,96px)}
-  .big{font-size:min(19vw,150px)}
-  #s1 .blk,#s3 .blk,#s5 .blk,#s7 .blk{top:auto!important;bottom:72px}
+  .big{font-size:min(17vw,120px)}
   #s8 h2{top:92px;flex-direction:column;font-size:min(23vw,140px)}
   #s8 .foot-l{bottom:auto;top:calc(110px + min(46vw,280px))}
   #s8 .foot-r{right:auto;left:20px;bottom:40px;flex-wrap:wrap}
@@ -159,6 +157,7 @@ footer{padding:28px var(--pad) 40px;display:flex;justify-content:space-between;g
 
       <div class="say" id="s1" data-t="1.2,1.45,2.0,2.2">
         <div class="blk">
+          <div class="ln"><span><p class="who glass"><i style="--i:1;--c:#0a2a9c"></i><b>Noah</b> research</p></span></div>
           <h2 class="big c-cobalt"><span class="ln"><span>Research.</span></span></h2>
           <div class="ln"><span><p class="sub glass">Noah reads your site, your market and what people are talking about. Every fact keeps its source.</p></span></div>
         </div>
@@ -166,6 +165,7 @@ footer{padding:28px var(--pad) 40px;display:flex;justify-content:space-between;g
 
       <div class="say" id="s2" data-t="2.9,3.15,3.7,3.9">
         <div class="blk">
+          <div class="ln"><span><p class="who glass"><i style="--i:0;--c:#c8101a"></i><b>Mira</b> ideas</p></span></div>
           <h2 class="big c-red"><span class="ln"><span>Ideas.</span></span></h2>
           <div class="ln"><span><p class="sub glass">Mira pitches twelve. Some funny, some with a twist you won’t see coming, never the same video twice.</p></span></div>
         </div>
@@ -173,6 +173,7 @@ footer{padding:28px var(--pad) 40px;display:flex;justify-content:space-between;g
 
       <div class="say" id="s3" data-t="4.6,4.85,5.4,5.6">
         <div class="blk">
+          <div class="ln"><span><p class="who glass"><i style="--i:2;--c:#e7b94c"></i><b>Ava</b> critic</p></span></div>
           <h2 class="big c-ochre"><span class="ln"><span>Judged.</span></span></h2>
           <div class="ln"><span><p class="sub glass">Ava scores every idea for surprise, hook and fit with your brand. Most don’t make it.</p></span></div>
         </div>
@@ -180,6 +181,7 @@ footer{padding:28px var(--pad) 40px;display:flex;justify-content:space-between;g
 
       <div class="say" id="s4" data-t="6.3,6.55,7.1,7.3">
         <div class="blk">
+          <div class="ln"><span><p class="who glass"><i style="--i:0;--c:#c8101a"></i><b>Mira and Ava</b> write, critique, rewrite</p></span></div>
           <h2 class="big"><span class="ln"><span>Script.</span></span></h2>
           <div class="ln"><span><p class="sub glass">Written, critiqued and rewritten, up to three rounds, with every claim checked against your facts.</p></span></div>
         </div>
@@ -188,6 +190,7 @@ footer{padding:28px var(--pad) 40px;display:flex;justify-content:space-between;g
       <div class="say" id="s5" data-t="8.0,8.25,8.8,9.0">
         <div class="blk">
           <h2 class="big c-red"><span class="ln"><span>Your call.</span></span></h2>
+          <div class="ln"><span><p class="who glass"><i style="--c:#c8101a;background:#c8101a"></i><b>You</b> decide</p></span></div>
           <div class="ln"><span><p class="sub glass">Nothing is filmed until you say yes, and you see what it will cost first.</p></span></div>
           <div class="ln"><span><span class="tags"><span class="tag glass">Approvals</span><span class="tag glass">Spending caps</span><span class="tag glass">Nothing posts by itself</span></span></span></div>
         </div>
@@ -195,6 +198,7 @@ footer{padding:28px var(--pad) 40px;display:flex;justify-content:space-between;g
 
       <div class="say" id="s6" data-t="9.7,9.95,10.5,10.7">
         <div class="blk">
+          <div class="ln"><span><p class="who glass"><i style="--i:3;--c:#100d0c"></i><b>Leo</b> production</p></span></div>
           <h2 class="big"><span class="ln"><span>Filmed.</span></span></h2>
           <div class="ln"><span><p class="sub glass">Leo makes each shot, with your real product photos as the reference, and records the voice-over.</p></span></div>
         </div>
@@ -202,6 +206,7 @@ footer{padding:28px var(--pad) 40px;display:flex;justify-content:space-between;g
 
       <div class="say" id="s7" data-t="11.4,11.65,12.2,12.4">
         <div class="blk">
+          <div class="ln"><span><p class="who glass"><i style="--i:3;--c:#100d0c"></i><b>Leo</b> edit and sound</p></span></div>
           <h2 class="big c-cobalt"><span class="ln"><span>Cut.</span></span></h2>
           <div class="ln"><span><p class="sub glass">Cuts on the spoken words, captions burned in, sound at the level the platforms play.</p></span></div>
         </div>
