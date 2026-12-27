@@ -30,11 +30,11 @@ const smooth = (t: THREE.CanvasTexture, repX = 1, repY = 1) => { t.wrapS = t.wra
 export function floorTexture(repX = 5, repY = 5): THREE.CanvasTexture {
   const r = rnd(9);
   return smooth(canvasTexture(1024, 1024, (ctx: CanvasRenderingContext2D, w: number, h: number) => {
-    ctx.fillStyle = '#b9ab98'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const l = 54 + r() * 5; ctx.fillStyle = `hsl(${28 + r() * 6} ${12 + r() * 5}% ${l}%)`; ctx.fillRect(i * 512 + 2, j * 512 + 2, 508, 508); }
-    for (let k = 0; k < 26; k++) { ctx.strokeStyle = `rgba(${120 + r() * 40},${105 + r() * 30},${90 + r() * 25},${0.08 + r() * 0.12})`; ctx.lineWidth = 0.8 + r() * 2.2; ctx.beginPath(); let x = r() * w; let y = r() * h; ctx.moveTo(x, y); for (let s = 0; s < 30; s++) { x += (r() - 0.35) * 40; y += (r() - 0.5) * 26; ctx.lineTo(x, y); } ctx.stroke(); }
-    for (let i = 0; i < 9000; i++) { ctx.fillStyle = r() > 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(60,45,30,.04)'; ctx.fillRect(r() * w, r() * h, 1.5, 1.5); }
-    ctx.fillStyle = 'rgba(70,58,46,.55)'; ctx.fillRect(0, 0, w, 3); ctx.fillRect(0, 0, 3, h); ctx.fillRect(0, 511, w, 2); ctx.fillRect(511, 0, 2, h);
+    ctx.fillStyle = '#a9aea6'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const l = 66 + r() * 5; ctx.fillStyle = `hsl(${88 + r() * 14} ${5 + r() * 4}% ${l}%)`; ctx.fillRect(i * 512 + 2, j * 512 + 2, 508, 508); }
+    for (let k = 0; k < 26; k++) { ctx.strokeStyle = `rgba(${110 + r() * 30},${118 + r() * 30},${112 + r() * 25},${0.08 + r() * 0.12})`; ctx.lineWidth = 0.8 + r() * 2.2; ctx.beginPath(); let x = r() * w; let y = r() * h; ctx.moveTo(x, y); for (let s = 0; s < 30; s++) { x += (r() - 0.35) * 40; y += (r() - 0.5) * 26; ctx.lineTo(x, y); } ctx.stroke(); }
+    for (let i = 0; i < 9000; i++) { ctx.fillStyle = r() > 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(40,50,45,.04)'; ctx.fillRect(r() * w, r() * h, 1.5, 1.5); }
+    ctx.fillStyle = 'rgba(80,90,84,.45)'; ctx.fillRect(0, 0, w, 3); ctx.fillRect(0, 0, 3, h); ctx.fillRect(0, 511, w, 2); ctx.fillRect(511, 0, 2, h);
   }), repX, repY);
 }
 export function panelTexture(repX = 6, repY = 2): THREE.CanvasTexture {
@@ -73,26 +73,3 @@ export function skyTexture(): THREE.CanvasTexture {
 }
 
 /** Flat daytime panorama in the design-system palette: cream sky, gold sun, pastel hills and a pale low-rise town. Drawn once (seeded, deterministic). */
-function drawBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number) {
-    const hz = H * 0.56;
-    ctx.fillStyle = '#f0f0ec'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#ffba09'; ctx.beginPath(); ctx.arc(W * 0.72, hz - 260, 90, 0, Math.PI * 2); ctx.fill();
-    const cloud = (x: number, y: number, s: number) => { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(x, y, 220 * s, 46 * s, 23 * s); ctx.fill(); ctx.beginPath(); ctx.roundRect(x + 50 * s, y - 26 * s, 120 * s, 46 * s, 23 * s); ctx.fill(); };
-    cloud(W * 0.12, hz - 330, 1); cloud(W * 0.46, hz - 220, 0.8); cloud(W * 0.84, hz - 380, 0.7);
-    const hills = (base: number, amp: number, col: string, seed: number) => {
-      const rr = rnd(seed); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-60, H); let x = -60; ctx.lineTo(x, base);
-      while (x < W + 100) { const nx = x + 260 + rr() * 260; const peak = base - amp * (0.4 + rr() * 0.6); ctx.quadraticCurveTo((x + nx) / 2, peak, nx, base); x = nx; }
-      ctx.lineTo(W + 100, H); ctx.fill();
-    };
-    hills(hz + 30, 220, '#e3c7de', 5); hills(hz + 80, 160, '#add3e5', 9); hills(hz + 130, 110, '#c9f5e6', 13);
-    const town = (base: number, minH: number, maxH: number, cols: string[], seed: number) => {
-      const cr = rnd(seed); let x = -20; while (x < W + 20) { const w = 50 + cr() * 80; const h = minH + cr() * (maxH - minH); ctx.fillStyle = cols[Math.floor(cr() * cols.length)];
-        ctx.beginPath(); ctx.roundRect(x, base - h, w, h + 400, [10, 10, 0, 0]); ctx.fill();
-        ctx.fillStyle = 'rgba(26,26,26,.10)'; for (let wy = base - h + 16; wy < base - 10; wy += 22) for (let wx = x + 10; wx < x + w - 14; wx += 18) ctx.fillRect(wx, wy, 8, 10);
-        x += w + 10 + cr() * 18; }
-    };
-    town(hz + 230, 70, 200, ['#f7f7f3', '#ffffff', '#eaeae6'], 31); town(hz + 320, 50, 140, ['#ffffff', '#f7f7f3', '#d4d4d0'], 35);
-    ctx.fillStyle = '#eaeae6'; ctx.fillRect(0, hz + 320, W, H);
-}
-/** The daytime panorama as a JPEG data URL, used as the CSS backdrop behind the transparent 3D canvas (no per-frame cost, no parallax). */
-export function backdropUrl(): string { const c = document.createElement('canvas'); c.width = 2048; c.height = 1152; drawBackdrop(c.getContext('2d')!, c.width, c.height); return c.toDataURL('image/jpeg', 0.92); }

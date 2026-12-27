@@ -5,14 +5,12 @@ import { intel as intelApi } from '../intel/api';
 import { studio } from '../studio/api';
 import { useStore } from '../store';
 import { activeWorkflow } from '../Shell';
-import { backdropUrl } from '../office/materials';
 import { STATUS_META } from '../office/status';
 import { AgentPanel } from '../panels/AgentPanel';
 import { Avatar, TEAM_COLOR } from '../xray/brand';
 import { Btn, Progress, dur, money, useAsync, useTick, ask } from '../ui';
 
 const OfficeScene = lazy(() => import('../office/OfficeScene').then((m) => ({ default: m.OfficeScene })));
-let backdropCache = '';
 /** Phones and data-saver connections skip the 3D scene (about 1.4 MB) until asked; the office still works without it. */
 const lightMode = () => { try { return matchMedia('(max-width: 760px)').matches || !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData; } catch { return false; } };
 const LIVE_TYPES = new Set(['agent.task_started', 'agent.task_completed', 'agent.task_failed', 'approval.requested', 'approval.resolved', 'workflow.completed', 'workflow.failed', 'workflow.needs_attention', 'deliverable.created', 'task.revision_requested', 'agent.message_created', 'research.updated']);
@@ -82,7 +80,6 @@ function TeamList() {
 export function OfficePage() {
   const [scene, setScene] = useState(() => !lightMode());
   useTick(5000);
-  if (!backdropCache) backdropCache = backdropUrl();
   const wf = useStore((s) => activeWorkflow(s.workflows)); const events = useStore((s) => s.events); const agents = useStore((s) => s.agents); const order = useStore((s) => s.order);
   const selected = useStore((s) => s.selectedAgent); const setTab = useStore((s) => s.setTab); const quality = useStore((s) => s.quality); const showLabels = useStore((s) => s.showLabels);
   const brandId = useStore((s) => s.activeBrandId); const rev = useStore((s) => s.intelRev); const toast = useStore((s) => s.toast); const setupRequired = useStore((s) => s.setupRequired);
@@ -103,7 +100,7 @@ export function OfficePage() {
   const fmtTok = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
   return (
     <div className={`office${selected ? ' inspecting' : ''}`}>
-      <div className={`office-stage${scene ? '' : ' lite'}`} style={{ backgroundImage: `url(${backdropCache})` }}>
+      <div className={`office-stage${scene ? '' : ' lite'}`}>
         <div className="scene">{scene ? <Suspense fallback={null}><OfficeScene /></Suspense> : (
           <div className="office-light"><Btn onClick={() => setScene(true)}>Show the 3D office (about 1.4 MB)</Btn></div>
         )}</div>

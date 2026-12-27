@@ -1381,3 +1381,37 @@ h1, h2, h3, h4 { font-family: var(--font); }
   .canvas, .sidebar, .topbar, .card, .panel, .modal, .drawer, .menu, .toast { -webkit-backdrop-filter: none; backdrop-filter: none; background: #faf5ee; }
 }
 @media (prefers-reduced-motion: reduce) { .btn.primary:hover:not(:disabled) { transform: none; } .backdrop img { animation: none; } }
+/* ── UI pass: let the nature scene through, no solid cream panels ── */
+/* clearer glass: the scene stays recognisable behind the content; cards carry the reading surface */
+.canvas { background: rgba(255, 255, 255, 0.36); -webkit-backdrop-filter: blur(14px) saturate(150%); backdrop-filter: blur(14px) saturate(150%); }
+.canvas .card, .canvas .panel { background: rgba(255, 255, 255, 0.66); border-color: rgba(255, 255, 255, 0.7); }
+.sidebar, .topbar { background: rgba(255, 255, 255, 0.38); -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%); }
+.tabbar { background: rgba(255, 255, 255, 0.55); -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); border-top: 1px solid rgba(255, 255, 255, 0.6); }
+/* the office floats over the real scene: no beige stage, glass side panel and camera bar */
+.canvas.office { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.office, .office-stage { background-color: transparent; }
+.office-panel { background: rgba(255, 255, 255, 0.58); -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%); border-left-color: rgba(255, 255, 255, 0.55); }
+.op-av { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 0 3.5px var(--tc); }
+.office-stage .hud-controls { background: rgba(255, 255, 255, 0.62); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-color: rgba(255, 255, 255, 0.7); }
+/* phone drawer: solid enough that the page does not show through the menu */
+@media (max-width: 900px) { .sidebar { background: rgba(250, 248, 245, 0.94); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); } }
+/* consistent containers: side columns are cards too */
+.pl-list { background: rgba(255, 255, 255, 0.66); border: 1px solid rgba(255, 255, 255, 0.7); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-card); }
+.cs-rail { border-right: 0; padding: 14px 8px; background: rgba(255, 255, 255, 0.66); border: 1px solid rgba(255, 255, 255, 0.7); border-radius: var(--radius); box-shadow: var(--shadow-card); }
+/* date fields match the pill controls */
+input[type='date'] { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--input-line); background: var(--input); color: var(--text); font: 500 13px/1 var(--font); color-scheme: light; }
+input[type='date']::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: pointer; }
+input[type='date']:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* sidebar: the team sits right under the sections; the spare room goes above Advanced */
+.sb-nav { flex: 0 1 auto; }
+.sb-pinned { margin-top: auto; }
+/* empty Ideas page: what happens next */
+.idea-steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.idea-steps li { background: rgba(255, 255, 255, 0.5); border: 1px solid rgba(255, 255, 255, 0.7); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 6px; }
+.idea-steps .n { width: 26px; height: 26px; border-radius: 50%; background: var(--pri); color: #f6ede2; display: grid; place-items: center; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.idea-steps b { font-size: 15px; font-weight: 600; color: var(--hi); }
+.idea-steps p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+@media (max-width: 760px) { .idea-steps { grid-template-columns: 1fr; } }
+@media (prefers-reduced-transparency: reduce) { .canvas, .office-panel, .tabbar, .pl-list, .cs-rail { -webkit-backdrop-filter: none; backdrop-filter: none; background: #faf8f5; } }
+/* tall screens see a narrow slice of the wide scene: show the sea, not the stone wall */
+@media (max-aspect-ratio: 1/1) { .backdrop img, .backdrop video { object-position: 74% 50%; } }

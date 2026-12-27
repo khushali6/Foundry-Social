@@ -223,6 +223,15 @@ export function XrayView() {
 }
 
 type IdeaFilter = 'all' | XrayOpportunity['basis'];
+/** How ideas get made, shown under the empty Ideas page so it says what happens next. */
+function IdeaSteps() {
+  const steps = [
+    ['Noah reads your site', 'Your pages, your products and what people say about them, with a source kept for every fact.'],
+    ['Mira pitches ideas', 'Each idea says where it came from: your site, a gap in your market, or a suggestion.'],
+    ['You choose what to make', 'Open an idea, check its evidence and send it to Create. Nothing is filmed until you approve.'],
+  ];
+  return <ol className="idea-steps" aria-label="How ideas get made">{steps.map(([t, d], i) => <li key={t}><span className="n">{i + 1}</span><b>{t}</b><p>{d}</p></li>)}</ol>;
+}
 /** Ideas: a gallery of the latest X-Ray's ideas. Every tile says where it came from; open one to see the evidence and send it to Create. */
 export function OpportunitiesView() {
   const b = useBrand(); const x = useXray(b); const setTab = useStore((s) => s.setTab); const start = useStore((s) => s.startBrief);
@@ -230,7 +239,7 @@ export function OpportunitiesView() {
   const [f, setF] = useState<IdeaFilter>('all'); const [q, setQ] = useState(''); const [open, setOpen] = useState<number | null>(null);
   useEffect(() => { if (open === null) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
   if (x.loading) return <Page title="Ideas"><Loading /></Page>;
-  if (!r) return <Page title="Ideas" sub="Ideas come from the Brand X-Ray."><Card><Empty title={x.running ? 'The first X-Ray is running' : 'No ideas yet'} action={<Btn kind="primary" onClick={() => setTab('xray')}>{x.running ? 'Open X-Ray' : 'Run X-Ray'}</Btn>}>Run a Brand X-Ray to get ideas. It takes about a minute.</Empty></Card></Page>;
+  if (!r) return <Page title="Ideas" sub="Ideas come from the Brand X-Ray."><Card><Empty title={x.running ? 'The first X-Ray is running' : 'No ideas yet'} action={<Btn kind="primary" onClick={() => setTab('xray')}>{x.running ? 'Open X-Ray' : 'Run X-Ray'}</Btn>}>Run a Brand X-Ray to get ideas. It takes about a minute.</Empty></Card><IdeaSteps /></Page>;
   const ops = r.opportunities.map((o, i) => ({ o, i }));
   const count = (k: IdeaFilter) => (k === 'all' ? ops.length : ops.filter(({ o }) => o.basis === k).length);
   const shown = ops.filter(({ o }) => (f === 'all' || o.basis === f) && (!q.trim() || `${o.title} ${o.idea} ${o.format}`.toLowerCase().includes(q.trim().toLowerCase())));
