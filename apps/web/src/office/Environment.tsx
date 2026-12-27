@@ -4,7 +4,7 @@ import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { FLOOR, LOUNGE_SOFA, MEETING_RUG, TV_UNIT } from '@ovelle/shared';
 import { useStore } from '../store';
-import { canvasTexture, floorTexture, neonTexture, panelTexture, redraw, redrawNeon, wrapText } from './materials';
+import { canvasTexture, floorTexture, markReady, neonTexture, panelTexture, redraw, redrawNeon, wrapText } from './materials';
 import { KHR, asset } from './models';
 import { MeetingTable, OfficeChair, Planter, RoundTable, Shelving } from './furniture';
 import { StudioZones } from './StudioZones';
@@ -149,7 +149,7 @@ function CorkBoard() {
 function NeonSign() {
   const tex = useMemo(() => neonTexture(), []);
   const mat = useRef<THREE.MeshBasicMaterial>(null!);
-  useEffect(() => { let live = true; void document.fonts?.load('700 120px "Inter Tight Variable"').then(() => { if (live) redrawNeon(tex); }); return () => { live = false; }; }, [tex]);
+  useEffect(() => { let live = true; void Promise.all([document.fonts?.load('700 120px "Inter Tight Variable"'), markReady]).then(() => { if (live) redrawNeon(tex); }); return () => { live = false; }; }, [tex]);
   // mounted on the inside of the glass, below the top frame, so no post or rail crosses the letters
   return <mesh position={[2.2, 2.95, W.z0 + 0.2]}><planeGeometry args={[4.4, 1.32]} /><meshBasicMaterial ref={mat} map={tex} transparent toneMapped={false} depthWrite={false} /></mesh>;
 }

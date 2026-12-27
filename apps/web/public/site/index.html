@@ -6,7 +6,8 @@
 <meta name="description" content="Shape one brief into a finished, on-brand video, with four AI teammates and you approving every step.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f6f0e7">
-<link rel="icon" type="image/svg+xml" href="/brand/ovelle-icon.svg">
+<link rel="icon" type="image/png" sizes="64x64" href="/brand/ovelle-64.png">
+<link rel="apple-touch-icon" href="/brand/ovelle-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&display=swap" rel="stylesheet">
@@ -73,8 +74,8 @@ html.lenis,html.lenis body{height:auto}
 .pill{background:var(--pill);border-radius:999px;padding:10px 24px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;transition:background .4s var(--ease),transform .4s var(--ease)}
 .pill:hover{background:#ffffff;transform:translateY(-1px)}
 .logo{width:44px;height:44px;display:grid;place-items:center}
-.logo svg{width:40px;height:40px;transition:transform .8s var(--ease)}
-.logo:hover svg{transform:rotate(90deg)}
+.logo img{width:40px;height:40px;border-radius:10px;transition:transform .8s var(--ease)}
+.logo:hover img{transform:scale(1.06)}
 .nav-r{display:flex;justify-content:flex-end;align-items:center;gap:22px}
 .lang{display:flex;align-items:center;gap:8px;font-size:13px}
 .lang .flag{width:20px;height:14px;border-radius:2px;display:block}
@@ -424,6 +425,14 @@ body{color:var(--ink)}
 .sec-head::before,.hero-head::before,.cta::after{content:"";position:absolute;left:50%;top:50%;width:min(980px,100%);height:150%;transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(242,247,252,.62),rgba(242,247,252,.28) 60%,transparent);z-index:-1;pointer-events:none}
 .hero-head{position:relative;z-index:0}
 .nw{white-space:nowrap}
+/* the 3D mark above the headline */
+.hero-mark{width:clamp(96px,7.8vw,112px);margin:-74px auto -11px;position:relative;z-index:2}
+@media (max-width:860px){.hero-mark{width:88px;margin:-4px auto 2px}}
+/* while the big mark is on screen it stands in for the nav logo */
+.logo{transition:opacity .45s var(--ease)}
+html.mark-on .logo{opacity:0;pointer-events:none}
+html.mark-on .nav{pointer-events:none}
+html.mark-on .nav :is(.nav-l,.nav-r){pointer-events:auto}
 .h-display{filter:none;color:var(--ink)}
 .h-display .w>span{background:none;-webkit-text-fill-color:var(--ink);color:var(--ink)}
 .hero-sub{font-style:normal;color:#22324a;text-shadow:none;max-width:560px;margin:20px auto 0;font-size:clamp(16px,1.35vw,19px)}
@@ -510,7 +519,7 @@ body{color:var(--ink)}
       <a class="pill" href="#features">The team</a>
       <a class="pill" href="#pricing">Production</a>
     </nav>
-    <a class="logo" href="#product" aria-label="Ovelle"><svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0f1f35"/><circle cx="12" cy="12" r="6.9" fill="none" stroke="#fff" stroke-width="2.3"/><path d="M8.1 14.3a3.9 3.9 0 0 1 7.8 0z" fill="#e07a52"/><path d="M7.3 14.3h9.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg></a>
+    <a class="logo" href="#product" aria-label="Ovelle"><img class="logo-mark" src="/brand/ovelle-128.png" width="40" height="40" alt=""></a>
     <div class="nav-r">
       <a class="btn-dark" href="/">Open Ovelle</a>
       <button class="burger" id="burger" aria-label="Menu"><i></i><i></i></button>
@@ -529,6 +538,7 @@ body{color:var(--ink)}
 <section class="hero" id="product">
   <div class="wrap">
     <div class="hero-head">
+      <div class="hero-mark" id="heroMark" title="Ovelle"></div>
       <h1 class="h-display split" data-split style="--base:150ms">One brief in. <br>A finished <span class="nw">video out.</span></h1>
       <p class="hero-sub rv" style="--base:700ms">Four AI teammates research your brand, pitch ideas, write and film a short video. You approve every step.</p>
     </div>
@@ -679,6 +689,9 @@ body{color:var(--ink)}
 </section>
 </main>
 
+<script type="module">import { mountLogo3D } from "/site/assets/logo3d.js";
+const hm = document.getElementById("heroMark"); mountLogo3D(hm, { scrollSpin: true });
+new IntersectionObserver(([e]) => document.documentElement.classList.toggle("mark-on", e.isIntersecting), { rootMargin: "-40px 0px 0px 0px" }).observe(hm);</script>
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
 <script>
 document.documentElement.classList.add('js');

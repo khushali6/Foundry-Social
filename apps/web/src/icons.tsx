@@ -51,12 +51,7 @@ const P: Record<string, JSX.Element> = {
 export function I({ n, size = 18, className }: { n: keyof typeof P | string; size?: number; className?: string }) {
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">{P[n] ?? P.info}</svg>;
 }
-/** Ovelle mark: an O with the sun rising on its horizon (apricot sun, white ring and horizon) on a navy tile. Source: public/brand/ovelle-icon.svg. */
+/** Ovelle mark: three paper ribbons swirling around a play-shaped opening, one lit apricot, on a navy tile. Source: public/brand/ovelle-*.png. */
 export const Logo = ({ size = 28 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden focusable="false">
-    <rect width="24" height="24" rx="6" fill="#0f1f35" />
-    <circle cx="12" cy="12" r="6.9" fill="none" stroke="#fff" strokeWidth="2.3" />
-    <path d="M8.1 14.3a3.9 3.9 0 0 1 7.8 0z" fill="#e07a52" />
-    <path d="M7.3 14.3h9.4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
-  </svg>
+  <img src="/brand/ovelle-128.png" width={size} height={size} alt="" aria-hidden draggable={false} style={{ display: 'block', borderRadius: Math.round(size * 0.22) }} />
 );

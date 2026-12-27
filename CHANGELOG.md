@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- New logo, "Sunrise O": an O with an apricot sun rising on its horizon, white on a navy tile. It replaces the four-arc O on the favicon, the app icons (180 and 512 px, full-bleed squares so iOS rounds them), the app sidebar, the landing page, sign-in, the waiting list and the office wall.
+- New logo: three paper ribbons swirling around a play-shaped opening, one lit apricot, on a navy tile (the owner's artwork). It is the favicon, the app icons, and the logo in the app sidebar, the landing nav, sign-in, the waiting list and on the office wall.
+- The landing page opens with a live 3D version of the logo (`/site/assets/logo3d.js`, plain WebGL, no library): the ribbons fly in and lock together, the mark tilts toward the pointer, opens slightly on hover, spins on click, turns a third every few seconds and with scrolling, and pauses off screen. With reduced motion it is still; without WebGL it shows the artwork.
 - Operator screen at `/admin` for the waiting list (places in use, who is waiting, admit the next group, admit one, +3 days, turn off). Emails are shown as plain text.
 - Live updates catch up by polling if the event stream is cut or held back by a proxy, and never show an event twice.
 - A proxy's own error page (too large, server down) now shows a plain message instead of a parse error.
