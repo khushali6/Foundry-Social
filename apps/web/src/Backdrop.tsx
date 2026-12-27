@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
-// The same slow nature video as the landing page (public/site), behind the whole app, under a cream veil.
+// The looping sky (public/site/assets/bg), the same as the landing page, behind the whole app.
 // The still shows until the video plays; with reduced motion only the still is shown. Paused while the tab is hidden.
-const CDN = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/';
-const VIDEO = `${CDN}hf_20261022_054532_4648c53b-8840-4872-b054-016a86833f5c.mp4`;
-const STILL = `${CDN}hf_20261021_093821_db49f268-cd69-4ac0-b92b-e0b8a7062322.png`;
+const VIDEO = '/site/assets/bg/sky.mp4';
+const STILL = '/site/assets/bg/sky.webp';
 
 export function Backdrop() {
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

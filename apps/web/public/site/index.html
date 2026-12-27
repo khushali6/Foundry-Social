@@ -189,7 +189,7 @@ body.menu-open .mmenu a:nth-child(4){transition-delay:.18s}
 .prod-shell::before{content:"";position:absolute;width:700px;height:700px;border-radius:50%;left:50%;transform:translateX(-50%);top:40%;background:radial-gradient(circle,rgba(255,241,214,.9),transparent 65%);filter:blur(10px);pointer-events:none}
 .stage{position:relative;margin-top:30px;display:grid;grid-template-columns:1fr 1.05fr 1fr;align-items:end;gap:20px}
 .stage .col{display:flex;flex-direction:column;gap:14px;padding-bottom:48px}
-.g-card{background:rgba(255,255,255,.62);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.85);border-radius:20px;padding:16px;box-shadow:0 20px 40px -30px rgba(40,30,20,.35);transition:opacity 1.1s var(--ease) var(--rvd),transform 1.1s var(--ease) var(--rvd),filter 1.1s var(--ease) var(--rvd),translate .6s var(--ease),box-shadow .6s var(--ease)}
+.g-card{background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.85);border-radius:20px;padding:16px;box-shadow:0 20px 40px -30px rgba(40,30,20,.35);transition:opacity 1.1s var(--ease) var(--rvd),transform 1.1s var(--ease) var(--rvd),filter 1.1s var(--ease) var(--rvd),translate .6s var(--ease),box-shadow .6s var(--ease)}
 .g-card:hover{translate:0 -4px}
 .lbl{font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:#8a7a6e}
 .g-card h5{font-size:17px;font-weight:400;letter-spacing:-.01em}
@@ -299,31 +299,31 @@ body.menu-open .mmenu a:nth-child(4){transition-delay:.18s}
   .mark{display:none}
   .legal{flex-direction:column;align-items:center;gap:6px;margin-top:40px;text-align:center}
 }
-/* ── nature everywhere: one fixed scene behind the page, no beige fills ── */
-body{background:#7f97a6}
-.scene{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#7f97a6}
+/* ── one looping sky behind the page, no beige fills ── */
+body{background:#2f5d9a}
+.scene{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#2f5d9a}
 .scene .layer{position:absolute;inset:0;opacity:0;transition:opacity 1.6s var(--ease-io)}
 .scene .layer.on{opacity:1}
-.scene::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,14,9,.34) 0%,rgba(22,14,9,.12) 38%,rgba(22,14,9,.14) 70%,rgba(22,14,9,.4) 100%)}
+.scene::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,22,48,.3) 0%,rgba(8,22,48,.1) 38%,rgba(8,22,48,.12) 70%,rgba(8,22,48,.34) 100%)}
 .h-display{filter:drop-shadow(0 4px 24px rgba(20,12,8,.28))}
 .h-display .w>span{background:linear-gradient(180deg,#ffffff 0%,#f4e9dc 100%);-webkit-background-clip:text;background-clip:text}
 .hero-sub{color:rgba(255,255,255,.94);text-shadow:0 1px 14px rgba(20,12,8,.35)}
 .hero-card,.bento-shell,.prod-shell{background:transparent;box-shadow:none}
 .bento-shell::before,.prod-shell::before{display:none}
-.studio{background:rgba(255,255,255,.34);border-color:rgba(255,255,255,.6)}
+.studio{background:rgba(255,255,255,.62);border-color:rgba(255,255,255,.75)}
 .sec-head .h2,.sec-head .h2 .w>span{color:#fff}
 .sec-head .h2{text-shadow:0 2px 22px rgba(20,12,8,.3)}
 .sec-head .h2 .lt,.sec-head .h2 .lt .w>span{color:rgba(255,255,255,.8)}
 .sec-head .lead{color:#fff;font-weight:500;text-shadow:0 1px 3px rgba(20,12,8,.35),0 2px 18px rgba(20,12,8,.5)}
 /* a soft shade behind each section title so white text holds over bright sky */
 .sec-head::before{content:"";position:absolute;left:50%;top:50%;width:min(900px,110%);height:150%;transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(22,14,9,.32),rgba(22,14,9,.12) 60%,transparent);z-index:-1;pointer-events:none}
-:root{--glass:rgba(255,255,255,.5);--glass-b:rgba(255,255,255,.6)}
+:root{--glass:rgba(255,255,255,.64);--glass-b:rgba(255,255,255,.75)}
 .cta{background:transparent}
 .cta::before{background:linear-gradient(90deg,rgba(22,14,9,.5) 0%,rgba(22,14,9,.22) 40%,transparent 68%)}
 .cta h2,.cta h2 .w>span{color:#fff}
 .cta h2{text-shadow:0 4px 30px rgba(20,12,8,.3)}
 .cta>p{color:rgba(255,255,255,.94);text-shadow:0 1px 12px rgba(20,12,8,.4)}
-.foot{margin:24px 0;padding:56px 40px 24px;border-radius:34px;background:rgba(255,255,255,.74);-webkit-backdrop-filter:blur(22px) saturate(130%);backdrop-filter:blur(22px) saturate(130%);border:1px solid rgba(255,255,255,.6)}
+.foot{margin:24px 0;padding:56px 40px 24px;border-radius:34px;background:rgba(255,255,255,.8);-webkit-backdrop-filter:blur(22px) saturate(130%);backdrop-filter:blur(22px) saturate(130%);border:1px solid rgba(255,255,255,.6)}
 .pill,.lang,.burger{background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .pill:hover{background:rgba(255,255,255,.82)}
 .lang{padding:9px 14px;border-radius:999px}
@@ -414,23 +414,14 @@ body{background:#7f97a6}
   .btn-white{padding:14px}
 }
 @media (prefers-reduced-motion:reduce){.in .bar .t b{animation:none}}
-@media (max-aspect-ratio:1/1){.scene .media{object-position:74% 50%}}
 </style>
 </head>
 <body>
-<!-- one nature scene behind the whole page; it changes with the section in view -->
+<!-- one looping sky behind the whole page -->
 <div class="scene" id="scene" aria-hidden="true">
-  <div class="layer on" data-scene="hero">
-    <video class="media" id="v-hero" autoplay muted loop playsinline preload="auto" poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093821_db49f268-cd69-4ac0-b92b-e0b8a7062322.png"></video>
-    <img class="media kb" data-fallback="v-hero" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093821_db49f268-cd69-4ac0-b92b-e0b8a7062322.png" alt="">
-  </div>
-  <div class="layer" data-scene="bento">
-    <video class="media" id="v-bento" autoplay muted loop playsinline preload="metadata" poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093819_8ee49f04-c4b4-4be9-9788-e5f7030697ce.png"></video>
-    <img class="media kb" data-fallback="v-bento" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093819_8ee49f04-c4b4-4be9-9788-e5f7030697ce.png" alt="">
-  </div>
-  <div class="layer" data-scene="cta">
-    <video class="media" id="v-cta" autoplay muted loop playsinline preload="metadata" poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093820_6e4510b1-3415-4522-80ef-8d3f9cebcfa5.png"></video>
-    <img class="media kb" data-fallback="v-cta" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093820_6e4510b1-3415-4522-80ef-8d3f9cebcfa5.png" alt="">
+  <div class="layer on">
+    <video class="media" id="v-bg" autoplay muted loop playsinline preload="auto" poster="/site/assets/bg/sky.webp"></video>
+    <img class="media kb" data-fallback="v-bg" src="/site/assets/bg/sky.webp" alt="">
   </div>
 </div>
 
@@ -457,7 +448,7 @@ body{background:#7f97a6}
 
 <main>
 <!-- 1 · hero -->
-<section class="hero" id="product" data-scene="hero">
+<section class="hero" id="product">
   <div class="wrap">
     <div class="hero-head">
       <h1 class="h-display split" data-split style="--base:150ms">Creative AI,<br>Redesigned</h1>
@@ -486,7 +477,7 @@ body{background:#7f97a6}
 </section>
 
 <!-- 2 · bento -->
-<section class="s-bento" id="features" data-scene="bento">
+<section class="s-bento" id="features">
   <div class="wrap">
     <div class="bento-shell">
       <div class="sec-head">
@@ -540,7 +531,7 @@ body{background:#7f97a6}
 </section>
 
 <!-- 3 · production -->
-<section class="s-prod" id="pricing" data-scene="hero">
+<section class="s-prod" id="pricing">
   <div class="wrap">
     <div class="prod-shell">
       <div class="sec-head">
@@ -589,7 +580,7 @@ body{background:#7f97a6}
 </section>
 
 <!-- 4 · CTA + footer -->
-<section class="s-foot" id="start" data-scene="cta">
+<section class="s-foot" id="start">
   <div class="wrap">
     <div class="cta rv rv-scale">
       <h2 class="split" data-split>Craft<br>Ideas</h2>
@@ -615,9 +606,7 @@ body{background:#7f97a6}
 document.documentElement.classList.add('js');
 
 const VIDEOS = {
-  "v-hero":  "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261022_054532_4648c53b-8840-4872-b054-016a86833f5c.mp4",
-  "v-bento": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261022_054543_65a4e3d3-ce77-45a9-8917-60ce35999ea7.mp4",
-  "v-cta":   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261022_054543_cc94675a-b1cc-47a8-8843-c55665b0f33b.mp4"
+  "v-bg": "/site/assets/bg/sky.mp4"
 };
 
 (() => {
@@ -758,32 +747,6 @@ const VIDEOS = {
     else target.scrollIntoView({ behavior: 'smooth' });
   }));
   document.getElementById('burger').addEventListener('click', () => document.body.classList.toggle('menu-open'));
-})();
-</script>
-<script>
-// the page's one nature scene: show the layer named by the section in view, and pause the clips nobody can see
-(() => {
-  const layers = [...document.querySelectorAll('#scene .layer')];
-  const sections = [...document.querySelectorAll('section[data-scene]')];
-  let current = 'hero';
-  const show = (name) => {
-    if (name === current) return; current = name;
-    layers.forEach(l => {
-      const on = l.dataset.scene === name, v = l.querySelector('video');
-      l.classList.toggle('on', on);
-      if (on) v.play().catch(() => {}); else setTimeout(() => { if (!l.classList.contains('on')) v.pause(); }, 1700);
-    });
-  };
-  const pick = () => {
-    const mid = innerHeight * 0.5; let name = sections[0].dataset.scene;
-    for (const s of sections) if (s.getBoundingClientRect().top <= mid) name = s.dataset.scene;
-    show(name);
-  };
-  let ticking = false;
-  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { pick(); ticking = false; }); } }, { passive: true });
-  // only the first scene plays at load
-  layers.slice(1).forEach(l => l.querySelector('video').addEventListener('play', function p() { if (!l.classList.contains('on')) this.pause(); }, { once: true }));
-  pick();
 })();
 </script>
 </body>

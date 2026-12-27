@@ -1343,14 +1343,14 @@ button.hm-row { cursor: pointer; border-radius: 6px; } button.hm-row:hover { bac
   --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 30px 60px -30px rgba(40, 20, 10, 0.4);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
-body { background: #7f97a6; }
+body { background: #2f5d9a; }
 .app, .canvas { background: transparent; }
 .app { position: relative; isolation: isolate; }
 /* the moving backdrop: a nature video, fixed behind everything, with only a light shade; the content sits on glass */
-.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #7f97a6; pointer-events: none; }
+.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #2f5d9a; pointer-events: none; }
 .backdrop img, .backdrop video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .backdrop img { animation: bd-kb 26s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; transition: opacity 1.2s; }
-.backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22, 14, 9, 0.16) 0%, rgba(22, 14, 9, 0.06) 50%, rgba(22, 14, 9, 0.2) 100%); }
+.backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8, 22, 48, 0.14) 0%, rgba(8, 22, 48, 0.04) 50%, rgba(8, 22, 48, 0.18) 100%); }
 @keyframes bd-kb { from { transform: scale(1.04); } to { transform: scale(1.12) translate3d(-1.5%, -1%, 0); } }
 /* glass surfaces */
 .canvas { margin: 0 12px 12px 0; border-radius: 24px; background: rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: blur(26px) saturate(130%); backdrop-filter: blur(26px) saturate(130%); border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 30px 60px -40px rgba(20, 12, 8, 0.45); }
@@ -1383,14 +1383,14 @@ h1, h2, h3, h4 { font-family: var(--font); }
 @media (prefers-reduced-motion: reduce) { .btn.primary:hover:not(:disabled) { transform: none; } .backdrop img { animation: none; } }
 /* ── UI pass: let the nature scene through, no solid cream panels ── */
 /* clearer glass: the scene stays recognisable behind the content; cards carry the reading surface */
-.canvas { background: rgba(255, 255, 255, 0.36); -webkit-backdrop-filter: blur(14px) saturate(150%); backdrop-filter: blur(14px) saturate(150%); }
-.canvas .card, .canvas .panel { background: rgba(255, 255, 255, 0.66); border-color: rgba(255, 255, 255, 0.7); }
-.sidebar, .topbar { background: rgba(255, 255, 255, 0.38); -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%); }
-.tabbar { background: rgba(255, 255, 255, 0.55); -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); border-top: 1px solid rgba(255, 255, 255, 0.6); }
+.canvas { background: rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); }
+.canvas .card, .canvas .panel { background: rgba(255, 255, 255, 0.72); border-color: rgba(255, 255, 255, 0.8); }
+.sidebar, .topbar { background: rgba(255, 255, 255, 0.64); -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%); }
+.tabbar { background: rgba(255, 255, 255, 0.72); -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); border-top: 1px solid rgba(255, 255, 255, 0.6); }
 /* the office floats over the real scene: no beige stage, glass side panel and camera bar */
 .canvas.office { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .office, .office-stage { background-color: transparent; }
-.office-panel { background: rgba(255, 255, 255, 0.58); -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%); border-left-color: rgba(255, 255, 255, 0.55); }
+.office-panel { background: rgba(255, 255, 255, 0.7); -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%); border-left-color: rgba(255, 255, 255, 0.55); }
 .op-av { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 0 3.5px var(--tc); }
 .office-stage .hud-controls { background: rgba(255, 255, 255, 0.62); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-color: rgba(255, 255, 255, 0.7); }
 /* phone drawer: solid enough that the page does not show through the menu */
@@ -1413,5 +1413,3 @@ input[type='date']:focus-visible { outline: 2px solid var(--focus); outline-offs
 .idea-steps p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
 @media (max-width: 760px) { .idea-steps { grid-template-columns: 1fr; } }
 @media (prefers-reduced-transparency: reduce) { .canvas, .office-panel, .tabbar, .pl-list, .cs-rail { -webkit-backdrop-filter: none; backdrop-filter: none; background: #faf8f5; } }
-/* tall screens see a narrow slice of the wide scene: show the sea, not the stone wall */
-@media (max-aspect-ratio: 1/1) { .backdrop img, .backdrop video { object-position: 74% 50%; } }
