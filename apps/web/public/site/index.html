@@ -133,7 +133,7 @@ body.menu-open .mmenu a:nth-child(4){transition-delay:.18s}
 @keyframes sheen{to{transform:translateX(100%)}}
 
 /* ── shared section heads ── */
-.sec-head{text-align:center;position:relative}
+.sec-head{text-align:center;position:relative;z-index:0}
 .eyebrow{display:inline-block;font-size:10.5px;text-transform:uppercase;letter-spacing:.14em;background:rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.8);padding:6px 12px;border-radius:999px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--ink-2)}
 .lead{max-width:440px;margin:16px auto 0;font-size:14px;color:var(--ink-2);line-height:1.55}
 
@@ -299,9 +299,56 @@ body.menu-open .mmenu a:nth-child(4){transition-delay:.18s}
   .mark{display:none}
   .legal{flex-direction:column;align-items:center;gap:6px;margin-top:40px;text-align:center}
 }
+/* ── nature everywhere: one fixed scene behind the page, no beige fills ── */
+body{background:#7f97a6}
+.scene{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#7f97a6}
+.scene .layer{position:absolute;inset:0;opacity:0;transition:opacity 1.6s var(--ease-io)}
+.scene .layer.on{opacity:1}
+.scene::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,14,9,.34) 0%,rgba(22,14,9,.12) 38%,rgba(22,14,9,.14) 70%,rgba(22,14,9,.4) 100%)}
+.h-display{filter:drop-shadow(0 4px 24px rgba(20,12,8,.28))}
+.h-display .w>span{background:linear-gradient(180deg,#ffffff 0%,#f4e9dc 100%);-webkit-background-clip:text;background-clip:text}
+.hero-sub{color:rgba(255,255,255,.94);text-shadow:0 1px 14px rgba(20,12,8,.35)}
+.hero-card,.bento-shell,.prod-shell{background:transparent;box-shadow:none}
+.bento-shell::before,.prod-shell::before{display:none}
+.studio{background:rgba(255,255,255,.34);border-color:rgba(255,255,255,.6)}
+.sec-head .h2,.sec-head .h2 .w>span{color:#fff}
+.sec-head .h2{text-shadow:0 2px 22px rgba(20,12,8,.3)}
+.sec-head .h2 .lt,.sec-head .h2 .lt .w>span{color:rgba(255,255,255,.8)}
+.sec-head .lead{color:#fff;font-weight:500;text-shadow:0 1px 3px rgba(20,12,8,.35),0 2px 18px rgba(20,12,8,.5)}
+/* a soft shade behind each section title so white text holds over bright sky */
+.sec-head::before{content:"";position:absolute;left:50%;top:50%;width:min(900px,110%);height:150%;transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(22,14,9,.32),rgba(22,14,9,.12) 60%,transparent);z-index:-1;pointer-events:none}
+:root{--glass:rgba(255,255,255,.5);--glass-b:rgba(255,255,255,.6)}
+.cta{background:transparent}
+.cta::before{background:linear-gradient(90deg,rgba(22,14,9,.5) 0%,rgba(22,14,9,.22) 40%,transparent 68%)}
+.cta h2,.cta h2 .w>span{color:#fff}
+.cta h2{text-shadow:0 4px 30px rgba(20,12,8,.3)}
+.cta>p{color:rgba(255,255,255,.94);text-shadow:0 1px 12px rgba(20,12,8,.4)}
+.foot{margin:24px 0;padding:56px 40px 24px;border-radius:34px;background:rgba(255,255,255,.74);-webkit-backdrop-filter:blur(22px) saturate(130%);backdrop-filter:blur(22px) saturate(130%);border:1px solid rgba(255,255,255,.6)}
+.pill,.lang,.burger{background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.pill:hover{background:rgba(255,255,255,.82)}
+.lang{padding:9px 14px;border-radius:999px}
+.nav.scrolled{background:rgba(255,255,255,.16);box-shadow:0 1px 0 rgba(255,255,255,.3)}
+.mmenu{background:rgba(255,255,255,.72)}
+@media (max-width:640px){.foot{padding:36px 20px 20px;border-radius:24px}.cta::before{background:linear-gradient(180deg,transparent 0%,rgba(22,14,9,.3) 45%,rgba(22,14,9,.55) 100%)}}
+@media (prefers-reduced-motion:reduce){.scene video{visibility:hidden}.scene img{opacity:1!important}}
 </style>
 </head>
 <body>
+<!-- one nature scene behind the whole page; it changes with the section in view -->
+<div class="scene" id="scene" aria-hidden="true">
+  <div class="layer on" data-scene="hero">
+    <video class="media" id="v-hero" autoplay muted loop playsinline preload="auto" poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093821_db49f268-cd69-4ac0-b92b-e0b8a7062322.png"></video>
+    <img class="media kb" data-fallback="v-hero" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093821_db49f268-cd69-4ac0-b92b-e0b8a7062322.png" alt="">
+  </div>
+  <div class="layer" data-scene="bento">
+    <video class="media" id="v-bento" autoplay muted loop playsinline preload="metadata" poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093819_8ee49f04-c4b4-4be9-9788-e5f7030697ce.png"></video>
+    <img class="media kb" data-fallback="v-bento" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093819_8ee49f04-c4b4-4be9-9788-e5f7030697ce.png" alt="">
+  </div>
+  <div class="layer" data-scene="cta">
+    <video class="media" id="v-cta" autoplay muted loop playsinline preload="metadata" poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093820_6e4510b1-3415-4522-80ef-8d3f9cebcfa5.png"></video>
+    <img class="media kb" data-fallback="v-cta" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093820_6e4510b1-3415-4522-80ef-8d3f9cebcfa5.png" alt="">
+  </div>
+</div>
 
 <header class="nav" id="nav">
   <div class="wrap">
@@ -327,16 +374,13 @@ body.menu-open .mmenu a:nth-child(4){transition-delay:.18s}
 
 <main>
 <!-- 1 · hero -->
-<section class="hero" id="product">
+<section class="hero" id="product" data-scene="hero">
   <div class="wrap">
     <div class="hero-head">
       <h1 class="h-display split" data-split style="--base:150ms">Creative AI,<br>Redesigned</h1>
       <p class="hero-sub rv" style="--base:700ms">Shape one brief into a finished, on-brand video.</p>
     </div>
     <div class="hero-card rv rv-scale" style="--base:850ms">
-      <video class="media" id="v-hero" autoplay muted loop playsinline preload="auto" poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093821_db49f268-cd69-4ac0-b92b-e0b8a7062322.png"></video>
-      <img class="media kb" data-fallback="v-hero" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093821_db49f268-cd69-4ac0-b92b-e0b8a7062322.png" alt="">
-      <div class="shade"></div>
       <div class="studio" id="studio">
         <div class="chat">
           <div class="chat-top msg">Lumen &amp; Leaf launch <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="#4b3a30" stroke-width="1.3" stroke-linecap="round"/></svg></div>
@@ -359,11 +403,9 @@ body.menu-open .mmenu a:nth-child(4){transition-delay:.18s}
 </section>
 
 <!-- 2 · bento -->
-<section class="s-bento" id="features">
+<section class="s-bento" id="features" data-scene="bento">
   <div class="wrap">
     <div class="bento-shell">
-      <video class="media" id="v-bento" autoplay muted loop playsinline preload="metadata" poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093819_8ee49f04-c4b4-4be9-9788-e5f7030697ce.png"></video>
-      <img class="media kb" data-fallback="v-bento" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093819_8ee49f04-c4b4-4be9-9788-e5f7030697ce.png" alt="">
       <div class="sec-head">
         <span class="eyebrow rv">From insights to imagery</span>
         <h2 class="h2 split" data-split>Concepts Get Sharper with<br><span class="lt">A Guiding Direction</span></h2>
@@ -415,7 +457,7 @@ body.menu-open .mmenu a:nth-child(4){transition-delay:.18s}
 </section>
 
 <!-- 3 · production -->
-<section class="s-prod" id="pricing">
+<section class="s-prod" id="pricing" data-scene="hero">
   <div class="wrap">
     <div class="prod-shell">
       <div class="sec-head">
@@ -464,11 +506,9 @@ body.menu-open .mmenu a:nth-child(4){transition-delay:.18s}
 </section>
 
 <!-- 4 · CTA + footer -->
-<section class="s-foot" id="start">
+<section class="s-foot" id="start" data-scene="cta">
   <div class="wrap">
     <div class="cta rv rv-scale">
-      <video class="media" id="v-cta" autoplay muted loop playsinline preload="metadata" poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093820_6e4510b1-3415-4522-80ef-8d3f9cebcfa5.png"></video>
-      <img class="media kb" data-fallback="v-cta" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261021_093820_6e4510b1-3415-4522-80ef-8d3f9cebcfa5.png" alt="">
       <h2 class="split" data-split>Craft<br>Ideas</h2>
       <p class="rv" style="--d:2">Share your brief and your product photos with Ovelle, and shape them into a video that's set to perform. You approve every step.</p>
       <div class="sub rv" style="--d:3"><span>Runs on your computer, with your keys</span><a class="btn-dark" href="/">Open Ovelle</a></div>
@@ -635,6 +675,32 @@ const VIDEOS = {
     else target.scrollIntoView({ behavior: 'smooth' });
   }));
   document.getElementById('burger').addEventListener('click', () => document.body.classList.toggle('menu-open'));
+})();
+</script>
+<script>
+// the page's one nature scene: show the layer named by the section in view, and pause the clips nobody can see
+(() => {
+  const layers = [...document.querySelectorAll('#scene .layer')];
+  const sections = [...document.querySelectorAll('section[data-scene]')];
+  let current = 'hero';
+  const show = (name) => {
+    if (name === current) return; current = name;
+    layers.forEach(l => {
+      const on = l.dataset.scene === name, v = l.querySelector('video');
+      l.classList.toggle('on', on);
+      if (on) v.play().catch(() => {}); else setTimeout(() => { if (!l.classList.contains('on')) v.pause(); }, 1700);
+    });
+  };
+  const pick = () => {
+    const mid = innerHeight * 0.5; let name = sections[0].dataset.scene;
+    for (const s of sections) if (s.getBoundingClientRect().top <= mid) name = s.dataset.scene;
+    show(name);
+  };
+  let ticking = false;
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { pick(); ticking = false; }); } }, { passive: true });
+  // only the first scene plays at load
+  layers.slice(1).forEach(l => l.querySelector('video').addEventListener('play', function p() { if (!l.classList.contains('on')) this.pause(); }, { once: true }));
+  pick();
 })();
 </script>
 </body>

@@ -1343,18 +1343,22 @@ button.hm-row { cursor: pointer; border-radius: 6px; } button.hm-row:hover { bac
   --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 30px 60px -30px rgba(40, 20, 10, 0.4);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
-body { background: var(--bg); }
+body { background: #7f97a6; }
 .app, .canvas { background: transparent; }
 .app { position: relative; isolation: isolate; }
-/* the moving backdrop: a nature video under a cream veil, fixed behind everything */
-.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #e8dccb; pointer-events: none; }
+/* the moving backdrop: a nature video, fixed behind everything, with only a light shade; the content sits on glass */
+.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #7f97a6; pointer-events: none; }
 .backdrop img, .backdrop video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .backdrop img { animation: bd-kb 26s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; transition: opacity 1.2s; }
-.backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(246, 240, 231, 0.76) 0%, rgba(246, 240, 231, 0.66) 45%, rgba(246, 240, 231, 0.78) 100%); }
+.backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22, 14, 9, 0.16) 0%, rgba(22, 14, 9, 0.06) 50%, rgba(22, 14, 9, 0.2) 100%); }
 @keyframes bd-kb { from { transform: scale(1.04); } to { transform: scale(1.12) translate3d(-1.5%, -1%, 0); } }
 /* glass surfaces */
-.sidebar, .topbar { background: rgba(246, 240, 231, 0.55); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: rgba(255, 255, 255, 0.5); }
+.canvas { margin: 0 12px 12px 0; border-radius: 24px; background: rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: blur(26px) saturate(130%); backdrop-filter: blur(26px) saturate(130%); border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 30px 60px -40px rgba(20, 12, 8, 0.45); }
+@media (max-width: 900px) { .canvas { margin: 0; border-radius: 0; border-width: 0; } }
+.topbar { border-bottom-color: transparent; }
+.sidebar, .topbar { background: rgba(255, 255, 255, 0.42); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: rgba(255, 255, 255, 0.5); }
 .card, .panel { background: var(--surface); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid rgba(255, 255, 255, 0.55); box-shadow: var(--shadow-card); border-radius: var(--radius); }
+.canvas .card, .canvas .panel { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255, 255, 255, 0.5); }
 .card .card, .card .panel, .panel .card { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255, 255, 255, 0.42); }
 .modal, .drawer, .menu, .toast { background: rgba(250, 245, 238, 0.82); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: rgba(255, 255, 255, 0.7); box-shadow: var(--shadow-pop); }
 /* buttons: brown pills with a sheen, as on the landing page */
@@ -1374,6 +1378,6 @@ input:not([type='checkbox']):not([type='radio']):not([type='range']), select, te
 h1, h2, h3, h4 { font-family: var(--font); }
 :focus-visible { outline-color: #3b2116; }
 @media (prefers-reduced-transparency: reduce) {
-  .sidebar, .topbar, .card, .panel, .modal, .drawer, .menu, .toast { -webkit-backdrop-filter: none; backdrop-filter: none; background: #faf5ee; }
+  .canvas, .sidebar, .topbar, .card, .panel, .modal, .drawer, .menu, .toast { -webkit-backdrop-filter: none; backdrop-filter: none; background: #faf5ee; }
 }
 @media (prefers-reduced-motion: reduce) { .btn.primary:hover:not(:disabled) { transform: none; } .backdrop img { animation: none; } }
