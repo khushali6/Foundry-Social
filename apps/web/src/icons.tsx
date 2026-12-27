@@ -54,10 +54,10 @@ export function I({ n, size = 18, className }: { n: keyof typeof P | string; siz
 /** Ovelle mark: an O made of four arcs, one per teammate, with the gold one stepping forward. Navy tile, ivory strokes. Source: public/brand/ovelle-icon.svg. */
 export const Logo = ({ size = 28 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden focusable="false">
-    <rect width="24" height="24" rx="5.3" fill="#0a1623" />
+    <rect width="24" height="24" rx="5.3" fill="#100d0c" />
     <g transform="translate(3.6 3.6) scale(.7)" fill="none" strokeWidth="2.8" strokeLinecap="round">
-      <path d="M13.12 2.33A6.2 8.3 -14 0 1 18.79 6.97" stroke="#ffba09" /><path d="M18.33 12.64A6.2 8.3 -14 0 1 15.5 19.39" stroke="#f7f5ef" />
-      <path d="M12.38 20.17A6.2 8.3 -14 0 1 6.71 15.53" stroke="#f7f5ef" /><path d="M5.67 11.36A6.2 8.3 -14 0 1 8.5 4.61" stroke="#f7f5ef" />
+      <path d="M13.12 2.33A6.2 8.3 -14 0 1 18.79 6.97" stroke="#ffba09" /><path d="M18.33 12.64A6.2 8.3 -14 0 1 15.5 19.39" stroke="#ece0d8" />
+      <path d="M12.38 20.17A6.2 8.3 -14 0 1 6.71 15.53" stroke="#ece0d8" /><path d="M5.67 11.36A6.2 8.3 -14 0 1 8.5 4.61" stroke="#ece0d8" />
     </g>
   </svg>
 );

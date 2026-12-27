@@ -6,11 +6,11 @@ import { Banner, Btn, Card, Drawer, Empty, Loading, Modal, Tag, ago, dur, fmtDat
 import { Page } from '../intel/common';
 
 const KIND: Record<SpanKind, { color: string; label: string }> = {
-  workflow: { color: '#0a1623', label: 'workflow' }, task: { color: '#0a1623', label: 'task' }, session: { color: '#0a1623', label: 'session' }, context: { color: '#0a1623', label: 'context' }, model_call: { color: '#1d6f91', label: 'model' },
-  decision: { color: '#a35a00', label: 'decision' }, tool_call: { color: '#0f7a24', label: 'tool' }, approval: { color: '#a35a00', label: 'approval' }, message: { color: '#0a1623', label: 'message' }, recovery: { color: '#c23526', label: 'recovery' }, security: { color: '#c23526', label: 'security' }, output: { color: '#0f7a24', label: 'output' },
+  workflow: { color: '#100d0c', label: 'workflow' }, task: { color: '#100d0c', label: 'task' }, session: { color: '#100d0c', label: 'session' }, context: { color: '#100d0c', label: 'context' }, model_call: { color: '#0a2a9c', label: 'model' },
+  decision: { color: '#a35a00', label: 'decision' }, tool_call: { color: '#0f7a24', label: 'tool' }, approval: { color: '#a35a00', label: 'approval' }, message: { color: '#100d0c', label: 'message' }, recovery: { color: '#c23526', label: 'recovery' }, security: { color: '#c23526', label: 'security' }, output: { color: '#0f7a24', label: 'output' },
 };
 const KIND_WORD: Record<string, string> = { live: 'Live', eval: 'Evaluation', replay: 'Replay' };
-const ST: Record<string, string> = { ok: '#0f7a24', error: '#c23526', denied: '#a35a00', running: '#0a1623', interrupted: '#a35a00', cancelled: '#5f6873' };
+const ST: Record<string, string> = { ok: '#0f7a24', error: '#c23526', denied: '#a35a00', running: '#100d0c', interrupted: '#a35a00', cancelled: '#5f6873' };
 
 export function TraceExplorer() {
   const traces = useAsync(() => api.traces(), []); const focus = useStore((s) => s.focusTrace); const [sel, setSel] = useState<string | null>(null); const [kind, setKind] = useState('');
@@ -76,7 +76,7 @@ function SessionCard({ s, onOpenTrace }: { s: SessionDto; onOpenTrace: (id: stri
   const replay = async (mode: 'recorded' | 'live_model') => { if (mode === 'live_model' && !await ask('Re-asks a real model against the recorded observations and spends your API credits. Tools are NOT re-run. Continue?')) return; setBusy(true); try { setRes(await api.replay(s.id, mode)); } catch (e) { toast({ kind: 'error', title: 'Replay failed', body: (e as Error).message }); } finally { setBusy(false); } };
   return (
     <div className="evid">
-      <div className="hstack" style={{ marginBottom: 8 }}><b>{agents[s.agentId]?.name ?? s.agentId}</b><Tag color={s.mode === 'live' ? '#0a1623' : '#a35a00'}>{s.mode}</Tag><Tag color={s.status === 'completed' ? '#0f7a24' : s.status === 'running' ? '#0a1623' : '#c23526'}>{s.status}</Tag>{s.resumedCount > 0 && <Tag color="#a35a00">resumed {s.resumedCount}× after restart</Tag>}<span className="dim" style={{ marginLeft: 'auto', fontSize: 12.5 }}>{ago(s.startedAt)}</span></div>
+      <div className="hstack" style={{ marginBottom: 8 }}><b>{agents[s.agentId]?.name ?? s.agentId}</b><Tag color={s.mode === 'live' ? '#100d0c' : '#a35a00'}>{s.mode}</Tag><Tag color={s.status === 'completed' ? '#0f7a24' : s.status === 'running' ? '#100d0c' : '#c23526'}>{s.status}</Tag>{s.resumedCount > 0 && <Tag color="#a35a00">resumed {s.resumedCount}× after restart</Tag>}<span className="dim" style={{ marginLeft: 'auto', fontSize: 12.5 }}>{ago(s.startedAt)}</span></div>
       <div className="hstack" style={{ fontSize: 12 }}>
         <Tag>harness v{data?.profileVersion?.version ?? '?'} ({data?.profileVersion?.refId})</Tag><Tag>instructions v{data?.agentVersion?.version ?? '?'}</Tag>{s.skillVersionIds.length > 0 && <Tag>{s.skillVersionIds.length} skill(s)</Tag>}
         {data?.grant && <Tag color={data.grant.revoked ? '#5f6873' : '#0f7a24'}>grant: {data.grant.tools.length} tools{data.grant.revoked ? ' · revoked' : ''}</Tag>}<Tag>{data?.contexts.length ?? 0} context assemblies</Tag>
@@ -108,6 +108,6 @@ function SpanDetail({ id, onClose }: { id: string; onClose: () => void }) {
 }
 function ContextTable({ sources, meta }: { sources: ContextSource[]; meta: Record<string, any> }) {
   const total = sources.filter((s) => s.included).reduce((a, s) => a + s.tokens, 0);
-  return <><div className="hstack"><Tag color="#0a1623">{Number(meta.tokens).toLocaleString()} tokens assembled</Tag><Tag>budget {Number(meta.budget).toLocaleString()}</Tag>{meta.compaction && <Tag color="#a35a00">compacted {meta.compaction.compactedSteps.length} message(s), saved ~{meta.compaction.savedTokens} tokens</Tag>}</div>
-    <table className="t"><thead><tr><th>Source</th><th>What</th><th>Tokens</th><th>Share</th><th>Included</th></tr></thead><tbody>{sources.map((s, i) => <tr key={i} style={{ opacity: s.included ? 1 : 0.55 }}><td><Tag>{s.kind}</Tag></td><td>{s.label}{s.reason && <div className="muted" style={{ fontSize: 11.5 }}>{s.reason}</div>}</td><td>{s.tokens.toLocaleString()}</td><td style={{ width: 120 }}><div className="bar"><i style={{ width: `${s.included && total ? (s.tokens / total) * 100 : 0}%`, background: '#0a1623' }} /></div></td><td>{s.included ? 'yes' : <span style={{ color: 'var(--warn)' }}>dropped</span>}</td></tr>)}</tbody></table></>;
+  return <><div className="hstack"><Tag color="#100d0c">{Number(meta.tokens).toLocaleString()} tokens assembled</Tag><Tag>budget {Number(meta.budget).toLocaleString()}</Tag>{meta.compaction && <Tag color="#a35a00">compacted {meta.compaction.compactedSteps.length} message(s), saved ~{meta.compaction.savedTokens} tokens</Tag>}</div>
+    <table className="t"><thead><tr><th>Source</th><th>What</th><th>Tokens</th><th>Share</th><th>Included</th></tr></thead><tbody>{sources.map((s, i) => <tr key={i} style={{ opacity: s.included ? 1 : 0.55 }}><td><Tag>{s.kind}</Tag></td><td>{s.label}{s.reason && <div className="muted" style={{ fontSize: 11.5 }}>{s.reason}</div>}</td><td>{s.tokens.toLocaleString()}</td><td style={{ width: 120 }}><div className="bar"><i style={{ width: `${s.included && total ? (s.tokens / total) * 100 : 0}%`, background: '#100d0c' }} /></div></td><td>{s.included ? 'yes' : <span style={{ color: 'var(--warn)' }}>dropped</span>}</td></tr>)}</tbody></table></>;
 }

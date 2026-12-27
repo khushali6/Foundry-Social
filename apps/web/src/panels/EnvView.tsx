@@ -8,7 +8,7 @@ import { ask, Banner, Btn, Card, Field, Loading, Modal, Tabs, Tag } from '../ui'
 import { HiggsfieldConnect } from '../studio/HiggsfieldConnect';
 import { Page } from '../intel/common';
 
-const SRC: Record<EnvEntry['source'], { text: string; color: string }> = { ui: { text: 'Saved in Ovelle', color: '#0f7a24' }, env: { text: 'From .env', color: '#0a1623' }, none: { text: 'Not set', color: '#6b7280' } };
+const SRC: Record<EnvEntry['source'], { text: string; color: string }> = { ui: { text: 'Saved in Ovelle', color: '#0f7a24' }, env: { text: 'From .env', color: '#100d0c' }, none: { text: 'Not set', color: '#6b7280' } };
 
 /**
  * Env settings: every key the runtime can use, in one place. Values are sent once to the local backend, stored AES-256-GCM

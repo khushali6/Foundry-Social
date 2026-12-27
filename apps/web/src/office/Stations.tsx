@@ -17,7 +17,7 @@ import { STATUS_META } from './status';
  */
 type V3 = [number, number, number];
 const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
-const NAVY = '#0a1623', SKY = '#74c7e6', MINT = '#5fc9b8', APRICOT = '#f1b28f', SUN = '#f2cf6b';
+const NAVY = '#100d0c', SKY = '#0a2a9c', MINT = '#e7b94c', APRICOT = '#c8101a', SUN = '#7a4a00';
 /** Under reduced motion the stations hold still: status still shows through colour, but nothing loops. */
 const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const now = (clock: THREE.Clock) => (REDUCED ? 0 : clock.elapsedTime);
@@ -48,7 +48,7 @@ function drawMood(c: CanvasRenderingContext2D, w: number, h: number, busy: boole
     c.fill(); c.globalAlpha = 1; c.fillStyle = NAVY; c.fillRect(-60, 40, 110, 8); c.fillRect(-60, 56, 70, 8);
     c.fillStyle = '#e5674f'; c.beginPath(); c.arc(0, -74, 7, 0, Math.PI * 2); c.fill(); c.restore();
   });
-  c.fillStyle = busy ? NAVY : 'rgba(10,22,35,.5)'; c.font = '600 26px "Plus Jakarta Sans Variable", system-ui';
+  c.fillStyle = busy ? NAVY : 'rgba(10,22,35,.5)'; c.font = '600 26px "Hanken Grotesk Variable", system-ui';
   c.fillText(busy ? (caption || 'Mira is working on the concepts').slice(0, 34) : 'Mira · moodboard', 24, h - 26);
 }
 function MiraStation() {
@@ -96,13 +96,13 @@ function NoahStation() {
 
 /* ───────── Ava: review stand ───────── */
 function drawReview(c: CanvasRenderingContext2D, w: number, h: number, ticks: number, label: string, color: string) {
-  c.fillStyle = '#fffdf8'; c.fillRect(0, 0, w, h); c.fillStyle = NAVY; c.font = '700 30px "Plus Jakarta Sans Variable", system-ui'; c.fillText('Review', 28, 50);
+  c.fillStyle = '#fffdf8'; c.fillRect(0, 0, w, h); c.fillStyle = NAVY; c.font = '700 30px "Hanken Grotesk Variable", system-ui'; c.fillText('Review', 28, 50);
   c.fillStyle = color; c.beginPath(); c.arc(w - 40, 40, 12, 0, Math.PI * 2); c.fill();
   const rows = ['Claims match the site', 'Evidence quoted', 'Tone and voice', 'Platform rules', 'Length and format'];
   rows.forEach((r, i) => { const y = 100 + i * 64; c.strokeStyle = 'rgba(10,22,35,.35)'; c.lineWidth = 3; c.strokeRect(28, y - 22, 30, 30);
     if (i < ticks) { c.strokeStyle = '#1b7a6c'; c.lineWidth = 5; c.beginPath(); c.moveTo(33, y - 8); c.lineTo(42, y + 2); c.lineTo(55, y - 16); c.stroke(); }
-    c.fillStyle = i < ticks ? NAVY : 'rgba(10,22,35,.55)'; c.font = '500 24px "Plus Jakarta Sans Variable", system-ui'; c.fillText(r, 76, y); });
-  c.fillStyle = 'rgba(10,22,35,.6)'; c.font = '500 20px "Plus Jakarta Sans Variable", system-ui'; c.fillText(label.slice(0, 36), 28, h - 24);
+    c.fillStyle = i < ticks ? NAVY : 'rgba(10,22,35,.55)'; c.font = '500 24px "Hanken Grotesk Variable", system-ui'; c.fillText(r, 76, y); });
+  c.fillStyle = 'rgba(10,22,35,.6)'; c.font = '500 20px "Hanken Grotesk Variable", system-ui'; c.fillText(label.slice(0, 36), 28, h - 24);
 }
 function AvaStation() {
   const tex = useMemo(() => canvasTexture(512, 440, (c, w, h) => drawReview(c, w, h, 0, 'Idle', STATUS_META.idle.color)), []);
@@ -150,7 +150,7 @@ function LeoStation() {
       {[0, 2.1, 4.2].map((a) => <Leg key={a} p={[Math.sin(a) * 0.18, 0.62, Math.cos(a) * 0.18]} h={1.26} r={0.014} rot={[Math.cos(a) * 0.28, 0, -Math.sin(a) * 0.28]} />)}
       <group ref={head} position={[0, 1.3, 0]}>
         <mesh material={M('#1b2a3a', { roughness: 0.4, metalness: 0.3 })} castShadow><boxGeometry args={[0.22, 0.15, 0.13]} /></mesh>
-        <mesh position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]} material={M('#0a1623', { roughness: 0.25, metalness: 0.6 })}><cylinderGeometry args={[0.055, 0.065, 0.12, 20]} /></mesh>
+        <mesh position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]} material={M('#100d0c', { roughness: 0.25, metalness: 0.6 })}><cylinderGeometry args={[0.055, 0.065, 0.12, 20]} /></mesh>
         <mesh position={[0.07, 0.09, 0.0]}><sphereGeometry args={[0.018, 10, 8]} /><meshBasicMaterial ref={tally} color="#3a3f46" toneMapped={false} /></mesh>
       </group>
       {/* softbox */}

@@ -3,17 +3,16 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="theme-color" content="#f7f5ef" />
+<meta name="theme-color" content="#ece0d8" />
 <link rel="icon" type="image/svg+xml" href="/brand/ovelle-icon.svg">
 <link rel="apple-touch-icon" href="/brand/ovelle-180.png">
 <title>Sign in · Ovelle</title>
 <style>
   /* Same tokens and self-hosted fonts as the landing page (site/index.html) and the app (src/styles.css). */
-  @font-face{font-family:'Instrument Serif';font-style:normal;font-weight:400;font-display:swap;src:url(/site/assets/fonts/instrument-serif-latin-400-normal.woff2) format('woff2')}
-  @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:200 800;font-display:swap;src:url(/site/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2')}
-  :root{--ivory:#f7f5ef;--ivory-2:#efece3;--paper:#fffdf8;--navy:#0a1623;--ink-2:#46505c;--ink-3:#5f6873;--line:rgba(10,22,35,.1);--line-2:rgba(10,22,35,.18);
-    --apricot:#f1b28f;--sky:#74c7e6;--mint:#5fc9b8;--sun:#f2cf6b;--bad:#b3402c;
-    --serif:'Instrument Serif',Georgia,serif;--sans:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--ease:cubic-bezier(.22,1,.36,1)}
+  @font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:100 900;font-display:swap;src:url(/site/assets/fonts/hanken-grotesk-latin-wght-normal.woff2) format('woff2')}
+  :root{--ivory:#ece0d8;--ivory-2:#e4d6cd;--paper:rgba(250,245,241,.62);--navy:#100d0c;--ink-2:#4a3f3a;--ink-3:#6b5e57;--line:rgba(16,13,12,.1);--line-2:rgba(16,13,12,.18);
+    --apricot:#c8101a;--sky:#0a2a9c;--mint:#e7b94c;--sun:#100d0c;--bad:#a90c15;
+    --serif:'Hanken Grotesk',system-ui,sans-serif;--sans:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;--ease:cubic-bezier(.22,1,.36,1)}
   *{box-sizing:border-box}
   body{margin:0;min-height:100svh;background:var(--ivory);color:var(--navy);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
   .page{min-height:100svh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:clamp(32px,6vw,96px);align-items:center;max-width:1180px;margin:0 auto;padding:40px clamp(16px,5vw,56px)}
@@ -35,12 +34,18 @@
   @keyframes rise{from{opacity:0;transform:translate3d(0,14px,0)}}
   @media (max-width:860px){.page{grid-template-columns:1fr;align-items:start}h1{margin-top:36px}.card{min-height:0;padding:16px}}
   @media (prefers-reduced-motion:reduce){.rise{animation:none}}
+
+  /* theme: the thread (as the landing page), glass panes over soft colour fields */
+  body{background:radial-gradient(40vmax 32vmax at 92% 6%,rgba(200,16,26,.13),transparent 70%),radial-gradient(40vmax 32vmax at 4% 96%,rgba(10,42,156,.12),transparent 70%),radial-gradient(30vmax 26vmax at 55% 55%,rgba(231,185,76,.16),transparent 70%),var(--ivory);background-attachment:fixed}
+  .card,.stat,.wrap{-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border-color:rgba(255,255,255,.62)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 10px 34px rgba(16,13,12,.08)}
+  h1{font-weight:900!important;letter-spacing:-.05em!important}
+  button.primary,.btn.primary,button[type=submit]{background:#c8101a!important;border-color:#c8101a!important;color:#fff!important;border-radius:99px}
 </style>
 </head>
 <body>
 <main class="page">
   <section>
-    <a class="logo" href="/site/" aria-label="About Ovelle"><i><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke-width="2.8" stroke-linecap="round"><path d="M13.12 2.33A6.2 8.3 -14 0 1 18.79 6.97" stroke="#ffba09"/><path d="M18.33 12.64A6.2 8.3 -14 0 1 15.5 19.39" stroke="#f7f5ef"/><path d="M12.38 20.17A6.2 8.3 -14 0 1 6.71 15.53" stroke="#f7f5ef"/><path d="M5.67 11.36A6.2 8.3 -14 0 1 8.5 4.61" stroke="#f7f5ef"/></g></svg></i>Ovelle</a>
+    <a class="logo" href="/site/" aria-label="About Ovelle"><i><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke-width="2.8" stroke-linecap="round"><path d="M13.12 2.33A6.2 8.3 -14 0 1 18.79 6.97" stroke="#ffba09"/><path d="M18.33 12.64A6.2 8.3 -14 0 1 15.5 19.39" stroke="#ece0d8"/><path d="M12.38 20.17A6.2 8.3 -14 0 1 6.71 15.53" stroke="#ece0d8"/><path d="M5.67 11.36A6.2 8.3 -14 0 1 8.5 4.61" stroke="#ece0d8"/></g></svg></i>Ovelle</a>
     <h1 class="rise">Sign in <span>to your studio.</span></h1>
     <p class="lede rise d1">Your own private workspace: your brand, your drafts and your AI team, kept apart from everyone else’s.</p>
     <div class="team rise d2" role="img" aria-label="Portraits of Mira, Noah, Ava and Leo"><span class="av" style="--i:0;--c:var(--apricot)"></span><span class="av" style="--i:1;--c:var(--sky)"></span><span class="av" style="--i:2;--c:var(--mint)"></span><span class="av" style="--i:3;--c:var(--sun)"></span></div>
@@ -62,7 +67,7 @@
     if (window.Clerk.user) { location.href = '/'; return; }
     const el = document.getElementById('signin'); el.innerHTML = '';
     window.Clerk.mountSignIn(el, { routing: 'hash', forceRedirectUrl: '/', signUpForceRedirectUrl: '/', appearance: {
-      variables: { colorPrimary: '#0a1623', colorText: '#0a1623', colorTextSecondary: '#46505c', colorBackground: '#fffdf8', colorInputBackground: '#ffffff', colorInputText: '#0a1623', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", borderRadius: '10px' },
+      variables: { colorPrimary: '#c8101a', colorText: '#100d0c', colorTextSecondary: '#4a3f3a', colorBackground: '#f7f0eb', colorInputBackground: '#ffffff', colorInputText: '#100d0c', fontFamily: "'Hanken Grotesk', system-ui, sans-serif", borderRadius: '12px' },
       elements: { card: { boxShadow: 'none', border: '0' }, rootBox: { width: '100%' } },
     } });
   } catch (e) {
