@@ -138,7 +138,7 @@ function historyCols(brandName: string): Col<ResearchRunDto>[] {
     { key: 'dur', header: 'Duration', num: true, mono: true, render: (r) => { const m = runMs(r); return m ? dur(m) : '—'; } },
   ];
 }
-const runColor = (s: string) => ({ completed: '#0f7a24', running: '#100d0c', queued: '#100d0c', needs_input: '#a35a00', failed: '#c23526', paused: '#6b7280', cancelled: '#6b7280' } as Record<string, string>)[s] ?? '#6b7280';
+const runColor = (s: string) => ({ completed: '#0f7a24', running: '#2a1a12', queued: '#2a1a12', needs_input: '#a35a00', failed: '#c23526', paused: '#6b7280', cancelled: '#6b7280' } as Record<string, string>)[s] ?? '#6b7280';
 
 /* ───────── result workspace ───────── */
 type Tab = 'summary' | 'stages' | 'sources' | 'facts' | 'social' | 'audience' | 'limits' | 'trace';

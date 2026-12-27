@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { Backdrop } from './Backdrop';
 import { useStore, type Tab } from './store';
 import { Loading, cx, DialogHost } from './ui';
 import { CommandPalette, Composer, Sidebar, TabBar, Toasts, TopBar } from './Shell';
@@ -75,6 +76,7 @@ export function App() {
   const Page = PAGES[tab] ?? HomeView;
   return (
     <div className={cx('app', collapsed && 'collapsed', navOpen && 'nav-open')}>
+      <Backdrop />
       <a href="#canvas" className="sr-only">Skip to content</a>
       <Sidebar collapsed={collapsed} onToggle={toggle} onNavigate={() => setNavOpen(false)} />
       {navOpen && <div className="scrim-nav" onClick={() => setNavOpen(false)} />}

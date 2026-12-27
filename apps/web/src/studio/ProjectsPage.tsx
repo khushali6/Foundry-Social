@@ -24,7 +24,7 @@ const STATUS_LABEL: Record<ProjectStatus, string> = {
 const LIVE = new Set<ProjectStatus>(['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'producing', 'qa']);
 const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280' };
 const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history' };
-const POL: Record<PolicyFinding['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280', info: '#100d0c' };
+const POL: Record<PolicyFinding['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280', info: '#2a1a12' };
 
 export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" sub="Short videos from research or your own idea. Nothing paid is made until you approve the plan and cost."><NeedBrand what="creative projects" /></Page>; }
 
@@ -170,7 +170,7 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
   );
 }
 
-const RESEARCH_WORD: Record<CraftResearch['status'], [string, string]> = { fresh: ['Fresh research', '#0f7a24'], reused: ['Recent research reused', '#0a2a9c'], skipped: ['Research skipped', '#6b7280'], failed: ['Research found nothing usable', '#a35a00'] };
+const RESEARCH_WORD: Record<CraftResearch['status'], [string, string]> = { fresh: ['Fresh research', '#0f7a24'], reused: ['Recent research reused', '#3f6a99'], skipped: ['Research skipped', '#6b7280'], failed: ['Research found nothing usable', '#a35a00'] };
 /** Research mode: what was looked up for this brief, what each step found, and honest gaps. */
 function ResearchCard({ r }: { r: CraftResearch }) {
   const [label, color] = RESEARCH_WORD[r.status];
@@ -200,7 +200,7 @@ function IdeaCard({ idea, p }: { idea: IdeaRefinement; p: CreativeProjectDto }) 
         <div key={v.conceptId ?? i} className={cx('craft-version', st === 'selected' && 'sel', st === 'rejected' && 'rej')}>
           <div className="hstack" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
             <h4>{v.original ? 'Your idea, as written' : v.title}</h4>
-            <span className="hstack" style={{ gap: 6 }}>{st === 'selected' ? <Tag color="#0f7a24">chosen</Tag> : st === 'shortlisted' ? <Tag color="#0a2a9c">top 3</Tag> : st === 'rejected' ? <Tag color="#6b7280">dropped</Tag> : <Tag color="#6b7280">not in top 3</Tag>}</span>
+            <span className="hstack" style={{ gap: 6 }}>{st === 'selected' ? <Tag color="#0f7a24">chosen</Tag> : st === 'shortlisted' ? <Tag color="#3f6a99">top 3</Tag> : st === 'rejected' ? <Tag color="#6b7280">dropped</Tag> : <Tag color="#6b7280">not in top 3</Tag>}</span>
           </div>
           <p className="hook">“{v.hook}”</p>
           {!v.original && v.changed && <p className="craft-changed"><b>What changed and why:</b> {v.changed}</p>}
@@ -225,7 +225,7 @@ function Tournament({ b, p, reload }: { b: string; p: CreativeProjectDto; reload
         <div key={e.conceptId} className={cx('craft-entry', now && 'sel', e.verdict === 'out' && 'rej')}>
           <div className="hstack" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
             <h4>{e.title}</h4>
-            {now ? <Tag color="#0f7a24">in use</Tag> : e.verdict === 'winner' ? <Tag color="#0f7a24">best by our checks</Tag> : e.verdict === 'runner_up' ? <Tag color="#0a2a9c">runner-up</Tag> : <Tag color="#6b7280">out</Tag>}
+            {now ? <Tag color="#0f7a24">in use</Tag> : e.verdict === 'winner' ? <Tag color="#0f7a24">best by our checks</Tag> : e.verdict === 'runner_up' ? <Tag color="#3f6a99">runner-up</Tag> : <Tag color="#6b7280">out</Tag>}
           </div>
           <p className="hook">“{e.hook}”</p>
           <p className="craft-why">{e.why}</p>

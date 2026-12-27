@@ -4,12 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
-<meta name="theme-color" content="#ece0d8" />
+<meta name="theme-color" content="#f6f0e7" />
 <link rel="icon" type="image/svg+xml" href="/brand/ovelle-icon.svg">
 <title>Access · Ovelle</title>
 <style>
-  @font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:100 900;font-display:swap;src:url(/site/assets/fonts/hanken-grotesk-latin-wght-normal.woff2) format('woff2')}
-  :root{--ivory:#ece0d8;--ivory-2:#e4d6cd;--paper:rgba(250,245,241,.62);--navy:#100d0c;--ink-2:#4a3f3a;--ink-3:#6b5e57;--line:rgba(16,13,12,.1);--bad:#a90c15;--ok:#2f7d6d;--sans:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif}
+  @font-face{font-family:'Inter Tight';font-style:normal;font-weight:100 900;font-display:swap;src:url(/site/assets/fonts/inter-tight-latin-wght-normal.woff2) format('woff2')}
+  :root{--ivory:#f6f0e7;--ivory-2:#ece3d7;--paper:rgba(250,245,238,.62);--navy:#2a1a12;--ink-2:#5b4a3f;--ink-3:#6a594d;--line:rgba(42,26,18,.08);--bad:#b3402c;--ok:#4e7d49;--sans:'Inter Tight',system-ui,-apple-system,'Segoe UI',sans-serif}
   *{box-sizing:border-box}
   body{margin:0;background:var(--ivory);color:var(--navy);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
   main{max-width:980px;margin:0 auto;padding:32px 16px 64px}
@@ -34,11 +34,15 @@
   #msg{margin:12px 0;color:var(--ink-3)}#msg.err{color:var(--bad)}
   .id{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--ink-3)}
 
-  /* theme: the thread (as the landing page), glass panes over soft colour fields */
-  body{background:radial-gradient(40vmax 32vmax at 92% 6%,rgba(200,16,26,.13),transparent 70%),radial-gradient(40vmax 32vmax at 4% 96%,rgba(10,42,156,.12),transparent 70%),radial-gradient(30vmax 26vmax at 55% 55%,rgba(231,185,76,.16),transparent 70%),var(--ivory);background-attachment:fixed}
-  .card,.stat,.wrap{-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border-color:rgba(255,255,255,.62)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 10px 34px rgba(16,13,12,.08)}
-  h1{font-weight:900!important;letter-spacing:-.05em!important}
-  button.primary,.btn.primary,button[type=submit]{background:#c8101a!important;border-color:#c8101a!important;color:#fff!important;border-radius:99px}
+  /* theme: as the landing page. Cream and brown, Inter Tight, glass panes over a slow nature video */
+  body{background:#f6f0e7}
+  .bg-unused{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#e8dccb}
+  .bg video,.bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(246,240,231,.55),rgba(246,240,231,.35) 50%,rgba(246,240,231,.6))}
+  .card,.stat,.wrap{background:rgba(250,245,238,.55)!important;-webkit-backdrop-filter:blur(22px) saturate(130%);backdrop-filter:blur(22px) saturate(130%);border-color:rgba(255,255,255,.55)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 20px 40px -30px rgba(40,30,20,.35)}
+  h1{font-weight:400!important;letter-spacing:-.045em!important}
+  button.primary,.btn.primary,button[type=submit]{background:#3b2116!important;border-color:#3b2116!important;color:#f6ede2!important;border-radius:999px}
+  @media (prefers-reduced-motion:reduce){.bg video{display:none}}
 </style>
 </head>
 <body>

@@ -63,7 +63,7 @@ function drawNeon(ctx: CanvasRenderingContext2D, w: number, h: number) {
     const lift = i === 0 ? 1.5 * k : 0; ctx.strokeStyle = i === 0 ? '#ffba09' : '#1a1a1a';
     ctx.beginPath(); ctx.ellipse(cx + lift, cy - lift, 6.2 * k, 8.3 * k, rot, -q + i * q + gap, i * q - gap); ctx.stroke();
   }
-  ctx.fillStyle = '#1a1a1a'; ctx.font = '700 230px "Hanken Grotesk Variable", Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.fillStyle = '#1a1a1a'; ctx.font = '700 230px "Inter Tight Variable", Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   ctx.fillText('Ovelle', 340, cy + 6);
 }
 export function neonTexture(w = 1536, h = 460): THREE.CanvasTexture { const t = canvasTexture(w, h, drawNeon); t.anisotropy = 8; return t; }

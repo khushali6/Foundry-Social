@@ -1316,67 +1316,64 @@ button.hm-row { cursor: pointer; border-radius: 6px; } button.hm-row:hover { bac
 .cli-steps code { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface-2); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; user-select: all; }
 
 /* ══════════════════════════════════════════════════════════════════════
-   Theme: the thread. The same palette and type as the landing page (public/site), with glass surfaces.
-   Ink #100d0c, paper #ece0d8, red #c8101a (actions, Mira), cobalt #0a2a9c (evidence, progress, Noah),
-   ochre #7a4a00 (warnings), butter #e7b94c (Ava), ink (Leo). Type: Hanken Grotesk, 600 for UI emphasis and 900 for titles.
-   Glass: translucent warm white over soft colour fields, blurred, with a white top edge. This block comes last and overrides the tokens above.
+   Theme: the landing page's look (public/site). Cream #f6f0e7 and brown ink #2a1a12, Inter Tight, light and tight titles,
+   dark brown pill buttons, and glass panes (warm white, blurred, white top edge) over a slow nature video (BackdropVideo).
+   Teammates: Mira terracotta #d4612f, Noah sky #6f97c4, Ava gold #f2c94c, Leo brown #3b2116.
+   This block comes last and overrides the tokens above.
    ══════════════════════════════════════════════════════════════════════ */
 :root {
-  --th-ink: #100d0c; --th-paper: #ece0d8; --th-stage: #e0d4ce; --th-red: #c8101a; --th-red-hover: #a90c15; --th-cobalt: #0a2a9c; --th-ochre: #7a4a00; --th-butter: #e7b94c;
-  --ivory: #ece0d8; --ivory-2: #e4d6cd; --paper: #f7f0eb; --navy: #100d0c; --navy-2: #2b2422;
-  --sky: #0a2a9c; --sky-ink: #0a2a9c; --sky-wash: rgba(10, 42, 156, 0.08);
-  --mint-fill: #4f9a72; --mint-ink: #2b6447; --mint-wash: rgba(79, 154, 114, 0.12);
-  --apricot: #c8101a; --sun: #e7b94c; --coral: #c8101a; --amber-dot: #e7b94c;
-  --slate: #4a3f3a; --ash: #6b5e57; --stone: #d9cbc2;
-  --bg: #ece0d8; --bg-side: rgba(247, 240, 235, 0.5);
-  --surface: rgba(250, 245, 241, 0.62); --surface-2: rgba(255, 255, 255, 0.42); --surface-3: rgba(16, 13, 12, 0.06); --input: rgba(255, 255, 255, 0.66);
-  --line: rgba(16, 13, 12, 0.09); --line-2: rgba(16, 13, 12, 0.16); --input-line: rgba(16, 13, 12, 0.18);
-  --text: #100d0c; --text-2: #4a3f3a; --text-3: #6b5e57; --hi: #100d0c;
-  --pri: #c8101a; --pri-ink: #c8101a; --pri-hover: #a90c15; --focus: #c8101a;
-  --cyan: #0a2a9c; --teal: var(--mint-ink); --amber: #7a4a00; --red: #a90c15; --steel: var(--slate);
-  --ink: #100d0c; --cream-2: var(--sky-wash); --band: rgba(10, 42, 156, 0.06);
-  --mira: #c8101a; --noah: #0a2a9c; --ava: #e7b94c; --leo: #100d0c;
-  --font: 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ivory: #f6f0e7; --ivory-2: #ece3d7; --paper: #faf5ee; --navy: #2a1a12; --navy-2: #3b2116;
+  --sky: #6f97c4; --sky-ink: #3f6a99; --sky-wash: rgba(111, 151, 196, 0.12);
+  --mint-fill: #7fb07a; --mint-ink: #4e7d49; --mint-wash: rgba(127, 176, 122, 0.16);
+  --apricot: #d4612f; --sun: #f2c94c; --coral: #d4612f; --amber-dot: #f2c94c;
+  --slate: #5b4a3f; --ash: #6a594d; --stone: #e3d6c6;
+  --bg: #f6f0e7; --bg-side: rgba(246, 240, 231, 0.55);
+  --surface: rgba(250, 245, 238, 0.58); --surface-2: rgba(255, 255, 255, 0.45); --surface-3: rgba(42, 26, 18, 0.06); --input: rgba(255, 255, 255, 0.72);
+  --line: rgba(42, 26, 18, 0.08); --line-2: rgba(42, 26, 18, 0.15); --input-line: rgba(42, 26, 18, 0.16);
+  --text: #2a1a12; --text-2: #5b4a3f; --text-3: #6a594d; --hi: #2a1a12;
+  --pri: #3b2116; --pri-ink: #3b2116; --pri-hover: #2a1a12; --focus: #3b2116;
+  --cyan: #3f6a99; --teal: var(--mint-ink); --amber: #94570f; --red: #b3402c; --steel: var(--slate);
+  --ink: #2a1a12; --cream-2: var(--sky-wash); --band: rgba(255, 255, 255, 0.4);
+  --mira: #d4612f; --noah: #6f97c4; --ava: #f2c94c; --leo: #3b2116;
+  --font: 'Inter Tight Variable', 'Inter Tight', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-head: var(--font); --font-display: var(--font);
-  --radius: 18px; --radius-lg: 22px; --radius-hero: 26px; --radius-ctl: 99px; --radius-input: 12px; --radius-sm: 12px;
-  --glass-blur: blur(18px) saturate(160%);
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 8px 28px rgba(16, 13, 12, 0.06);
-  --shadow-pop: 0 18px 50px rgba(16, 13, 12, 0.14), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --radius: 22px; --radius-lg: 26px; --radius-hero: 34px; --radius-ctl: 999px; --radius-input: 14px; --radius-sm: 14px;
+  --glass-blur: blur(22px) saturate(130%);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 20px 40px -30px rgba(40, 30, 20, 0.35);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 30px 60px -30px rgba(40, 20, 10, 0.4);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
-body { background: var(--th-paper); font-feature-settings: 'ss01'; }
-/* colour fields behind the glass: red, cobalt and butter light, fixed so panes slide over them */
-.app, .canvas {
-  background:
-    radial-gradient(42vmax 34vmax at 92% 4%, rgba(200, 16, 26, 0.13), transparent 70%),
-    radial-gradient(40vmax 34vmax at 4% 96%, rgba(10, 42, 156, 0.12), transparent 70%),
-    radial-gradient(34vmax 28vmax at 60% 60%, rgba(231, 185, 76, 0.16), transparent 70%),
-    var(--th-paper);
-  background-attachment: fixed;
-}
+body { background: var(--bg); }
+.app, .canvas { background: transparent; }
+.app { position: relative; isolation: isolate; }
+/* the moving backdrop: a nature video under a cream veil, fixed behind everything */
+.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #e8dccb; pointer-events: none; }
+.backdrop img, .backdrop video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.backdrop img { animation: bd-kb 26s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; transition: opacity 1.2s; }
+.backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(246, 240, 231, 0.76) 0%, rgba(246, 240, 231, 0.66) 45%, rgba(246, 240, 231, 0.78) 100%); }
+@keyframes bd-kb { from { transform: scale(1.04); } to { transform: scale(1.12) translate3d(-1.5%, -1%, 0); } }
 /* glass surfaces */
-.sidebar, .topbar { background: rgba(247, 240, 235, 0.5); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: rgba(255, 255, 255, 0.55); }
-.card, .panel { background: var(--surface); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid rgba(255, 255, 255, 0.62); box-shadow: var(--shadow-card); border-radius: var(--radius); }
-.card .card, .card .panel, .panel .card { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255, 255, 255, 0.4); }
-.modal, .drawer, .menu, .toast { background: rgba(250, 245, 241, 0.78); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: rgba(255, 255, 255, 0.7); box-shadow: var(--shadow-pop); }
-.modal { border-radius: var(--radius-lg); }
-/* buttons: red pills, as on the landing page */
-.btn { border-radius: 99px; font-weight: 600; transition: transform var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease); }
-.btn:not(.primary):not(.danger):not(.ghost) { background: rgba(255, 255, 255, 0.5); border-color: rgba(16, 13, 12, 0.12); }
-.btn:not(.primary):not(.danger):not(.ghost):hover:not(:disabled) { background: rgba(255, 255, 255, 0.85); }
-.btn.primary { background: var(--th-red); border-color: var(--th-red); box-shadow: 0 6px 18px rgba(200, 16, 26, 0.24); font-weight: 600; }
-.btn.primary:hover:not(:disabled) { background: var(--th-red-hover); border-color: var(--th-red-hover); transform: scale(1.03); }
-.btn.icon { border-radius: 99px; }
+.sidebar, .topbar { background: rgba(246, 240, 231, 0.55); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: rgba(255, 255, 255, 0.5); }
+.card, .panel { background: var(--surface); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid rgba(255, 255, 255, 0.55); box-shadow: var(--shadow-card); border-radius: var(--radius); }
+.card .card, .card .panel, .panel .card { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255, 255, 255, 0.42); }
+.modal, .drawer, .menu, .toast { background: rgba(250, 245, 238, 0.82); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: rgba(255, 255, 255, 0.7); box-shadow: var(--shadow-pop); }
+/* buttons: brown pills with a sheen, as on the landing page */
+.btn { border-radius: 999px; font-weight: 500; letter-spacing: 0.01em; transition: transform 0.5s var(--ease), background-color 0.3s var(--ease), border-color 0.3s var(--ease), box-shadow 0.5s var(--ease); }
+.btn:not(.primary):not(.danger):not(.ghost) { background: rgba(255, 255, 255, 0.55); border-color: rgba(255, 255, 255, 0.8); }
+.btn:not(.primary):not(.danger):not(.ghost):hover:not(:disabled) { background: #ece3d7; }
+.btn.primary { position: relative; overflow: hidden; isolation: isolate; background: #3b2116; border-color: #3b2116; color: #f6ede2; box-shadow: none; }
+.btn.primary::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%); transform: translateX(-120%); transition: transform 0.9s var(--ease); }
+.btn.primary:hover:not(:disabled) { background: #3b2116; border-color: #3b2116; color: #f6ede2; transform: translateY(-2px); box-shadow: 0 12px 28px -12px rgba(59, 33, 22, 0.6); }
+.btn.primary:hover:not(:disabled)::before { transform: translateX(120%); }
+.btn.icon { border-radius: 999px; }
 input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { background: var(--input); border-color: var(--input-line); }
-/* type: heavy, tight titles instead of the serif */
-.page-h h1, .page-h h2 { font: 900 44px/0.98 var(--font); letter-spacing: -0.045em; color: var(--th-ink); }
-.page-h .eyebrow { font-weight: 600; }
-.section-h h3, .card-h h3, .cs-script .card-h h3, .modal h2, .modal h3 { font-weight: 700; letter-spacing: -0.015em; }
-.sb-logo span { font-weight: 900; font-size: 21px; letter-spacing: -0.05em; }
+/* type: light, tight titles */
+.page-h h1, .page-h h2 { font: 400 46px/1 var(--font); letter-spacing: -0.045em; color: #3a2419; }
+.section-h h3, .card-h h3, .cs-script .card-h h3, .modal h2, .modal h3 { font-weight: 500; letter-spacing: -0.015em; }
+.sb-logo span { font-weight: 500; font-size: 20px; letter-spacing: -0.04em; }
 h1, h2, h3, h4 { font-family: var(--font); }
-:focus-visible { outline-color: var(--th-red); }
+:focus-visible { outline-color: #3b2116; }
 @media (prefers-reduced-transparency: reduce) {
-  .sidebar, .topbar, .card, .panel, .modal, .drawer, .menu, .toast { -webkit-backdrop-filter: none; backdrop-filter: none; background: #f6efea; }
+  .sidebar, .topbar, .card, .panel, .modal, .drawer, .menu, .toast { -webkit-backdrop-filter: none; backdrop-filter: none; background: #faf5ee; }
 }
-@media (prefers-reduced-motion: reduce) { .btn.primary:hover:not(:disabled) { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .btn.primary:hover:not(:disabled) { transform: none; } .backdrop img { animation: none; } }

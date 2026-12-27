@@ -8,9 +8,7 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 1500, sourcemap: false,
     rollupOptions: {
-      // The landing page (public/site/index.html) is static; its 3D scroll film is the compiled entry it loads, at a fixed path.
-      input: { main: resolve(__dirname, 'index.html'), film: resolve(__dirname, 'src/landing/film.ts') },
-      output: { entryFileNames: (c) => (c.name === 'film' ? 'site/film.js' : 'assets/[name]-[hash].js') },
+      input: { main: resolve(__dirname, 'index.html') },
     },
   },
 });
