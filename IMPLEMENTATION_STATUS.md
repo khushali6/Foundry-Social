@@ -4,7 +4,7 @@ Legend: ✅ implemented and covered by automated tests · 🟢 implemented, veri
 
 “Tested” means the automated suite (`npm test`: 134 passing, 2 skipped; mock model, fake external servers, a local fixture website). **Nothing in this repository has been run against a real Claude, Firecrawl, Zernio or Ollama account** — those hosts are unreachable from the environment it was built in. Integration code follows the official SDKs' request/response shapes (see “Integrations”).
 
-## 0. Studio transformation (branch `studio-transformation`)
+## 0. Studio transformation
 
 Automated suite after this phase: **190 tests passing** (`npm test`), typecheck clean for shared, runtime and web. The mock model and local fake HTTP servers are used throughout. **No real model, media API, social API or SMTP server was called.**
 

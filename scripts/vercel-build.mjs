@@ -40,7 +40,7 @@ if (!raw) {
     if ((repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) || (branch && !/^[\w./-]+$/.test(branch))) fail('OVELLE_REPO must look like owner/name and OVELLE_BRANCH like main.');
     const get = join(out, 'static/get.html'); let g = readFileSync(get, 'utf8');
     if (repo) g = g.replace("REPO = 'khushali6/foundry-social'", `REPO = '${repo}'`);
-    if (branch) g = g.replace("BRANCH = 'studio-transformation'", `BRANCH = '${branch}'`);
+    if (branch) g = g.replace("BRANCH = 'main'", `BRANCH = '${branch}'`);
     writeFileSync(get, g);
   }
   const headers = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "frame-ancestors 'self'", 'Referrer-Policy': 'same-origin' };

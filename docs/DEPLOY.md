@@ -16,7 +16,7 @@ Every user brings their own AI keys. Your server only runs Ovelle: projects, wor
 ## 3. Install (one command)
 SSH in as root and run:
 ```bash
-git clone -b studio-transformation https://github.com/<you>/<repo>.git /tmp/ovelle && bash /tmp/ovelle/deploy/setup.sh https://github.com/<you>/<repo>.git studio-transformation ovelle.yourname.com
+git clone -b main https://github.com/<you>/<repo>.git /tmp/ovelle && bash /tmp/ovelle/deploy/setup.sh https://github.com/<you>/<repo>.git main ovelle.yourname.com
 ```
 It installs Node 22, ffmpeg and Caddy, opens only ports 22/80/443, creates a `ovelle` system user, builds the app, sets up HTTPS, auto-restart and a nightly backup, and generates a master key.
 

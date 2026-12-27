@@ -83,7 +83,7 @@
 </main>
 <script>
   // The repository and branch people clone. Change them here (or in scripts/vercel-build.mjs via OVELLE_REPO / OVELLE_BRANCH).
-  const REPO = 'khushali6/foundry-social', BRANCH = 'studio-transformation';
+  const REPO = 'khushali6/foundry-social', BRANCH = 'main';
   document.getElementById('cmds').textContent =
     `git clone -b ${BRANCH} https://github.com/${REPO}.git ovelle\ncd ovelle\nnpm install\nnpm run build\nnpm start`;
   document.getElementById('gh').href = `https://github.com/${REPO}/tree/${BRANCH}`;

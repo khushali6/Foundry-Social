@@ -1,6 +1,6 @@
 # Ovelle — Feature Audit (before the studio transformation)
 
-Baseline when the audit was taken: branch `studio-transformation` at `17fcd2a`. `npm run typecheck` reported 0 errors and the runtime tests passed 143/143 across 19 files.
+Baseline when the audit was taken: the first version of the studio work. `npm run typecheck` reported 0 errors and the runtime tests passed 143/143 across 19 files.
 Every row below comes from reading the code and running the existing tests. No row is a guess.
 
 ## Working

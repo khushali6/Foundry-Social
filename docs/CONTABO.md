@@ -44,8 +44,8 @@ The last line should greet you by the repository name. The `deploy/update.sh` sc
 As root, with your branch and server host name:
 
 ```bash
-git clone -b studio-transformation git@github.com:khushali6/foundry-social.git /tmp/ovelle-src
-bash /tmp/ovelle-src/deploy/setup.sh git@github.com:khushali6/foundry-social.git studio-transformation api.yourdomain.com
+git clone -b main git@github.com:khushali6/foundry-social.git /tmp/ovelle-src
+bash /tmp/ovelle-src/deploy/setup.sh git@github.com:khushali6/foundry-social.git main api.yourdomain.com
 ```
 
 It installs Node 22, FFmpeg, Caddy and a firewall (SSH, 80 and 443 only), builds the app, creates a locked-down `ovelle` user, a systemd service and a nightly backup at 03:17, and generates `OVELLE_MASTER_KEY` for you.

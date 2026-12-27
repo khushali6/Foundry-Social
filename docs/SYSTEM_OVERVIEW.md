@@ -47,7 +47,7 @@ This document describes the whole system. For a single project's journey step by
 
 **Commands:**
 - Start: `npm run build && npm start`.
-- Update: `git pull origin studio-transformation`, then rebuild.
+- Update: `git pull origin main`, then rebuild.
 - Database: upgrades apply automatically on start.
 
 ---

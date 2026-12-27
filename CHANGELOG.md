@@ -87,7 +87,7 @@
 
 ## 1.1.0 — 2026-12-17
 
-Covers everything on `studio-transformation` since `main` (17fcd2a).
+Covers everything since the first version.
 
 ### Product
 - Creative studio workflow with four fixed agents: Mira (Creative Director), Noah (Researcher), Ava (Critic and QA) and Leo (Production). Owners choose models, keys and content type. They cannot add, remove or customise agents.
