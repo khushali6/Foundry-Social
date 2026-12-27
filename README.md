@@ -158,6 +158,8 @@ A single design system covers every page (see `IMPLEMENTATION_STATUS.md` §7); s
 
 ## Deployment
 
+**Landing page on Vercel (no server).** Import the repo into Vercel and leave `OVELLE_BACKEND_URL` unset. `scripts/vercel-build.mjs` then publishes only the landing page and `/get`, a page with the commands to run Ovelle locally. Every "Open Ovelle" button becomes "Get Ovelle", and `/login`, `/waitlist` and `/admin` lead to `/get`. Set `OVELLE_REPO` (owner/name) or `OVELLE_BRANCH` to change what `/get` tells people to clone.
+
 Local: `npm run build && npm start`. Docker: `docker compose up -d --build` (published on 127.0.0.1 only). Remote/hosted access needs an authenticating reverse proxy — read `docs/DEPLOYMENT.md` first.
 
 ## Project layout
