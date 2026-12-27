@@ -62,7 +62,7 @@ packages/shared — DTOs (incl. intel.ts), zod schemas, office layout, harness c
 
 | Area | Status | Notes |
 |---|---|---|
-| 3D office, six agents, real-event-driven animation | ✅ / 🟢 | Rocketbox humans + mocap. Research stages, hand-offs, campaign generation, production and publishing drive presence/messages from real events (`intel/crew.ts`). Screenshot `docs/screenshots/400-office-during-research-1920.jpg` |
+| 3D office, four agents, real-event-driven animation | ✅ / 🟢 | Rocketbox humans + mocap. Research stages, hand-offs, campaign generation, production and publishing drive presence/messages from real events (`intel/crew.ts`). Screenshot `docs/screenshots/06-team.webp` |
 | Brand workspaces + isolation | ✅ | Every intel table carries `brand_id`; routes are brand-scoped; evidence from another brand can never ground a fact; a Zernio account can be linked to one brand only; brand deletion cascades and purges FTS indexes, graph history and media files (tests) |
 | Onboarding | 🟢 | “Get started” checklist driven by real status (brand, model, Firecrawl, Zernio, research, competitors, campaign) |
 | Provider settings: Claude, Ollama, Firecrawl, Zernio | ✅ adapters / ⛔ live | Keys encrypted (AES-256-GCM), never returned or logged, deletable; read-only “test” calls for Firecrawl/Zernio |
@@ -122,7 +122,7 @@ jobs, usage_counters, research_runs, research_stages, sources, facts (+ facts_ft
 ## 6. Verification performed
 
 - `npm run typecheck` (runtime + web), `npm test` — 139 passed (18 files).
-- UI harness (`INTEL_DEMO=1 npx tsx apps/runtime/tests/uiHarness.ts`) seeds a **fictional** brand (“Slowbar”) from a local fixture website and a fake Zernio server, then drives the real services; screenshots 400–420 in `docs/screenshots/` (1440×900 and 1920×1080).
+- UI harness (`INTEL_DEMO=1 npx tsx apps/runtime/tests/uiHarness.ts`) seeds a **fictional** brand (“Slowbar”) from a local fixture website and a fake Zernio server, then drives the real services.
 - Docker image built and smoke-tested as described above.
 
 ## 7. Product UI redesign (all pages)
@@ -131,7 +131,7 @@ One design system (`apps/web/src/styles.css` tokens; shared components in `ui.ts
 
 All 24 pages were redesigned or re-laid-out on that system: Office, Get Started, Brands, Brand Intelligence, Research Center (command form, 10-phase timeline, run history, truthful multi-dimension quality verdict), Knowledge Graph (Cytoscape), Competitors, Audience, Social Accounts, Content Library, Content Analysis (video + clickable transcript), Campaign Studio, Production, Calendar (month/week/day/list), Performance (measured values only, "—" when a platform did not report), Reports (library + document viewer), Agents, Harness Lab, Evaluations (run comparison), Traces (waterfall + side drawer), Improvement (proposal queue + config diff), Memory (searchable table + detail), Integrations (overview + per-service tabs) and Settings (14 categories incl. Claude API, Ollama, Firecrawl, Zernio, Budgets, Storage, Backup). Native `confirm`/`prompt` dialogs were replaced by an in-app dialog host.
 
-Verification: every page was loaded at 1920×1080, 1440×900, 1366×768, 1024×768, 768×1024 and 390×844 with a script that fails on horizontal overflow and console errors (none remaining apart from an intentionally scrollable graph filter popover); screenshots in `docs/screenshots/redesign/`.
+Verification: every page was loaded at 1920×1080, 1440×900, 1366×768, 1024×768, 768×1024 and 390×844 with a script that fails on horizontal overflow and console errors (none remaining apart from an intentionally scrollable graph filter popover); current screenshots are in `docs/screenshots/`.
 
 Not done / honest limits: the Office scene still has some character-label overlap when agents cluster; Agents, Skills & Teams, Missions, Approvals, Activity and Analytics keep their earlier structure with the new styling rather than a bespoke layout; an axe-core audit (WCAG A and AA) now reports 0 violations on the landing page, the sign-in page and 18 app pages, though it does not cover the 3D canvas or screen-reader wording; the old standalone `/landing/` page was removed in v5; the landing is `apps/web/public/site/index.html` (served at `/site/`) and the Welcome page menu item opens it.
 
