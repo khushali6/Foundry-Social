@@ -141,4 +141,4 @@ docs/            Design notes, deployment guides, screenshots
 
 ## License
 
-MIT
+[MIT](LICENSE). The 3D assets listed under Credits keep their own licenses.
