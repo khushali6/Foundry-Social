@@ -110,7 +110,7 @@ function Execution({ b, run, reload }: { b: string; run: ResearchRunDto; reload:
           return <li key={ph.id} className={`tl-item ${s}`}><span className="tl-dot">{s === 'completed' ? <I n="check" size={14} /> : i + 1}</span>
             <div><div className="tl-t">{ph.title}</div><div className="tl-d">{ss.map((x) => x.title).join(' · ')}{ss.length > 1 ? ` — ${doneN}/${ss.length} done` : ''}{reason && <span style={{ color: s === 'failed' ? 'var(--red)' : 'var(--text-3)' }}> · {reason}</span>}</div>
               {open === ph.id && <div className="stack sm" style={{ marginTop: 8 }}>{ss.map((x) => <StageDetail key={x.key} s={x} />)}</div>}
-              <button className="linkbtn" style={{ fontSize: 12.5 }} onClick={() => setOpen(open === ph.id ? null : ph.id)}>{open === ph.id ? 'Hide details' : 'Details'}</button></div>
+              <button className="linkbtn" style={{ fontSize: 13 }} onClick={() => setOpen(open === ph.id ? null : ph.id)}>{open === ph.id ? 'Hide details' : 'Details'}</button></div>
             <div style={{ textAlign: 'right' }}><Status color={STAGE_COLOR[s]} live={s === 'running'}>{STAGE_LABEL[s]}</Status><div className="tl-m">{pm !== null ? dur(pm) : '—'}</div></div></li>; })}</ol>
       </Card>
     </Section>
@@ -119,10 +119,10 @@ function Execution({ b, run, reload }: { b: string; run: ResearchRunDto; reload:
 function StageDetail({ s }: { s: ResearchStageDto }) {
   const bits = Object.entries(s.detail).filter(([k, v]) => !['links', 'note', 'injectionSuspected', 'sourceId'].includes(k) && v != null && (typeof v === 'number' || typeof v === 'string' || (Array.isArray(v) && v.length && typeof v[0] === 'string'))).slice(0, 6);
   const inj = s.detail.injectionSuspected as string[] | undefined;
-  return <div className="stagebox"><div className="hstack" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 13.5 }}>{s.title}</b><span className="hstack"><span className="dim" style={{ fontSize: 12 }}>{AGENT_NAME[s.agentId]}</span><Status color={STAGE_COLOR[s.status]}>{STAGE_LABEL[s.status]}</Status></span></div>
+  return <div className="stagebox"><div className="hstack" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 14 }}>{s.title}</b><span className="hstack"><span className="dim" style={{ fontSize: 12 }}>{AGENT_NAME[s.agentId]}</span><Status color={STAGE_COLOR[s.status]}>{STAGE_LABEL[s.status]}</Status></span></div>
     {s.reason && <div className="muted" style={{ fontSize: 13 }}>{s.reason}</div>}
-    {bits.length > 0 && <dl className="kv" style={{ marginTop: 6, fontSize: 12.5 }}>{bits.flatMap(([k, v]) => [<dt key={`k${k}`}>{k.replace(/([A-Z])/g, ' $1').toLowerCase()}</dt>, <dd key={`v${k}`} className="mono">{Array.isArray(v) ? (v as string[]).slice(0, 4).join(', ') + (v.length > 4 ? ` +${v.length - 4}` : '') : String(v).slice(0, 80)}</dd>])}</dl>}
-    {inj && inj.length > 0 && <div style={{ color: 'var(--amber)', fontSize: 12.5, marginTop: 6 }}>Instruction-like text was found on the page ({inj.join(', ')}). It was treated as data and ignored.</div>}</div>;
+    {bits.length > 0 && <dl className="kv" style={{ marginTop: 6, fontSize: 13 }}>{bits.flatMap(([k, v]) => [<dt key={`k${k}`}>{k.replace(/([A-Z])/g, ' $1').toLowerCase()}</dt>, <dd key={`v${k}`} className="mono">{Array.isArray(v) ? (v as string[]).slice(0, 4).join(', ') + (v.length > 4 ? ` +${v.length - 4}` : '') : String(v).slice(0, 80)}</dd>])}</dl>}
+    {inj && inj.length > 0 && <div style={{ color: 'var(--amber)', fontSize: 13, marginTop: 6 }}>Instruction-like text was found on the page ({inj.join(', ')}). It was treated as data and ignored.</div>}</div>;
 }
 
 /* ───────── history ───────── */
@@ -170,11 +170,11 @@ function Summary({ run }: { run: ResearchRunDto }) {
   return <div className="stack lg">
     <Banner kind={v.kind}><div><b>{v.label}.</b> Execution {run.status}{ms ? ` in ${dur(ms)}` : ''}, evidence coverage <b>{pct(c.score)}</b>. {c.verdict === 'insufficient' ? 'The workflow finished but did not collect usable evidence — a completed run is not a successful one.' : c.verdict === 'partial' ? 'Some areas are well covered; see the limitations before relying on this profile.' : 'The evidence behind this profile is broad and verified.'}</div></Banner>
     {c.warnings.length > 0 && <div className="stack sm">{c.warnings.map((w, i) => <Banner key={i} kind="warn">{w}</Banner>)}</div>}
-    <Card title="Quality of this research" right={<span className="dim" style={{ fontSize: 12.5 }}>Five independent measures</span>}>
+    <Card title="Quality of this research" right={<span className="dim" style={{ fontSize: 13 }}>Five independent measures</span>}>
       <div className="dims">{c.dimensions.map((d) => <div key={d.key} className="dim-row"><div><b>{d.label}</b><div className="muted" style={{ fontSize: 13 }}>{d.detail}</div></div><div className="hstack nowrap" style={{ gap: 12, minWidth: 190 }}><div className="bar" style={{ flex: 1 }}><i style={{ width: `${(d.value ?? 0) * 100}%`, background: STATE_COLOR[d.state] }} /></div><Tag color={STATE_COLOR[d.state]}>{d.state === 'na' ? 'n/a' : d.value !== null && d.key !== 'facts' ? pct(d.value) : d.state}</Tag></div></div>)}</div>
     </Card>
     <div className="grid2">
-      <Card title="Grounded facts by type">{Object.keys(c.facts.byType).length ? <HBars rows={Object.entries(c.facts.byType).map(([k, n]) => ({ label: k, value: n }))} fmt={(n) => String(n)} /> : <p className="muted">No grounded facts yet.</p>}<p className="dim" style={{ fontSize: 12.5, marginTop: 12 }}>{c.facts.ungrounded} candidate fact(s) were discarded because their quote could not be found in the source.</p></Card>
+      <Card title="Grounded facts by type">{Object.keys(c.facts.byType).length ? <HBars rows={Object.entries(c.facts.byType).map(([k, n]) => ({ label: k, value: n }))} fmt={(n) => String(n)} /> : <p className="muted">No grounded facts yet.</p>}<p className="dim" style={{ fontSize: 13, marginTop: 12 }}>{c.facts.ungrounded} candidate fact(s) were discarded because their quote could not be found in the source.</p></Card>
       <Card title="Social data used"><dl className="kv"><dt>Authorized accounts</dt><dd>{c.social.authorized}</dd><dt>Discovered, not analysed</dt><dd>{c.social.discovered}</dd><dt>Posts ingested</dt><dd>{num(c.social.contentItems)}</dd><dt>Comments analysed</dt><dd>{num(c.social.comments)}</dd><dt>Videos analysed</dt><dd>{c.social.videosAnalyzed}</dd></dl></Card>
     </div>
     {run.summary && <Card title="Synthesis"><pre className="summary">{run.summary}</pre></Card>}
@@ -184,7 +184,7 @@ function Summary({ run }: { run: ResearchRunDto }) {
 function StagesTab({ b, run, reload }: { b: string; run: ResearchRunDto; reload: () => void }) {
   const { busy, run: act } = useAct(); const idle = !['queued', 'running'].includes(run.status);
   return <DataTable label="Stages" rows={run.stages} rowKey={(s) => s.key} pageSize={20} cols={[
-    { key: 'n', header: '#', render: (s) => s.idx + 1, num: true, width: 48 }, { key: 'title', header: 'Stage', render: (s) => <div><b style={{ fontWeight: 500 }}>{s.title}</b>{s.reason && <div className="muted" style={{ fontSize: 12.5 }}>{s.reason}</div>}</div> },
+    { key: 'n', header: '#', render: (s) => s.idx + 1, num: true, width: 48 }, { key: 'title', header: 'Stage', render: (s) => <div><b style={{ fontWeight: 500 }}>{s.title}</b>{s.reason && <div className="muted" style={{ fontSize: 13 }}>{s.reason}</div>}</div> },
     { key: 'agent', header: 'Agent', render: (s) => AGENT_NAME[s.agentId] }, { key: 'status', header: 'Status', render: (s) => <Status color={STAGE_COLOR[s.status]} live={s.status === 'running'}>{STAGE_LABEL[s.status]}</Status> },
     { key: 'dur', header: 'Duration', num: true, mono: true, render: (s) => { const a = t(s.startedAt); const e = t(s.endedAt); return a && e ? dur(e - a) : '—'; } },
     { key: 'act', header: '', render: (s) => idle && ['completed', 'failed', 'skipped', 'blocked', 'needs_input'].includes(s.status) ? <button className="linkbtn" disabled={!!busy} onClick={() => void act(s.key, () => intel.rerunStage(b, run.id, s.key), `Re-running ${s.title}`).then(reload)}>Re-run</button> : null }]} />;

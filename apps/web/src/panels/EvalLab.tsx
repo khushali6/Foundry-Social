@@ -50,9 +50,9 @@ function RunDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       {run.error && <Banner kind="warn">{run.error}</Banner>}
       {run.totals && <KeyFigures items={[{ label: 'Pass rate', value: `${Math.round(run.totals.passRate * 100)}%`, note: `${run.totals.passed} of ${run.totals.cases}` }, { label: 'Tokens', value: run.totals.tokens.toLocaleString() }, { label: 'Avg steps', value: run.totals.avgSteps.toFixed(1) }, { label: 'Cost', value: run.totals.costUsd > 0 ? money(run.totals.costUsd) : '—' }]} />}
       {run.results.map((x) => <Card key={x.id} title={<span className="hstack"><Tag color={x.passed ? '#0f7a24' : '#c23526'}>{x.passed ? 'pass' : 'fail'}</Tag>{x.caseName}</span>} right={x.traceId ? <Btn small onClick={() => useStore.getState().openTrace(x.traceId!)}>Open trace</Btn> : undefined}>
-        <div className="stack sm">{x.deterministic.map((d, i) => <div key={i} style={{ fontSize: 13.5, color: d.passed ? 'var(--teal)' : 'var(--red)' }}>{d.passed ? '✓' : '✕'} {d.label} <span className="dim">— {d.detail}</span></div>)}
-          {x.judged && <div style={{ fontSize: 13.5 }}><Tag color="#0f1f35">judge {x.judged.model}</Tag> {x.judged.score.toFixed(2)}</div>}{x.error && <Banner kind="warn">{x.error}</Banner>}
-          <div className="dim" style={{ fontSize: 12.5 }}>{x.steps} steps · {x.tokens.toLocaleString()} tokens · {dur(x.latencyMs)} · score {x.score.toFixed(2)}</div></div></Card>)}
+        <div className="stack sm">{x.deterministic.map((d, i) => <div key={i} style={{ fontSize: 14, color: d.passed ? 'var(--teal)' : 'var(--red)' }}>{d.passed ? '✓' : '✕'} {d.label} <span className="dim">— {d.detail}</span></div>)}
+          {x.judged && <div style={{ fontSize: 14 }}><Tag color="#0f1f35">judge {x.judged.model}</Tag> {x.judged.score.toFixed(2)}</div>}{x.error && <Banner kind="warn">{x.error}</Banner>}
+          <div className="dim" style={{ fontSize: 13 }}>{x.steps} steps · {x.tokens.toLocaleString()} tokens · {dur(x.latencyMs)} · score {x.score.toFixed(2)}</div></div></Card>)}
     </div>}</Drawer>;
 }
 

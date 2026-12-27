@@ -184,7 +184,7 @@ export function EnvView() {
         <div className="row2" style={{ marginTop: 16 }}><Field label="From address" hint="Defaults to the SMTP user."><input value={emailFrom} onChange={(e) => setEmailFrom(e.target.value)} placeholder="you@example.com" /></Field></div>
         <div className="hstack" style={{ marginTop: 16 }}><Btn small onClick={async () => { await saveSettings(); await save(true); await runVerify('smtp'); }} disabled={busy === 'v-smtp'}>Save and verify SMTP</Btn><span className="dim" style={{ fontSize: 13 }}>{verify.smtp}</span></div></Card>}
       {tab === 'media' && <Card title="Media generation" right={<span className="dim" style={{ fontSize: 13 }}>Paid per asset · only after your approval</span>}>
-        <p className="muted" style={{ marginTop: 0, fontSize: 13.5 }}>Video uses your Higgsfield subscription (below) when it is signed in, otherwise Google Veo. Images (OpenAI gpt-image-1, Google Imagen), Veo and voice-over (OpenAI TTS) reuse the keys on the AI models tab. ElevenLabs is an optional voice provider. Choose which provider each job prefers on <a href="#" onClick={(e) => { e.preventDefault(); useStore.getState().setTab('providers'); }}>Providers</a>.</p>
+        <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>Video uses your Higgsfield subscription (below) when it is signed in, otherwise Google Veo. Images (OpenAI gpt-image-1, Google Imagen), Veo and voice-over (OpenAI TTS) reuse the keys on the AI models tab. ElevenLabs is an optional voice provider. Choose which provider each job prefers on <a href="#" onClick={(e) => { e.preventDefault(); useStore.getState().setTab('providers'); }}>Providers</a>.</p>
         <div className="envgrid">{group('media')}</div></Card>}
       {tab === 'media' && <div style={{ marginTop: 'var(--s4)' }}><HiggsfieldCard st={hf} onChange={setHf} /></div>}
       {tab === 'social' && <Card title="Research and social" right={<span className="dim" style={{ fontSize: 13 }}>Optional. Free tiers first, never auto-billed.</span>}>
@@ -212,7 +212,7 @@ function HiggsfieldCard({ st, onChange }: { st: HiggsfieldStatusDto | null; onCh
   const tag = !st ? ['Checking…', '#6b7280'] : st.connect?.step === 'signing_in' ? ['Signing in…', '#6b7280'] : st.state === 'ready' ? ['Connected', '#0f7a24'] : st.state === 'hosted' ? ['Local app only', '#6b7280'] : st.state === 'not_installed' ? ['Connector missing', '#a35a00'] : ['Not connected', '#a35a00'];
   return (
     <Card title="Higgsfield video (your subscription)" right={<Tag color={tag[1]}>{tag[0]}</Tag>}>
-      <p className="muted" style={{ marginTop: 0, fontSize: 13.5 }}>Seedance 2.0 videos paid from your Higgsfield subscription credits. Connect once with your Higgsfield account in the browser; there is no API key to paste. Each video's credit cost is shown before you approve.</p>
+      <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>Seedance 2.0 videos paid from your Higgsfield subscription credits. Connect once with your Higgsfield account in the browser; there is no API key to paste. Each video's credit cost is shown before you approve.</p>
       {st && st.state !== 'ready' && !['signing_in', 'choose_workspace'].includes(st.connect?.step ?? '') && <p style={{ fontSize: 14, margin: '0 0 10px' }}>{st.detail}</p>}
       <HiggsfieldConnect st={st} onChange={onChange} />
     </Card>

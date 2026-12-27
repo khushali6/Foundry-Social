@@ -28,7 +28,7 @@ export function AgentPanel({ id, inline = false }: { id: string; inline?: boolea
         {hasFace(agent.id) ? <Avatar id={agent.id} name={agent.name} size={inline ? 64 : 52} ring={TEAM_COLOR[agent.id]} /> : <Portrait look={agent.appearance} size={inline ? 64 : 52} />}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 19 }}>{agent.name}</h2>{!inline && <button className="iconbtn" style={{ width: 30, height: 30 }} onClick={() => useStore.getState().selectAgent(null)} aria-label="Close profile">✕</button>}</div>
-          <div className="muted" style={{ fontSize: 12.5 }}>{agent.role}</div>
+          <div className="muted" style={{ fontSize: 13 }}>{agent.role}</div>
           <div style={{ marginTop: 7 }}><Tag color={meta.color}>{meta.label}</Tag> <span className="muted" style={{ fontSize: 12 }}>{presence?.caption}</span></div>
           <div className="hstack" style={{ marginTop: 10 }}>
             <Btn small onClick={() => useStore.getState().focus(id)}>◎ Focus</Btn>
@@ -80,7 +80,7 @@ function Tasks({ p, onRetry }: { p: AgentProfile; onRetry: (id: string) => void 
     <div key={t.id} className="list-item" onClick={() => setOpen(open === t.id ? null : t.id)}>
       <div className="hstack" style={{ justifyContent: 'space-between' }}><b>{t.title}</b><Tag color={TASK_COLOR[t.status]}>{t.status.replace('_', ' ')}</Tag></div>
       <small>{t.key} · {t.kind} · {ago(t.createdAt)}{t.attempt > 1 ? ` · ${t.attempt} attempts` : ''}{t.revisionCount ? ` · ${t.revisionCount} revision(s)` : ''}{t.startedAt && t.endedAt ? ` · ${dur(Date.parse(t.endedAt) - Date.parse(t.startedAt))}` : ''} · {t.tokensUsed.toLocaleString()} tok</small>
-      {t.error && <div style={{ color: 'var(--bad)', fontSize: 12.5 }}>{t.error}</div>}
+      {t.error && <div style={{ color: 'var(--bad)', fontSize: 13 }}>{t.error}</div>}
       {open === t.id && <>{t.summary && <div className="muted">{t.summary}</div>}{t.result && <pre className="block">{t.result}</pre>}{t.status === 'failed' && <div><Btn small kind="primary" onClick={() => onRetry(t.id)}>↻ Retry this task</Btn></div>}</>}
     </div>))}</div>;
 }
@@ -98,7 +98,7 @@ function MemoryTab({ p }: { p: AgentProfile }) {
 function ToolsTab({ p }: { p: AgentProfile }) {
   return (
     <div className="stack">
-      <div className="muted" style={{ fontSize: 12.5 }}>What {p.agent.name} can do is set by Ovelle and enforced on every tool call. Anything paid or public waits for your approval.</div>
+      <div className="muted" style={{ fontSize: 13 }}>What {p.agent.name} can do is set by Ovelle and enforced on every tool call. Anything paid or public waits for your approval.</div>
       <small className="lbl">Tools available now</small>
       <div className="hstack">{p.tools.map((t) => <Tag key={t.name} color={LEVEL_COLOR[t.level]}>{t.name} · {t.level}</Tag>)}</div>
       <small className="lbl">Recent tool calls</small>
@@ -114,7 +114,7 @@ function Config({ p, onSave }: { p: AgentProfile; onSave: (b: unknown) => void }
   const label = (id: string) => { const m = opts.find((x) => x.id === id); const pr = models.data?.providers.find((x) => x.id === m?.providerId); return m ? `${m.label} · ${pr?.name ?? ''}` : id; };
   return (
     <div className="stack">
-      <div className="muted" style={{ fontSize: 12.5 }}>Choose which AI model {a.name} uses. Add keys for new providers in Providers. {a.name}'s role and instructions are set by Ovelle.</div>
+      <div className="muted" style={{ fontSize: 13 }}>Choose which AI model {a.name} uses. Add keys for new providers in Providers. {a.name}'s role and instructions are set by Ovelle.</div>
       <Field label="Model"><select value={model} onChange={(e) => setModel(e.target.value)}><option value="">Workspace default</option>{opts.map((m) => <option key={m.id} value={m.id}>{label(m.id)}</option>)}</select></Field>
       <Field label="Backup model (used if the first one fails)"><select value={fallback} onChange={(e) => setFallback(e.target.value)}><option value="">None</option>{opts.map((m) => <option key={m.id} value={m.id}>{label(m.id)}</option>)}</select></Field>
       <div><Btn kind="primary" onClick={() => onSave({ config: { modelConfigId: model || null, fallbackModelConfigIds: fallback ? [fallback] : [] } })}>Save model</Btn></div>

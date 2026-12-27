@@ -40,7 +40,7 @@ function ApprovalCard({ a, agentName, workflow, onDone }: { a: ApprovalDto; agen
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="hstack" style={{ justifyContent: 'space-between' }}><Tag color={kind.c}>{kind.t}</Tag><small className="mono">{ago(a.createdAt)}</small></div>
           <h3 style={{ fontSize: 18, margin: '6px 0 2px', color: 'var(--hi)' }}>{harness ? a.title : `${agentName}: ${a.title}`}</h3>
-          {workflow && <div className="muted" style={{ fontSize: 12.5 }}>Workflow · {workflow}</div>}
+          {workflow && <div className="muted" style={{ fontSize: 13 }}>Workflow · {workflow}</div>}
         </div>
       </div>
       <div className="grid2" style={{ marginTop: 14, gridTemplateColumns: !esc && act.tool ? '1.2fr 1fr' : '1fr' }}>

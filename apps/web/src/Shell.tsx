@@ -94,7 +94,7 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
       <button className="iconbtn only-mobile" onClick={onMenu} aria-label="Open navigation"><I n="menu" /></button>
       <nav className="crumb" aria-label="Breadcrumb">{!SIMPLE.some((n) => n.id === tab) && !SIMPLE_PINNED.some((n) => n.id === tab) && tab !== 'tools' && <><button className="crumb-root hide-sm" onClick={() => setTab('tools')}>All tools</button><span className="hide-sm" aria-hidden>/</span></>}<b aria-current="page">{label}</b></nav>
       <BrandSelect />
-      <button className="searchbtn" onClick={onSearch} aria-label="Search or jump to…"><I n="search" /><span>Search or jump to…</span><kbd>⌘K</kbd></button>
+      <button className="searchbtn" onClick={onSearch} aria-label="Search and go to"><I n="search" /><span>Search</span><kbd>⌘K</kbd></button>
       {run ? <button className="chip" onClick={() => setTab('research')} title="Open Research"><span className="status live" style={{ ['--c' as string]: 'var(--cyan)' }}><i />Research · {run.status === 'needs_input' ? 'needs input' : `${run.stages.filter((s) => !['pending', 'running'].includes(s.status)).length}/${run.stages.length}`}</span></button>
         : wf ? <button className="chip" onClick={() => setTab('workflows')} title={wf.title}><span className="status live" style={{ ['--c' as string]: 'var(--cyan)' }}><i />Mission · {Math.round(wf.progress * 100)}%</span></button> : null}
       <button className="iconbtn" onClick={() => setTab('approvals')} aria-label={pending ? `${pending} pending approvals` : 'Approvals'} title="Approvals"><I n="bell" />{pending > 0 && <span className="dot">{pending}</span>}</button>

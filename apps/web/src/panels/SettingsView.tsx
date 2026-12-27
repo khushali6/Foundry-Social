@@ -129,7 +129,7 @@ function Models({ onSetup }: { onSetup?: () => void }) {
       {providers.length === 0 && <Card><Empty art="search" compact>No providers yet. Use “Add provider” to connect OpenAI, Gemini, Groq, OpenRouter, Anthropic, a local Ollama, or any OpenAI-compatible endpoint.</Empty></Card>}
       {providers.map((p) => <ProviderCard key={p.id} p={p} models={models.filter((m) => m.providerId === p.id)} defaultId={settings.defaultModelConfigId} fallbacks={settings.fallbackModelConfigIds} testMsg={test} onTest={doTest} run={run} setDefaults={(d, f) => save({ defaultModelConfigId: d, fallbackModelConfigIds: f }, 'Model defaults saved').then(reload)} />)}
       <Card title="Usage & errors by model">{(usage.data?.usage.byModel.length ?? 0) === 0 ? <Empty art="search" compact>No model calls yet.</Empty> : <table className="t"><thead><tr><th>Model</th><th>Calls</th><th>Failed</th><th>Tokens</th><th>Est. cost</th></tr></thead><tbody>{usage.data!.usage.byModel.map((m) => <tr key={m.model}><td className="mono">{m.model}</td><td>{m.calls}</td><td style={{ color: m.failed ? 'var(--bad)' : undefined }}>{m.failed}</td><td>{m.tokens.toLocaleString()}</td><td>{m.costUsd ? money(m.costUsd) : 'n/a'}</td></tr>)}</tbody></table>}
-        <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>Costs are estimates computed only from the per-million-token prices you enter for each model. Rate limit hits: {usage.data?.usage.totals.rateLimited ?? 0}.</div></Card>
+        <div className="muted" style={{ marginTop: 8, fontSize: 13 }}>Costs are estimates computed only from the per-million-token prices you enter for each model. Rate limit hits: {usage.data?.usage.totals.rateLimited ?? 0}.</div></Card>
     </div>
   );
 }
@@ -139,7 +139,7 @@ function ProviderCard({ p, models, defaultId, fallbacks, testMsg, onTest, run, s
   useEffect(() => { if (p.hasCredential || p.kind === 'ollama' || p.kind === 'openai_compatible') api.providerModels(p.id).then((r) => setAvail(r.models), () => setAvail([])); }, [p.id, p.hasCredential, p.baseUrl]);
   return (
     <Card title={<span>{p.name} <Tag>{p.kind}</Tag></span>} right={<span className="hstack"><Btn small onClick={() => onTest(p.id)}>Test connection</Btn><Btn small onClick={() => setEdit(!edit)}>Edit</Btn><Btn small kind="danger" onClick={async () => await ask(`Remove ${p.name} and its models and key?`) && run(() => api.deleteProvider(p.id), 'Provider removed')}>Remove</Btn></span>}>
-      <div className="hstack"><small className="mono">{p.baseUrl}</small>{p.hasCredential ? <Tag color="#0f7a24">key {p.keyHint} ({p.keySource})</Tag> : <Tag color="#a35a00">no key</Tag>}{testMsg[p.id] && <span style={{ fontSize: 12.5, color: testMsg[p.id].startsWith('✓') ? 'var(--good)' : 'var(--muted)' }}>{testMsg[p.id]}</span>}</div>
+      <div className="hstack"><small className="mono">{p.baseUrl}</small>{p.hasCredential ? <Tag color="#0f7a24">key {p.keyHint} ({p.keySource})</Tag> : <Tag color="#a35a00">no key</Tag>}{testMsg[p.id] && <span style={{ fontSize: 13, color: testMsg[p.id].startsWith('✓') ? 'var(--good)' : 'var(--muted)' }}>{testMsg[p.id]}</span>}</div>
       {edit && <div className="stack" style={{ marginTop: 10 }}><div className="row2"><Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field><Field label="Endpoint"><input value={url} onChange={(e) => setUrl(e.target.value)} /></Field></div><Field label="Replace API key" hint="Write-only. The current key is never shown."><input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="paste a new key" /></Field>
         <div className="hstack"><Btn kind="primary" onClick={() => { run(() => api.updateProvider(p.id, { name, baseUrl: url, apiKey: key || undefined }), 'Provider updated'); setKey(''); setEdit(false); }}>Save</Btn>{p.keySource === 'stored' && <Btn kind="danger" onClick={async () => await ask('Delete the stored API key?') && run(() => api.removeCredential(p.id), 'Key deleted')}>Delete stored key</Btn>}</div></div>}
       <table className="t" style={{ marginTop: 10 }}><thead><tr><th>Model</th><th>Role</th><th>$/M in</th><th>$/M out</th><th>Temp</th><th>Max tok</th><th /></tr></thead><tbody>
@@ -165,7 +165,7 @@ function Agents() {
   const assign = async (id: string, modelConfigId: string) => { try { await api.updateAgent(id, { config: { modelConfigId: modelConfigId || null } }); await useStore.getState().refreshAgents(); toast({ kind: 'success', title: 'Model saved' }); } catch (e) { toast({ kind: 'error', title: 'Could not save', body: (e as Error).message }); } };
   return (
     <Card title="Models per teammate">
-      <div className="muted" style={{ marginBottom: 10, fontSize: 12.5 }}>Pick the AI model each teammate uses. Their roles, instructions and permissions are set by Ovelle so the team keeps working the way it should.</div>
+      <div className="muted" style={{ marginBottom: 10, fontSize: 13 }}>Pick the AI model each teammate uses. Their roles, instructions and permissions are set by Ovelle so the team keeps working the way it should.</div>
       <table className="t"><thead><tr><th>Teammate</th><th>Role</th><th>Model</th></tr></thead><tbody>{order.map((id) => { const a = agents[id]; if (!a) return null; return (
         <tr key={id}><td><b>{a.name}</b></td><td>{a.role}</td>
           <td><select style={{ width: 230, maxWidth: '100%' }} value={a.config.modelConfigId ?? ''} onChange={(e) => assign(a.id, e.target.value)}><option value="">Workspace default</option>{data?.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></td></tr>); })}</tbody></table>
@@ -197,7 +197,7 @@ function Appearance() {
       </Card>
       <Card title="Notifications">
         <label className="hstack"><input type="checkbox" style={{ width: 'auto' }} checked={s?.notifications.desktop ?? false} onChange={async (e) => { if (e.target.checked && typeof Notification !== 'undefined') setDesk(await Notification.requestPermission()); await save({ notifications: { sound: s?.notifications.sound ?? false, desktop: e.target.checked } }); }} /> Desktop notifications for approvals (permission: {desk})</label>
-        <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>In-app toasts always appear for approvals, failures, blocked actions and completed workflows.</div>
+        <div className="muted" style={{ marginTop: 8, fontSize: 13 }}>In-app toasts always appear for approvals, failures, blocked actions and completed workflows.</div>
       </Card>
     </div>
   );
@@ -227,7 +227,7 @@ function Backup() {
     <div className="stack">
       <Card title="Backups" right={<Btn kind="primary" small onClick={async () => { const r = await api.backup(); toast({ kind: 'success', title: 'Backup created', body: r.file }); reload(); }}>Back up now</Btn>}>
         {!data?.length ? <Empty art="search" compact>No backups yet.</Empty> : <table className="t"><tbody>{data.map((b) => <tr key={b.name}><td className="mono">{b.name}</td><td>{(b.bytes / 1024).toFixed(0)} KB</td></tr>)}</tbody></table>}
-        <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>Backups are consistent SQLite snapshots in <span className="mono">data/backups/</span>. Restore with <span className="mono">npm run restore -- &lt;file&gt;</span> while Ovelle is stopped (see README). API keys are encrypted with <span className="mono">data/master.key</span> — back that up too.</div>
+        <div className="muted" style={{ marginTop: 8, fontSize: 13 }}>Backups are consistent SQLite snapshots in <span className="mono">data/backups/</span>. Restore with <span className="mono">npm run restore -- &lt;file&gt;</span> while Ovelle is stopped (see README). API keys are encrypted with <span className="mono">data/master.key</span> — back that up too.</div>
       </Card>
     </div>
   );

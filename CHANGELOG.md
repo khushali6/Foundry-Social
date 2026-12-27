@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Polish pass with the unslop checklist: text sizes on one scale (nothing under 12px, no half sizes), no negative letter spacing on small text, weight 500 for small headings and bold text, spacing on a 4px grid, buttons share the input corner radius, primary buttons change colour on hover instead of lifting with a shine sweep, section labels on the landing are plain text, no floating chip or drifting background image, a calmer gap above the closing section, and the search box reads "Search".
 - New logo: three paper ribbons swirling around a play-shaped opening, one lit apricot, on a navy tile (the owner's artwork). It is the favicon, the app icons, and the logo in the app sidebar, the landing nav, sign-in, the waiting list and on the office wall.
 - The landing page opens with a live 3D version of the logo (`/site/assets/logo3d.js`, plain WebGL, no library): the ribbons fly in and lock together, the mark tilts toward the pointer, opens slightly on hover, spins on click, turns a third every few seconds and with scrolling, and pauses off screen. With reduced motion it is still; without WebGL it shows the artwork.
 - Operator screen at `/admin` for the waiting list (places in use, who is waiting, admit the next group, admit one, +3 days, turn off). Emails are shown as plain text.

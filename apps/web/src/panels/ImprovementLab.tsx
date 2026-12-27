@@ -35,7 +35,7 @@ export function ImprovementLab() {
       <Section title="Failure clusters" sub="Live work, last 90 days. Grouped by recurring cause.">
         {!clusters.data ? <Loading label="Analysing…" /> : !clusters.data.length ? <Card><Empty compact title="No failures recorded">Nothing to improve yet.</Empty></Card> :
           <DataTable label="Failure clusters" rows={clusters.data} rowKey={(c) => c.id} onRow={setEv} pageSize={8} cols={[
-            { key: 'k', header: 'Failure', render: (c) => <div><b style={{ fontWeight: 600, textTransform: 'capitalize' }}>{lbl(c.kind)}</b><div className="dim" style={{ fontSize: 12.5, maxWidth: 520 }}>{c.hypothesis}</div></div> },
+            { key: 'k', header: 'Failure', render: (c) => <div><b style={{ fontWeight: 600, textTransform: 'capitalize' }}>{lbl(c.kind)}</b><div className="dim" style={{ fontSize: 13, maxWidth: 520 }}>{c.hypothesis}</div></div> },
             { key: 'src', header: 'Source', render: (c) => <Tag color={SRC[c.source]}>{lbl(c.source)}</Tag> },
             { key: 'a', header: 'Agent', render: (c) => (c.agentId ? agents[c.agentId]?.name ?? c.agentId : '—') },
             { key: 'n', header: 'Count', num: true, sort: (a, b) => a.count - b.count, render: (c) => <b style={{ color: c.count >= 3 ? 'var(--red)' : 'inherit' }}>{c.count}×</b> },

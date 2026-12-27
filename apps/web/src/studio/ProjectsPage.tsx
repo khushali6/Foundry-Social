@@ -236,7 +236,7 @@ function Tournament({ b, p, reload }: { b: string; p: CreativeProjectDto; reload
             {e.ranks.length === 2 && <Tag title={`${AGENT_NAME.ava}'s rank when the scripts were shown in one order, then reversed`}>ranked {e.ranks.join(' and ')}</Tag>}
           </div>
           {e.issues.top.length > 0 && <small className="muted">{e.issues.top.slice(0, 2).join(' · ')}</small>}
-          <details><summary className="muted" style={{ fontSize: 12.5, cursor: 'pointer' }}>Read the script ({e.draft.beats.length} beats)</summary>
+          <details><summary className="muted" style={{ fontSize: 13, cursor: 'pointer' }}>Read the script ({e.draft.beats.length} beats)</summary>
             <ol className="craft-beats">{e.draft.beats.map((x, i) => <li key={i}><small className="muted">{x.t0}–{x.t1}s</small> {x.voiceover ? `“${x.voiceover}”` : <span className="dim">no voice</span>}<br /><small className="muted">{x.visual}</small></li>)}</ol></details>
           {canSwap && !now && e.verdict !== 'out' && <Btn small onClick={() => void use(e.conceptId, e.title)} disabled={!!busy}>{busy === `use-${e.conceptId}` ? 'Switching…' : 'Use this script instead'}</Btn>}
         </div>); })}</div>
@@ -313,8 +313,8 @@ function Concept({ c }: { c: ConceptDto2 }) {
       {c.rejectReason && <small style={{ color: 'var(--amber)' }}>Rejected: {c.rejectReason}</small>}
       {c.evidence.length > 0 && <small className="muted">Cites {c.evidence.map((e) => e.label).slice(0, 3).join(' · ')}{c.evidence.length > 3 ? ` +${c.evidence.length - 3}` : ''}</small>}
       {c.judge && <small className="muted" title={Object.entries(c.judge.rubric).map(([k, v]) => `${k.replace('_', ' ')} ${v}/10`).join(' · ')}>{AGENT_NAME.ava}'s rubric: {Math.round(c.judge.score * 100)}/100 — {c.judge.why}</small>}
-      {c.hooks.length > 1 && <details><summary className="muted" style={{ fontSize: 12.5, cursor: 'pointer' }}>{c.hooks.length} candidate hooks</summary>
-        <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5 }}>{c.hooks.map((h, i) => <li key={i} title={h.why} style={{ fontWeight: h.chosen ? 600 : 400 }}>{h.text} <span className="muted">({Math.round(h.score * 100)}{h.chosen ? ' · chosen' : ''})</span></li>)}</ol></details>}
+      {c.hooks.length > 1 && <details><summary className="muted" style={{ fontSize: 13, cursor: 'pointer' }}>{c.hooks.length} candidate hooks</summary>
+        <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 13 }}>{c.hooks.map((h, i) => <li key={i} title={h.why} style={{ fontWeight: h.chosen ? 600 : 400 }}>{h.text} <span className="muted">({Math.round(h.score * 100)}{h.chosen ? ' · chosen' : ''})</span></li>)}</ol></details>}
     </div>
   );
 }
@@ -352,7 +352,7 @@ function Versions({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: 
         <tr key={s.id}><td>Version {s.iteration}</td><td className="muted">{ago(s.createdAt)}</td><td className="muted">{(s.beats[0]?.voiceover ?? s.caption).slice(0, 90)}</td>
           <td>{s.id === p.script?.id ? <Tag>current</Tag> : canRestore ? <Btn small disabled={!!busy} onClick={async () => { if (await ask(`Restore version ${s.iteration}? It is checked again and needs your approval before anything is re-made.`)) { await run(`restore-${s.id}`, () => studio.restoreScript(b, p.id, s.id), `Version ${s.iteration} restored`); reload(); } }}>Restore</Btn> : null}</td></tr>
       ))}</tbody></table></div>
-      {!canRestore && <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Versions can be restored once the project is waiting for approval or finished.</div>}
+      {!canRestore && <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>Versions can be restored once the project is waiting for approval or finished.</div>}
     </Card>
   );
 }
@@ -385,7 +385,7 @@ function Approval({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: 
   return (
     <Card title="Approve production" right={<Tag color="#a35a00">waiting for you</Tag>}>
       <div className="stack" style={{ gap: 12 }}>
-        <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Approving starts image / video / audio generation with the providers below. Each paid call happens once per slot, even if a job retries.</p>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>Approving starts image / video / audio generation with the providers below. Each paid call happens once per slot, even if a job retries.</p>
         {blocked.length > 0 && <Banner kind="bad">Production is blocked: {blocked.length} health, money or comparison claim{blocked.length === 1 ? ' is' : 's are'} not supported by evidence. Approving sends the script back for a revision that removes or supports {blocked.length === 1 ? 'it' : 'them'}; you can also edit the script below.</Banner>}
         {plan.loading && !plan.data ? <Loading /> : <table className="beats"><thead><tr><th>Deliverable</th><th>Source</th><th>Est. cost</th></tr></thead><tbody>
           {(plan.data ?? []).map((x) => <tr key={x.slot}><td>{x.slot}</td><td>{x.source === 'brand' ? <span>Your asset “{x.brandAsset?.filename}”</span> : x.source === 'assemble' ? (x.reason.startsWith('SKIP') ? <span style={{ color: 'var(--amber)' }}>Skipped — {x.reason.slice(5)}</span> : <span>Edited locally (FFmpeg): clips + voice-over + captions</span>) : x.source === 'resize' ? <span>{x.reason}</span> : x.provider ? x.provider.label : <span style={{ color: 'var(--amber)' }}>Skipped — {x.reason}</span>}</td>

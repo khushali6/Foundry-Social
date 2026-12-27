@@ -128,7 +128,7 @@ export function ProvidersView() {
             { key: 'latency', header: 'Latency', render: (r) => `${(r.latencyMs / 1000).toFixed(1)}s` },
             { key: 'tokens', header: 'Tokens', render: (r) => <span title={r.tokensReported ? 'Reported by the provider' : 'Estimated — the provider did not report usage'}>{(r.inputTokens + r.outputTokens).toLocaleString()}{r.tokensReported ? '' : '*'}</span> },
             { key: 'cost', header: 'Cost', render: (r) => money(r.costUsd) },
-            { key: 'req', header: 'Request ID', render: (r) => <span className="mono" style={{ fontSize: 11.5 }}>{r.requestId ?? '—'}</span> },
+            { key: 'req', header: 'Request ID', render: (r) => <span className="mono" style={{ fontSize: 12 }}>{r.requestId ?? '—'}</span> },
           ]} />}
       </Card>
     </Page>

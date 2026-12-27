@@ -73,7 +73,7 @@ function KeyHealthCard() {
         <>
           {data.keys.some((k) => k.status === 'bad') && <Banner kind="bad">A saved key was refused. Replace it under Models and connections before the next project needs it.</Banner>}
           <div className="tbl-wrap"><table className="t"><tbody>{data.keys.map((k) => <tr key={k.key}><td className="mono">{k.key}</td><td><Tag color={color[k.status]}>{k.status === 'ok' ? 'working' : k.status === 'bad' ? 'refused' : 'not checked'}</Tag></td><td className="muted">{k.detail}</td></tr>)}</tbody></table></div>
-          <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Last checked {data.checkedAt ? ago(data.checkedAt) : 'never'}. Checks only list models, which providers do not charge for.</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>Last checked {data.checkedAt ? ago(data.checkedAt) : 'never'}. Checks only list models, which providers do not charge for.</div>
         </>
       )}
     </Card>
