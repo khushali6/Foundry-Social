@@ -26,15 +26,28 @@ export function windowTexture(): THREE.CanvasTexture {
 }
 const rnd = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const smooth = (t: THREE.CanvasTexture, repX = 1, repY = 1) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX, repY); t.anisotropy = 8; return t; };
-/** Warm honed stone floor: large-format slabs with soft veining and fine grout lines (colour + roughness). */
+/** Light oak plank floor: staggered boards with soft grain and fine joints (one tile is 2.4 m square). */
 export function floorTexture(repX = 5, repY = 5): THREE.CanvasTexture {
   const r = rnd(9);
   return smooth(canvasTexture(1024, 1024, (ctx: CanvasRenderingContext2D, w: number, h: number) => {
-    ctx.fillStyle = '#a9aea6'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const l = 66 + r() * 5; ctx.fillStyle = `hsl(${88 + r() * 14} ${5 + r() * 4}% ${l}%)`; ctx.fillRect(i * 512 + 2, j * 512 + 2, 508, 508); }
-    for (let k = 0; k < 26; k++) { ctx.strokeStyle = `rgba(${110 + r() * 30},${118 + r() * 30},${112 + r() * 25},${0.08 + r() * 0.12})`; ctx.lineWidth = 0.8 + r() * 2.2; ctx.beginPath(); let x = r() * w; let y = r() * h; ctx.moveTo(x, y); for (let s = 0; s < 30; s++) { x += (r() - 0.35) * 40; y += (r() - 0.5) * 26; ctx.lineTo(x, y); } ctx.stroke(); }
-    for (let i = 0; i < 9000; i++) { ctx.fillStyle = r() > 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(40,50,45,.04)'; ctx.fillRect(r() * w, r() * h, 1.5, 1.5); }
-    ctx.fillStyle = 'rgba(80,90,84,.45)'; ctx.fillRect(0, 0, w, 3); ctx.fillRect(0, 0, 3, h); ctx.fillRect(0, 511, w, 2); ctx.fillRect(511, 0, 2, h);
+    ctx.fillStyle = '#6e5a44'; ctx.fillRect(0, 0, w, h); // joint colour shows through the 2px gaps
+    const rows = 8; const rh = h / rows;
+    for (let row = 0; row < rows; row++) {
+      let x = -r() * 400; const y = row * rh;
+      while (x < w) {
+        const len = 300 + r() * 360; const hue = 31 + r() * 6; const sat = 30 + r() * 10; const lit = 63 + r() * 8;
+        ctx.fillStyle = `hsl(${hue} ${sat}% ${lit}%)`; ctx.fillRect(x + 1, y + 1, len - 2, rh - 2);
+        if (x < 0) { ctx.fillRect(x + w + 1, y + 1, len - 2, rh - 2); } // wrap the first board so the tile repeats cleanly
+        for (let k = 0; k < 14; k++) { // grain
+          ctx.strokeStyle = `rgba(${96 + r() * 30},${70 + r() * 20},${44 + r() * 16},${0.06 + r() * 0.1})`; ctx.lineWidth = 0.6 + r() * 1.6;
+          const gy = y + 4 + r() * (rh - 8); ctx.beginPath(); ctx.moveTo(x + 2, gy);
+          for (let t = 0; t <= 6; t++) ctx.lineTo(x + 2 + ((len - 4) * t) / 6, gy + Math.sin(t * 1.3 + r() * 2) * (1 + r() * 3));
+          ctx.stroke();
+        }
+        x += len;
+      }
+    }
+    for (let i = 0; i < 7000; i++) { ctx.fillStyle = r() > 0.5 ? 'rgba(255,248,236,.04)' : 'rgba(60,40,20,.04)'; ctx.fillRect(r() * w, r() * h, 1.5, 1.5); }
   }), repX, repY);
 }
 export function panelTexture(repX = 6, repY = 2): THREE.CanvasTexture {

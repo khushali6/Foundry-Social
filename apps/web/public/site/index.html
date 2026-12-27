@@ -518,6 +518,21 @@ html.mark-on .nav :is(.nav-l,.nav-r){pointer-events:auto}
 .hero-sub{margin-top:16px}
 .hero-card{margin-top:24px}
 @media (max-width:640px){.cta{padding-top:16px}}
+
+/* Natural sky pass: let the sky show. Thinner haze, sky-tinted glass, smoother type */
+html,body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+.scene .media{filter:saturate(1.1) contrast(1.03)}
+.scene::after{background:linear-gradient(180deg,rgba(236,243,250,.24) 0%,rgba(236,243,250,.04) 40%,rgba(236,243,250,.04) 78%,rgba(236,243,250,.2) 100%)}
+.sec-head::before,.hero-head::before,.cta::after{background:radial-gradient(closest-side,rgba(238,244,251,.42),rgba(238,244,251,.16) 60%,transparent)}
+.h-display,.sec-head .h2,.cta h2{text-shadow:0 1px 30px rgba(236,243,250,.4)}
+.studio{background:rgba(236,243,250,.4);-webkit-backdrop-filter:blur(24px) saturate(165%);backdrop-filter:blur(24px) saturate(165%);border-color:rgba(255,255,255,.6)}
+.g-card{background:rgba(236,243,250,.42);-webkit-backdrop-filter:blur(22px) saturate(165%);backdrop-filter:blur(22px) saturate(165%);border-color:rgba(255,255,255,.6)}
+.foot{background:rgba(236,243,250,.46);-webkit-backdrop-filter:blur(24px) saturate(165%);backdrop-filter:blur(24px) saturate(165%);border-color:rgba(255,255,255,.6)}
+.row,.facts li{background:rgba(250,252,255,.58)}
+.tags span{background:rgba(250,252,255,.6)}
+.pill,.lang,.burger{background:rgba(250,252,255,.46)}
+.nav.scrolled{background:rgba(236,243,250,.48);-webkit-backdrop-filter:blur(20px) saturate(165%);backdrop-filter:blur(20px) saturate(165%)}
+.nav.scrolled .pill{background:rgba(250,252,255,.55)}
 </style>
 </head>
 <body>

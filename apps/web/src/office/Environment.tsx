@@ -25,14 +25,14 @@ const neonM = (c: string, i = 1) => new THREE.MeshBasicMaterial({ color: new THR
 function Strip({ p, s, c, i = 1.4 }: { p: V3; s: V3; c: string; i?: number }) { const m = useMemo(() => neonM(c, i), [c, i]); return c === '#ffe2b8' ? <mesh position={p} material={m}><boxGeometry args={s} /></mesh> : null; }
 const CYAN = '#add3e5'; const VIOLET = '#ffd6aa';
 
-/** Polished stone floor with real planar reflections (high quality) or a plain PBR floor (light mode). */
+/** Light oak floor with a soft satin finish (a light clearcoat in high quality). */
 function Floor({ reflective }: { reflective: boolean }) {
   const tex = useMemo(() => floorTexture(LX / 2.4, LZ / 2.4), []);
   return (
     <>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[CX, 0, CZ]} receiveShadow>
         <planeGeometry args={[LX, LZ]} />
-        <meshPhysicalMaterial map={tex} roughness={0.32} metalness={0} clearcoat={reflective ? 0.35 : 0} clearcoatRoughness={0.25} envMapIntensity={0.9} />
+        <meshPhysicalMaterial map={tex} roughness={0.55} metalness={0} clearcoat={reflective ? 0.2 : 0} clearcoatRoughness={0.4} envMapIntensity={0.7} />
       </mesh>
       <Box p={[CX, -0.26, CZ]} s={[LX + 0.4, 0.5, LZ + 0.4]} m={M('#eaeae6')} shadow={false} />
     </>
@@ -213,8 +213,8 @@ function Furniture() {
 export function Lights({ quality }: { quality: 'high' | 'low' }) {
   return (
     <>
-      <ambientLight intensity={0.9} color="#f2eee8" />
-      <hemisphereLight args={['#ffffff', '#d4d4d0', 1.5]} />
+      <ambientLight intensity={0.55} color="#eef2f6" />
+      <hemisphereLight args={['#dce9f6', '#b8b2a6', 1.15]} />
       {/* warm low sun through the glass wall (key, casts soft shadows) */}
       <directionalLight position={[9, 11, -16]} intensity={2.6} color="#fff6e8" castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-camera-left={-13} shadow-camera-right={13} shadow-camera-top={13} shadow-camera-bottom={-13} shadow-camera-near={1} shadow-camera-far={60} shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-radius={6} />
       {/* cool sky fill from the open side + soft front fill so faces read */}
