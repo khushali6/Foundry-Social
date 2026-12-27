@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New logo, "Sunrise O": an O with an apricot sun rising on its horizon, white on a navy tile. It replaces the four-arc O on the favicon, the app icons (180 and 512 px, full-bleed squares so iOS rounds them), the app sidebar, the landing page, sign-in, the waiting list and the office wall.
 - Operator screen at `/admin` for the waiting list (places in use, who is waiting, admit the next group, admit one, +3 days, turn off). Emails are shown as plain text.
 - Live updates catch up by polling if the event stream is cut or held back by a proxy, and never show an event twice.
 - A proxy's own error page (too large, server down) now shows a plain message instead of a parse error.

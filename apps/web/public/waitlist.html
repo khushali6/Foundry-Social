@@ -17,8 +17,8 @@
   body{margin:0;min-height:100svh;background:var(--ivory);color:var(--navy);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
   .page{min-height:100svh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:clamp(32px,6vw,96px);align-items:center;max-width:1180px;margin:0 auto;padding:40px clamp(16px,5vw,56px)}
   .logo{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:19px;color:var(--navy);text-decoration:none}
-  .logo i{width:30px;height:30px;border-radius:8px;background:var(--navy);display:grid;place-items:center}
-  .logo svg{width:22px;height:22px;stroke:var(--ivory);stroke-width:2.4;stroke-linecap:round;fill:none}
+  .logo i{width:30px;height:30px;display:block}
+  .logo svg{width:30px;height:30px;display:block}
   h1{font:400 clamp(44px,6vw,76px)/.98 var(--serif);letter-spacing:-.01em;margin:56px 0 0}
   h1 span{display:block;color:var(--ink-3)}
   .lede{margin:24px 0 0;max-width:440px;font-size:18px;color:var(--ink-2)}
@@ -53,7 +53,7 @@
 <div class="bg" aria-hidden="true"><img src="/site/assets/bg/sky.webp" alt=""><video autoplay muted loop playsinline preload="auto" poster="/site/assets/bg/sky.webp" src="/site/assets/bg/sky.mp4"></video></div>
 <main class="page">
   <section>
-    <a class="logo" href="/site/" aria-label="About Ovelle"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg></i>Ovelle</a>
+    <a class="logo" href="/site/" aria-label="About Ovelle"><i><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0f1f35"/><circle cx="12" cy="12" r="6.9" fill="none" stroke="#fff" stroke-width="2.3"/><path d="M8.1 14.3a3.9 3.9 0 0 1 7.8 0z" fill="#e07a52"/><path d="M7.3 14.3h9.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg></i>Ovelle</a>
     <h1 class="rise" id="h">One moment<span id="h2"></span></h1>
     <p class="lede rise d1" id="lede">Checking your place…</p>
     <p class="fine rise d2">Ovelle opens to a small group at a time so everyone gets a fast, private workspace. Each person has a few days to use it; then the next group comes in.</p>
