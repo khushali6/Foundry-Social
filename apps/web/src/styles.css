@@ -1432,14 +1432,13 @@ input[type='date']:focus-visible { outline: 2px solid var(--focus); outline-offs
   --shadow-pop: 0 1px 2px rgba(15, 31, 53, 0.06), 0 30px 60px -28px rgba(15, 31, 53, 0.45);
 }
 body, .backdrop { background: #cfdcea; }
-.backdrop img, .backdrop video { filter: saturate(1.12) brightness(1.05); }
 /* a pale haze over the sky so the sidebar and top bar read on it without their own glass */
-.backdrop::after { background: linear-gradient(90deg, rgba(240, 245, 251, 0.62) 0, rgba(240, 245, 251, 0.62) 240px, rgba(240, 245, 251, 0.3) 420px, rgba(240, 245, 251, 0.3) 100%); }
+.backdrop::after { background: linear-gradient(90deg, rgba(240, 245, 251, 0.82) 0, rgba(240, 245, 251, 0.82) 250px, rgba(240, 245, 251, 0.1) 420px, rgba(240, 245, 251, 0.1) 100%), linear-gradient(180deg, rgba(240, 245, 251, 0.55) 0, rgba(240, 245, 251, 0) 64px); }
 .sidebar, .topbar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; }
 .sb-item { color: var(--text-2); } .sb-item:hover { background: rgba(255, 255, 255, 0.55); }
 .sb-item.on, .sb-item[aria-current='page'] { background: rgba(255, 255, 255, 0.85); color: var(--hi); box-shadow: 0 1px 2px rgba(15, 31, 53, 0.06); }
 /* the one glass sheet */
-.canvas { background: rgba(255, 255, 255, 0.56); -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 40px 80px -48px rgba(15, 31, 53, 0.45); }
+.canvas { background: rgba(255, 255, 255, 0.72); -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 40px 80px -48px rgba(15, 31, 53, 0.45); }
 .canvas .card, .canvas .panel, .pl-list, .cs-rail, .idea-steps li { background: rgba(255, 255, 255, 0.9); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid rgba(15, 31, 53, 0.06); box-shadow: var(--shadow-card); }
 .card .card, .card .panel, .panel .card { background: var(--surface-2); border-color: transparent; box-shadow: none; }
 /* menus, dialogs and the search box are solid: nothing shows through text */
@@ -1455,7 +1454,7 @@ body, .backdrop { background: #cfdcea; }
 :focus-visible { outline-color: #2f5f96; }
 /* tab bar and the phone drawer: solid enough to read, no beige */
 .tabbar { background: rgba(255, 255, 255, 0.86); border-top-color: rgba(15, 31, 53, 0.06); }
-@media (max-width: 900px) { .sidebar { background: rgba(247, 250, 253, 0.97); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); } .backdrop::after { background: rgba(240, 245, 251, 0.35); } }
+@media (max-width: 900px) { .sidebar { background: rgba(247, 250, 253, 0.97); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); } .backdrop::after { background: rgba(240, 245, 251, 0.12); } }
 /* office side panel and camera bar on the haze */
 .office-panel { background: rgba(255, 255, 255, 0.86); border-left-color: rgba(15, 31, 53, 0.06); }
 .office-stage .hud-controls { background: rgba(255, 255, 255, 0.9); border-color: rgba(15, 31, 53, 0.08); }
