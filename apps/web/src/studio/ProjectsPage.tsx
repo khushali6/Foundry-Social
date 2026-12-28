@@ -6,6 +6,7 @@ import { Banner, Btn, Card, Empty, KeyFigures, Loading, Status, Tag, ago, askTex
 import { AGENT_NAME, NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';
 import { BriefForm } from './BriefForm';
 import { studio, type MediaProvider, type PlanItem } from './api';
+import { HookTestPanel, ShootPanel } from '../intel/growth';
 
 const FLOW: { key: ProjectStatus; label: string }[] = [
   { key: 'gathering', label: 'Evidence' }, { key: 'ideating', label: 'Ideas' }, { key: 'scripting', label: 'Script' }, { key: 'critiquing', label: 'Critique' },
@@ -23,7 +24,7 @@ const STATUS_LABEL: Record<ProjectStatus, string> = {
 };
 const LIVE = new Set<ProjectStatus>(['queued', 'gathering', 'ideating', 'scripting', 'critiquing', 'producing', 'qa']);
 const SEV: Record<CritiqueIssue['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280' };
-const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history' };
+const KIND_LABEL: Record<EvidenceRef['kind'], string> = { fact: 'Fact', trend: 'Trend', theme: 'Comment theme', competitor: 'Competitor', learning: 'Learning', reference: 'Reference', feedback: 'Your feedback', pain: 'Audience pain', question: 'Audience question', objection: 'Objection', history: 'Your history', story: 'Your true story', live_trend: 'Live trend' };
 const POL: Record<PolicyFinding['severity'], string> = { blocker: '#c23526', major: '#a35a00', minor: '#6b7280', info: '#0f1f35' };
 
 export function ProjectsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Create" sub="Short videos from research or your own idea. Nothing paid is made until you approve the plan and cost."><NeedBrand what="creative projects" /></Page>; }
@@ -154,6 +155,8 @@ function Detail({ b, p, reload }: { b: string; p: CreativeProjectDto; reload: ()
       {(p.status === 'awaiting_approval' || p.status === 'completed') && p.script && <EditBox b={b} p={p} reload={reload} />}
       {p.scripts.length > 1 && <Versions b={b} p={p} reload={reload} />}
       {p.status === 'completed' && <Schedule b={b} p={p} />}
+      {p.status === 'completed' && p.assets.some((a) => a.meta.slot === 'video' && a.status === 'ready') && <HookTestPanel b={b} projectId={p.id} />}
+      {(p.status === 'awaiting_approval' || p.status === 'completed') && p.script && p.request.deliverables.includes('video') && <details className="adv"><summary>Film it yourself instead</summary><ShootPanel b={b} projectId={p.id} /></details>}
       {p.report && <div id="cs-report" className="cs-anchor"><Report p={p} /></div>}
       {p.assets.length > 0 && <div id="cs-assets" className="cs-anchor"><Assets assets={p.assets} /></div>}
       {p.script && p.status !== 'awaiting_approval' && <Script p={p} />}

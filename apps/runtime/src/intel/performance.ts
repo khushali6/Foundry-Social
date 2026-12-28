@@ -7,6 +7,7 @@ import type { KnowledgeGraph } from './graph.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { OvelleError } from '../errors.js';
 import { median } from './text.js';
+import { RetentionService, parseCurve } from './retention.js';
 
 type Metrics = Record<string, number>;
 export interface PerfFilter { from?: string; to?: string; platform?: string; campaignId?: string }
@@ -36,13 +37,16 @@ export class PerformanceService {
 
   /** Recompute per-account baselines and every item's normalised metrics. */
   normalize(brandId: string) {
-    const items = this.db.prepare('SELECT id, account_id, platform, metrics FROM content_items WHERE brand_id=?').all(brandId) as { id: string; account_id: string | null; platform: string; metrics: string }[];
+    const items = this.db.prepare('SELECT id, account_id, platform, metrics, retention FROM content_items WHERE brand_id=?').all(brandId) as { id: string; account_id: string | null; platform: string; metrics: string; retention: string | null }[];
     const groups = new Map<string, typeof items>();
     for (const it of items) { const k = it.account_id ?? `platform:${it.platform}`; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(it); }
     const upd = this.db.prepare('UPDATE content_items SET normalized=?, updated_at=? WHERE id=?');
     this.db.transaction(() => {
       for (const list of groups.values()) {
-        const rows = list.map((it) => { const m = safeJson<Metrics>(it.metrics, {}); const exp = exposureOf(m); return { id: it.id, rate: exp > 0 ? engagementOf(m) / exp : null, views: m.views ?? null, eng: engagementOf(m) }; });
+        const rows = list.map((it) => { const m = safeJson<Metrics>(it.metrics, {}); const exp = exposureOf(m); const hold = RetentionService.holdOf(m, it.retention ? parseCurve(safeJson(it.retention, null)) : null); return { id: it.id, rate: exp > 0 ? engagementOf(m) / exp : null, views: m.views ?? null, eng: engagementOf(m), hold, share: m.views && m.shares !== undefined ? m.shares / m.views : null }; });
+        // Watch time and shares drive short-video reach more than likes: each gets its own index against the same account.
+        const holds = rows.map((r) => r.hold).filter((x): x is number => x !== null); const holdBase = holds.length >= 3 ? median(holds) : null;
+        const shares = rows.map((r) => r.share).filter((x): x is number => x !== null); const shareBase = shares.length >= 3 ? median(shares) : null;
         const rates = rows.map((r) => r.rate).filter((x): x is number => x !== null);
         const baseline = rates.length >= 3 ? median(rates) : null; const viewsBase = median(rows.map((r) => r.views).filter((x): x is number => x !== null && x > 0));
         const engBase = median(rows.map((r) => r.eng));
@@ -53,6 +57,8 @@ export class PerformanceService {
             engagementIndex: r.rate !== null && baseline ? +(r.rate / baseline).toFixed(3) : rows.length >= 3 && engBase > 0 ? +(r.eng / engBase).toFixed(3) : null,
             viewsIndex: r.views && viewsBase ? +(r.views / viewsBase).toFixed(3) : null,
             percentile: r.rate !== null && sorted.length >= 3 ? +(sorted.filter((x) => x <= r.rate!).length / sorted.length).toFixed(3) : null,
+            holdRate: r.hold !== null ? +r.hold.toFixed(3) : null, holdIndex: r.hold !== null && holdBase ? +(r.hold / holdBase).toFixed(3) : null,
+            shareRate: r.share !== null ? +r.share.toFixed(5) : null, shareIndex: r.share !== null && shareBase ? +(r.share / shareBase).toFixed(3) : null,
           };
           upd.run(JSON.stringify(n), nowIso(), r.id);
         }
@@ -80,13 +86,18 @@ export class PerformanceService {
       const g = new Map<string, number[]>(); for (const r of rows) { const k = key(r); const v = r.n.engagementIndex; if (k && typeof v === 'number') { if (!g.has(k)) g.set(k, []); g.get(k)!.push(v); } }
       return [...g.entries()].map(([k, v]) => ({ key: k, n: v.length, medianIndex: +median(v).toFixed(3) })).sort((a, b) => b.medianIndex - a.medianIndex);
     };
+    const byKey = (key: (r: (typeof rows)[number]) => string | null, metric: string) => {
+      const g = new Map<string, number[]>(); for (const r of rows) { const k = key(r); const v = r.n[metric]; if (k && typeof v === 'number') { if (!g.has(k)) g.set(k, []); g.get(k)!.push(v); } }
+      return [...g.entries()].map(([k, v]) => ({ key: k, n: v.length, medianIndex: +median(v).toFixed(3) })).sort((a, b) => b.medianIndex - a.medianIndex);
+    };
     const totals = rows.reduce((t, r) => { for (const [k, v] of Object.entries(r.m)) t[k] = (t[k] ?? 0) + v; return t; }, {} as Metrics);
     const reported = rows.reduce((t, r) => { for (const k of Object.keys(r.m)) t[k] = (t[k] ?? 0) + 1; return t; }, {} as Record<string, number>);
     return {
       items: rows.length, totals, reported, byPlatform: by((r) => r.platform), byFormat: by((r) => `${r.kind} · ${r.platform}`), byWeekday: by((r) => (r.published_at ? DAYS[new Date(r.published_at).getUTCDay()] : null)),
       byCampaign: by((r) => r.campaign_id),
+      holdByFormat: byKey((r) => `${r.kind} · ${r.platform}`, 'holdIndex'), shareByFormat: byKey((r) => `${r.kind} · ${r.platform}`, 'shareIndex'),
       top: rows.filter((r) => typeof r.n.engagementIndex === 'number').sort((a, b) => (b.n.engagementIndex as number) - (a.n.engagementIndex as number)).slice(0, 10).map((r) => ({ id: r.id, platform: r.platform, kind: r.kind, caption: (r.caption ?? '').slice(0, 140), url: r.url, publishedAt: r.published_at, index: r.n.engagementIndex, metrics: r.m })),
-      method: 'Engagement rate = (likes+comments+shares+saves)/(views or reach or impressions). Index = item rate ÷ median rate of the same account (needs ≥3 posts). Comparisons are observational, not causal.',
+      method: 'Engagement rate = (likes+comments+shares+saves)/(views or reach or impressions). Hold = average watch time ÷ video length; share rate = shares ÷ views. Each index = the item ÷ the median of the same account (needs ≥3 posts). Comparisons are observational, not causal.',
     };
   }
 
@@ -99,6 +110,10 @@ export class PerformanceService {
     for (const fm of formats) {
       if (fm.medianIndex >= 1.2) out.push({ statement: `${fm.key} posts have a median engagement index of ${fm.medianIndex.toFixed(2)}× their account baseline (n=${fm.n}; a correlation, not proof of cause).`, guideline: `Prioritise ${fm.key} where it fits the concept (observed ${fm.medianIndex.toFixed(2)}× baseline, n=${fm.n}).`, n: fm.n, label: fm.key });
       if (fm.medianIndex <= 0.8) out.push({ statement: `${fm.key} posts have a median engagement index of ${fm.medianIndex.toFixed(2)}× their account baseline (n=${fm.n}; a correlation, not proof of cause).`, guideline: `Use ${fm.key} sparingly unless the concept needs it (observed ${fm.medianIndex.toFixed(2)}× baseline, n=${fm.n}).`, n: fm.n, label: fm.key });
+    }
+    for (const fm of s.holdByFormat.filter((x) => x.n >= MIN_N)) {
+      if (fm.medianIndex >= 1.2) out.push({ statement: `${fm.key} posts keep viewers watching ${fm.medianIndex.toFixed(2)}× longer than the account's usual hold (n=${fm.n}; a correlation, not proof of cause).`, guideline: `Favour ${fm.key} when the goal is reach: it holds viewers ${fm.medianIndex.toFixed(2)}× longer (n=${fm.n}).`, n: fm.n, label: `${fm.key} watch time` });
+      if (fm.medianIndex <= 0.8) out.push({ statement: `${fm.key} posts lose viewers sooner: ${fm.medianIndex.toFixed(2)}× the account's usual hold (n=${fm.n}; a correlation, not proof of cause).`, guideline: `Tighten ${fm.key} cuts and openings (watch time ${fm.medianIndex.toFixed(2)}× usual, n=${fm.n}).`, n: fm.n, label: `${fm.key} watch time` });
     }
     for (const c of s.byCampaign.filter((x) => x.n >= MIN_N)) {
       const name = (this.db.prepare('SELECT name FROM campaigns WHERE id=?').get(c.key) as { name: string } | undefined)?.name ?? c.key;
@@ -113,7 +128,7 @@ export class PerformanceService {
       if (this.db.prepare("SELECT 1 FROM learnings WHERE brand_id=? AND statement=?").get(brandId, o.statement)) continue;
       const fact = this.evidence.addFact({ brandId, stage: 'performance', subject: o.label, predicate: 'performs', object: o.statement, statement: o.statement, claimType: 'observed', confidence: Math.min(0.9, 0.35 + Math.log10(o.n + 1) / 2), method: 'computed', evidence: [{ sourceId: src.id, excerpt: `SUMMARY: ${o.statement}` }] });
       const fmt = this.graph.upsertNode(brandId, 'format', o.label);
-      this.graph.link(brandId, brandNode.id, fmt.id, Number(o.statement.match(/index of ([\d.]+)/)?.[1] ?? '1') < 1 ? 'underperforms_with' : 'performs_with', { confidence: fact.confidence, method: 'performance_normalisation', evidence: [fact.id] });
+      this.graph.link(brandId, brandNode.id, fmt.id, Number(o.statement.match(/([\d.]+)×/)?.[1] ?? '1') < 1 ? 'underperforms_with' : 'performs_with', { confidence: fact.confidence, method: 'performance_normalisation', evidence: [fact.id] });
       this.db.prepare('INSERT INTO learnings (id,brand_id,statement,claim_type,sample_size,evidence,proposed_guideline,status,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
         .run(newId('lrn'), brandId, o.statement, 'observed', o.n, JSON.stringify([{ kind: 'fact', id: fact.id, label: o.statement }]), o.guideline, 'proposed', nowIso());
     }

@@ -31,7 +31,8 @@ import type { PromptVariantService } from './promptVariants.js';
 import { settleFor } from '../services/spend.js';
 import { HIGGSFIELD_CLI_KEY, MediaGenerator, clipLen, closestAspect, presetOf, type MediaAdapter, type MediaKind, type MediaRequest } from '../media/generation.js';
 import { higgsfieldCli, type HfVideoSource } from '../media/higgsfieldCli.js';
-import { assemble, frameOf, resizeTo } from '../media/assembly.js';
+import { assemble, frameOf, resizeTo, type AssemblyInput } from '../media/assembly.js';
+import { DEFAULT_CUT_SEC, type CraftOptions } from '../media/craftEdit.js';
 import { visionCheck } from '../media/vision.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { neutralize, screen } from '../security/untrusted.js';
@@ -110,6 +111,12 @@ export interface StudioDeps {
   /** The Higgsfield video source for this user: the local connector, or the hosted per-user sign-in. */
   hf?: () => HfVideoSource;
   security?: { record: (kind: string, severity: 'info' | 'warn' | 'high', detail: Record<string, unknown>, ctx?: { workflowId?: string | null; agentId?: string | null }) => unknown };
+  /** The growth loop: watch-time lessons, pacing of reference videos, the owner's true stories and live trends (all optional). */
+  growth?: {
+    retentionBlock?: (brandId: string) => string; patternsBlock?: (brandId: string) => string; targetCutSec?: (brandId: string) => number | null;
+    stories?: (brandId: string) => { id: string; question: string; answer: string }[]; markStoriesUsed?: (ids: string[]) => void;
+    liveTrends?: (brandId: string) => { key: string; label: string; kind: string; source: string; url: string | null; status: string; firstSeen: string; ageDays: number; why: string }[];
+  };
 }
 interface PlanCheckpoint { pack?: Pack; researched?: boolean; ideated?: boolean; scripted?: boolean; done?: boolean }
 export interface PlanSlot {
@@ -349,6 +356,21 @@ export class CreativeStudio {
     this.requestApproval(id, this.d.brands.require(brandId), p.request, { restage: slots, note: 'Rebuild the final video from the clips and voice-over already made, with the current captions, timing and sound level. Nothing is generated again and nothing is charged.' });
     return this.get(brandId, id);
   }
+  /**
+   * The owner filmed this video themselves: the project is finished with their footage. A pending production approval is withdrawn
+   * (rejected, so nothing is generated or spent); it is never approved on the owner's behalf.
+   */
+  finishWithOwnFootage(brandId: string, id: string): CreativeProjectDto {
+    const p = this.get(brandId, id);
+    if (['producing', 'qa'].includes(p.status)) throw new OvelleError('bad_request', 'This project is being produced: cancel it first, or wait until it is done');
+    if (!p.script) throw new OvelleError('bad_request', 'This project has no script');
+    if (p.status !== 'completed') {
+      for (const a of this.d.approvals.list('pending')) { const pa = a.proposedAction as { studioProjectId?: string; projectId?: string }; if (pa.studioProjectId === id || pa.projectId === id) this.d.approvals.resolve(a.id, 'reject', 'Not needed: the owner filmed this video themselves', 'system'); }
+      this.set(id, { status: 'completed', stage: null, approval_id: null, completed_at: nowIso() });
+      if (p.workflowId) this.d.workflows.setStatus(p.workflowId, 'completed', { completed: true });
+    }
+    return this.get(brandId, id);
+  }
   cancel(brandId: string, id: string): CreativeProjectDto {
     const p = this.get(brandId, id);
     if (['completed', 'failed', 'cancelled', 'rejected'].includes(p.status)) return p;
@@ -502,12 +524,15 @@ export class CreativeStudio {
   }
 
   /* ───────── context for the creative steps ───────── */
+  /** A growth-loop prompt block; a failure there never stops an idea round. */
+  private growthBlock(fn: () => string | undefined): string { try { return fn() ?? ''; } catch { return ''; } }
+  private growthList<T>(fn: () => T[] | undefined): T[] { try { return fn() ?? []; } catch { return []; } }
   private craft(brand: BrandDto, req: CreativeRequest, pack: Pack, wf: string | null, signal: AbortSignal, excludeProject: string | null, overrides: Partial<Record<PromptStage, string>> = {}): CraftCtx {
     const hist = this.d.history.history(brand.id); const voice = this.d.history.voice(brand.id, brand.name); const refs = this.d.references.promptBlock(brand.id);
     const voiceBlock = voice.posts >= 5 ? `BRAND VOICE (${voice.summary}) Write like these real posts — style only, never reuse their sentences:\n${voice.examples.map((e, i) => `[V${i + 1}] ${neutralize(e.text)}`).join('\n')}` : '';
     return {
       gateway: this.d.gateway, brand, req, pack, wf, signal, past: this.past(brand.id, excludeProject),
-      blocks: { feedback: this.d.feedback.promptBlock(brand.id), history: this.d.history.promptBlock(hist), voice: voiceBlock, references: refs.text }, refs: refs.refs,
+      blocks: { feedback: this.d.feedback.promptBlock(brand.id), history: this.d.history.promptBlock(hist), voice: voiceBlock, references: refs.text, retention: this.growthBlock(() => this.d.growth?.retentionBlock?.(brand.id)), patterns: this.growthBlock(() => this.d.growth?.patternsBlock?.(brand.id)) }, refs: refs.refs,
       addendum: (s) => overrides[s] ?? this.d.prompts.addendum(s), scoreFeedback: (c) => this.d.feedback.scoreLine(brand.id, c), scoreHistory: (a, h) => this.d.history.scoreLine(hist, a, h),
       copyCheck: (fp) => this.d.references.copyCheck(brand.id, fp), voiceFit: (l) => this.d.history.voiceFit(voice, l), competitors: this.d.competitors.list(brand.id, 'confirmed').map((c) => c.name),
       pastScripts: this.pastScripts(brand.id, excludeProject), outsideCopy: this.outsideCopy(brand.id),
@@ -548,6 +573,7 @@ export class CreativeStudio {
       if (!cp.ideated && !p.revision && !(p.retry && r0.selected_concept_id)) { // a retry keeps the concept already chosen
         await this.ideate(p.projectId, brand, req, craft, wf, ctx);
         cp.ideated = true; ctx.saveCheckpoint(cp); ctx.heartbeat();
+        this.d.growth?.markStoriesUsed?.(pack.evidence.filter((e) => e.kind === 'story').map((e) => e.id)); // least-used stories come first next time
       }
       // 3–4. Script + critique loop (≤ MAX_ITERATIONS scripts in total for the project).
       this.set(p.projectId, { status: 'scripting', stage: 'script' });
@@ -598,6 +624,10 @@ export class CreativeStudio {
     };
     // A UGC project's proof is the owner's own record of a real customer's words or result: the only first-person experience a script may use.
     if (req.ugc?.proof) add({ id: 'ugc-proof', kind: 'feedback', label: `Real proof supplied by you: ${req.ugc.proof}` }, (id) => `[${id}] (owner-supplied proof: real customer words or a real, typical result) ${req.ugc!.proof}`, req.ugc.proof);
+    // The owner's own true stories: the most specific, least generic material there is. Quoted as written, first in the pack.
+    for (const st of this.growthList(() => this.d.growth?.stories?.(brand.id))) add({ id: st.id, kind: 'story', label: `${st.question} ${st.answer}`.slice(0, 200) }, (id) => `[${id}] (owner's true story, in their words: use its specific details) Q: ${st.question} A: ${st.answer.slice(0, 600)}`, st.answer);
+    // Trends from live feeds (Google Trends, the owner's feeds, lists pasted from the apps), with how fresh and how fast they are.
+    for (const t of this.growthList(() => this.d.growth?.liveTrends?.(brand.id))) add({ id: `live:${t.key}`.slice(0, 80), kind: 'live_trend', label: `${t.label} (${t.status}, ${t.kind})`, url: t.url, date: t.firstSeen.slice(0, 10) }, (id) => `[${id}] (live ${t.kind} trend, ${t.status}, first seen ${t.ageDays} day${t.ageDays === 1 ? '' : 's'} ago, source ${t.source}) ${t.label}`, t.label);
     const allFacts = this.d.evidence.facts(brand.id, { status: 'grounded', limit: 400 }).filter((f) => f.claimType !== 'hypothesis' && f.stage !== 'brand_profile');
     // Out-of-date facts (trends after 30 days, social/competitor facts after 120, the rest after a year) are left out.
     const stale = allFacts.filter((f) => isStale(f)); let facts = allFacts.filter((f) => !isStale(f));
@@ -1313,18 +1343,12 @@ export class CreativeStudio {
         const ex = assetRow(item.slot); if (ex && ['ready', 'skipped', 'failed'].includes(ex.status)) continue;
         const id = ensure(item, 'Assembled from clips');
         if (item.reason.startsWith('SKIP')) { upd(id, { status: 'skipped', error: item.reason.slice(5) }); continue; }
-        const parts = (this.d.db.prepare("SELECT slot, kind, path FROM creative_assets WHERE project_id=? AND status='ready'").all(p.projectId) as { slot: string; kind: string; path: string }[]).filter((x) => LIVE_SLOT.test(x.slot)).sort((x, y) => Number(x.slot.split('-')[1]) - Number(y.slot.split('-')[1]));
+        const inp = this.assemblyInputs(p.projectId, brand, req, script, plan);
+        const { parts, notes } = inp;
         if (!parts.length) { upd(id, { status: 'skipped', error: 'No clips or scenes were produced, so there is nothing to assemble' }); continue; }
-        const vo = this.d.db.prepare("SELECT path, meta FROM creative_assets WHERE project_id=? AND slot='voiceover' AND status='ready'").get(p.projectId) as { path: string; meta: string | null } | undefined;
-        const voWords = safeJson<{ words?: { w: string; t0: number; t1: number }[] }>(vo?.meta ?? null, {}).words;
-        // One shot per beat: each beat plays its own clip (a clip that covers two beats plays on, not from its start again).
-        const shotOf = new Map(plan.filter((x) => x.slot.startsWith('clip-') && x.beats).flatMap((x) => x.beats!.map((k) => [k, x.slot] as const)));
-        const sceneOfBeat = shotOf.size ? script.beats.map((_, k) => parts.findIndex((x) => x.slot === shotOf.get(k))) : undefined;
-        let music: string | null = null; const notes: string[] = [];
-        if (req.musicAssetId) { try { const m = this.d.media.asset(brand.id, req.musicAssetId); if (m.rightsConfirmed && m.mime.startsWith('audio/')) music = m.path; else notes.push(`Music “${m.filename}” left out: ${m.rightsConfirmed ? 'it is not an audio file' : 'its rights are not confirmed'}`); } catch { notes.push('Music file not found'); } }
         this.d.crew.work('leo', wf, 'working', `Editing ${parts.length} clip(s) into one video`);
         try {
-          const res = await assemble({ scenes: parts.map((x) => ({ file: x.path, kind: x.kind === 'video' ? 'video' : 'image' })), beats: script.beats, width: preset.width, height: preset.height, durationSec: req.durationSec ?? 8, voiceover: vo?.path ?? null, words: voWords, sceneOfBeat, music, captions: true, captionStyle: req.ugc ? 'ugc' : 'standard', platform: req.platform, out: path.join(outDir, `video-${id}.mp4`), signal: ctx.signal });
+          const res = await assemble({ ...inp.input, beats: script.beats, width: preset.width, height: preset.height, durationSec: req.durationSec ?? 8, out: path.join(outDir, `video-${id}.mp4`), signal: ctx.signal });
           upd(id, { status: 'ready', provider: 'ffmpeg', model: 'assembly', path: res.file, mime: 'video/mp4', width: res.width, height: res.height, duration_sec: res.durationSec, bytes: fs.statSync(res.file).size, attempts: 1, meta: { scenes: parts.map((x) => x.slot), captions: res.captions.length, notes: [...res.notes, ...notes], timing: res.timing, cost: 0 } });
         } catch (e) { if (isAbort(e) || ctx.signal.aborted) throw e; upd(id, { status: 'failed', error: (e as Error).message.slice(0, 500) }); }
       }
@@ -1374,6 +1398,36 @@ export class CreativeStudio {
     return { status: 'completed', ready };
   }
 
+  /** Editing craft for this video: punch-in cuts at the pace of the brand's reference videos, cuts on the music's beat, whooshes. Off for "calm" edits and non-video work. */
+  craftOptions(brandId: string, req: CreativeRequest, hasAudio: boolean, hasMusic: boolean): CraftOptions | null {
+    if (req.editStyle === 'calm' || !req.deliverables.includes('video') || req.platform === 'linkedin') return null;
+    let target: number | null = null; try { target = this.d.growth?.targetCutSec?.(brandId) ?? null; } catch { target = null; }
+    return { cutEvery: target ?? DEFAULT_CUT_SEC, punchIn: true, whoosh: hasAudio, beatSync: hasMusic };
+  }
+  /** Everything assembly needs from a project except the beats and the output file: the clips, voice-over, music and edit style. */
+  assemblyInputs(projectId: string, brand: BrandDto, req: CreativeRequest, script: ScriptDto, plan: PlanSlot[]): { parts: { slot: string; kind: string; path: string }[]; notes: string[]; input: Omit<AssemblyInput, 'beats' | 'width' | 'height' | 'durationSec' | 'out'> } {
+    const parts = (this.d.db.prepare("SELECT slot, kind, path FROM creative_assets WHERE project_id=? AND status='ready'").all(projectId) as { slot: string; kind: string; path: string }[]).filter((x) => LIVE_SLOT.test(x.slot)).sort((x, y) => Number(x.slot.split('-')[1]) - Number(y.slot.split('-')[1]));
+    const vo = this.d.db.prepare("SELECT path, meta FROM creative_assets WHERE project_id=? AND slot='voiceover' AND status='ready'").get(projectId) as { path: string; meta: string | null } | undefined;
+    const voWords = safeJson<{ words?: { w: string; t0: number; t1: number }[] }>(vo?.meta ?? null, {}).words;
+    // One shot per beat: each beat plays its own clip (a clip that covers two beats plays on, not from its start again).
+    const shotOf = new Map(plan.filter((x) => x.slot.startsWith('clip-') && x.beats).flatMap((x) => x.beats!.map((k) => [k, x.slot] as const)));
+    const sceneOfBeat = shotOf.size ? script.beats.map((_, k) => parts.findIndex((x) => x.slot === shotOf.get(k))) : undefined;
+    let music: string | null = null; const notes: string[] = [];
+    if (req.musicAssetId) { try { const m = this.d.media.asset(brand.id, req.musicAssetId); if (m.rightsConfirmed && m.mime.startsWith('audio/')) music = m.path; else notes.push(`Music “${m.filename}” left out: ${m.rightsConfirmed ? 'it is not an audio file' : 'its rights are not confirmed'}`); } catch { notes.push('Music file not found'); } }
+    const craft = this.craftOptions(brand.id, req, !!vo || !!music, !!music);
+    const sounds = this.growthList(() => this.d.growth?.liveTrends?.(brand.id)).filter((t) => t.kind === 'sound').slice(0, 3);
+    if (sounds.length) notes.push(`Trending sounds right now: ${sounds.map((t) => `“${t.label}” (${t.status})`).join(', ')}. Platform sounds can only be added in the app: add one when you post, under the voice-over.`);
+    return { parts, notes, input: { scenes: parts.map((x) => ({ file: x.path, kind: x.kind === 'video' ? 'video' : 'image' })), voiceover: vo?.path ?? null, words: voWords, sceneOfBeat, music, captions: true, captionStyle: req.ugc ? 'ugc' : craft ? 'punchy' : 'standard', platform: req.platform, craft } };
+  }
+  /** The inputs to rebuild a finished project's video (hook tests): its clips, voice-over and music, with the project's own plan. */
+  cutInputs(brandId: string, id: string) {
+    const p = this.get(brandId, id); if (p.status !== 'completed' || !p.script) throw new OvelleError('bad_request', 'Only a finished video project can be re-cut');
+    const brand = this.d.brands.require(brandId); const plan = this.productionPlan(p.request, brandId, p.script);
+    const preset = presetOf(p.request.preset); if (!preset) throw new OvelleError('bad_request', 'This project has no video size');
+    const inp = this.assemblyInputs(id, brand, p.request, p.script, plan);
+    if (!inp.parts.length) throw new OvelleError('bad_request', 'This project has no clips to re-cut');
+    return { project: p, preset, ...inp, outDir: path.join(this.d.dataDir, 'media', 'generated', brandId, id) };
+  }
   private mediaPrompt(kind: MediaKind, slot: string, brand: BrandDto, concept: ConceptDto2, s: ScriptDto, beat?: number, req?: CreativeRequest, group?: number[]) {
     if (kind === 'audio') return 'Voice-over of the approved script';
     const b0 = beat !== undefined ? s.beats[beat] : slot.startsWith('slide-') ? s.beats[Number(slot.split('-')[1]) - 1] : null;
@@ -1523,7 +1577,8 @@ export class CreativeStudio {
    */
   toDraft(brandId: string, id: string, mediaUrl?: string | null): string {
     const p = this.get(brandId, id); if (p.status !== 'completed' || !p.script) throw new OvelleError('bad_request', 'Only completed projects can be scheduled');
-    const ex = this.d.db.prepare('SELECT id FROM content_drafts WHERE studio_project_id=? AND brand_id=?').get(id, brandId) as { id: string } | undefined;
+    // The project's own draft: hook-test versions share the project but are variants of it, never the draft to schedule.
+    const ex = this.d.db.prepare('SELECT id FROM content_drafts WHERE studio_project_id=? AND brand_id=? AND variant_of IS NULL ORDER BY created_at LIMIT 1').get(id, brandId) as { id: string } | undefined;
     const format = p.request.deliverables.includes('video') ? 'video' : p.request.deliverables.includes('carousel') ? 'carousel' : 'image';
     const caption = `${p.script.caption}${p.script.hashtags.length ? `\n\n${p.script.hashtags.join(' ')}` : ''}`.slice(0, 6000);
     let url: string | null = null; if (mediaUrl?.trim()) { try { const u = new URL(mediaUrl.trim()); if (u.protocol !== 'https:') throw new Error('x'); url = u.toString(); } catch { throw new OvelleError('bad_request', 'The media URL must be a public https link'); } }

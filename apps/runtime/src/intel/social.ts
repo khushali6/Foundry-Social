@@ -9,6 +9,7 @@ import type { PerformanceService } from './performance.js';
 import { newId, nowIso, safeJson } from '../util/ids.js';
 import { OvelleError } from '../errors.js';
 import { toCsv } from './text.js';
+import { canonicalMetrics, parseCurve, postUrl, type RetentionService } from './retention.js';
 
 const PLATFORM_HOSTS: [RegExp, string][] = [[/(^|\.)instagram\.com$/, 'instagram'], [/(^|\.)tiktok\.com$/, 'tiktok'], [/(^|\.)youtube\.com$|(^|\.)youtu\.be$/, 'youtube'], [/(^|\.)(twitter|x)\.com$/, 'twitter'],
   [/(^|\.)facebook\.com$/, 'facebook'], [/(^|\.)linkedin\.com$/, 'linkedin'], [/(^|\.)threads\.net$/, 'threads'], [/(^|\.)pinterest\.[a-z.]+$/, 'pinterest']];
@@ -45,7 +46,7 @@ export function parseCsv(text: string): Record<string, string>[] {
  * website are recorded as "discovered" and never scraped. Each Zernio account can belong to one brand only, so data never mixes.
  */
 export class SocialService {
-  constructor(private db: DB, private bus: EventBus, private zernio: ZernioConnector, private budget: BudgetService, private jobs: JobQueue, private comments: CommentService, private perf: PerformanceService) {}
+  constructor(private db: DB, private bus: EventBus, private zernio: ZernioConnector, private budget: BudgetService, private jobs: JobQueue, private comments: CommentService, private perf: PerformanceService, private retention?: RetentionService) {}
 
   private adto(r: Record<string, any>): SocialAccountDto { return { id: r.id, brandId: r.brand_id, platform: r.platform, handle: r.handle, url: r.url, source: r.source, zernioAccountId: r.zernio_account_id, authorized: !!r.authorized, displayName: r.display_name, followers: r.followers, status: r.status, lastSyncedAt: r.last_synced_at, syncError: r.sync_error, contentItems: r.items ?? 0 }; }
   accounts(brandId: string): SocialAccountDto[] { return (this.db.prepare('SELECT a.*, (SELECT COUNT(*) FROM content_items c WHERE c.account_id=a.id) items FROM social_accounts a WHERE a.brand_id=? ORDER BY a.authorized DESC, a.platform').all(brandId) as Record<string, any>[]).map((r) => this.adto(r)); }
@@ -122,14 +123,18 @@ export class SocialService {
     return { accounts: accounts.length, posts, commentsAdded, errors };
   }
 
-  private upsertItem(brandId: string, a: SocialAccountDto, z: { id: string; platform: string | null; content: string | null; publishedAt: string | null; url: string | null; mediaType: string | null; thumbnail: string | null; analytics: Record<string, number> }) {
+  private upsertItem(brandId: string, a: SocialAccountDto, z: { retention?: unknown[] | null; id: string; platform: string | null; content: string | null; publishedAt: string | null; url: string | null; mediaType: string | null; thumbnail: string | null; analytics: Record<string, number> }) {
     const platform = z.platform ?? a.platform; const now = nowIso();
-    const ex = this.db.prepare('SELECT id FROM content_items WHERE brand_id=? AND platform=? AND external_id=?').get(brandId, platform, z.id) as { id: string } | undefined;
+    z = { ...z, analytics: { ...z.analytics, ...canonicalMetrics(z.analytics) } };
+    let ex = this.db.prepare('SELECT id FROM content_items WHERE brand_id=? AND platform=? AND external_id=?').get(brandId, platform, z.id) as { id: string } | undefined;
+    // A post the owner linked by its URL (hook tests, manual posting) becomes the synced post instead of a second copy.
+    if (!ex && z.url) { const linked = this.db.prepare("SELECT id FROM content_items WHERE brand_id=? AND platform=? AND source='link' AND url IN (?,?)").get(brandId, platform, z.url, postUrl(z.url) ?? z.url) as { id: string } | undefined; if (linked) { this.db.prepare("UPDATE content_items SET external_id=?, account_id=?, source='zernio' WHERE id=?").run(z.id, a.id, linked.id); ex = linked; } }
     const id = ex?.id ?? newId('ci');
     if (ex) this.db.prepare('UPDATE content_items SET url=COALESCE(?,url), caption=COALESCE(?,caption), published_at=COALESCE(?,published_at), metrics=?, thumbnail=COALESCE(?,thumbnail), updated_at=? WHERE id=?').run(z.url, z.content, z.publishedAt, JSON.stringify(z.analytics), z.thumbnail, now, id);
     else this.db.prepare("INSERT INTO content_items (id,brand_id,account_id,platform,external_id,url,kind,caption,published_at,metrics,thumbnail,source,ingested_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'zernio',?,?)")
       .run(id, brandId, a.id, platform, z.id, z.url, kindOf(z.mediaType, platform), z.content, z.publishedAt, JSON.stringify(z.analytics), z.thumbnail, now, now);
     this.perf.snapshot(brandId, id, z.analytics, 'zernio');
+    const curve = parseCurve((z as { retention?: unknown }).retention ?? null); if (curve) this.retention?.setCurve(id, curve);
   }
 
   /** No-API path: import the owner's own export (CSV) of posts and metrics. */
@@ -139,14 +144,21 @@ export class SocialService {
     rows.forEach((r, i) => {
       const platform = (r.platform ?? '').toLowerCase().trim(); const caption = r.caption ?? r.text ?? r.content ?? '';
       if (!platform || (!r.url && !r.id && !caption)) { skipped++; errors.push(`row ${i + 2}: needs platform and url/id/caption`); return; }
-      const metrics: Record<string, number> = {}; for (const k of ['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves']) { const v = num(r[k]); if (v !== undefined) metrics[k] = v; }
+      const metrics: Record<string, number> = {}; for (const k of ['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'reposts']) { const v = num(r[k]); if (v !== undefined) metrics[k] = v; }
+      // Watch time, whatever the export calls it (average watch time, watched full video, total play time, duration…).
+      const skip = new Set(['platform', 'caption', 'text', 'content', 'url', 'id', 'published_at', 'date', 'kind', 'type', 'retention_curve', 'retention', 'campaign']);
+      const extra = canonicalMetrics(Object.fromEntries(Object.entries(r).filter(([k]) => !skip.has(k))));
+      for (const k of ['avgWatchSec', 'completionRate', 'watchTimeSec', 'durationSec', 'hold2s', 'hold3s', 'replays']) if (extra[k] !== undefined) metrics[k] = extra[k];
+      if (metrics.shares === undefined && extra.shares !== undefined) metrics.shares = extra.shares; if (metrics.views === undefined && extra.views !== undefined) metrics.views = extra.views;
+      if (!metrics.avgWatchSec && metrics.watchTimeSec && metrics.views) metrics.avgWatchSec = +(metrics.watchTimeSec / metrics.views).toFixed(2);
+      const curve = parseCurve(r.retention_curve ?? r.retention ?? '');
       const ext = r.id || r.url || `import:${i}:${caption.slice(0, 40)}`; const now = nowIso();
       const published = r.published_at || r.date || null; const pub = published && !Number.isNaN(Date.parse(published)) ? new Date(published).toISOString() : null;
-      const ex = this.db.prepare('SELECT id FROM content_items WHERE brand_id=? AND platform=? AND external_id=?').get(brandId, platform, ext) as { id: string } | undefined;
+      const ex = (this.db.prepare('SELECT id FROM content_items WHERE brand_id=? AND platform=? AND external_id=?').get(brandId, platform, ext) ?? (r.url ? this.db.prepare("SELECT id FROM content_items WHERE brand_id=? AND platform=? AND source='link' AND url IN (?,?)").get(brandId, platform, r.url, postUrl(r.url) ?? r.url) : undefined)) as { id: string } | undefined;
       const id = ex?.id ?? newId('ci');
       if (ex) this.db.prepare('UPDATE content_items SET metrics=?, caption=?, updated_at=? WHERE id=?').run(JSON.stringify(metrics), caption, now, id);
       else this.db.prepare("INSERT INTO content_items (id,brand_id,platform,external_id,url,kind,caption,published_at,metrics,source,ingested_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'import',?,?)").run(id, brandId, platform, ext, r.url || null, (r.kind || r.type || 'unknown').toLowerCase(), caption, pub, JSON.stringify(metrics), now, now);
-      this.perf.snapshot(brandId, id, metrics, 'import'); imported++;
+      this.perf.snapshot(brandId, id, metrics, 'import'); if (curve) this.retention?.setCurve(id, curve); imported++;
     });
     this.perf.normalize(brandId);
     this.bus.emit({ type: 'intel.updated', payload: { brandId, area: 'content' } });

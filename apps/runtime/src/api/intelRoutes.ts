@@ -161,6 +161,28 @@ export function registerIntelRoutes(app: Express, f: Ovelle) {
   app.get('/api/intel/:b/performance/series', wrap((req) => I.perf.series(brand(req), pf(req))));
   app.get('/api/intel/:b/performance/items/:id/timeline', wrap((req) => I.perf.timeline(brand(req), P(req, 'id'))));
   app.post('/api/intel/:b/performance/learn', wrap((req) => I.perf.learn(brand(req))));
+  // growth loop: watch time, reference pacing, live trends, owner stories, hook tests, film-it-yourself
+  app.get('/api/intel/:b/retention', wrap((req) => I.retention.summary(brand(req))));
+  app.get('/api/intel/:b/patterns', wrap((req) => I.patterns.summary(brand(req))));
+  app.get('/api/intel/:b/trend-feeds', wrap((req) => { const b = brand(req); return { sources: I.trends.sources(b), trends: I.trends.list(b) }; }));
+  app.put('/api/intel/:b/trend-feeds', wrap((req) => I.trends.setSources(brand(req), parse(z.object({ geo: z.string().max(4).nullable().optional(), feeds: z.array(z.string().max(500)).max(10).optional(), everyHours: z.number().int().min(2).max(168).optional(), enabled: z.boolean().optional() }), req.body))));
+  app.post('/api/intel/:b/trend-feeds/refresh', heavy, wrap((req) => { const b = brand(req); return I.jobs.enqueue({ kind: 'trends.refresh', brandId: b, payload: { brandId: b }, idempotencyKey: `trends:${b}:${Math.floor(Date.now() / 60_000)}`, maxAttempts: 1 }); }));
+  app.post('/api/intel/:b/trend-feeds/paste', wrap((req) => { const v = parse(z.object({ text: z.string().min(2).max(20_000), kind: z.enum(['search', 'sound', 'hashtag', 'format', 'topic']), source: z.string().max(60).default('') }), req.body); return I.trends.paste(brand(req), v.text, v.kind, v.source); }));
+  app.get('/api/intel/:b/stories', wrap((req) => { const b = brand(req); return { stories: I.stories.list(b), open: I.stories.open(b) }; }));
+  app.post('/api/intel/:b/stories', wrap((req) => I.stories.save(brand(req), parse(z.object({ id: z.string().max(64).optional(), question: z.string().min(1).max(300), answer: z.string().min(1).max(2000) }), req.body))));
+  app.delete('/api/intel/:b/stories/:id', wrap((req) => I.stories.remove(brand(req), P(req, 'id'))));
+  app.get('/api/intel/:b/hook-tests', wrap((req) => I.hookTests.list(brand(req), Q(req, 'projectId'))));
+  app.post('/api/intel/:b/hook-tests', heavy, wrap((req, res) => { const v = parse(z.object({ projectId: z.string().max(64), hooks: z.array(z.string().max(160)).max(4).optional() }), req.body); res.status(201); return I.hookTests.create(brand(req), v.projectId, { hooks: v.hooks }); }));
+  app.get('/api/intel/:b/hook-tests/:id', wrap((req) => I.hookTests.get(brand(req), P(req, 'id'))));
+  app.get('/api/intel/:b/hook-tests/:id/video/:key', (req, res, next) => { try { const file = I.hookTests.file(brand(req), P(req, 'id'), parse(z.enum(['A', 'B', 'C', 'D', 'E']), P(req, 'key'))); res.setHeader('content-type', 'video/mp4'); res.setHeader('cache-control', 'private, max-age=600'); res.setHeader('content-disposition', Q(req, 'download') ? `attachment; filename="hook-${P(req, 'key')}.mp4"` : 'inline'); res.sendFile(file, { dotfiles: 'allow' }, (e) => { if (e && !res.headersSent) next(e); }); } catch (e) { next(e); } });
+  app.post('/api/intel/:b/hook-tests/:id/link', wrap((req) => { const v = parse(z.object({ key: z.enum(['A', 'B', 'C', 'D', 'E']), url: z.string().max(500) }), req.body); return I.hookTests.link(brand(req), P(req, 'id'), v.key, v.url); }));
+  app.post('/api/intel/:b/hook-tests/:id/publish', wrap((req) => I.hookTests.publish(brand(req), P(req, 'id'), parse(z.object({ accountId: z.string().max(64), startAt: z.string().max(40), spacingHours: z.number().min(1).max(72), mediaUrls: z.record(z.string(), z.string().max(1000)) }), req.body))));
+  app.post('/api/intel/:b/hook-tests/:id/evaluate', wrap((req) => I.hookTests.evaluate(brand(req), P(req, 'id'))));
+  app.post('/api/intel/:b/hook-tests/:id/next', wrap((req) => I.hookTests.nextRound(brand(req), P(req, 'id'))));
+  app.get('/api/intel/:b/shoot/:projectId', wrap((req) => I.shoot.list(brand(req), P(req, 'projectId'))));
+  app.put('/api/intel/:b/shoot/:projectId/:shot', wrap((req) => I.shoot.setTake(brand(req), P(req, 'projectId'), int(P(req, 'shot'), 0, 1, 99), parse(z.object({ mediaAssetId: z.string().max(64) }), req.body).mediaAssetId)));
+  app.delete('/api/intel/:b/shoot/:projectId/:shot', wrap((req) => I.shoot.removeTake(brand(req), P(req, 'projectId'), int(P(req, 'shot'), 0, 1, 99))));
+  app.post('/api/intel/:b/shoot/:projectId/edit', heavy, wrap((req) => I.shoot.edit(brand(req), P(req, 'projectId'))));
   app.get('/api/intel/:b/learnings', wrap((req) => I.perf.learnings(brand(req))));
   app.post('/api/intel/:b/learnings/:id/propose', wrap((req) => I.perf.proposeGuideline(brand(req), P(req, 'id'))));
   app.get('/api/intel/:b/guidelines', wrap((req) => I.perf.guidelines(brand(req))));

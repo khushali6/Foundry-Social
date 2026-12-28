@@ -4,7 +4,7 @@ import type {
 } from '@ovelle/shared';
 import { ApiError } from '../api';
 
-async function req<T>(path: string, method = 'GET', body?: unknown, raw?: { body: BodyInit; headers: Record<string, string> }): Promise<T> {
+export async function req<T>(path: string, method = 'GET', body?: unknown, raw?: { body: BodyInit; headers: Record<string, string> }): Promise<T> {
   let res: Response;
   try { res = await fetch(`/api/intel${path}`, { method, headers: raw ? raw.headers : body !== undefined ? { 'content-type': 'application/json' } : undefined, body: raw ? raw.body : body !== undefined ? JSON.stringify(body) : undefined }); }
   catch { throw new ApiError('network', 'Cannot reach the Ovelle runtime. Is it running?', 0); }

@@ -46,6 +46,8 @@ export const creativeRequestSchema = z.object({
   fitToCredits: z.boolean().optional(),
   /** Set by Ovelle when the owner approves a project with fitToCredits: the clip count and length fixed for production, so the plan cannot change as credits are spent. Ignored on create. */
   creditFit: z.object({ clips: z.number().int().min(1).max(8), sec: z.number().int().min(1).max(15) }).nullish(),
+  /** punchy (default for short video) = cuts every 1–2 s with punch-ins, cuts on the music's beat, bold captions; calm = one steady shot per beat. */
+  editStyle: z.enum(['punchy', 'calm']).optional(),
   /** Client-supplied key so a double-click or retried request cannot create two projects. */
   idempotencyKey: z.string().max(80).optional(),
 }).superRefine((r, ctx) => { if (r.theme && r.ugc) ctx.addIssue({ code: 'custom', path: ['theme'], message: 'A product video in a UGC style cannot also have a theme. Choose one.' });
@@ -53,7 +55,7 @@ export const creativeRequestSchema = z.object({
 export type CreativeRequest = z.infer<typeof creativeRequestSchema>;
 
 export type ProjectStatus = 'queued' | 'gathering' | 'ideating' | 'scripting' | 'critiquing' | 'awaiting_approval' | 'producing' | 'qa' | 'completed' | 'failed' | 'cancelled' | 'rejected' | 'paused_budget' | 'paused_confirm';
-export interface EvidenceRef { id: string; kind: 'fact' | 'trend' | 'theme' | 'competitor' | 'learning' | 'reference' | 'feedback' | 'pain' | 'question' | 'objection' | 'history'; label: string; url?: string | null; date?: string | null }
+export interface EvidenceRef { id: string; kind: 'fact' | 'trend' | 'theme' | 'competitor' | 'learning' | 'reference' | 'feedback' | 'pain' | 'question' | 'objection' | 'history' | 'story' | 'live_trend'; label: string; url?: string | null; date?: string | null }
 /** One candidate opening line, scored by transparent rules plus the judge. */
 export interface HookOption { text: string; score: number; why: string; chosen: boolean }
 export interface ScoreLine { key: string; label: string; value: number; why: string }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Banner, Btn, Card, Empty, Field, KeyFigures, Loading, Tag, ago } from '../ui';
 import { NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';
 import { studio } from './api';
+import { StoriesCard } from '../intel/growth';
 
 export function TasteView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Brand taste" sub="What the team has learned about your taste."><NeedBrand what="brand taste" /></Page>; }
 
@@ -13,6 +14,8 @@ function Inner({ b }: { b: string }) {
   const [note, setNote] = useState(''); const [r, setR] = useState({ title: '', url: '', note: '', why: '' });
   return (
     <Page title="Brand taste" sub="Your feedback, saved references, the voice of your posts and past results. All of it shapes ideas and scoring.">
+      <StoriesCard b={b} />
+
       <Card title="What you told us" right={<small className="muted">Every reject, change request and edit is remembered</small>}>
         {fb.loading && !fb.data ? <Loading /> : <div className="stack" style={{ gap: 10 }}>
           {(fb.data?.lessons ?? []).length > 0 && <div className="hstack" style={{ flexWrap: 'wrap', gap: 6 }}>{fb.data!.lessons.map((l) => <Tag key={l.area} title={l.notes.join('\n')}>{l.area} · {l.count}×</Tag>)}</div>}

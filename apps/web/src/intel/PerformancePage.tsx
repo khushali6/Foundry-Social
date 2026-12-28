@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { BarList, C, LineChart } from '../charts';
 import { Banner, Btn, Card, DataTable, Drawer, Empty, Loading, Section, Tag, fmtDate } from '../ui';
 import { intel, type PerfFilters } from './api';
+import { PacingSection, WatchTimeSection } from './growth';
 import { ClaimTag, Download, NeedBrand, Page, PLATFORMS, num, useAct, useBrand, useLoad } from './common';
 
 const METRICS: { key: string; label: string; help: string }[] = [
@@ -57,6 +58,8 @@ function Inner({ b }: { b: string }) {
           <Card title="Audience themes" right={<Btn small onClick={() => setTab('audience')}>Open Audience</Btn>}>{cm.data?.themes.length ? <BarList rows={cm.data.themes.slice(0, 6).map((t) => ({ label: t.theme, value: t.count, color: t.sentiment < -0.15 ? C.red : t.sentiment > 0.15 ? C.teal : C.cyan }))} fmt={(n) => String(n)} /> : <p className="muted">No comments analysed.</p>}</Card>
         </div></>}
 
+      <WatchTimeSection b={b} />
+      <PacingSection b={b} />
       <Section title="Learnings" sub="Observed patterns with their sample sizes. Turning one into a brand guideline always needs your approval.">
         {(learn.data ?? []).length === 0 ? <Card><p className="muted" style={{ margin: 0 }}>Derive learnings once there are at least three posts per format.</p></Card> : <DataTable label="Learnings" rows={learn.data ?? []} rowKey={(l) => l.id} pageSize={8} cols={[{ key: 's', header: 'Learning', render: (l) => <div style={{ maxWidth: 560 }}>{l.statement}{l.proposedGuideline && <div className="dim" style={{ fontSize: 13 }}>Proposed guideline: {l.proposedGuideline}</div>}</div> }, { key: 't', header: 'Type', render: (l) => <ClaimTag t={l.claimType} /> }, { key: 'n', header: 'Sample', num: true, render: (l) => l.sampleSize },
           { key: 'st', header: 'Status', render: (l) => l.status === 'proposed' ? (l.proposedGuideline ? <Btn small onClick={() => void propose(l.id)}>Propose guideline</Btn> : <span className="dim">observation</span>) : <Tag color={l.status === 'accepted' ? '#0f7a24' : l.status === 'rejected' ? '#6b7280' : '#a35a00'}>{l.status.replace('_', ' ')}</Tag> }]} />}

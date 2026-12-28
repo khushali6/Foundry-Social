@@ -11,6 +11,10 @@ Ovelle is a marketing studio that runs on your own computer. You give it your we
 - **Brand X-Ray.** Enter a website. Ovelle reads its public pages (respecting `robots.txt`) and reports what is missing, what is worth posting, hooks, concepts and a seven-day plan. Every point quotes the page it came from or is marked as a suggestion. Export it as an HTML report or a PNG card.
 - **Ideas and scripts.** Start from an X-Ray idea or your own brief. The team writes three scripts, compares them and shows you a plan with the estimated cost.
 - **Video production.** Images, video and voice-over come from the services you connect (OpenAI, Google Imagen and Veo, ElevenLabs, Higgsfield) and are put together with FFmpeg at each platform's size. Without a video service, Ovelle can make a video from your own product photos.
+- **Learning what holds attention.** Import your posts' watch time (average watch time, 2-second hold, completion, a retention curve) or sync it through Zernio. Ovelle shows where viewers left, ties that moment to the script beat on screen, and feeds the lessons into the next ideas.
+- **Hook tests.** Re-cut a finished video with 3–5 different opening lines, for free from the same clips. Post them, link each post, and once each has enough views the opening that kept the most viewers becomes the next brief. No winner is named without the data.
+- **Live trends, references and your own stories.** Google Trends and RSS feeds are checked every few hours and each trend is tracked as new, rising, peaking or fading; trending sounds from TikTok or Instagram can be pasted in. Reference videos you upload set the editing pace. Your own true stories go into every idea round first.
+- **Punchy edits, or film it yourself.** Short videos are cut every 1–2 seconds with punch-ins, cuts on the music's beat and bold captions (or a calm edit if you choose). You can also get a shot list, film each shot on your phone and let Ovelle edit your footage with its own sound.
 - **Approvals and spending caps.** Anything that costs money or is posted publicly waits for your approval, and the server enforces it. Monthly and per-project caps stop spending before a limit is crossed.
 - **My AI Team.** A 3D office showing the four teammates: Mira (creative lead), Noah (research), Ava (critic) and Leo (production). What they do on screen comes from what the server is actually doing.
 
@@ -121,6 +125,7 @@ docs/            Design notes, deployment guides, screenshots
 
 - Real AI providers, the image, video and voice services, live web search and SMTP were tested against local fake servers that copy their request formats, not against the live services.
 - Higgsfield video needs your own Higgsfield subscription and was never tested with a real account.
+- Watch-time column names were matched against common export formats; platforms rename them, so an unrecognised column is ignored rather than guessed. Hook tests change the on-screen opening only, not the voice-over.
 - Videos longer than one clip are stitched from up to four clips with FFmpeg, tested with local sample media only.
 
 ## Troubleshooting

@@ -50,8 +50,46 @@ export class PublishingService {
     this.audit.log('leo', 'publish.requested', id, { platform: d.platform, scheduledFor: iso });
     return this.get(brandId, id);
   }
+  /**
+   * Ask the owner to approve several posts at once (a hook test's versions): one approval listing every post, its time and caption.
+   * Each post is checked like a single one (QA, account, no open post for the draft) and, when sent, against its own approved fingerprint.
+   */
+  requestBatch(brandId: string, items: { draftId: string; accountId: string; scheduledFor: string }[], title: string): { approvalId: string; jobs: { id: string; draftId: string }[] } {
+    if (items.length < 2 || items.length > 6) throw new OvelleError('bad_request', 'A batch has 2 to 6 posts');
+    const checked = items.map((i) => {
+      const d = this.production.review(brandId, i.draftId);
+      if (!d.qa?.passed) throw new OvelleError('bad_request', `Draft failed QA: ${d.qa?.checks.filter((c) => !c.passed && c.severity === 'block').map((c) => c.label).join(', ')}`);
+      const acc = this.db.prepare('SELECT * FROM social_accounts WHERE id=? AND brand_id=?').get(i.accountId, brandId) as Record<string, any> | undefined;
+      if (!acc || !acc.authorized || !acc.zernio_account_id) throw new OvelleError('bad_request', 'Choose an account of this brand that is authorized through Zernio');
+      if (acc.platform !== d.platform) throw new OvelleError('bad_request', `This draft is for ${d.platform}, the account is on ${acc.platform}`);
+      const when = Date.parse(i.scheduledFor); if (!Number.isFinite(when)) throw new OvelleError('bad_request', 'Invalid date'); if (when < Date.now() - 60_000) throw new OvelleError('bad_request', 'Scheduled time is in the past');
+      if (this.db.prepare("SELECT id FROM publishing_jobs WHERE draft_id=? AND status IN ('awaiting_approval','approved','publishing','scheduled')").get(i.draftId)) throw new OvelleError('bad_request', 'One of these drafts already has a pending or scheduled post');
+      return { d, acc, iso: new Date(when).toISOString() };
+    });
+    const jobs = this.db.transaction(() => checked.map((c) => { const id = newId('pub'); this.db.prepare('INSERT INTO publishing_jobs (id,brand_id,draft_id,account_id,platform,scheduled_for,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(id, brandId, c.d.id, c.acc.id, c.d.platform, c.iso, 'awaiting_approval', nowIso(), nowIso()); return { id, draftId: c.d.id, c }; }))();
+    const a = this.approvals.request({ agentId: 'leo', kind: 'tool_action', dedupeKey: `publish-batch:${jobs.map((j) => j.id).join(',')}`, title,
+      description: `Leo wants to schedule ${jobs.length} posts through Zernio. Approving sends all of them, each at its own time.\n\n${jobs.map((j, k) => `${k + 1}. ${j.c.acc.platform} @${j.c.acc.handle}, ${j.c.iso.slice(0, 16).replace('T', ' ')} UTC\n${j.c.d.caption.slice(0, 280)}${j.c.d.mediaUrl ? `\nMedia: ${j.c.d.mediaUrl}` : ''}`).join('\n\n')}`,
+      proposedAction: { type: 'intel.publish_batch', brandId, items: jobs.map((j) => ({ publishJobId: j.id, platform: j.c.d.platform, account: `@${j.c.acc.handle}`, scheduledFor: j.c.iso, fingerprint: this.fingerprint(j.c.d) })) } });
+    for (const j of jobs) this.set(j.id, { approval_id: a.id });
+    this.crew.work('leo', null, 'waiting_approval', `Waiting for approval: ${jobs.length} posts`);
+    this.audit.log('leo', 'publish.batch_requested', a.id, { posts: jobs.length });
+    return { approvalId: a.id, jobs: jobs.map((j) => ({ id: j.id, draftId: j.draftId })) };
+  }
+  /** The fingerprint the owner approved for this post (single or batch approval). */
+  private approvedFingerprint(a: ApprovalDto, publishJobId: string): string | undefined {
+    const pa = a.proposedAction as { type?: string; fingerprint?: string; publishJobId?: string; items?: { publishJobId: string; fingerprint: string }[] };
+    if (pa.type === 'intel.publish') return pa.publishJobId === publishJobId ? pa.fingerprint : undefined;
+    if (pa.type === 'intel.publish_batch') return pa.items?.find((x) => x.publishJobId === publishJobId)?.fingerprint;
+    return undefined;
+  }
   private onApproval(a: ApprovalDto) {
+    const pb = a.proposedAction as { type?: string; items?: { publishJobId: string }[] };
+    if (pb.type === 'intel.publish_batch' && Array.isArray(pb.items)) { for (const it of pb.items) this.approveOne(a, it.publishJobId); return; }
     const pa = a.proposedAction as { type?: string; publishJobId?: string; brandId?: string }; if (pa.type !== 'intel.publish' || !pa.publishJobId) return;
+    this.approveOne(a, pa.publishJobId);
+  }
+  private approveOne(a: ApprovalDto, publishJobId: string) {
+    const pa = { publishJobId };
     const r = this.db.prepare('SELECT * FROM publishing_jobs WHERE id=?').get(pa.publishJobId) as Record<string, any> | undefined; if (!r || r.approval_id !== a.id || r.status !== 'awaiting_approval') return;
     this.crew.idle('leo');
     if (a.status !== 'approved') { this.set(r.id, { status: 'rejected', error: a.decisionComment ?? 'Rejected by owner' }); return; }
@@ -74,7 +112,7 @@ export class PublishingService {
     const a = r.approval_id ? this.approvals.get(r.approval_id) : null;
     if (!a || a.status !== 'approved') { this.set(r.id, { status: 'failed', error: 'No valid approval on record — refusing to publish' }); return { refused: true }; }
     const d = this.production.get(r.brand_id, r.draft_id);
-    if (this.fingerprint(d) !== (a.proposedAction as { fingerprint?: string }).fingerprint) { this.set(r.id, { status: 'failed', error: 'The draft changed after approval — request approval again' }); return { refused: 'changed' }; }
+    if (this.fingerprint(d) !== this.approvedFingerprint(a, r.id)) { this.set(r.id, { status: 'failed', error: 'The draft changed after approval — request approval again' }); return { refused: 'changed' }; }
     const acc = this.db.prepare('SELECT * FROM social_accounts WHERE id=?').get(r.account_id) as Record<string, any> | undefined;
     if (!acc?.authorized || !acc.zernio_account_id) { this.set(r.id, { status: 'failed', error: 'Account is no longer authorized' }); return { refused: 'account' }; }
     this.set(r.id, { status: 'publishing', attempts: (r.attempts ?? 0) + 1 });

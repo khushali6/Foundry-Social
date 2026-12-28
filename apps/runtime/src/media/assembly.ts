@@ -8,6 +8,7 @@ import path from 'node:path';
 import type { Beat } from '@ovelle/shared';
 import { OvelleError } from '../errors.js';
 import { probe } from './generation.js';
+import { subShots, musicOnsets, snapToOnsets, whooshGraph, WHOOSH_SRC, type CraftOptions } from './craftEdit.js';
 
 /**
  * Video assembly with FFmpeg (local, free): one clip or still per scene, each trimmed or looped to its scene length; scenes re-timed
@@ -67,7 +68,8 @@ export interface Caption { t0: number; t1: number; text: string }
 export interface AssemblyInput { scenes: SceneInput[]; beats: Beat[]; width: number; height: number; durationSec: number; voiceover?: string | null; music?: string | null; captions?: boolean;
   /** Time of every spoken word in the voice-over (ElevenLabs): cuts and captions follow the words instead of an estimate. */ words?: { w: string; t0: number; t1: number }[];
   /** Which scene plays under each beat (one shot per beat). -1 or missing = the round-robin default. */ sceneOfBeat?: number[];
-  /** ugc: shorter caption chunks, larger type, placed higher (clear of the platform's own buttons and description). */ captionStyle?: 'standard' | 'ugc'; /** Where it will be posted: sets how far captions sit above the platform's own overlay. */ platform?: string; out: string; signal?: AbortSignal }
+  /** ugc: shorter caption chunks, larger type, placed higher (clear of the platform's own buttons and description). */ captionStyle?: 'standard' | 'ugc' | 'punchy';
+  /** Editing craft: cut long shots into 1–2 s sub-shots with punch-ins, cut on the music's beats, a soft whoosh under scene changes. */ craft?: CraftOptions | null; /** The owner's own footage with its own sound: keep the beat times exactly as given (each beat is one take), no re-timing or speed-up. */ keepTiming?: boolean; /** Where it will be posted: sets how far captions sit above the platform's own overlay. */ platform?: string; out: string; signal?: AbortSignal }
 export interface AssemblyResult { file: string; durationSec: number; width: number; height: number; timing: { t0: number; t1: number }[]; captions: Caption[]; notes: string[]; /** Integrated loudness of the final file, measured. */ loudnessLufs?: number | null; truePeakDb?: number | null }
 
 /** Scene boundaries scaled so the video ends just after the voice-over (within −20 % / +15 % of the requested length, or longer when `fit`). */
@@ -175,14 +177,20 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
   try {
     const voDur = i.voiceover ? (await probe(i.voiceover)).durationSec ?? null : null;
     const beats = i.beats.length ? i.beats : [{ t0: 0, t1: i.durationSec, visual: '', voiceover: '', onScreen: '' }];
-    const fit = fitVoice(i.durationSec, voDur);
+    const fit = i.keepTiming ? { tempo: 1, voDur, extended: false } : fitVoice(i.durationSec, voDur);
     const estimated = retime(beats, i.durationSec, fit.voDur, fit.extended, !!i.music);
     const synced = voDur && i.words?.length ? syncToWords(beats, i.words, fit.tempo, estimated.at(-1)!.t1) : null;
-    const timing = synced ?? estimated;
-    if (synced) notes.push('Cuts and captions follow the real word timings of the voice-over');
+    let timing = i.keepTiming ? beats.map((b) => ({ t0: b.t0, t1: b.t1 })) : synced ?? estimated;
+    if (i.craft?.beatSync && i.music) {
+      const onsets = await musicOnsets(i.music, timing.at(-1)!.t1 + 1, i.signal);
+      const snap = snapToOnsets(timing, onsets, synced ? 0.12 : 0.2); timing = snap.timing;
+      if (snap.moved) notes.push(`${snap.moved} cut${snap.moved === 1 ? '' : 's'} moved onto the beat of the music`);
+    }
+    if (i.keepTiming) notes.push('Edited from your own footage, with its own sound');
+    else if (synced) notes.push('Cuts and captions follow the real word timings of the voice-over');
     else if (voDur) notes.push(`Scenes re-timed to the ${voDur.toFixed(1)}s voice-over`);
     if (fit.tempo > 1) notes.push(`Voice-over sped up ${Math.round((fit.tempo - 1) * 100)}% to fit`);
-    if (voDur && !i.music && !fit.extended && estimated.at(-1)!.t1 < i.durationSec * 0.8 - 0.01) notes.push(`The voice-over is ${voDur.toFixed(1)}s, so the video ends ${MAX_SILENT_TAIL}s after the last word (${estimated.at(-1)!.t1.toFixed(1)}s instead of ${i.durationSec}s) rather than running on in silence. Write a longer script, or add music, for the full length`);
+    if (!i.keepTiming && voDur && !i.music && !fit.extended && estimated.at(-1)!.t1 < i.durationSec * 0.8 - 0.01) notes.push(`The voice-over is ${voDur.toFixed(1)}s, so the video ends ${MAX_SILENT_TAIL}s after the last word (${estimated.at(-1)!.t1.toFixed(1)}s instead of ${i.durationSec}s) rather than running on in silence. Write a longer script, or add music, for the full length`);
     if (fit.extended) notes.push(`The voice-over is long, so the video runs ${timing.at(-1)!.t1.toFixed(1)}s instead of ${i.durationSec}s rather than cutting the speech off — shorten the script for an exact length`);
     const at = fit.tempo > 1 ? `,atempo=${fit.tempo}` : '';
     // 1. One normalised segment per scene (scenes reuse clips round-robin when there are fewer clips than scenes).
@@ -204,17 +212,30 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
         await run([...(start > 0 ? ['-ss', start.toFixed(3)] : []), '-i', sc.file, '-t', d.toFixed(2), '-vf', `${slow > 1.001 ? `setpts=${slow.toFixed(3)}*PTS,` : ''}${cover},fps=30,tpad=stop_mode=clone:stop_duration=${(d + 1).toFixed(2)},format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], work, i.signal);
       } else if (sc.kind === 'video') await run(['-stream_loop', '-1', '-i', sc.file, '-t', d.toFixed(2), '-vf', `${cover},fps=30,format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], work, i.signal);
       else { const frames = Math.round(d * 30); await run(['-loop', '1', '-i', sc.file, '-t', d.toFixed(2), '-vf', `${cover},zoompan=z='min(zoom+${(0.08 / frames).toFixed(5)},1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${W}x${H}:fps=30,format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', seg], work, i.signal); }
+      if (i.craft?.punchIn) {
+        // Punch-in cuts: a long shot becomes 1–2 s pieces that alternate between the full frame and a 12 % crop, so the picture keeps changing.
+        const parts = subShots(d, i.craft.cutEvery, k % 2 === 1);
+        if (parts.length > 1 || parts[0]?.zoom !== 1) {
+          for (const [j, sh] of parts.entries()) {
+            const sub = `seg-${k}-${j}.mp4`; const z = sh.zoom;
+            await run(['-ss', sh.t0.toFixed(3), '-i', seg, '-t', (sh.t1 - sh.t0).toFixed(3), '-vf', `${z !== 1 ? `crop=iw/${z}:ih/${z},` : ''}scale=${W}:${H},setsar=1,fps=30,format=yuv420p`, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', sub], work, i.signal);
+            list.push(`file '${sub}'`);
+          }
+          continue;
+        }
+      }
       list.push(`file '${seg}'`);
     }
+    const subCount = list.length; if (i.craft?.punchIn && subCount > timing.length) notes.push(`${subCount} shots in ${timing.length} scenes: long shots cut into ${i.craft.cutEvery.toFixed(1)} s pieces with punch-ins`);
     fs.writeFileSync(path.join(work, 'list.txt'), list.join('\n'));
     await run(['-f', 'concat', '-safe', '0', '-i', 'list.txt', '-c', 'copy', 'video.mp4'], work, i.signal);
     const total = timing.at(-1)!.t1;
     // 2. Captions (burned in) when libass is available.
     let vf = 'null'; let caps: Caption[] = []; let overlays: { file: string; t0: number; t1: number }[] = [];
     if (i.captions !== false) {
-      const ugc = i.captionStyle === 'ugc'; caps = synced && i.words ? captionsFromWords(beats, timing, i.words, fit.tempo, ugc ? 4 : 6) : captionsFor(beats, timing, ugc ? 4 : 6);
+      const punchy = i.captionStyle === 'punchy'; const ugc = i.captionStyle === 'ugc' || punchy; const chunk = punchy ? 3 : ugc ? 4 : 6; caps = synced && i.words ? captionsFromWords(beats, timing, i.words, fit.tempo, chunk) : captionsFor(beats, timing, chunk);
       const f = await ffmpegFilters();
-      if (caps.length && f.has('subtitles')) { fs.writeFileSync(path.join(work, 'captions.srt'), toSrt(caps)); /* libass scales styles to a 288-px-high canvas */ vf = `subtitles=captions.srt:force_style='FontName=DejaVu Sans,Fontsize=${ugc ? (W < H ? 14 : 16) : W < H ? 11 : 14},Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H64000000,BorderStyle=1,Outline=${ugc ? 2 : 1.5},Shadow=${ugc ? 1 : 0},Alignment=2,MarginL=${ugc ? 28 : 20},MarginR=${ugc ? 28 : 20},MarginV=${captionMarginV(i.platform, ugc, W < H)}'`; }
+      if (caps.length && f.has('subtitles')) { fs.writeFileSync(path.join(work, 'captions.srt'), toSrt(caps)); /* libass scales styles to a 288-px-high canvas */ vf = `subtitles=captions.srt:force_style='FontName=DejaVu Sans,Fontsize=${ugc ? (W < H ? 14 : 16) : W < H ? 11 : 14},Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H64000000,BorderStyle=1,Outline=${punchy ? 3 : ugc ? 2 : 1.5},Shadow=${ugc ? 1 : 0},Alignment=2,MarginL=${ugc ? 28 : 20},MarginR=${ugc ? 28 : 20},MarginV=${captionMarginV(i.platform, ugc, W < H)}'`; }
       else if (caps.length && f.has('drawtext') && captionFont()) {
         // No libass (common in slim FFmpeg builds, e.g. on a Mac): draw the same captions with drawtext, one timed line each.
         vf = drawtextCaptions(caps, W, H, ugc, captionFont()!, work);
@@ -233,6 +254,10 @@ export async function assemble(i: AssemblyInput): Promise<AssemblyResult> {
     if (i.voiceover && i.music) { args.push('-i', i.voiceover, '-stream_loop', '-1', '-i', i.music); fc = `[1:a]aresample=44100${at},apad,asplit=2[vo][sc];[2:a]aresample=44100,volume=0.25[mu];[mu][sc]sidechaincompress=threshold=0.04:ratio=10:attack=15:release=350[duck];[duck][vo]amix=inputs=2:duration=first:dropout_transition=0,volume=1.6[a]`; amap = ['-map', '[a]']; notes.push('Music ducked under the voice-over'); }
     else if (i.voiceover) { args.push('-i', i.voiceover); fc = `[1:a]aresample=44100${at},apad[a]`; amap = ['-map', '[a]']; }
     else if (i.music) { args.push('-stream_loop', '-1', '-i', i.music); fc = `[1:a]aresample=44100,volume=0.8,afade=t=out:st=${Math.max(0, total - 1).toFixed(2)}:d=1[a]`; amap = ['-map', '[a]']; }
+    if (i.craft?.whoosh && fc && timing.length > 1) {
+      const f2 = await ffmpegFilters();
+      if (['anoisesrc', 'adelay', 'amix', 'asplit'].every((x) => f2.has(x))) { const idx = args.filter((a) => a === '-i').length; args.push('-f', 'lavfi', '-i', WHOOSH_SRC); fc = `${fc.replace(/\[a\]$/, '[a0]')};${whooshGraph(timing.slice(1).map((t) => t.t0), idx)}`; notes.push(`A soft whoosh under each of the ${timing.length - 1} scene changes`); }
+    }
     // Loudness: normalised to −14 LUFS, the level TikTok, Reels and YouTube play at, so the video is neither quiet nor clipped.
     const canLoud = !!fc && (await ffmpegFilters()).has('loudnorm');
     if (canLoud) fc = fc.replace(/\[a\]$/, ',loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]');

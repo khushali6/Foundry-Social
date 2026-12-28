@@ -3,6 +3,7 @@ import type { WatchDto } from '@ovelle/shared';
 import { Banner, Btn, Card, Empty, Loading, Status, Tag, ago } from '../ui';
 import { NeedBrand, Page, useAct, useBrand, useLoad } from '../intel/common';
 import { studio, type MinedGroup } from './api';
+import { LiveTrendsCard } from '../intel/growth';
 
 export function SignalsView() { const b = useBrand(); return b ? <Inner b={b} /> : <Page title="Signals" sub="Research watches, audience pains and search."><NeedBrand what="signals" /></Page>; }
 
@@ -29,6 +30,8 @@ function Inner({ b }: { b: string }) {
         </tbody></table>}
         <small className="muted">A watch never starts while another research run for this brand is in progress; it tries again an hour later. Trends need a web-search key in Providers.</small>
       </Card>
+
+      <LiveTrendsCard b={b} />
 
       <Card title="What your audience says" right={mined.data ? <small className="muted">{mined.data.total} comments · {mined.data.method}</small> : undefined}>
         {mined.loading && !mined.data ? <Loading /> : !mined.data?.total ? <Empty compact title="No comments yet">Sync a connected account or import a CSV export in Social Accounts.</Empty> :

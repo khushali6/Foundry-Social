@@ -550,4 +550,38 @@ ALTER TABLE creative_concepts ADD COLUMN device TEXT;
 ALTER TABLE creative_concepts ADD COLUMN twist TEXT;
 `,
   },
+  {
+    id: 19, name: 'growth_loop',
+    sql: `
+-- Watch-time curve of a post ([{t, pct}], seconds and share of viewers still watching), when the platform or the owner's export has one.
+ALTER TABLE content_items ADD COLUMN retention TEXT;
+-- Hook tests: one finished video rendered with 3–5 different openings, posted separately; the best-held opening seeds the next round.
+CREATE TABLE hook_tests (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, project_id TEXT NOT NULL, round INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL, variants TEXT NOT NULL DEFAULT '[]', job_id TEXT, approval_id TEXT, verdict TEXT, next_brief TEXT, next_project_id TEXT, error TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_hook_tests ON hook_tests(brand_id, project_id);
+-- Live trend signals: every sighting of a trend in a feed, so how fast it is rising (or fading) can be measured over time.
+CREATE TABLE trend_signals (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, source TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, label TEXT NOT NULL,
+  url TEXT, value REAL, rank INTEGER, seen_at TEXT NOT NULL
+);
+CREATE INDEX idx_trend_signals ON trend_signals(brand_id, key, seen_at);
+CREATE TABLE trend_sources (
+  brand_id TEXT PRIMARY KEY REFERENCES brands(id) ON DELETE CASCADE, geo TEXT, feeds TEXT NOT NULL DEFAULT '[]', every_hours INTEGER NOT NULL DEFAULT 6, enabled INTEGER NOT NULL DEFAULT 1,
+  next_run_at TEXT, last_run_at TEXT, last_summary TEXT
+);
+-- The owner's own true stories (the strangest request, the mistake that became a feature…): the most specific material for ideas.
+CREATE TABLE owner_stories (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, question TEXT NOT NULL, answer TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+-- Film it yourself: the owner's own take for each shot of a project's shot list.
+CREATE TABLE shoot_takes (
+  id TEXT PRIMARY KEY, brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE, project_id TEXT NOT NULL, shot INTEGER NOT NULL, media_asset_id TEXT NOT NULL,
+  created_at TEXT NOT NULL, UNIQUE(project_id, shot)
+);
+`,
+  },
 ];

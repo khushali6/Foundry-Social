@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { higgsfieldCli } from '../media/higgsfieldCli.js';
 import { checkKeys, sweepLateSchedules, type KeyHealth } from '../services/care.js';
@@ -57,11 +58,19 @@ export interface IntelDeps {
 export const COLLECT_AFTER_DAYS = [1, 3, 7];
 
 /** Composition root of the brand-intelligence platform. */
+import { RetentionService } from './retention.js';
+import { TrendFeedService } from './trendFeeds.js';
+import { PatternService } from './patterns.js';
+import { StoryService } from './stories.js';
+import { HookTestService } from './hookTests.js';
+import { ShootService } from './shoot.js';
+
 export class Intel {
   jobs: JobQueue; budget: BudgetService; web: WebConnector; zernio: ZernioConnector; evidence: EvidenceService; graph: KnowledgeGraph; extractor: FactExtractor; comments: CommentService;
   perf: PerformanceService; social: SocialService; media: MediaService; audience: AudienceService; competitors: CompetitorService; research: ResearchEngine; campaigns: CampaignService;
   production: ProductionService; publishing: PublishingService; reports: ReportService; crew: Crew; brands: BrandService; studio: CreativeStudio; generator: MediaGenerator; xray: BrandXray;
   feedback: FeedbackService; history: HistoryService; references: ReferenceService; prompts: PromptVariantService; semantic: SemanticIndex; watches: WatchService; planner: PlannerService; studioEval: StudioEvalService;
+  retention: RetentionService; trends: TrendFeedService; patterns: PatternService; stories: StoryService; hookTests: HookTestService; shoot: ShootService;
   private watchTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
   private stuckTimer: NodeJS.Timeout | null = null;
@@ -84,7 +93,8 @@ export class Intel {
     this.extractor = new FactExtractor(d.gateway, this.evidence, hasModel);
     this.comments = new CommentService(d.db, d.bus, this.evidence);
     this.perf = new PerformanceService(d.db, d.bus, d.approvals, this.evidence, this.graph);
-    this.social = new SocialService(d.db, d.bus, this.zernio, this.budget, this.jobs, this.comments, this.perf);
+    this.retention = new RetentionService(d.db);
+    this.social = new SocialService(d.db, d.bus, this.zernio, this.budget, this.jobs, this.comments, this.perf, this.retention);
     this.media = new MediaService(d.db, d.bus, this.jobs, this.budget, path.join(d.dataDir, 'media'), d.probeMedia !== false);
     this.audience = new AudienceService(d.db, d.bus, this.comments, this.evidence, this.perf);
     this.competitors = new CompetitorService(d.db, d.bus);
@@ -103,9 +113,16 @@ export class Intel {
     this.references = new ReferenceService(d.db, d.bus);
     this.prompts = new PromptVariantService(d.db, d.bus, d.approvals);
     this.semantic = new SemanticIndex(d.db, d.settings, d.providers ?? null);
+    this.trends = new TrendFeedService(d.db, d.bus, { fetchText: (u, b, sig) => this.web.fetchText(u, b, sig) }, (id) => d.brands.require(id));
+    this.patterns = new PatternService(d.db);
+    this.stories = new StoryService(d.db, d.bus);
     this.studio = new CreativeStudio({ security: d.security, hf: d.hf, db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, settings: d.settings, workflows: d.workflows, evidence: this.evidence, graph: this.graph,
       comments: this.comments, competitors: this.competitors, media: this.media, crew: this.crew, generator: this.generator, dataDir: d.dataDir, hasModel,
-      feedback: this.feedback, history: this.history, references: this.references, prompts: this.prompts, spend: d.spend, research: this.research });
+      feedback: this.feedback, history: this.history, references: this.references, prompts: this.prompts, spend: d.spend, research: this.research,
+      growth: { retentionBlock: (b) => this.retention.promptBlock(b), patternsBlock: (b) => this.patterns.promptBlock(b), targetCutSec: (b) => this.patterns.summary(b).targetCutSec,
+        stories: (b) => this.stories.forIdeas(b), markStoriesUsed: (ids) => this.stories.markUsed(ids), liveTrends: (b) => this.trends.live(b) } });
+    this.hookTests = new HookTestService(d.db, d.bus, this.jobs, () => this.studio, this.publishing);
+    this.shoot = new ShootService(d.db, d.bus, this.jobs, () => this.studio, this.media, d.dataDir);
     this.watches = new WatchService(d.db, d.bus, this.research);
     this.xray = new BrandXray({ db: d.db, bus: d.bus, jobs: this.jobs, web: this.web, brands: d.brands, evidence: this.evidence, gateway: d.gateway, crew: this.crew, hasModel });
     this.planner = new PlannerService({ db: d.db, bus: d.bus, jobs: this.jobs, gateway: d.gateway, approvals: d.approvals, brands: d.brands, workflows: d.workflows, studio: this.studio, feedback: this.feedback, history: this.history, crew: this.crew, hasModel });
@@ -117,6 +134,11 @@ export class Intel {
     this.jobs.register('social.sync', (p, ctx) => this.social.sync(p, ctx));
     this.jobs.register('media.analyze', (p, ctx) => this.media.analyze(p, ctx));
     this.jobs.register('publish.post', (p, ctx) => this.publishing.execute(p, ctx));
+    this.jobs.register('hooktest.render', (p, ctx) => this.hookTests.render(p as { testId: string }, ctx));
+    this.jobs.register('shoot.edit', (p, ctx) => this.shoot.runEdit(p as { projectId: string }, ctx));
+    this.jobs.register('trends.refresh', (p, ctx) => this.trends.refresh((p as { brandId: string }).brandId, ctx.signal));
+    // New numbers for posts (sync or import): re-read open hook tests, a tick later so the import's own transaction is done.
+    d.bus.subscribe((e) => { const pl = e.payload as { brandId?: string; area?: string } | undefined; if (e.type === 'intel.updated' && pl?.area === 'content' && pl.brandId) { const b = pl.brandId; setImmediate(() => { try { this.perf.normalize(b); this.hookTests.evaluateAll(b); } catch { /* next sync */ } }); } });
     d.brands.onRemove = (brandId) => this.purge(brandId);
     d.brands.onChange = (b) => { this.graph.syncProfile(b); d.bus.emit({ type: 'intel.updated', payload: { brandId: b.id, what: 'graph' } }); };
     // Backfill: brands created before the graph mirrored profiles get their profile nodes now.
@@ -139,7 +161,7 @@ export class Intel {
     void (this.d.hf?.() ?? higgsfieldCli).refresh().catch(() => undefined); // is the Higgsfield connector installed and signed in? (local app only; free)
     this.careTimer = setInterval(() => this.sweepLate(), 5 * 60_000); this.careTimer.unref();
     this.keyTimer = setInterval(() => { void this.checkKeys(); }, 12 * 3600_000); this.keyTimer.unref();
-    this.watchTimer = setInterval(() => { try { this.watches.tick(); } catch { /* logged per watch */ } }, 15 * 60_000); this.watchTimer.unref();
+    this.watchTimer = setInterval(() => { try { this.watches.tick(); } catch { /* logged per watch */ } void this.trends.tick().catch(() => undefined); }, 15 * 60_000); this.watchTimer.unref();
   }
   /** Scheduled posts that missed their slot get a plain message and an event, once. */
   sweepLate() { try { for (const r of sweepLateSchedules(this.d.db)) this.d.bus.emit({ type: 'intel.updated', payload: { brandId: r.brandId, area: 'publishing', late: r.id } }); } catch { /* next round */ } }
@@ -161,7 +183,7 @@ export class Intel {
     let synced = false; let note = '';
     if (this.zernio.configured()) { try { await this.social.sync({ brandId: p.brandId, accountId: p.accountId }, ctx); synced = true; } catch (e) { note = (e as Error).message.slice(0, 200); } }
     else note = 'Zernio is not connected, so metrics could not be fetched; import a CSV export instead.';
-    this.perf.normalize(p.brandId); const learnings = this.perf.learn(p.brandId).length;
+    this.perf.normalize(p.brandId); const learnings = this.perf.learn(p.brandId).length; this.hookTests.evaluateAll(p.brandId);
     this.d.bus.emit({ type: 'intel.updated', payload: { brandId: p.brandId, area: 'performance' } });
     return { synced, day: p.day, learnings, note };
   }
@@ -171,6 +193,9 @@ export class Intel {
     this.graph.purge(brandId);
     this.d.db.prepare('DELETE FROM usage_counters WHERE brand_id=?').run(brandId);
     for (const a of this.media.assets(brandId)) try { this.media.remove(brandId, a.id); } catch { /* ignore */ }
+    // Videos, images, voice-overs, hook-test cuts and edited footage made for this brand go with it.
+    const root = path.resolve(this.d.dataDir, 'media', 'generated'); const dir = path.resolve(root, brandId);
+    if (/^[\w-]+$/.test(brandId) && dir.startsWith(`${root}${path.sep}`)) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
   }
   /** Side-by-side comparison of the brand with chosen competitors, built only from grounded facts and the knowledge graph. */
   compare(brandId: string, ids: string[]) {

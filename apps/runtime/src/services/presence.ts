@@ -49,7 +49,11 @@ export class PresenceService {
     for (const a of this.agents.list()) this.ensure(a.id);
   }
   start() { this.timer = setInterval(() => this.tickIdle(), 4000); this.timer.unref(); }
-  stop() { if (this.timer) clearInterval(this.timer); }
+  /** Pending fade-outs (moods, celebrations, returns to the desk): cleared on stop, so none fires against a closed database. */
+  private pending = new Set<NodeJS.Timeout>();
+  private later(fn: () => void, ms: number) { const t = setTimeout(() => { this.pending.delete(t); if (this.stopped) return; try { fn(); } catch { /* the office is cosmetic: never crash on it */ } }, ms); t.unref(); this.pending.add(t); }
+  private stopped = false;
+  stop() { this.stopped = true; if (this.timer) clearInterval(this.timer); for (const t of this.pending) clearTimeout(t); this.pending.clear(); }
   private ensure(agentId: string): Internal {
     let s = this.states.get(agentId);
     if (!s) {
@@ -101,26 +105,24 @@ export class PresenceService {
     if (patch.moveTo) this.move(agentId, patch.moveTo, 'walk', 'conversation');
     this.set(agentId, patch);
     const v = s.version;
-    const t = setTimeout(() => {
+    this.later(() => {
       // The walk home must happen even if the agent's *status* changed meanwhile (e.g. it finished a task and celebrated);
       // only a consult in progress (collaborating) manages its own return.
       if (patch.moveTo && s.location === patch.moveTo && s.status !== 'collaborating') this.move(agentId, before.location.startsWith('near:') ? this.deskOf(agentId) : before.location, 'walk', 'returning');
       if (s.version === v) this.set(agentId, { status: before.status, caption: before.caption });
     }, ms);
-    t.unref();
   }
   /** Show an emotion for `ms`, caused by `reason` (a real event). It fades on its own unless a newer mood replaced it. */
   setMood(agentId: string, mood: AgentPresence['mood'], reason: string | null, ms = 25_000) {
     if (!this.agents.get(agentId)) return;
     const s = this.ensure(agentId); s.mood = mood; s.moodReason = mood ? reason : null; const v = (s.moodVersion = (s.moodVersion ?? 0) + 1);
     this.bus.emit({ type: 'agent.mood_changed', agentId, payload: { mood, reason: s.moodReason } });
-    if (mood) { const t = setTimeout(() => { if (s.moodVersion === v) this.setMood(agentId, null, null); }, ms); t.unref(); }
+    if (mood) this.later(() => { if (s.moodVersion === v) this.setMood(agentId, null, null); }, ms);
   }
   celebrate(agentId: string, caption: string) {
     this.set(agentId, { status: 'celebrating', caption });
     const s = this.ensure(agentId); const v = s.version;
-    const t = setTimeout(() => { if (s.version === v) this.set(agentId, { status: 'idle', caption: 'Idle', taskId: null }); }, this.celebrateMs);
-    t.unref();
+    this.later(() => { if (s.version === v) this.set(agentId, { status: 'idle', caption: 'Idle', taskId: null }); }, this.celebrateMs);
   }
   /** True while any teammate is doing real work: the rest of the team stays at their desks instead of wandering off. */
   teamBusy() { return [...this.states.values()].some((x) => !['idle', 'paused', 'error'].includes(x.status)); }

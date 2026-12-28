@@ -107,6 +107,15 @@ export class WebConnector {
     const mime = r.contentType.split(';')[0].trim().toLowerCase(); return /^image\/(jpeg|png|webp)$/.test(mime) ? { bytes: r.bytes, mime } : null;
   }
 
+  /** Read an RSS or Atom feed (trend feeds): robots.txt respected, public addresses only, counted as a web fetch. */
+  async fetchText(url: string, brandId: string | null, signal?: AbortSignal): Promise<string> {
+    if (!(await this.robotsAllowed(url, signal))) throw new OvelleError('permission', `robots.txt disallows fetching ${url}`);
+    this.budget.reserve('web_fetches', 1, brandId);
+    const r = await safeFetch(url, { allowPrivate: this.allowPrivate, timeoutMs: 15_000, maxBytes: 2_000_000, signal, headers: { 'user-agent': 'OvelleResearch/1.0 (+local; respects robots.txt)', accept: 'application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9' } });
+    if (r.status >= 400) throw new OvelleError(r.status === 404 ? 'missing_input' : r.status >= 500 ? 'server' : 'bad_request', `HTTP ${r.status}`);
+    return r.body;
+  }
+
   /** Discover a site's URLs: Firecrawl /v2/map when configured, else sitemap.xml + homepage links. */
   async map(url: string, brandId: string | null, signal?: AbortSignal, homepageLinks: string[] = []): Promise<{ urls: string[]; via: 'firecrawl' | 'sitemap' | 'links' }> {
     if (this.firecrawlConfigured()) {
@@ -125,7 +134,7 @@ export class WebConnector {
 }
 
 export interface ZernioAccount { id: string; platform: string; username: string | null; displayName: string | null; followers: number | null; profileUrl: string | null; active: boolean }
-export interface ZernioPost { id: string; platform: string | null; accountId: string | null; content: string | null; publishedAt: string | null; url: string | null; mediaType: string | null; thumbnail: string | null; analytics: Record<string, number>; external: boolean }
+export interface ZernioPost { id: string; platform: string | null; accountId: string | null; content: string | null; publishedAt: string | null; url: string | null; mediaType: string | null; thumbnail: string | null; analytics: Record<string, number>; /** Watch-time curve when the platform reports one (raw: numbers or {time, percentage}). */ retention?: unknown[] | null; external: boolean }
 export interface ZernioComment { id: string; message: string; createdTime: string | null; authorId: string | null; likeCount: number; replyCount: number; isOwner: boolean }
 
 /**
@@ -169,8 +178,9 @@ export class ZernioConnector {
         const plat = Array.isArray(p.platforms) ? p.platforms.find((x: any) => !accountId || x.accountId === accountId) ?? p.platforms[0] : null;
         const a = { ...(p.analytics ?? {}), ...(plat?.analytics ?? {}) } as Record<string, unknown>;
         const metrics: Record<string, number> = {}; for (const [k, v] of Object.entries(a)) if (typeof v === 'number' && Number.isFinite(v)) metrics[k] = v;
+        const curveRaw = a.retentionCurve ?? a.audienceRetention ?? a.retention ?? a.retentionGraph ?? null;
         return { id: String(p._id ?? p.postId ?? p.latePostId ?? plat?.platformPostId), platform: p.platform ?? plat?.platform ?? null, accountId: plat?.accountId ?? accountId, content: p.contentNotRetained ? null : p.content ?? null,
-          publishedAt: p.publishedAt ?? p.scheduledFor ?? null, url: p.platformPostUrl ?? plat?.platformPostUrl ?? null, mediaType: p.mediaType ?? null, thumbnail: p.thumbnailUrl ?? null, analytics: metrics, external: !!p.isExternal };
+          publishedAt: p.publishedAt ?? p.scheduledFor ?? null, url: p.platformPostUrl ?? plat?.platformPostUrl ?? null, mediaType: p.mediaType ?? null, thumbnail: p.thumbnailUrl ?? null, analytics: metrics, retention: Array.isArray(curveRaw) ? curveRaw : null, external: !!p.isExternal };
       }).filter((p) => p.id && p.id !== 'undefined'),
       hasMore: pg ? Number(pg.page ?? page) < Number(pg.pages ?? 0) : posts.length >= limit,
     };

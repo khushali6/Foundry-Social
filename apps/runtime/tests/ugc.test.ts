@@ -159,3 +159,52 @@ describe('UGC product videos', () => {
     expect(captionsFor(beats, [{ t0: 0, t1: 4 }], 4).map((c) => c.text)).toEqual(['one two three four', 'five six seven eight']);
   });
 });
+
+describe('growth loop on a finished video', () => {
+  it.skipIf(!hasFfmpeg)('hook test: cuts each opening locally, reads the linked posts, names a winner only with data, and starts the next brief; then the owner films it themselves', async () => {
+    const b = mkBrand(); const front = photo(b, true, 'teal');
+    h.script.on('ideas', ideas()).persist('mira', script()).persist('ava', approve);
+    const p0 = h.f.intel.studio.create(b.id, ugcReq([front.id])); await h.f.intel.jobs.drain(20_000);
+    h.f.intel.studio.decide(b.id, p0.id, 'approve'); await h.f.intel.jobs.drain(30_000);
+    expect(h.f.intel.studio.get(b.id, p0.id).status).toBe('completed');
+
+    const t0 = h.f.intel.hookTests.create(b.id, p0.id, { hooks: ['Coffee at 5pm, still steaming?', 'Nobody believes this mug'] });
+    expect(t0.variants.slice(0, 3).map((v) => v.source)).toEqual(['original', 'owner', 'owner']); expect(t0.variants.length).toBeLessThanOrEqual(5);
+    expect(() => h.f.intel.hookTests.create(b.id, p0.id)).toThrow(/already being prepared/);
+    await h.f.intel.jobs.drain(60_000);
+    const t1 = h.f.intel.hookTests.get(b.id, t0.id); expect(t1.status).toBe('ready');
+    for (const v of t1.variants) expect(fs.existsSync(v.file!)).toBe(true);
+    expect(h.f.approvals.list('pending')).toHaveLength(0); // cutting versions spends nothing and asks for nothing
+
+    // Share links carry tracking parameters; the platform's export does not. They must still match.
+    for (const [k, v] of t1.variants.entries()) h.f.intel.hookTests.link(b.id, t0.id, v.key, `https://m.tiktok.com/@trail/video/${k + 1}/?is_from_webapp=1&sender_device=pc`);
+    expect(() => h.f.intel.hookTests.link(b.id, t0.id, 'A', 'https://www.tiktok.com/@trail/video/2')).toThrow(/already linked to version B/);
+    expect(h.f.intel.hookTests.get(b.id, t0.id).status).toBe('collecting');
+    expect(h.f.intel.hookTests.evaluate(b.id, t0.id).verdict!.winner).toBeNull(); // no views yet: no winner
+    const holds = t1.variants.map((_, k) => (k === 1 ? 0.62 : 0.3 + k * 0.02));
+    const csv = ['platform,url,views,likes,2s hold', ...holds.map((x, k) => `tiktok,https://www.tiktok.com/@trail/video/${k + 1},900,20,${Math.round(x * 100)}%`)].join('\n');
+    expect(h.f.intel.social.importCsv(b.id, csv)).toMatchObject({ imported: holds.length });
+    expect(h.f.db.prepare("SELECT COUNT(*) n FROM content_items WHERE brand_id=?").get(b.id)).toEqual({ n: holds.length }); // the import updated the linked posts, no copies
+    await new Promise((r) => setTimeout(r, 20));
+    const t2 = h.f.intel.hookTests.get(b.id, t0.id); expect(t2.status).toBe('decided'); expect(t2.verdict).toMatchObject({ winner: 'B', metric: 'hold2s' });
+    expect(t2.nextBrief).toMatch(/Coffee at 5pm/);
+    // The project's own draft stays the one to schedule, never a test version.
+    const base = h.f.intel.studio.toDraft(b.id, p0.id, null); expect(h.f.db.prepare('SELECT variant_of FROM content_drafts WHERE id=?').get(base)).toEqual({ variant_of: null });
+    const t3 = h.f.intel.hookTests.nextRound(b.id, t0.id); const next = h.f.intel.studio.get(b.id, t3.nextProjectId!);
+    expect(next.request.mode).toBe('idea'); expect(next.request.brief).toMatch(/Coffee at 5pm/);
+
+    // Film it yourself: a shot list from the script, one clip per shot, edited locally with the clips' own sound.
+    const sl = h.f.intel.shoot.list(b.id, p0.id); expect(sl.shots.length).toBeGreaterThan(1); expect(sl.ready).toBe(false);
+    expect(() => h.f.intel.shoot.edit(b.id, p0.id)).toThrow(/every shot/);
+    for (const s of sl.shots) {
+      const f = tmp('mp4'); execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=720x1280:rate=30', '-f', 'lavfi', '-i', 'sine=f=440', '-t', String(s.seconds + 2), '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-c:a', 'aac', '-shortest', f]);
+      const a = h.f.intel.media.upload(b.id, { filename: `shot-${s.index}.mp4`, mime: 'video/mp4', data: fs.readFileSync(f) }).asset;
+      h.f.intel.shoot.setTake(b.id, p0.id, s.index, a.id);
+    }
+    expect(h.f.intel.shoot.list(b.id, p0.id).ready).toBe(true);
+    h.f.intel.shoot.edit(b.id, p0.id); await h.f.intel.jobs.drain(90_000);
+    const video = h.f.intel.studio.get(b.id, p0.id).assets.find((a) => a.model === 'own-footage')!;
+    expect(video).toMatchObject({ status: 'ready', kind: 'video' }); expect((video.meta.notes as string[]).join(' ')).toMatch(/own footage/);
+    expect(videoCalls).toHaveLength(0);
+  }, 180_000);
+});
